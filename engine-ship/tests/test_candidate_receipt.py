@@ -34,7 +34,7 @@ class CandidateReceiptTest(unittest.TestCase):
             self.assertIsNotNone(block, '真实Skill缺候选回执入口，不能以旧completed回调充交付')
             commands = block.group(1)
             if mode == 'wrong-version':
-                (release / 'engine-ship/SKILL.md').write_text(text.replace('version: 17.0.0', 'version: 0.0.0'))
+                (release / 'engine-ship/SKILL.md').write_text(text.replace('version: 17.1.0', 'version: 0.0.0'))
             if mode == 'missing-helper':
                 (release / 'engine-ship/scripts/record-candidate.py').unlink()
             if mode == 'escaped-helper':
@@ -59,8 +59,11 @@ class CandidateReceiptTest(unittest.TestCase):
             if mode == 'empty-command': item['command'] = '  '
             if mode == 'empty-result': item['result'] = ''
             if mode == 'missing-artifact': item['path'] = str(base/'not-present.json')
-            if mode == 'https-evidence': item['path'] = 'https://example.invalid/owned-result.json'
-            facts.write_text(json.dumps({'facts': ['已修复当前CLI回归'], 'evidence': [item]}))
+            if mode in ('https-evidence', 'poteto-https-only'): item['path'] = 'https://example.invalid/owned-result.json'
+            report = {'facts': ['已修复当前CLI回归'], 'evidence': [item]}
+            if mode.startswith('poteto-') and mode != 'poteto-missing-dod':
+                report['dod_evidence'] = {'其他验收标准' if mode == 'poteto-wrong-dod' else '原回归通过': item['sha256']}
+            facts.write_text(json.dumps(report))
             bindir = base / 'bin'
             bindir.mkdir()
             gh = bindir / 'gh'
@@ -80,6 +83,12 @@ print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=
             curl.write_text('#!/bin/sh\necho forbidden-curl >> "$OWNED_FIXTURE/calls"\nexit 91\n')
             curl.chmod(0o755)
             current = {'id': TASK, 'status': 'in_progress', 'result': {'unrelated': {'keep': True}}}
+            if mode.startswith('poteto-'):
+                current['task_type'] = 'dev'
+                current['result']['coding_pathway_selection'] = {
+                    'playbook': 'bug-fix', 'source_revision': 'b' * 40, 'intent': '修复回归',
+                    'actor': 'codex:owned-review', 'acceptance': ['原回归通过'],
+                }
             trace = []
             class Handler(http.server.BaseHTTPRequestHandler):
                 def log_message(self, *_args):
@@ -143,6 +152,26 @@ print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=
         self.assertEqual(state['result']['unrelated'],{'keep':True})
         self.assertNotIn('PASS',json.dumps(candidate))
         self.assertNotIn('forbidden-curl',calls)
+
+    def test_poteto_evidence_is_validated_and_saved_on_the_original_task(self):
+        result, trace, state, _ = self.run_entry('poteto-ok')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+        verification = state['result']['coding_pathway_verification']
+        self.assertEqual(verification['task_id'], TASK)
+        self.assertEqual(verification['head_sha'], HEAD)
+        self.assertEqual(verification['playbook'], 'bug-fix')
+        self.assertEqual(verification['source_revision'], 'b' * 40)
+        self.assertEqual(verification['verdict'], 'pass')
+        self.assertEqual(verification['evidence'][0]['criterion'], '原回归通过')
+        self.assertEqual(state['status'], 'in_progress')
+
+    def test_incomplete_or_unverified_dod_cannot_write_a_poteto_receipt(self):
+        for mode in ('poteto-missing-dod', 'poteto-wrong-dod', 'poteto-https-only'):
+            with self.subTest(mode=mode):
+                result, trace, _, _ = self.run_entry(mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(any(entry['method'] == 'PATCH' for entry in trace))
 
     def test_unknown_or_terminal_pr_never_writes_candidate(self):
         for mode in ['gh-error','bad-pr-json','wrong-head','wrong-repo','closed','merged','unknown']:

@@ -1,6 +1,6 @@
 ---
 name: dev
-version: 21.16.0
+version: 21.17.0
 updated: 2026-11-26
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
@@ -105,6 +105,8 @@ curl -s -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
 1. 读固定版本的 [Poteto Mode](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode)，用 `bash scripts/read-poteto-play.sh --mode` 读取规则，选择最贴合的 PLAY，然后用同一脚本读取该 PLAY 的原文。脚本路径相对本 Skill 目录。缺陷对应 `bug-fix`，行为变更对应 `feature`，保持行为的结构调整对应 `refactoring`。性能等专门任务按该版本的 Playbook 目录匹配。
 2. 在现有任务的 `result.coding_pathway_selection` 登记 PLAY 名、上游完整 SHA、Intent、DoD 和当前执行者，并读回。恢复时沿用同一任务登记的 PLAY 与版本，从首个缺少证据的步骤接上。
 3. 根据本规则中 Bug、小改、大功能对应的范围要求准备 PrepPRD，然后按选定 PLAY 执行。Playbook 中关于开 PR、合并、发布的步骤通过现有隔离分支、仓库门禁、PR、CI 和真实效果验收落实。读取不到固定 Playbook 时保留任务和明确错误，恢复时读同一版本并续跑。
+4. 执行原 DoD 后，把每项验收绑定到本次真实产物，由同一任务的 engine-ship helper 记录 `coding_pathway_verification` 并读回，再按仓库交付规则结单。
+
 
 目标或授权无法从原任务确定时，明确指出缺的那一项。
 

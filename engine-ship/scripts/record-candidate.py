@@ -33,7 +33,7 @@ def loaded_source(value):
     parts = skill.read_text(encoding='utf-8').split('---', 2)
     if (len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.0.0']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.1.0']):
         raise Unknown('实际Skill身份或版本不符')
 
 
@@ -100,6 +100,40 @@ def validate_evidence(items):
             raise Unknown('本地产物实际SHA256不符')
 
 
+
+def coding_verification(task, report, candidate):
+    selection = (task.get('result') or {}).get('coding_pathway_selection')
+    if selection is None:
+        if 'dod_evidence' in report:
+            raise Unknown('验收证据缺少原任务的 Poteto PLAY')
+        return None
+    if not isinstance(selection, dict):
+        raise Unknown('原任务的 Poteto PLAY 无效')
+    playbook, revision = selection.get('playbook'), selection.get('source_revision')
+    criteria = selection.get('acceptance')
+    if (not isinstance(playbook, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', playbook)
+            or not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}', revision)
+            or not isinstance(criteria, list) or not criteria
+            or any(not isinstance(value, str) or not value.strip() for value in criteria)):
+        raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
+
+    bindings = report.get('dod_evidence')
+    if not isinstance(bindings, dict) or set(bindings) != set(criteria):
+        raise Unknown('证据必须覆盖原任务的每项 DoD')
+    artifacts = {item['sha256'].lower(): item for item in report['evidence']
+                 if not item['path'].startswith('https://')}
+    evidence = []
+    for criterion in criteria:
+        digest = bindings[criterion]
+        if not isinstance(digest, str) or digest.lower() not in artifacts:
+            raise Unknown('DoD 必须绑定已读回校验的本地验收产物')
+        artifact = artifacts[digest.lower()]
+        evidence.append({'criterion': criterion, 'ref': artifact['path'], 'sha256': digest.lower()})
+    return {'task_id': task['id'], 'actor': candidate['actor'], 'playbook': playbook,
+            'source_revision': revision, 'head_sha': candidate['head_sha'],
+            'pr_url': candidate['pr_url'], 'verdict': 'pass', 'evidence': evidence}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('loaded-skill', 'task-id', 'repo', 'pr', 'head', 'actor', 'facts-file', 'dev-mode'):
@@ -119,7 +153,7 @@ def main():
     if not facts_path.is_absolute():
         raise Unknown('事实证据文件必须绝对路径')
     evidence = json.loads(facts_path.read_text(encoding='utf-8'))
-    if (not isinstance(evidence, dict) or set(evidence) != {'facts', 'evidence'}
+    if (not isinstance(evidence, dict) or set(evidence) not in ({'facts', 'evidence'}, {'facts', 'evidence', 'dod_evidence'})
             or not isinstance(evidence['facts'], list) or not evidence['facts']
             or any(not isinstance(x, str) or not x.strip() for x in evidence['facts'])
             or not isinstance(evidence['evidence'], list) or not evidence['evidence']
@@ -157,12 +191,15 @@ def main():
         'head_sha': args.head, 'pr_state': 'OPEN', 'merged': False,
         'facts': evidence['facts'], 'evidence': evidence['evidence'],
         'recorded_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
-    # 当前Brain PATCH result为顶层jsonb合并：只写本人ship_candidate，不回送旧result覆盖并发键。
-    request(args.task_id, {'result': {'ship_candidate': candidate}})
+    result_patch = {'ship_candidate': candidate}
+    verification = coding_verification(before, evidence, candidate)
+    if verification is not None:
+        result_patch['coding_pathway_verification'] = verification
+    request(args.task_id, {'result': result_patch})
     after = request(args.task_id)
     if (after.get('id') != args.task_id or after.get('status') != 'in_progress'
             or not isinstance(after.get('result'), dict)
-            or after['result'].get('ship_candidate') != candidate):
+            or any(after['result'].get(key) != value for key, value in result_patch.items())):
         raise Unknown('候选回执读回不一致，不能报告交付')
     if mode.read_bytes() != mode_bytes:
         raise Unknown('dev-mode并发改变，未标候选done')
