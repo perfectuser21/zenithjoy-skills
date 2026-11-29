@@ -117,6 +117,8 @@ class DistributionTests(unittest.TestCase):
         self.assertFalse((self.workspace / "packages/quality").exists())
         restored = self.workspace / ".claude/skills/dev/SKILL.md"
         self.assertEqual(restored.read_bytes(), (root / "dev/SKILL.md").read_bytes())
+        reader = restored.parent / "scripts/read-poteto-play.sh"
+        self.assertEqual(reader.read_bytes(), (root / "dev/scripts/read-poteto-play.sh").read_bytes())
         self.assertIn("coding_workflow", restored.read_text())
         self.assertNotIn("packages/engine/", restored.read_text())
         self.assertFalse((restored.parent / "steps").exists())
