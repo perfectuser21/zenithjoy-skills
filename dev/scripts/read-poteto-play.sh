@@ -6,7 +6,7 @@ root="https://raw.githubusercontent.com/cursor/plugins/$revision/pstack/skills"
 slug='^[a-z][a-z0-9-]{0,63}$'
 
 invalid() {
-    echo '无效的 Poteto 读取参数' >&2
+    printf '无效的 Poteto %s\n' "${1:-读取参数}" >&2
     exit 2
 }
 
@@ -28,7 +28,7 @@ case "${1:-}" in
         target="$2/SKILL.md"
         ;;
     *)
-        [[ $# -eq 1 && "$1" =~ $slug ]] || invalid
+        [[ $# -eq 1 && "$1" =~ $slug ]] || invalid PLAY
         target="poteto-mode/playbooks/$1.md"
         ;;
 esac
