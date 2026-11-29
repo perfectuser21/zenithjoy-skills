@@ -1,6 +1,6 @@
 ---
 name: dev
-version: 21.15.0
+version: 21.16.0
 updated: 2026-11-26
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
@@ -79,6 +79,8 @@ curl -s -X POST "localhost:5221/api/brain/projects/<candidates[0].project_id>/ta
 
 ## 第零步 Phase 0：收到 --task-id 立即 claim（防 Brain tick 抢跑）
 
+Brain 已派发的任务由原 dispatcher 持有运行身份。使用启动参数中的同一 task ID 和 `BRAIN_API_URL` 读回任务及当前运行标识，复用这次派发，继续 Phase 1。有头会话按下方规则认领。
+
 如果本次调用带 `--task-id <id>`（有头模式：人工/交互先 `POST /api/brain/tasks` 注册了 Brain task，再调用本 skill）：
 
 **这是本 skill 的第一个动作，必须在 Phase 1 之前执行，不可跳过、不可拖后到 PrepPRD 或更晚。**
@@ -96,21 +98,15 @@ curl -s -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
 
 ---
 
-## 第零步 Phase 1：听懂意图（不查表，纯解析）
+## 第零步 Phase 1：统一 Coding Pathway
 
-**先听用户说了什么，不查任何 DB，直接判断类型：**
+本会话与 Brain 派发都从此处开始。先从原任务提取 Intent（目标、范围与授权）和 DoD（真实验收证据），由 Poteto 选一个 PLAY。PrepPRD 承载同一份 Intent 与 DoD。
 
-```
-用户描述
-  ├── 有 bug / 出问题了 / 不对 / 报错 / 崩了    → 【路径 A：Bug】
-  ├── 改一下 / 小改动 / 加个字段 / 调一下配置   → 【路径 B：小改动】
-  └── 想做 X / 新功能 / 立项 / 做一个 / 贯穿    → 【路径 C：大功能】
-```
+1. 读固定版本的 [Poteto Mode](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode)，用 `bash scripts/read-poteto-play.sh --mode` 读取规则，选择最贴合的 PLAY，然后用同一脚本读取该 PLAY 的原文。脚本路径相对本 Skill 目录。缺陷对应 `bug-fix`，行为变更对应 `feature`，保持行为的结构调整对应 `refactoring`。性能等专门任务按该版本的 Playbook 目录匹配。
+2. 在现有任务的 `result.coding_pathway_selection` 登记 PLAY 名、上游完整 SHA、Intent、DoD 和当前执行者，并读回。恢复时沿用同一任务登记的 PLAY 与版本，从首个缺少证据的步骤接上。
+3. 根据本规则中 Bug、小改、大功能对应的范围要求准备 PrepPRD，然后按选定 PLAY 执行。Playbook 中关于开 PR、合并、发布的步骤通过现有隔离分支、仓库门禁、PR、CI 和真实效果验收落实。读取不到固定 Playbook 时保留任务和明确错误，恢复时读同一版本并续跑。
 
-**模糊时（无法区分路径）：只问 1 个问题，不多问。**
-- 示例："这是一个已有功能出问题，还是你想新增一个功能？"
-
-判断完成后，立即进入 Phase 2。
+目标或授权无法从原任务确定时，明确指出缺的那一项。
 
 ---
 
@@ -573,12 +569,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 > Brain API 不可用时跳过。
 
-然后 **下一 tool call 必须是**：
-```
-Skill({"skill":"superpowers:systematic-debugging"})
-```
-
-systematic-debugging → engine-worktree → Superpowers autonomous 接力链 → fix PR → engine-ship → engine-pr-watchdog
+执行已登记 PLAY 的复现、定位、最小修复和原场景复验。使用 engine-worktree 隔离变更，通过 PR、engine-ship 和 engine-pr-watchdog 完成交付。
 
 > **终态 handoff**（decisions cf998025）：engine-pr-watchdog 3.2.0 起在 merge 确认后自动写 handoff（SSOT: `tasks.result.handoff` + 镜像 `docs/handoffs/<timestamp>-<taskId>.md`）。无下一步时写明「完成，无下一步」。路径 A merge 后即为本任务终态。
 
@@ -588,7 +579,7 @@ systematic-debugging → engine-worktree → Superpowers autonomous 接力链 �
 
 #### B0：当前会话开发
 
-小改动在本 /dev 会话中执行下面的 engine-worktree → PR → engine-ship → engine-pr-watchdog 接力链。建单只完成任务登记，继续实现、验证和交付，不能以返回 task id 代替完成。
+小改动按已登记的 PLAY 执行，通过下面的 engine-worktree → PR → engine-ship → engine-pr-watchdog 接力链。建单只完成任务登记，继续实现、验证和交付，不能以返回 task id 代替完成。
 
 旧 coding workflow runner、new-task.mjs 及其自动编排已退役，不再调用。用户授权将编码任务交给 Agent 时仍可使用普通 `codex_dev` 派发；它不启动旧 runner，也不替代任务归位、claim、验收及交接。
 
@@ -654,7 +645,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 大功能按可验证交付拆成有序子任务，挂同一 project，保留 parent_task_id / sequence_no 与 handoff；每棒完成后读回真实产出再推进。已有 task 直接复用，不能重复建单。
 
-本会话经 engine-worktree 建隔离分支，按计划实现与验收，再走 PR → engine-ship → engine-pr-watchdog；只有 CI 与真实效果确认后才写完成。旧自动开发编排不再点火。普通 `codex_dev` 编码 Agent 派发能力保留，执行者仍须遵循同样的任务、分支、PR和验收规则。
+经 engine-worktree 建隔离分支，按已登记的 PLAY 实现与验收，再走 PR → engine-ship → engine-pr-watchdog；只有 CI 与真实效果确认后才写完成。旧自动开发编排不再点火。普通 `codex_dev` 编码 Agent 派发能力保留，执行者仍须遵循同样的任务、分支、PR和验收规则。
 
 有头建单前，核对真实目标仓绝对路径、origin、cp-* 分支名和基准完整 SHA。repo_hint / map_scope_hint 必须取目标仓真实地图，change_kind 按事实选择；响应内部路由字段不复制到请求。下面示例保留路由身份校验，创建成功即 claim：
 

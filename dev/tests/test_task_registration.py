@@ -134,4 +134,27 @@ class TaskRegistrationTest(unittest.TestCase):
         self.execute_example('dev', 'claim-error')
 
 
+SKILL = ROOT / 'dev/SKILL.md'
+
+
+class CodingPathwayTest(unittest.TestCase):
+    def test_selects_one_versioned_poteto_play_before_execution(self):
+        source = SKILL.read_text()
+        entry = source.split('## 第零步 Phase 1', 1)[1].split('## 第零步 Phase 2', 1)[0]
+        self.assertIn('Intent', entry)
+        self.assertIn('DoD', entry)
+        self.assertIn('coding_pathway_selection', entry)
+        self.assertRegex(entry, r'cursor/plugins/(?:tree|blob)/[0-9a-f]{40}/pstack')
+        for play in ('bug-fix', 'feature', 'refactoring'):
+            self.assertIn(play, entry)
+        self.assertNotIn('systematic-debugging →', source)
+        self.assertRegex(entry, re.compile(r'恢复.*同一.*PLAY'))
+
+    def test_refuses_invalid_upstream_play_identifier(self):
+        command = ['bash', str(SKILL.parent / 'scripts/read-poteto-play.sh'), '../bug-fix']
+        result = subprocess.run(command, capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('无效的 Poteto PLAY', result.stderr)
+
+
 if __name__ == '__main__': unittest.main()
