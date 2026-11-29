@@ -108,7 +108,7 @@ curl -s -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
 4. 执行原 DoD 后，把每项验收绑定到本次真实产物，由同一任务的 engine-ship helper 记录 `coding_pathway_verification` 并读回，再按仓库交付规则结单。
 
 
-本次 PLAY 引用的 P-Stack 原则或支持技能用同一脚本 `--skill <名称>` 读取。引用参考文档时用 `--reference <名称>`。任务允许派发子 Agent 时，用 `--worker` 取同版本 Worker 规则，保存在本次工作树内并把绝对路径传给子 Agent。各入口只读取上游原文。涉及 Cursor 专属工具时，按工具的实际验收职责选本客户端可用的等效入口，并把对应的真实证据写回原单。
+本次 PLAY 引用的 P-Stack 原则或支持技能用同一脚本 `--skill <名称>` 读取。引用参考文档时用 `--reference <名称>`。任务允许派发子 Agent 时，用 `--worker` 取同版本 Worker 规则，保存在本次工作树内并把绝对路径传给子 Agent。PLAY 指向上游辅助脚本时，用同一脚本的 `--script <相对路径>` 读取固定版本，例如 `worktree-audit.sh`。各入口只读取上游原文。涉及 Cursor 专属工具时，按工具的实际验收职责选本客户端可用的等效入口，并把对应的真实证据写回原单。
 
 目标或授权无法从原任务确定时，明确指出缺的那一项。
 

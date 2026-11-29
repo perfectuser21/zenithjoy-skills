@@ -4,6 +4,7 @@ set -euo pipefail
 revision=2f87c854fe3e2fcda44ca86b46ede35aad3c46b7
 root="https://raw.githubusercontent.com/cursor/plugins/$revision/pstack/skills"
 slug='^[a-z][a-z0-9-]{0,63}$'
+script_path='^([a-z0-9][a-z0-9.-]*/)*[a-z0-9][a-z0-9.-]*$'
 
 invalid() {
     printf '无效的 Poteto %s\n' "${1:-读取参数}" >&2
@@ -18,6 +19,10 @@ case "${1:-}" in
     --worker)
         [[ $# -eq 1 ]] || invalid
         target=poteto-mode/worker.md
+        ;;
+    --script)
+        [[ $# -eq 2 && "${2:-}" =~ $script_path ]] || invalid
+        target="poteto-mode/scripts/$2"
         ;;
     --reference)
         [[ $# -eq 2 && "${2:-}" =~ $slug ]] || invalid

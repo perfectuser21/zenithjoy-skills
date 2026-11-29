@@ -24,6 +24,8 @@ class PotetoSourceTest(unittest.TestCase):
             ("--mode",): "/poteto-mode/SKILL.md",
             ("bug-fix",): "/poteto-mode/playbooks/bug-fix.md",
             ("--worker",): "/poteto-mode/worker.md",
+            ("--script", "worktree-audit.sh"): "/poteto-mode/scripts/worktree-audit.sh",
+            ("--script", "watch-pr/cli.ts"): "/poteto-mode/scripts/watch-pr/cli.ts",
             ("--reference", "bugbot-triage"): "/poteto-mode/references/bugbot-triage.md",
             ("--skill", "principle-prove-it-works"): "/principle-prove-it-works/SKILL.md",
         }
@@ -36,7 +38,8 @@ class PotetoSourceTest(unittest.TestCase):
     def test_paths_and_unused_arguments_are_rejected_before_fetch(self):
         invalid = [
             ("--worker", "ignored"), ("--skill", "../other"), ("--skill",),
-            ("--reference", "%2e%2e"), ("bug-fix", "unexpected"), ("--mode", "unexpected"),
+            ("--reference", "%2e%2e"), ("--script", "../worker.md"),
+            ("--script", "watch-pr/../worktree-audit.sh"), ("--script", "/etc/passwd"), ("bug-fix", "unexpected"), ("--mode", "unexpected"),
         ]
         for args in invalid:
             with self.subTest(args=args):
