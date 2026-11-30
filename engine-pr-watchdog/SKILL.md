@@ -340,8 +340,10 @@ esac
   JSON 沿用 engine-ship 的 `facts`、`evidence`、`dod_evidence` 合同，提交每项后置 DoD 的
   本地验收产物。helper 用新产物和原候选阶段已核验的绑定覆盖全部原 DoD，先追加产物并写入
   `result.coding_pathway_verification`，读回后再单独写终态。候选事实与候选阶段快照保留。
-- 只有 GitHub 为 `MERGED` 且原 Task 的严格完整凭证绑定相同候选时，才写入 `completed` 和
-  `PASS` handoff。GitHub `CLOSED` 且未合并时写 `failed` 和 `FAIL`。两种终态读回后才清理。
+- 编码任务须有 GitHub `MERGED` 与同候选的完整验收凭证，才能写 `completed` 和 `PASS`。
+  原 Task 明确为历史兼容的非编码类型时，验真同候选的合并后结单。GitHub `CLOSED` 且未合并时
+  写 `failed` 和 `FAIL`。两种终态读回后才清理。
+- GitHub 回调已先完成同一 Task 时，补记缺失的终态回执，保留已有且匹配的 PASS handoff。
 
 ### Step 5.5: 补充 handoff 交接单
 

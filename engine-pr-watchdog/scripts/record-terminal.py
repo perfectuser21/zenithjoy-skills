@@ -13,6 +13,11 @@ import uuid
 
 
 SKILL_VERSION = '3.5.4'
+# The ordinary legacy handoff types below are non-coding in Brain's task-type
+# registry. Unrecognized types still require explicit completion evidence.
+LEGACY_NON_CODING = ('research', 'talk', 'data', 'qa', 'audit', 'review',
+                     'explore', 'knowledge', 'code_review', 'pr_review')
+NON_CODING_WORK_KINDS = (None, 'research', 'coding_review', 'operations')
 
 
 class Unknown(Exception):
@@ -108,12 +113,12 @@ def record_full_proof(ship, request, task_id, identity, result, candidate, selec
     patch = {'ship_candidate': updated, ship.FULL_KEY: proof}
     request(task_id, {'result': patch})
     task, saved, saved_candidate = read_candidate(ship, request, task_id, identity)
-    if (task.get('status') != 'in_progress' or saved_candidate != updated
+    if (task.get('status') not in ('in_progress', 'completed') or saved_candidate != updated
             or saved.get(ship.FULL_KEY) != proof or ship.coding_selection(task) != selection
             or saved.get(ship.STAGE_KEY) != result.get(ship.STAGE_KEY)
             or ship.receipt_evidence(task_id, selection, saved_candidate, proof) is None):
         raise Unknown('完整验收凭证读回不一致')
-    return saved, saved_candidate
+    return task, saved, saved_candidate
 
 
 def handoff(task_id, state, url):
@@ -127,6 +132,42 @@ def handoff(task_id, state, url):
         'data_sources': [url], 'decision_refs': [], 'artifacts': {'pr_urls': [url], 'docs': []},
         'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
+
+
+def terminal_patch(task, result, snapshot, target_status):
+    saved_terminal = result.get('ship_terminal')
+    if saved_terminal is not None and (not isinstance(saved_terminal, dict)
+            or any(saved_terminal.get(key) != value for key, value in snapshot.items()
+                   if key != 'pending_criteria')):
+        raise Unknown('已有终态回执与原候选身份不符')
+    fields = {'ship_terminal': snapshot} if saved_terminal != snapshot else {}
+    patch = {'result': fields}
+    status = task.get('status')
+    task_id, state, url = snapshot['task_id'], snapshot['pr_state'], snapshot['pr_url']
+    if status == 'in_progress':
+        if target_status != 'in_progress':
+            merged = state == 'MERGED'
+            fields.update({'actor': 'engine-pr-watchdog', 'merged': merged, 'closed': not merged,
+                'pr_state': state, 'pr_url': url, 'handoff': handoff(task_id, state, url)})
+            patch['status'] = target_status
+        return patch
+    if status != target_status:
+        raise Unknown('Task已离开运行状态且终态不符')
+    saved_handoff = result.get('handoff')
+    if target_status == 'failed' and (saved_terminal != snapshot or saved_handoff is None):
+        raise Unknown('原失败Task缺少确认的终态回执')
+    if saved_handoff is None:
+        fields['handoff'] = handoff(task_id, state, url)
+    else:
+        verdict = 'PASS' if target_status == 'completed' else 'FAIL'
+        if (not isinstance(saved_handoff, dict) or saved_handoff.get('schema_version') != 1
+                or saved_handoff.get('task_id') != task_id or saved_handoff.get('verdict') != verdict):
+            raise Unknown('原Task已保存的handoff与确认的终态不符')
+        artifacts = saved_handoff.get('artifacts')
+        urls = artifacts.get('pr_urls') if isinstance(artifacts, dict) else None
+        if urls is not None and (not isinstance(urls, list) or (urls and url not in urls)):
+            raise Unknown('原Task已保存的handoff与本PR不符')
+    return patch
 
 
 def record_terminal(args, ship):
@@ -143,41 +184,32 @@ def record_terminal(args, ship):
         proof = result.get(ship.FULL_KEY)
         complete = ship.receipt_evidence(task_id, selection, candidate, proof) is not None
         if not complete and args.facts_file and task.get('status') == 'in_progress':
-            result, candidate = record_full_proof(ship, request, task_id, identity, result,
+            task, result, candidate = record_full_proof(ship, request, task_id, identity, result,
                 candidate, selection, stage_evidence or [], args.facts_file)
             complete = True
         if not complete:
             pending = stored_stage['pending_criteria'] if stage_evidence is not None else selection['acceptance']
     elif state == 'MERGED':
-        pending = ['缺少原Task的 Poteto PLAY 和完整验收凭证']
+        complete = (task.get('task_type') in LEGACY_NON_CODING
+            and task.get('work_kind') in NON_CODING_WORK_KINDS
+            and (task.get('payload') or {}).get('work_kind') in NON_CODING_WORK_KINDS)
+        if not complete:
+            pending = ['缺少原Task的 Poteto PLAY 和完整验收凭证']
 
     snapshot = {**identity, 'schema_version': 1, 'task_id': task_id, 'actor': candidate['actor'],
                 'pr_state': state, 'merge_sha': merge_sha, 'pending_criteria': pending}
     target_status = 'completed' if complete else 'failed' if state == 'CLOSED' else 'in_progress'
     outcome = {'completed': 'MERGED_COMPLETED', 'failed': 'CLOSED_FAILED',
                'in_progress': 'MERGED_PENDING'}[target_status]
-    if task.get('status') != 'in_progress':
-        verdict = 'PASS' if complete else 'FAIL'
-        saved_handoff = result.get('handoff')
-        if (target_status == 'in_progress' or task.get('status') != target_status
-                or result.get('ship_terminal') != snapshot or not isinstance(saved_handoff, dict)
-                or saved_handoff.get('task_id') != task_id or saved_handoff.get('verdict') != verdict):
-            raise Unknown('Task已离开运行状态且终态回执不符')
-    elif target_status != 'in_progress' or result.get('ship_terminal') != snapshot:
-        result_patch = {'ship_terminal': snapshot}
-        patch = {'result': result_patch}
-        if target_status != 'in_progress':
-            merged = state == 'MERGED'
-            result_patch.update({'actor': 'engine-pr-watchdog', 'merged': merged, 'closed': not merged,
-                'pr_state': state, 'pr_url': identity['pr_url'],
-                'handoff': handoff(task_id, state, identity['pr_url'])})
-            patch['status'] = target_status
+    patch = terminal_patch(task, result, snapshot, target_status)
+    result_patch = patch['result']
+    if result_patch:
         request(task_id, patch)
         after, readback, current_candidate = read_candidate(ship, request, task_id, identity)
-        unchanged_fields = ('coding_pathway_selection', ship.STAGE_KEY, ship.FULL_KEY)
+        unchanged_fields = ('coding_pathway_selection', ship.STAGE_KEY, ship.FULL_KEY, 'handoff')
         if (after.get('status') != target_status or current_candidate != candidate
                 or any(readback.get(key) != value for key, value in result_patch.items())
-                or any(readback.get(key) != result.get(key) for key in unchanged_fields)):
+                or any(readback.get(key) != result.get(key) for key in unchanged_fields if key not in result_patch)):
             raise Unknown('PR终态回执读回不一致')
     if target_status != 'in_progress' and (
             marker(args.worktree, args.dev_mode) != (task_id, directory)

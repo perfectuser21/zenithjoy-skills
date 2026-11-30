@@ -1399,13 +1399,13 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "11c99252141f35214f99bd75c2dc7b06fd00dfcc46b5b92414e022ba1bc94ab4",
+          "sha256": "a1af803800948124d3cde215b5c09012c93a9efe8cd8d6c51e55bc5feb5514b4",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "b71dbd6542fc18f5b0124449414e272d36d86ddfa2eb3efed91aed71d2451651",
+          "sha256": "9d2f81b2f97a4779ccb55054604d23aa39e3e721a0e34470ef3e1b3604924354",
           "mode": "100644"
         },
         {

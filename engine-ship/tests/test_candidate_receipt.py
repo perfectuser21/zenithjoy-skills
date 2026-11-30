@@ -179,6 +179,7 @@ sys.exit(0)
                 if mode in ('watchdog-webhook-completed', 'watchdog-conflicting-terminal',
                             'watchdog-conflicting-handoff'):
                     current['status'] = 'completed'
+                    current['claimed_by'] = None
                     current['result']['handoff'] = {
                         'schema_version': 1, 'task_id': TASK,
                         'verdict': 'FAIL' if mode == 'watchdog-conflicting-handoff' else 'PASS',
@@ -245,6 +246,7 @@ sys.exit(0)
                         current['status'] = body['status']
                     if mode == 'watchdog-webhook-after-proof' and 'coding_pathway_verification' in body['result']:
                         current['status'] = 'completed'
+                        current['claimed_by'] = None
                     self.send_json(current)
             server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
