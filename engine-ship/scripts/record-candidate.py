@@ -16,7 +16,9 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.2.2'
+SKILL_VERSION = '17.2.3'
+SELECTION_KEY = 'coding_pathway_selection'
+SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
 STAGE_KEY = 'coding_pathway_stage_verification'
 FULL_KEY = 'coding_pathway_verification'
 REVISION = re.compile(r'[0-9a-f]{40}')
@@ -148,17 +150,32 @@ def selection_actor(selection):
     return actor
 
 
-def coding_selection(task):
-    selection = (task.get('result') or {}).get('coding_pathway_selection')
+def coding_selection(task, *, released_claim_actor=None):
+    selection = (task.get('result') or {}).get(SELECTION_KEY)
     if selection is None:
         return None
     if not isinstance(selection, dict):
         raise Unknown('原任务的 Poteto PLAY 无效')
     actor = selection_actor(selection)
-    if (task.get('claimed_by') is not None or 'executor' in selection) and task.get('claimed_by') != actor:
+    claimed_by = task.get('claimed_by')
+    claim_required = claimed_by is not None or ('executor' in selection and actor != released_claim_actor)
+    if claim_required and claimed_by != actor:
         raise Unknown('冻结执行者与当前claim不符')
-    playbook, revision = selection.get('playbook'), selection.get('source_revision')
-    criteria = selection.get('acceptance')
+
+    canonical = SELECTION_FIELDS.keys() & selection.keys()
+    legacy = SELECTION_FIELDS.values() & selection.keys()
+    complete_canonical = len(canonical) == len(SELECTION_FIELDS)
+    complete_legacy = len(legacy) == len(SELECTION_FIELDS)
+    matching_aliases = complete_canonical and complete_legacy and all(
+        selection[key] == selection[alias] for key, alias in SELECTION_FIELDS.items())
+    historical_title = (complete_canonical and legacy == {'play'} and 'DoD' in selection
+                        and 'executor' in selection and selection['play'] == 'Bug fix'
+                        and selection['playbook'] == 'bug-fix')
+    if not (complete_canonical and (not legacy or matching_aliases or historical_title)
+            or complete_legacy and not canonical):
+        raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
+    fields = {key: selection[key if canonical else alias] for key, alias in SELECTION_FIELDS.items()}
+    playbook, revision, criteria = fields['playbook'], fields['source_revision'], fields['acceptance']
     if (not isinstance(playbook, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', playbook)
             or not isinstance(revision, str) or not REVISION.fullmatch(revision)
             or not has_text(selection.get('intent'))
@@ -166,11 +183,11 @@ def coding_selection(task):
             or not all(map(has_text, criteria)) or len(set(criteria)) != len(criteria)
             or ('DoD' in selection and selection['DoD'] != criteria)):
         raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
-    return selection
+    return {**fields, 'acceptance': list(criteria), 'actor': actor, 'intent': selection['intent']}
 
 
 def verification_identity(task_id, selection, candidate):
-    if candidate.get('actor') != selection_actor(selection):
+    if candidate.get('actor') != selection['actor']:
         raise Unknown('候选执行者与冻结选择不符')
     return {'task_id': task_id, 'actor': candidate['actor'], 'playbook': selection['playbook'],
             'source_revision': selection['source_revision'], 'head_sha': candidate['head_sha'],
@@ -212,7 +229,7 @@ def coding_verification(stage):
 
 def receipt_evidence(task_id, selection, candidate, receipt, *, staged=False):
     """Match persisted evidence against the original DoD and candidate snapshot."""
-    if candidate.get('actor') != selection_actor(selection):
+    if candidate.get('actor') != selection['actor']:
         return None
     if not isinstance(receipt, dict) or any(receipt.get(key) != value for key, value
             in verification_identity(task_id, selection, candidate).items()):
@@ -239,19 +256,21 @@ def receipt_evidence(task_id, selection, candidate, receipt, *, staged=False):
     return evidence
 
 
-def task_context(task, task_id, repo, actor):
+def task_context(task, task_id, repo, actor, *, terminal_status=None):
     if (task.get('id') != task_id or not isinstance(task.get('result'), (dict, type(None)))
             or not isinstance(task.get('payload'), (dict, type(None)))):
         raise Unknown('原Task身份无法确认')
     claimed_by = task.get('claimed_by')
     if claimed_by is not None and claimed_by != actor:
         raise Unknown('候选执行者与原Task归属不符')
-    selection = coding_selection(task)
-    if selection is not None and selection_actor(selection) != actor:
+    claim_released = terminal_status in ('completed', 'failed') and task.get('status') == terminal_status
+    selection = coding_selection(task, released_claim_actor=actor if claim_released else None)
+    if selection is not None and selection['actor'] != actor:
         raise Unknown('候选执行者与冻结选择不符')
     task_repo = (task.get('payload') or {}).get('repo')
     if task_repo is not None and task_repo not in (repo, repo.split('/')[1]):
         raise Unknown('候选仓库与原Task仓库不符')
+    return selection
 
 
 def candidate_evidence(existing, additional):
@@ -308,7 +327,7 @@ def main():
             or pr.get('headRefOid') != args.head or pr.get('state') != 'OPEN'):
         raise Unknown('PR身份/head不符或不是OPEN；由watchdog验终态')
     before = request(args.task_id)
-    task_context(before, args.task_id, args.repo, args.actor)
+    selection = task_context(before, args.task_id, args.repo, args.actor)
     if before.get('status') != 'in_progress':
         raise Unknown('Task身份/进行中状态无法确认')
     previous = before.get('result') or {}
@@ -326,7 +345,6 @@ def main():
     if existing and existing.get('head_sha') == args.head and existing.get('pr_url') == url:
         candidate['evidence'] = candidate_evidence(existing['evidence'], report['evidence'])
     result_patch = {'ship_candidate': candidate}
-    selection = coding_selection(before)
     if selection is not None:
         criteria = selection['acceptance']
         additions = bound_evidence(report, criteria)
@@ -351,7 +369,7 @@ def main():
     if (after.get('status') != 'in_progress'
             or not isinstance(after.get('result'), dict)
             or any(after['result'].get(key) != value for key, value in result_patch.items())
-            or after['result'].get('coding_pathway_selection') != selection
+            or after['result'].get(SELECTION_KEY) != previous.get(SELECTION_KEY)
             or (FULL_KEY not in result_patch and after['result'].get(FULL_KEY) != previous.get(FULL_KEY))):
         raise Unknown('候选回执读回不一致，不能报告交付')
     if selection is not None and args.repo == 'perfectuser21/cecelia':

@@ -8,12 +8,16 @@ class LegacySelection(unittest.TestCase):
  def setUp(self):self.task=json.loads((ROOT/'engine-ship/tests/fixtures/legacy-executor-selection.json').read_text())
  def test_actual_frozen_schema_is_read_only_for_both_helpers(self):
   before=copy.deepcopy(self.task)
+  raw=before['result']['coding_pathway_selection']
   for helper in [ship,terminal.same_release(str(ROOT/'engine-pr-watchdog/SKILL.md'))[0]]:
-   self.assertEqual(helper.coding_selection(self.task),before['result']['coding_pathway_selection'])
+   self.assertEqual(helper.coding_selection(self.task),{
+    'playbook':raw['playbook'],'source_revision':raw['source_revision'],'acceptance':raw['acceptance'],
+    'actor':raw['executor']['actor'],'intent':raw['intent'],
+   })
    helper.task_context(self.task,self.task['id'],'perfectuser21/zenithjoy-toonflow',self.task['claimed_by'])
   self.assertEqual(self.task,before)
  def test_conflicts_and_claim_mismatch_rejected(self):
-  for mode in ['conflict','empty-top','wrong-claim','wrong-candidate','missing-claim','changed-dod','null-executor','invalid-executor']:
+  for mode in ['conflict','empty-top','wrong-claim','wrong-candidate','missing-claim','changed-dod','null-executor','invalid-executor','changed-title']:
    t=copy.deepcopy(self.task);s=t['result']['coding_pathway_selection'];actor=t['claimed_by']
    if mode=='conflict':s['actor']='wrong'
    if mode=='empty-top':s['actor']=''
@@ -22,6 +26,7 @@ class LegacySelection(unittest.TestCase):
    if mode=='missing-claim':t['claimed_by']=None
    if mode in ('null-executor','invalid-executor'):s['actor']=actor;s['executor']=None if mode=='null-executor' else []
    if mode=='changed-dod':s['acceptance']=s['acceptance'][:-1]
+   if mode=='changed-title':s['play']='Feature'
    with self.subTest(mode=mode),self.assertRaises(ship.Unknown):
     ship.coding_selection(t);ship.task_context(t,t['id'],'perfectuser21/zenithjoy-toonflow',actor)
 
@@ -30,6 +35,7 @@ class LegacySelection(unittest.TestCase):
                'conflicting-dod','invalid-dod','changed-dod','wrong-actor','wrong-claim','wrong-repo'):
    with self.subTest(mode=mode):
     task=copy.deepcopy(self.task)
+    task['payload']={'repo':'zenithjoy-toonflow'}
     original=task['result']['coding_pathway_selection']
     actor=task['claimed_by']
     repo='perfectuser21/zenithjoy-toonflow'

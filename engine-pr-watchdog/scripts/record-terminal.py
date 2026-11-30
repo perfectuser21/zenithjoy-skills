@@ -12,7 +12,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '3.5.5'
+SKILL_VERSION = '3.5.6'
 # The ordinary legacy handoff types below are non-coding in Brain's task-type
 # registry. Unrecognized types still require explicit completion evidence.
 LEGACY_NON_CODING = ('research', 'talk', 'data', 'qa', 'audit', 'review',
@@ -87,7 +87,7 @@ def verify_pr(ship, args, directory):
             'head_sha': pr['headRefOid']}, pr['state'], commit['oid'] if commit is not None else None
 
 
-def read_candidate(ship, request, task_id, identity):
+def read_candidate(ship, request, task_id, identity, *, terminal_status):
     task = request(task_id)
     result = task.get('result')
     candidate = result.get('ship_candidate') if isinstance(result, dict) else None
@@ -99,8 +99,9 @@ def read_candidate(ship, request, task_id, identity):
             or type(candidate.get('pr_number')) is not int
             or type(candidate.get('schema_version')) is not int or candidate.get('merged') is not False):
         raise Unknown('原Task候选与GitHub终态不匹配')
-    ship.task_context(task, task_id, identity['repo'], candidate['actor'])
-    return task, result, candidate
+    selection = ship.task_context(task, task_id, identity['repo'], candidate['actor'],
+                                  terminal_status=terminal_status)
+    return task, result, candidate, selection
 
 
 def record_full_proof(ship, request, task_id, identity, result, candidate, selection, stage_evidence, path):
@@ -112,9 +113,10 @@ def record_full_proof(ship, request, task_id, identity, result, candidate, selec
         'evidence': ship.candidate_evidence(candidate['evidence'], report['evidence'])}
     patch = {'ship_candidate': updated, ship.FULL_KEY: proof}
     request(task_id, {'result': patch})
-    task, saved, saved_candidate = read_candidate(ship, request, task_id, identity)
+    task, saved, saved_candidate, _ = read_candidate(ship, request, task_id, identity,
+                                                    terminal_status='completed')
     if (task.get('status') not in ('in_progress', 'completed') or saved_candidate != updated
-            or saved.get(ship.FULL_KEY) != proof or ship.coding_selection(task) != selection
+            or saved.get(ship.FULL_KEY) != proof or saved.get(ship.SELECTION_KEY) != result.get(ship.SELECTION_KEY)
             or saved.get(ship.STAGE_KEY) != result.get(ship.STAGE_KEY)
             or ship.receipt_evidence(task_id, selection, saved_candidate, proof) is None):
         raise Unknown('完整验收凭证读回不一致')
@@ -174,11 +176,12 @@ def record_terminal(args, ship):
     task_id, directory = marker(args.worktree, args.dev_mode)
     identity, state, merge_sha = verify_pr(ship, args, directory)
     request = ship.brain_client(args.brain_url)
-    task, result, candidate = read_candidate(ship, request, task_id, identity)
-    selection = ship.coding_selection(task) if state == 'MERGED' else None
+    terminal_status = 'completed' if state == 'MERGED' else 'failed'
+    task, result, candidate, selection = read_candidate(ship, request, task_id, identity,
+                                                       terminal_status=terminal_status)
     complete = False
     pending = []
-    if selection is not None:
+    if state == 'MERGED' and selection is not None:
         stored_stage = result.get(ship.STAGE_KEY)
         stage_evidence = ship.receipt_evidence(task_id, selection, candidate, stored_stage, staged=True)
         proof = result.get(ship.FULL_KEY)
@@ -205,8 +208,9 @@ def record_terminal(args, ship):
     result_patch = patch['result']
     if result_patch:
         request(task_id, patch)
-        after, readback, current_candidate = read_candidate(ship, request, task_id, identity)
-        unchanged_fields = ('coding_pathway_selection', ship.STAGE_KEY, ship.FULL_KEY, 'handoff')
+        after, readback, current_candidate, _ = read_candidate(ship, request, task_id, identity,
+                                                              terminal_status=target_status)
+        unchanged_fields = (ship.SELECTION_KEY, ship.STAGE_KEY, ship.FULL_KEY, 'handoff')
         if (after.get('status') != target_status or current_candidate != candidate
                 or any(readback.get(key) != value for key, value in result_patch.items())
                 or any(readback.get(key) != result.get(key) for key in unchanged_fields if key not in result_patch)):
