@@ -1,9 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 3.5.3
-updated: 2026-11-04
+version: 3.5.4
+updated: 2026-11-29
 description: PR 合并守卫。任何 PR 开完后立刻调用，监控所有 repo 的 open PR，阻塞轮询 CI + 合并状态，CI 失败自动修复，直到全部 PR 合并才退出。不使用 ScheduleWakeup，不提前 exit。
 trigger: 任何 PR 开完之后（gh pr create 之后），立刻调用本 skill。engine-ship 完成后也调用。
+changelog:
+  - "3.5.4: 精确读回候选与 GitHub 终态，合并后仍有待验的 DoD 时保留任务和工作树。"
 ---
 
 > **CRITICAL LANGUAGE RULE**: 所有输出简体中文。
@@ -14,7 +16,7 @@ trigger: 任何 PR 开完之后（gh pr create 之后），立刻调用本 skill
 - CI 失败 → 自动诊断修复 → 继续轮询
 - CI 通过但未 merge → 确认 auto-merge 已启用 → 继续轮询
 - 分支 BEHIND → rebase → 继续轮询
-- 已 merge → 清理 + **写 handoff 交接单（三入口统一终态）** → 继续看下一个 PR
+- PR 有终态 → 核对原 Task 与候选 HEAD，完整验收后写 PASS，关闭未合并写 FAIL，合并后待验收则保留任务
 - 全部合并 → 退出
 - **禁止使用 ScheduleWakeup。禁止提前 exit。**
 
@@ -78,7 +80,7 @@ fi
 > **禁止 run_in_background**：本 skill 的所有 Bash 调用（包括 git push、git rebase）必须**同步执行**，绝不使用 `run_in_background: true`。后台执行会导致 turn 结束，Stop Hook 触发，轮询循环断裂。
 
 **退出码：**
-- `0` = 已读到 PR 合并或关闭 → Step 5 再次验真；MERGED 记 completed/PASS，CLOSED 记 failed/FAIL
+- `0` = 已读到 PR 合并或关闭 → Step 5 再次验真；按原 Task 的完整验收决定是否结单
 - `10` = CI 失败 → 执行 Step 3 修复，修完后**立刻重新进入 Step 2**
 - `11` = 分支 BEHIND → 执行 Step 4 rebase，完成后**立刻重新进入 Step 2**
 - `12` = 状态未知（API 错误、检查缺失或格式异常）→ 保持任务未完成，恢复状态读取后重新核验；不得当作已合并、CI 测试失败或继续合并的依据
@@ -105,7 +107,7 @@ try:
         raise ValueError("Skill 头部格式无效")
     header = frontmatter[1]
     if (re.findall(r"^name:\s*(.+?)\s*$", header, re.M) != ["engine-pr-watchdog"]
-            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.5.3"]):
+            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.5.4"]):
         raise ValueError("实际加载 Skill 名称或版本不符")
     release = skill.parent.parent
     script = release / "scripts" / "ci-poll.sh"
@@ -248,7 +250,7 @@ Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
 git push origin HEAD
 ```
 
-修复 fix_count + 1，**重新进入 Step 2 主循环**（不退出）。
+推送后用 engine-ship 读回新候选 HEAD 及对应证据，再进入 Step 2 主循环。
 
 若 fix_count ≥ 3：
 ```
@@ -260,145 +262,100 @@ Skill({"skill":"superpowers:systematic-debugging"})
 
 ## Step 4: 分支 BEHIND 处理（退出码 11 时执行）
 
-> **绝对禁止 run_in_background**：本 Step 所有命令必须**同步执行**（不设 `run_in_background: true`）。push 命令返回后，必须**立刻在同一个 turn 内**重新进入 Step 2，不得输出任何文字，不得结束 turn。
+> 本 Step 所有命令同步执行。推送后须登记 rebase 后的候选 HEAD，再继续验收。
 
 ```bash
 cd "$WORKTREE_PATH"
 git fetch origin main
 git rebase origin/main
 git push origin HEAD --force-with-lease
-echo "rebase+push 完成，立刻重新进入 Step 2 轮询"
+echo "rebase+push 完成"
 ```
 
-push **同步返回**后，**不输出任何文字，立刻发起下一次 Step 2 的 Bash 调用**（不退出，不结束 turn）。
+push 同步返回后，用 engine-ship 读回 rebase 后的候选 HEAD 及对应证据，再进入 Step 2。
 
 ---
 
-## Step 5: 合并后清理
+## Step 5: 核对 PR 终态与任务验收
+
+从与 engine-ship 同一中心 release 加载本 Skill。用原候选的 `PR_NUMBER`、`REPO`、
+`WORKTREE_PATH`、`DEV_MODE_FILE` 和本次实际加载的
+`LOADED_SKILL_MD`。helper 核对 GitHub PR 编号、仓库 URL、终态、完整 head 和合并提交，
+交叉验证工作树 HEAD、原 Task、执行者及已登记的 `ship_candidate`。缺少原候选或核对失败返回 12，
+保留工作树。无任务关联的监控目标仅汇报 GitHub 终态。
 
 ```bash
-# 清理前再次验真；只有精确终态才可清理或写任务账本。
-if ! FINAL_STATE=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json state --jq '.state' 2>/dev/null); then
-  echo "CI_UNKNOWN: 清理前无法读取 PR 状态" >&2
+if ! TERMINAL_HELPER=$(python3 - "$LOADED_SKILL_MD" <<'PYTHON'
+from pathlib import Path
+import sys
+
+try:
+    loaded = Path(sys.argv[1])
+    if not loaded.is_absolute():
+        raise ValueError()
+    skill = loaded.resolve(strict=True)
+    helper = skill.parent / 'scripts/record-terminal.py'
+    if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-pr-watchdog'
+            or not helper.is_file() or helper.resolve(strict=True) != helper):
+        raise ValueError()
+    print(helper)
+except (OSError, ValueError):
+    sys.exit(12)
+PYTHON
+); then
+  echo 'CI_UNKNOWN: 本次加载的 watchdog 同 release helper 无法确认' >&2
   exit 12
 fi
-case "$FINAL_STATE" in
-  MERGED|CLOSED) ;;
-  *) echo "CI_UNKNOWN: PR 尚未到可确认终态，不清理、不回写" >&2; exit 12 ;;
-esac
 
-# 读取 task_id
-TASK_ID=$(grep "^task_id:" "$DEV_MODE_FILE" 2>/dev/null | awk '{print $2}')
-PR_URL="https://github.com/${REPO}/pull/${PR_NUMBER}"
-
-# MERGED 才 completed/PASS；关闭未合并只能 failed/FAIL。
-if [ -n "$TASK_ID" ] && [ "$TASK_ID" != "unknown" ]; then
-  if ! PATCH_BODY=$(python3 - "$TASK_ID" "$FINAL_STATE" "$PR_URL" <<'PY'
-import datetime, json, sys
-id, state, url = sys.argv[1:]
-merged = state == "MERGED"
-handoff = {
-    "schema_version": 1, "task_id": id,
-    "initiative_id": None, "journey_id": None,
-    "title": "PR 终态验真", "verdict": "PASS" if merged else "FAIL",
-    "done": ["已独立回读 PR 终态: " + state],
-    "not_done": [] if merged else ["PR 已关闭且未合并，未完成代码交付"],
-    "next_steps": [{"kind": "note", "title": "PR 已合并" if merged else "PR 关闭未合并；保留失败交接"}],
-    "data_sources": [url], "decision_refs": [],
-    "artifacts": {"pr_urls": [url], "docs": []},
-    "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-}
-print(json.dumps({"status": "completed" if merged else "failed", "result": {
-    "actor": "engine-pr-watchdog", "merged": merged, "closed": not merged,
-    "pr_state": state, "pr_url": url, "handoff": handoff,
-}}))
-PY
-  ); then
-    echo "CI_UNKNOWN: 无法生成终态回执" >&2
-    exit 12
-  fi
-  if ! curl -sf -X PATCH "localhost:5221/api/brain/tasks/$TASK_ID" \
-    -H "Content-Type: application/json" -d "$PATCH_BODY"; then
-    echo "CI_UNKNOWN: 任务终态回写失败，保留工作树" >&2
-    exit 12
-  fi
+TERMINAL_ARGS=(
+  --loaded-skill "$LOADED_SKILL_MD" --repo "$REPO" --pr "$PR_NUMBER"
+  --worktree "$WORKTREE_PATH" --dev-mode "$DEV_MODE_FILE"
+  --brain-url "${BRAIN_URL:-http://localhost:5221}"
+)
+if [ -n "${WATCHDOG_FACTS_FILE:-}" ]; then
+  TERMINAL_ARGS+=(--facts-file "$WATCHDOG_FACTS_FILE")
 fi
-
-# 状态已验真且回执已交付，才清理对应工作树。
-git -C "$WORKTREE_PATH" worktree remove "$WORKTREE_PATH" 2>/dev/null \
-  && echo "✅ worktree 已清理" || echo "⚠️ worktree 清理失败（可能已不存在）"
-echo "PR #${PR_NUMBER} 终态 ${FINAL_STATE} 收尾完成"
+if ! TERMINAL_OUTCOME=$(python3 "$TERMINAL_HELPER" "${TERMINAL_ARGS[@]}"); then
+  exit 12
+fi
+case "$TERMINAL_OUTCOME" in
+  MERGED_PENDING)
+    echo "PR #${PR_NUMBER} 已合并，仍有待验收项目，保留任务和工作树"
+    ;;
+  MERGED_COMPLETED|CLOSED_FAILED)
+    git -C "$WORKTREE_PATH" worktree remove "$WORKTREE_PATH" 2>/dev/null \
+      && echo "worktree 已清理" || echo "worktree 清理未完成"
+    echo "PR #${PR_NUMBER} 终态已读回 ($TERMINAL_OUTCOME)"
+    ;;
+  *)
+    echo 'CI_UNKNOWN: 无法确认终态回执' >&2
+    exit 12
+    ;;
+esac
 ```
 
-### Step 5.5: 补充 handoff 交接单（三入口统一终态）
+- `MERGED_PENDING` 写入并读回 `result.ship_terminal`，保留 GitHub 合并事实及未完成 DoD，
+  Task 继续 `in_progress`。停止此 PR 的合并轮询，到待验项目各自的现场取证。跳过 Step 5.5 和 5.6。
+- 后置 DoD 验收完成后，可设置 `WATCHDOG_FACTS_FILE` 为新证据 JSON 的绝对路径并直接再跑 Step 5。
+  JSON 沿用 engine-ship 的 `facts`、`evidence`、`dod_evidence` 合同，提交每项后置 DoD 的
+  本地验收产物。helper 用新产物和原候选阶段已核验的绑定覆盖全部原 DoD，先追加产物并写入
+  `result.coding_pathway_verification`，读回后再单独写终态。候选事实与候选阶段快照保留。
+- 只有 GitHub 为 `MERGED` 且原 Task 的严格完整凭证绑定相同候选时，才写入 `completed` 和
+  `PASS` handoff。GitHub `CLOSED` 且未合并时写 `failed` 和 `FAIL`。两种终态读回后才清理。
 
-Step 5 已按验真的终态写入最小 handoff。补充产物与交接时保留该 verdict：关闭未合并必须 FAIL，不得覆盖为 PASS；Step 5 返回 12 时不执行收尾。
+### Step 5.5: 补充 handoff 交接单
 
-> **规矩（Alex 2026-07-06 拍板）**：/dev 三条路径（A Bug / B 小改动 / C Harness）的落尾都必须是
-> handoff。路径 A/B/C 的公共尾巴都是本 skill——merge 确认后
-> 在这里产。**没有下一步就在 next_steps 写「完成，无下一步」，不要在对话里催用户"现在就改吗"。**
-> 协议 = packages/brain/src/handoff.js + lib/relay-baton.js：tasks.result.handoff（SSOT）+ docs/handoffs/ 镜像。
->
-> **next_steps 每条必须是带 kind 的对象（主理人 2026-10-11 决策，四类）**：
->
-> | kind | 含义 | Brain 怎么处理 |
-> |---|---|---|
-> | `resume_headed` | 有头续接：要人在场/有头会话接着做 | **不派发**；原任务 `result.pending_resume` 挂「待续」，新有头会话开场 `GET /api/brain/handoffs/pending-resume` 能拉到，接上后 `POST /api/brain/handoffs/pending-resume/<task_id>/ack` 销账 |
-> | `dispatch_headless` | 无头派发：机器可以自己做完 | 自动建 queued 子任务挂同一条链（旧值 `task` 等同） |
-> | `decision` | 待主理人拍板 | 写 decisions 表 status=pending，链停在这里 |
-> | `note` | 备注/留痕 | 只留痕（旧值 `done` 等同；「完成，无下一步」恒为 note） |
->
-> 不标 kind 的后果：有头任务（/dev 有头会话都是）默认当 `resume_headed`，无头任务默认当 `note`。
-> 写入 API 会在响应 `handoff_next_steps.coerced` 里列出每条被当成了什么，**看到 unrecognized 要改正重写**。
-
-用 python3 按协议双写（TASK_ID 从 .dev-mode 拿；内容由你根据本次 PR 实际情况填写，禁止套空话）：
-
-```python
-# python3 - <<'EOF' 形式执行；镜像目录 = <主仓>/docs/handoffs/
-import json, subprocess, datetime, os
-h = {
-  "schema_version": 1,
-  "task_id": TASK_ID,                # .dev-mode 的 task_id
-  "initiative_id": None, "journey_id": JOURNEY_ID_OR_NONE,
-  "title": PR_TITLE, "verdict": "PASS",   # 未合并被关/放弃 → FAIL，同样必须写
-  "done": [...],                     # 本次真正交付了什么（面向下一个大脑，不是给人客套）
-  "not_done": [...],                 # 显式声明范围外/遗留（没有写 []）
-  "next_steps": [                    # 每条带 kind；没有下一步 → [{"kind":"note","title":"完成，无下一步"}]
-    {"kind": "resume_headed", "title": "...", "detail": "有头会话接手要知道的上下文"},
-    {"kind": "dispatch_headless", "title": "...", "detail": "...", "task_type": "dev", "change_kind": "bugfix"},  # 改代码才带 change_kind（new_capability|capability_change|bugfix|parameter_only）
-    {"kind": "decision", "title": "要主理人拍板的问题", "detail": "选项与影响"},
-    {"kind": "note", "title": "..."},
-  ],
-  "data_sources": [...],             # 下一个大脑要加载的文件/表/键
-  "decision_refs": [...], 
-  "artifacts": {"pr_urls": [PR_URL], "sprint_dir": None, "branch": BRANCH, "docs": []},
-  "created_at": datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z'),
-}
-# 走 Brain API（生产 Brain 在 us-vps，本机 5221 直达）：PATCH 补写 result.handoff 会触发接棒
-# （dispatch_headless 建子任务 / decision 建待拍板 / resume_headed 挂待续）。不要再 psql 直写本地库。
-import urllib.request
-req = urllib.request.Request(f"http://localhost:5221/api/brain/tasks/{h['task_id']}", method='PATCH',
-  data=json.dumps({"result": {"handoff": h}}, ensure_ascii=False).encode(), headers={'Content-Type': 'application/json'})
-resp = json.load(urllib.request.urlopen(req, timeout=15))
-fb = resp.get('handoff_next_steps') or {}
-print('handoff 已写；各条 kind =', fb.get('kinds'), '；被改判 =', fb.get('coerced'), '；接棒 =', resp.get('relay'))
-if fb.get('unrecognized'): raise SystemExit(f"next_steps 有认不出的 kind，改正后重写: {fb['unrecognized']}")
-# 镜像 markdown：格式照 handoff.js renderHandoffMarkdown（# Handoff：标题 + 完成/没完成/下一步/数据源/决策引用/产物指针）
-# 文件名 docs/handoffs/<YYYYMMDDHHmm>-<task_id前8>.md
-EOF
-```
-
-要求：
-1. **PASS/FAIL 都写**——PR 被关闭/放弃也要 FAIL handoff，说明为什么
-2. TASK_ID 缺失（.dev-mode 无 task_id）→ 跳过 DB 写，只写 docs/handoffs/ 镜像并在文件里注明 task_id=unknown
-3. 写完 handoff 才算本 PR 真正收尾；多 PR 场景每个 PR 各写各的
-```
+Step 5 把终态 handoff 写入 `tasks.result.handoff`。有具体交接内容时保留已读回的 verdict，
+填写实际产物、完成项、遗留项和接续说明。任何接续由授权范围决定。每条 `next_steps` 都填明确
+`kind`，有头续接用 `resume_headed`，可独立派发用 `dispatch_headless`，待拍板用
+`decision`，只留痕用 `note`。无下一步写 `{"kind":"note","title":"完成，无下一步"}`。
+交付已要求交接镜像时，沿用 `handoff.js` 的 Markdown 格式。
 
 ### Step 5.6: 自杀式 tmux 关窗（全部 PR 都收尾完之后，真正最后一步）
 
 > **背景**：有头派发的 tmux 会话跑完任务（handoff 写好 + Brain task status=completed）后不会自己关掉所在的 tmux 窗口，全靠控制会话手动 `send-keys /exit` + `tmux kill-session` 才能收尾。2026-07-08/09 派发的 T2/T3/T4 三个任务就因为控制会话没盯到底，空转了两天没人关。
 >
-> 只在**所有活跃 PR 都已 MERGED/CLOSED、Step 5.5 handoff 全部写完**之后执行一次，绝不能在轮询循环中途触发——杀早了会把还没收尾完的会话一起带走。
+> 只在**所有关联 Task 都已读回 completed 或 failed**之后执行一次，绝不能在轮询循环中途触发——杀早了会把还没收尾完的会话一起带走。
 
 ```bash
 if [ -n "$TMUX" ]; then
@@ -431,4 +388,4 @@ fi
 
 ## 完成标志
 
-所有活跃 PR 均为 MERGED 或 CLOSED，worktree 已清理，Brain 已回写，**每个 PR 的 handoff 已写（tasks.result.handoff + docs/handoffs/ 镜像）**，且已尝试自杀 tmux 会话（Step 5.6，非 tmux 环境视为已满足）。
+所有关联 Task 的 PR 终态和 handoff 已读回，完成或失败的候选工作树已清理。仍有发布验收项目的 Task 保留进行中和工作树，完成验收后直接回到 Step 5。

@@ -16,6 +16,15 @@ import urllib.request
 import uuid
 
 
+SKILL_VERSION = '17.1.1'
+STAGE_KEY = 'coding_pathway_stage_verification'
+FULL_KEY = 'coding_pathway_verification'
+REVISION = re.compile(r'[0-9a-f]{40}')
+DIGEST = re.compile(r'[0-9a-f]{64}')
+REPO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+PR_NUMBER = re.compile(r'[1-9][0-9]*')
+
+
 class Unknown(Exception):
     pass
 
@@ -33,7 +42,7 @@ def loaded_source(value):
     parts = skill.read_text(encoding='utf-8').split('---', 2)
     if (len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.1.0']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != [SKILL_VERSION]):
         raise Unknown('实际Skill身份或版本不符')
 
 
@@ -73,12 +82,20 @@ def brain_client(base):
     return request
 
 
-def validate_evidence(items):
+def has_text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def evidence_item(item):
     required = {'path', 'sha256', 'command', 'result'}
+    return (isinstance(item, dict) and required.issubset(item)
+            and all(has_text(item[key]) for key in required)
+            and DIGEST.fullmatch(item['sha256'].lower()) is not None)
+
+
+def validate_evidence(items):
     for item in items:
-        if (not required.issubset(item)
-                or any(not isinstance(item[key], str) or not item[key].strip() for key in required)
-                or not re.fullmatch(r'[0-9a-fA-F]{64}', item['sha256'])):
+        if not evidence_item(item):
             raise Unknown('证据必须有location/hash/真实command与result')
         location = item['path']
         if location.startswith('https://'):
@@ -100,38 +117,135 @@ def validate_evidence(items):
             raise Unknown('本地产物实际SHA256不符')
 
 
+def distinct_keys(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise Unknown('证据JSON有重复键')
+    return value
 
-def coding_verification(task, report, candidate):
+
+def facts_report(value):
+    path = Path(value)
+    if not path.is_absolute():
+        raise Unknown('事实证据文件必须绝对路径')
+    report = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=distinct_keys)
+    if (not isinstance(report, dict)
+            or set(report) not in ({'facts', 'evidence'}, {'facts', 'evidence', 'dod_evidence'})
+            or not isinstance(report['facts'], list) or not report['facts']
+            or not all(map(has_text, report['facts']))
+            or not isinstance(report['evidence'], list) or not report['evidence']):
+        raise Unknown('必须提供具体事实与证据引用')
+    validate_evidence(report['evidence'])
+    return report
+
+
+def coding_selection(task):
     selection = (task.get('result') or {}).get('coding_pathway_selection')
     if selection is None:
-        if 'dod_evidence' in report:
-            raise Unknown('验收证据缺少原任务的 Poteto PLAY')
         return None
     if not isinstance(selection, dict):
         raise Unknown('原任务的 Poteto PLAY 无效')
     playbook, revision = selection.get('playbook'), selection.get('source_revision')
     criteria = selection.get('acceptance')
     if (not isinstance(playbook, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', playbook)
-            or not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}', revision)
+            or not isinstance(revision, str) or not REVISION.fullmatch(revision)
+            or not has_text(selection.get('intent')) or not has_text(selection.get('actor'))
             or not isinstance(criteria, list) or not criteria
-            or any(not isinstance(value, str) or not value.strip() for value in criteria)):
+            or not all(map(has_text, criteria)) or len(set(criteria)) != len(criteria)):
         raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
+    return selection
 
+
+def verification_identity(task_id, selection, candidate):
+    return {'task_id': task_id, 'actor': candidate['actor'], 'playbook': selection['playbook'],
+            'source_revision': selection['source_revision'], 'head_sha': candidate['head_sha'],
+            'pr_url': candidate['pr_url']}
+
+
+def bound_evidence(report, criteria):
     bindings = report.get('dod_evidence')
-    if not isinstance(bindings, dict) or set(bindings) != set(criteria):
-        raise Unknown('证据必须覆盖原任务的每项 DoD')
+    if not isinstance(bindings, dict) or not bindings.keys() <= set(criteria):
+        raise Unknown('证据必须使用原 DoD 的验收原文作为键')
     artifacts = {item['sha256'].lower(): item for item in report['evidence']
                  if not item['path'].startswith('https://')}
     evidence = []
     for criterion in criteria:
+        if criterion not in bindings:
+            continue
         digest = bindings[criterion]
         if not isinstance(digest, str) or digest.lower() not in artifacts:
             raise Unknown('DoD 必须绑定已读回校验的本地验收产物')
         artifact = artifacts[digest.lower()]
         evidence.append({'criterion': criterion, 'ref': artifact['path'], 'sha256': digest.lower()})
-    return {'task_id': task['id'], 'actor': candidate['actor'], 'playbook': playbook,
-            'source_revision': revision, 'head_sha': candidate['head_sha'],
-            'pr_url': candidate['pr_url'], 'verdict': 'pass', 'evidence': evidence}
+    return evidence
+
+
+def verification_receipt(task_id, selection, candidate, evidence):
+    covered = {item['criterion'] for item in evidence}
+    return {**verification_identity(task_id, selection, candidate), 'stage': 'candidate',
+            'verdict': 'recorded', 'evidence': evidence,
+            'pending_criteria': [criterion for criterion in selection['acceptance'] if criterion not in covered]}
+
+
+def coding_verification(stage):
+    if stage['pending_criteria']:
+        raise Unknown('完整凭证必须覆盖原任务的每项 DoD')
+    return {**{key: stage[key] for key in (
+        'task_id', 'actor', 'playbook', 'source_revision', 'head_sha', 'pr_url', 'evidence')},
+        'verdict': 'pass'}
+
+
+def receipt_evidence(task_id, selection, candidate, receipt, *, staged=False):
+    """Match persisted evidence against the original DoD and candidate snapshot."""
+    if not isinstance(receipt, dict) or any(receipt.get(key) != value for key, value
+            in verification_identity(task_id, selection, candidate).items()):
+        return None
+    evidence = receipt.get('evidence')
+    if not isinstance(evidence, list):
+        return None
+    artifacts = {(item['path'], item['sha256'].lower()) for item in candidate.get('evidence', [])
+                 if evidence_item(item) and Path(item['path']).is_absolute()}
+    for item in evidence:
+        if (not isinstance(item, dict) or not has_text(item.get('criterion'))
+                or not has_text(item.get('ref')) or not has_text(item.get('sha256'))
+                or (item['ref'], item['sha256']) not in artifacts):
+            return None
+    covered = [item['criterion'] for item in evidence]
+    acceptance = selection['acceptance']
+    if staged:
+        if (receipt.get('stage') != 'candidate' or receipt.get('verdict') != 'recorded'
+                or covered != [criterion for criterion in acceptance if criterion in covered]
+                or receipt.get('pending_criteria') != [criterion for criterion in acceptance if criterion not in covered]):
+            return None
+    elif receipt.get('verdict') != 'pass' or covered != acceptance:
+        return None
+    return evidence
+
+
+def task_context(task, task_id, repo, actor):
+    if (task.get('id') != task_id or not isinstance(task.get('result'), (dict, type(None)))
+            or not isinstance(task.get('payload'), (dict, type(None)))):
+        raise Unknown('原Task身份无法确认')
+    claimed_by = task.get('claimed_by')
+    if claimed_by is not None and claimed_by != actor:
+        raise Unknown('候选执行者与原Task归属不符')
+    task_repo = (task.get('payload') or {}).get('repo')
+    if task_repo is not None and task_repo not in (repo, repo.split('/')[1]):
+        raise Unknown('候选仓库与原Task仓库不符')
+
+
+def candidate_evidence(existing, additional):
+    combined = list(existing)
+    for item in additional:
+        if item not in combined:
+            combined.append(item)
+    return combined
+
+
+def merge_bindings(criteria, existing, additional):
+    by_criterion = {item['criterion']: item for item in additional}
+    by_criterion.update({item['criterion']: item for item in existing})
+    return [by_criterion[criterion] for criterion in criteria if criterion in by_criterion]
 
 
 def main():
@@ -143,23 +257,13 @@ def main():
     loaded_source(args.loaded_skill)
     if str(uuid.UUID(args.task_id)) != args.task_id:
         raise Unknown('Task UUID不规范')
-    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', args.repo):
+    if not REPO.fullmatch(args.repo):
         raise Unknown('repo必须明确owner/repo')
-    if not re.fullmatch(r'[1-9][0-9]*', args.pr) or not re.fullmatch(r'[0-9a-f]{40}', args.head):
+    if not PR_NUMBER.fullmatch(args.pr) or not REVISION.fullmatch(args.head):
         raise Unknown('需要真实PR号及完整Git HEAD')
     if not args.actor.strip() or len(args.actor) > 200:
         raise Unknown('缺执行者actor')
-    facts_path = Path(args.facts_file)
-    if not facts_path.is_absolute():
-        raise Unknown('事实证据文件必须绝对路径')
-    evidence = json.loads(facts_path.read_text(encoding='utf-8'))
-    if (not isinstance(evidence, dict) or set(evidence) not in ({'facts', 'evidence'}, {'facts', 'evidence', 'dod_evidence'})
-            or not isinstance(evidence['facts'], list) or not evidence['facts']
-            or any(not isinstance(x, str) or not x.strip() for x in evidence['facts'])
-            or not isinstance(evidence['evidence'], list) or not evidence['evidence']
-            or any(not isinstance(x, dict) or not x for x in evidence['evidence'])):
-        raise Unknown('必须提供具体事实与证据引用')
-    validate_evidence(evidence['evidence'])
+    report = facts_report(args.facts_file)
     supplied_mode = Path(args.dev_mode)
     if not supplied_mode.is_absolute() or supplied_mode.is_symlink():
         raise Unknown('dev-mode必须是本仓绝对路径且不是文件软链')
@@ -179,27 +283,56 @@ def main():
     pr = json.loads(command(['gh', 'pr', 'view', args.pr, '--repo', args.repo,
         '--json', 'number,url,headRefOid,state']))
     url = 'https://github.com/' + args.repo + '/pull/' + args.pr
-    if (not isinstance(pr, dict) or pr.get('number') != int(args.pr) or pr.get('url') != url
+    if (not isinstance(pr, dict) or type(pr.get('number')) is not int
+            or pr['number'] != int(args.pr) or pr.get('url') != url
             or pr.get('headRefOid') != args.head or pr.get('state') != 'OPEN'):
         raise Unknown('PR身份/head不符或不是OPEN；由watchdog验终态')
     before = request(args.task_id)
-    if (before.get('id') != args.task_id or before.get('status') != 'in_progress'
-            or not isinstance(before.get('result'), (dict, type(None)))):
+    task_context(before, args.task_id, args.repo, args.actor)
+    if before.get('status') != 'in_progress':
         raise Unknown('Task身份/进行中状态无法确认')
+    previous = before.get('result') or {}
+    existing = previous.get('ship_candidate')
+    candidate_identity = {'task_id': args.task_id, 'repo': args.repo, 'actor': args.actor}
+    if existing is not None and (not isinstance(existing, dict)
+            or any(existing.get(key) != value for key, value in candidate_identity.items())
+            or not isinstance(existing.get('evidence'), list)):
+        raise Unknown('已有候选与原Task身份不符')
     candidate = {'schema_version': 1, 'stage': 'candidate', 'actor': args.actor,
         'task_id': args.task_id, 'repo': args.repo, 'pr_url': url, 'pr_number': int(args.pr),
         'head_sha': args.head, 'pr_state': 'OPEN', 'merged': False,
-        'facts': evidence['facts'], 'evidence': evidence['evidence'],
+        'facts': report['facts'], 'evidence': report['evidence'],
         'recorded_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    if existing and existing.get('head_sha') == args.head and existing.get('pr_url') == url:
+        candidate['evidence'] = candidate_evidence(existing['evidence'], report['evidence'])
     result_patch = {'ship_candidate': candidate}
-    verification = coding_verification(before, evidence, candidate)
-    if verification is not None:
-        result_patch['coding_pathway_verification'] = verification
+    selection = coding_selection(before)
+    if selection is not None:
+        criteria = selection['acceptance']
+        additions = bound_evidence(report, criteria)
+        old_stage = previous.get(STAGE_KEY)
+        known = receipt_evidence(args.task_id, selection, candidate, old_stage, staged=True)
+        if (known is None and isinstance(old_stage, dict) and old_stage.get('head_sha') == args.head
+                and old_stage.get('pr_url') == url):
+            raise Unknown('已有阶段凭证与同HEAD候选不符')
+        evidence = merge_bindings(criteria, known or [], additions)
+        stage = verification_receipt(args.task_id, selection, candidate, evidence)
+        # A complete receipt can accompany the existing stage without rewriting
+        # its pending items. Partial updates may add bindings to the same stage.
+        result_patch[STAGE_KEY] = old_stage if known is not None and not stage['pending_criteria'] else stage
+        if not stage['pending_criteria'] and receipt_evidence(
+                args.task_id, selection, candidate, previous.get(FULL_KEY)) is None:
+            result_patch[FULL_KEY] = coding_verification(stage)
+    elif 'dod_evidence' in report:
+        raise Unknown('验收证据缺少原任务的 Poteto PLAY')
     request(args.task_id, {'result': result_patch})
     after = request(args.task_id)
-    if (after.get('id') != args.task_id or after.get('status') != 'in_progress'
+    task_context(after, args.task_id, args.repo, args.actor)
+    if (after.get('status') != 'in_progress'
             or not isinstance(after.get('result'), dict)
-            or any(after['result'].get(key) != value for key, value in result_patch.items())):
+            or any(after['result'].get(key) != value for key, value in result_patch.items())
+            or after['result'].get('coding_pathway_selection') != selection
+            or (FULL_KEY not in result_patch and after['result'].get(FULL_KEY) != previous.get(FULL_KEY))):
         raise Unknown('候选回执读回不一致，不能报告交付')
     if mode.read_bytes() != mode_bytes:
         raise Unknown('dev-mode并发改变，未标候选done')

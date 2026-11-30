@@ -38,11 +38,19 @@ class CandidateReceiptTest(unittest.TestCase):
             commands = block.group(1)
             if watchdog:
                 shutil.copytree(ROOT / 'engine-pr-watchdog', release / 'engine-pr-watchdog')
-                skill = release / 'engine-pr-watchdog/SKILL.md'
+                installed_watchdog = loaded.parent / 'engine-pr-watchdog'
+                installed_watchdog.symlink_to(release / 'engine-pr-watchdog', target_is_directory=True)
+                skill = installed_watchdog / 'SKILL.md'
                 step = skill.read_text().split('## Step 5:', 1)[1].split('### Step 5.', 1)[0]
                 commands = step.split('```bash\n', 1)[1].split('```', 1)[0]
+                if mode == 'watchdog-escaped-ship-helper':
+                    outside = base / 'escaped-ship.py'
+                    outside.write_text("raise RuntimeError('escaped dependency executed')")
+                    helper = release / 'engine-ship/scripts/record-candidate.py'
+                    helper.unlink()
+                    helper.symlink_to(outside)
             if mode == 'wrong-version':
-                (release / 'engine-ship/SKILL.md').write_text(text.replace('version: 17.1.0', 'version: 0.0.0'))
+                (release / 'engine-ship/SKILL.md').write_text(re.sub(r'^version: .*$', 'version: 0.0.0', text, flags=re.M))
             if mode == 'missing-helper':
                 (release / 'engine-ship/scripts/record-candidate.py').unlink()
             if mode == 'escaped-helper':
@@ -89,16 +97,19 @@ with (p/'calls').open('a') as f:f.write(json.dumps(['gh']+sys.argv[1:])+'\\n')
 if m=='gh-error':sys.exit(1)
 if m=='bad-pr-json':print('{broken');sys.exit(0)
 if m.startswith('watchdog-'):
-    state='CLOSED' if m=='watchdog-closed' else 'MERGED'
+    state='CLOSED' if m.startswith('watchdog-closed') else 'MERGED'
+    if m=='watchdog-github-unavailable': sys.exit(1)
+    if m=='watchdog-still-open': state='OPEN'
     if '--jq' in sys.argv: print(state)
     else: print(json.dumps({'number':7,'url':'https://github.com/perfectuser21/cecelia/pull/7',
-          'headRefOid':('c' if m=='watchdog-wrong-head' else 'a')*40,'state':state,'mergeCommit':{'oid':'d'*40}}))
+          'headRefOid':('c' if m.endswith('wrong-head') else 'a')*40,'state':state,
+          'mergeCommit':{'oid':'d'*40} if state=='MERGED' else None}))
     sys.exit(0)
 print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=='wrong-repo' else 'https://github.com/perfectuser21/cecelia/pull/7'),'headRefOid':('c'*40 if m=='wrong-head' else 'a'*40),'state':{'closed':'CLOSED','merged':'MERGED','unknown':'UNKNOWN'}.get(m,'OPEN')}))
 """)
             gh.chmod(0o755)
             git = bindir / 'git'
-            git.write_text("#!/bin/sh\ncase \"$*\" in 'rev-parse HEAD') printf '%s\\n' '"+HEAD+"';; 'status --porcelain') exit 0;; *'worktree remove'*) echo worktree-remove >> \"$OWNED_FIXTURE/calls\";; *) exit 91;; esac\n")
+            git.write_text("#!/bin/sh\ncase \"$*\" in *'rev-parse HEAD') printf '%s\\n' '"+HEAD+"';; 'status --porcelain') exit 0;; *'worktree remove'*) echo worktree-remove >> \"$OWNED_FIXTURE/calls\";; *) exit 91;; esac\n")
             git.chmod(0o755)
             curl = bindir / 'curl'
             curl.write_text("""#!/usr/bin/env python3
@@ -118,8 +129,9 @@ sys.exit(0)
                     'actor': ACTOR, 'acceptance': ['原回归通过'],
                 }
             criteria = current['result'].get('coding_pathway_selection', {}).get('acceptance')
-            if mode in ('poteto-partial', 'poteto-preserve-full', 'watchdog-pending',
-                        'watchdog-partial-pass', 'watchdog-late-evidence'):
+            if mode in ('poteto-partial', 'poteto-preserve-full', 'poteto-full-after-stage', 'poteto-stage-after-empty',
+                        'watchdog-pending', 'watchdog-partial-pass', 'watchdog-late-evidence',
+                        'watchdog-invalid-late-evidence'):
                 criteria.append(POST_MERGE)
             if mode == 'poteto-duplicate-criterion':
                 criteria.append(criteria[0])
@@ -137,6 +149,17 @@ sys.exit(0)
                 ]}
                 current['result']['coding_pathway_verification'] = original
                 current['_expected_full'] = copy.deepcopy(original)
+            if mode == 'poteto-full-after-stage':
+                current['result']['coding_pathway_stage_verification'] = {
+                    **proof, 'stage': 'candidate', 'verdict': 'recorded', 'pending_criteria': [POST_MERGE],
+                }
+                report['dod_evidence'][POST_MERGE] = item['sha256']
+                facts.write_text(json.dumps(report))
+            if mode == 'poteto-stage-after-empty':
+                current['result']['coding_pathway_stage_verification'] = {
+                    **proof, 'stage': 'candidate', 'verdict': 'recorded',
+                    'evidence': [], 'pending_criteria': list(criteria),
+                }
             if watchdog:
                 mode_file.write_text('task_id: '+TASK+'\nstep_4_ship: done\n')
                 current['result']['ship_candidate'] = {
@@ -144,20 +167,26 @@ sys.exit(0)
                     'repo': REPO, 'pr_url': URL, 'pr_number': 7, 'head_sha': HEAD, 'pr_state': 'OPEN',
                     'merged': False, 'facts': report['facts'], 'evidence': report['evidence'],
                 }
-                if mode in ('watchdog-pending', 'watchdog-partial-pass', 'watchdog-late-evidence'):
+                if mode in ('watchdog-pending', 'watchdog-partial-pass', 'watchdog-late-evidence',
+                            'watchdog-invalid-late-evidence'):
                     current['result']['coding_pathway_stage_verification'] = {
                         **proof, 'stage': 'candidate', 'verdict': 'recorded', 'pending_criteria': [POST_MERGE],
                     }
-                if mode in ('watchdog-complete', 'watchdog-partial-pass'):
+                if mode in ('watchdog-complete', 'watchdog-partial-pass', 'watchdog-readback-mismatch',
+                            'watchdog-stale-full'):
                     current['result']['coding_pathway_verification'] = {**proof, 'verdict': 'pass'}
-                if mode == 'watchdog-wrong-task':
+                if mode == 'watchdog-stale-full':
+                    current['result']['coding_pathway_verification']['head_sha'] = 'c' * 40
+                if mode.endswith('wrong-task'):
                     current['result']['ship_candidate']['task_id'] = '22222222-2222-4222-8222-222222222222'
-                if mode == 'watchdog-late-evidence':
+                if mode in ('watchdog-late-evidence', 'watchdog-invalid-late-evidence'):
                     final_artifact = base / 'owned-publish-receipt.json'
                     final_artifact.write_text('{"readback":"verified mock deployment"}\n')
                     final_item = {'path': str(final_artifact),
                         'sha256': hashlib.sha256(final_artifact.read_bytes()).hexdigest(),
                         'command': 'verify-fixture-deployment', 'result': 'readback verified'}
+                    if mode == 'watchdog-invalid-late-evidence':
+                        final_artifact.write_text('tampered after hashing')
                     facts.write_text(json.dumps({'facts': ['后置验收真实读回'], 'evidence': [final_item],
                                                  'dod_evidence': {POST_MERGE: final_item['sha256']}}))
             trace = []
@@ -178,6 +207,8 @@ sys.exit(0)
                     if mode == 'wrong-task': out['id'] = 'bad'
                     if mode == 'terminal-task': out['status'] = 'completed'
                     if mode == 'readback-mismatch' and len(trace) > 1: out['result']['ship_candidate']['head_sha'] = 'c' * 40
+                    if mode == 'watchdog-readback-mismatch' and len(trace) > 1:
+                        out['result']['ship_terminal']['merge_sha'] = 'c' * 40
                     self.send_json(out)
                 def do_PATCH(self):
                     body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -206,7 +237,7 @@ sys.exit(0)
                             'PR_NUMBER': '7', 'REPO': REPO, 'WORKTREE_PATH': str(base),
                             'DEV_MODE_FILE': str(mode_file), 'LOADED_SKILL_MD': str(skill),
                             'BRAIN_URL': replacements['<Brain API根地址>'],
-                            'WATCHDOG_FACTS_FILE': str(facts) if mode == 'watchdog-late-evidence' else '',
+                            'WATCHDOG_FACTS_FILE': str(facts) if mode.endswith('late-evidence') else '',
                         }.items()) + '\n' + commands)
                 poison = base / 'engine-ship/scripts'
                 poison.mkdir(parents=True)
@@ -275,6 +306,22 @@ sys.exit(0)
         self.assertEqual(recorded['pending_criteria'], ['原回归通过'])
         self.assertNotIn('coding_pathway_verification', trace[1]['body']['result'])
 
+    def test_full_evidence_on_the_same_head_preserves_the_partial_stage(self):
+        result, _, state, _ = self.run_entry('poteto-full-after-stage')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['result']['coding_pathway_stage_verification']['pending_criteria'], [POST_MERGE])
+        self.assertEqual(state['result']['coding_pathway_verification']['verdict'], 'pass')
+        self.assertEqual([row['criterion'] for row in state['result']['coding_pathway_verification']['evidence']],
+                         ['原回归通过', POST_MERGE])
+
+    def test_same_head_can_add_first_verified_criterion_to_an_empty_stage(self):
+        result, _, state, _ = self.run_entry('poteto-stage-after-empty')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        recorded = state['result']['coding_pathway_stage_verification']
+        self.assertEqual(recorded['pending_criteria'], [POST_MERGE])
+        self.assertEqual([row['criterion'] for row in recorded['evidence']], ['原回归通过'])
+        self.assertNotIn('coding_pathway_verification', state['result'])
+
     def test_invalid_or_unverified_dod_cannot_write_a_poteto_receipt(self):
         for mode in ('poteto-missing-dod', 'poteto-wrong-dod', 'poteto-https-only',
                      'poteto-unbound-dod', 'poteto-duplicate-binding', 'poteto-duplicate-criterion',
@@ -299,13 +346,35 @@ sys.exit(0)
                 self.assertNotIn('worktree-remove', calls)
 
     def test_watchdog_requires_the_original_task_and_exact_github_head(self):
-        for mode in ('watchdog-wrong-task', 'watchdog-wrong-head'):
+        for mode in ('watchdog-wrong-task', 'watchdog-wrong-head', 'watchdog-closed-wrong-task',
+                     'watchdog-closed-wrong-head', 'watchdog-still-open',
+                     'watchdog-github-unavailable', 'watchdog-invalid-late-evidence'):
             with self.subTest(mode=mode):
                 result, trace, _, calls = self.run_entry(mode, watchdog=True)
                 self.assertEqual(result.returncode, 12, result.stdout)
                 self.assertFalse(any(entry['method'] == 'PATCH' for entry in trace))
                 self.assertNotIn('worktree-remove', calls)
                 self.assertNotIn('forbidden-curl', calls)
+
+    def test_watchdog_fails_before_external_boundaries_on_escaped_dependency(self):
+        result, trace, _, calls = self.run_entry('watchdog-escaped-ship-helper', watchdog=True)
+        self.assertEqual(result.returncode, 12, result.stdout)
+        self.assertEqual(trace, [])
+        self.assertEqual(calls, '')
+
+    def test_watchdog_never_uses_a_full_proof_for_an_earlier_head(self):
+        result, trace, state, calls = self.run_entry('watchdog-stale-full', watchdog=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('status', trace[1]['body'])
+        self.assertEqual(state['status'], 'in_progress')
+        self.assertEqual(state['result']['ship_terminal']['pending_criteria'], ['原回归通过'])
+        self.assertNotIn('worktree-remove', calls)
+
+    def test_watchdog_never_cleans_before_exact_terminal_readback(self):
+        result, trace, _, calls = self.run_entry('watchdog-readback-mismatch', watchdog=True)
+        self.assertEqual(result.returncode, 12, result.stdout)
+        self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+        self.assertNotIn('worktree-remove', calls)
 
     def test_watchdog_records_full_completion_or_closed_failure(self):
         for mode, status, verdict in (('watchdog-complete', 'completed', 'PASS'),

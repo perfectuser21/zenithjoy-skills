@@ -1,9 +1,11 @@
 ---
 name: engine-ship
-version: 17.1.0
-updated: 2026-11-04
+version: 17.1.1
+updated: 2026-11-29
 description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
 trigger: Superpowers finishing-a-development-branch 创建PR后，按 /dev 接力进入
+changelog:
+  - "17.1.1: 候选凭证记录已经验证的 DoD 子集和待验项目，完整凭证仍要求覆盖原任务所有 DoD。"
 ---
 
 所有输出使用简体中文。Task 是事件真身；知识按 Notion 知识库归位，PR 不是已合并交付。
@@ -31,7 +33,15 @@ Task UUID、owner/repo、PR 号、完整 40 位 Git HEAD、执行者与可读回
 `command` / `result` 填真实执行命令及结果，helper 不会执行所填命令；不要放凭据或原始日志。
 未知项明确写未证，不能把模型/设备/生产效果填成已经验证。
 
-Poteto 开发任务在同一 JSON 里提供 `dod_evidence`。键是原任务中每一项 DoD 的原文，值是本次实际执行产生、已读回的本地产物 SHA256，须出现在 `evidence` 中。仅有远端引用时，先按该验收项的工具取得真实产物。helper 把证据、原 Task、PLAY 版本、PR 和本次 HEAD 绑定并写回。GitHub 合并与生产效果仍按本次发布验收。
+Poteto 开发任务在同一 JSON 里提供 `dod_evidence`。键是本次已验收的原 DoD 原文，值是
+实际执行产生且已读回的本地产物 SHA256，须出现在 `evidence` 中。仅登记事实时可以传 `{}`，
+合并门至少要求一项有效候选验收。HTTPS 引用可以作为候选事实，仅在取到本地产物并核验后才能
+绑定到 DoD。
+
+helper 将本次 Task、actor、PLAY 版本、PR 和完整 HEAD 绑定到
+`result.coding_pathway_stage_verification`，记录已验收证据及按原 DoD 顺序排列的
+`pending_criteria`。同 PR 和 HEAD 可追加新核验的验收项，保留已有绑定。全量 DoD 均有真实证据
+时，另写 `result.coding_pathway_verification`。需要合并后验收时，把待验项目交 watchdog 的 Step 5。
 
 
 从**本次实际加载**的 Skill 上下文填写 `LOADED_SKILL_MD`；不猜 Claude/Codex 专属变量，
@@ -53,7 +63,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.1.0']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.1.1']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -77,7 +87,8 @@ python3 "$SHIP_HELPER" \
 正常 Brain 根地址为 `http://localhost:5221`；该端口是生产 Brain 账本代理，仅交付本 Task
 候选事件，不当测试服务。回归只使用本人隔离的 loopback HTTP 端口，不调用真实业务或通知。
 
-helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态、进行中的 Task 身份，
+helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态和进行中的原 Task 身份，
+已认领 Task 的 actor 必须等于其当前执行者归属。
 写入 `result.ship_candidate` 和已验证的 Poteto 凭证，随后 GET 精确读回。不会发送 Task status、generator_done、
 终态 verdict 或 merged=true；因此不会把 PR 尚未合并写成 completed/PASS。
 
@@ -87,7 +98,7 @@ helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态�
 
 ## 3. 接力到真实终态
 
-候选回执读回后立即调用 `engine-pr-watchdog`。它负责当前 PR 的 CI 轮询、失败修复、合并状态
+候选回执读回后立即调用与本 Skill 同一中心 release 的 `engine-pr-watchdog`。它负责当前 PR 的 CI 轮询、失败修复、合并状态
 确认与 Task 终态 handoff；未知不能当绿，CLOSED 未合并不能写 PASS。
 
 helper 在 Task 候选回执精确读回后，才把当前工作树中同 Task 的 `step_4_ship` 标为 done。
