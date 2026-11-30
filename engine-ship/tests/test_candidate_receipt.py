@@ -131,7 +131,7 @@ sys.exit(0)
             criteria = current['result'].get('coding_pathway_selection', {}).get('acceptance')
             if mode in ('poteto-partial', 'poteto-preserve-full', 'poteto-full-after-stage', 'poteto-stage-after-empty',
                         'watchdog-pending', 'watchdog-partial-pass', 'watchdog-late-evidence',
-                        'watchdog-invalid-late-evidence'):
+                        'watchdog-invalid-late-evidence', 'watchdog-webhook-after-proof'):
                 criteria.append(POST_MERGE)
             if mode == 'poteto-duplicate-criterion':
                 criteria.append(criteria[0])
@@ -168,18 +168,44 @@ sys.exit(0)
                     'merged': False, 'facts': report['facts'], 'evidence': report['evidence'],
                 }
                 if mode in ('watchdog-pending', 'watchdog-partial-pass', 'watchdog-late-evidence',
-                            'watchdog-invalid-late-evidence'):
+                            'watchdog-invalid-late-evidence', 'watchdog-webhook-after-proof'):
                     current['result']['coding_pathway_stage_verification'] = {
                         **proof, 'stage': 'candidate', 'verdict': 'recorded', 'pending_criteria': [POST_MERGE],
                     }
                 if mode in ('watchdog-complete', 'watchdog-partial-pass', 'watchdog-readback-mismatch',
-                            'watchdog-stale-full'):
+                            'watchdog-stale-full', 'watchdog-webhook-completed',
+                            'watchdog-conflicting-terminal', 'watchdog-conflicting-handoff'):
                     current['result']['coding_pathway_verification'] = {**proof, 'verdict': 'pass'}
+                if mode in ('watchdog-webhook-completed', 'watchdog-conflicting-terminal',
+                            'watchdog-conflicting-handoff'):
+                    current['status'] = 'completed'
+                    current['result']['handoff'] = {
+                        'schema_version': 1, 'task_id': TASK,
+                        'verdict': 'FAIL' if mode == 'watchdog-conflicting-handoff' else 'PASS',
+                        'title': 'webhook 保留的交接内容', 'artifacts': {'pr_urls': [URL]},
+                    }
+                if mode == 'watchdog-conflicting-terminal':
+                    current['result']['ship_terminal'] = {'head_sha': 'c' * 40}
+                if mode == 'watchdog-webhook-after-proof':
+                    current['result']['ship_terminal'] = {
+                        'schema_version': 1, 'task_id': TASK, 'actor': ACTOR, 'repo': REPO,
+                        'pr_url': URL, 'pr_number': 7, 'head_sha': HEAD, 'pr_state': 'MERGED',
+                        'merge_sha': 'd' * 40, 'pending_criteria': [POST_MERGE],
+                    }
+                if mode.startswith('watchdog-no-selection-'):
+                    current['result'].pop('coding_pathway_selection')
+                    current['task_type'] = mode.removeprefix('watchdog-no-selection-')
+                    if current['task_type'] == 'research-coding-intent':
+                        current['task_type'] = 'research'
+                        current['payload']['work_kind'] = 'coding_mutation'
+                    if current['task_type'] == 'missing':
+                        current.pop('task_type')
                 if mode == 'watchdog-stale-full':
                     current['result']['coding_pathway_verification']['head_sha'] = 'c' * 40
                 if mode.endswith('wrong-task'):
                     current['result']['ship_candidate']['task_id'] = '22222222-2222-4222-8222-222222222222'
-                if mode in ('watchdog-late-evidence', 'watchdog-invalid-late-evidence'):
+                if mode in ('watchdog-late-evidence', 'watchdog-invalid-late-evidence',
+                            'watchdog-webhook-after-proof'):
                     final_artifact = base / 'owned-publish-receipt.json'
                     final_artifact.write_text('{"readback":"verified mock deployment"}\n')
                     final_item = {'path': str(final_artifact),
@@ -217,6 +243,8 @@ sys.exit(0)
                     current['result'].update(body.get('result', {}))
                     if 'status' in body:
                         current['status'] = body['status']
+                    if mode == 'watchdog-webhook-after-proof' and 'coding_pathway_verification' in body['result']:
+                        current['status'] = 'completed'
                     self.send_json(current)
             server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -237,7 +265,8 @@ sys.exit(0)
                             'PR_NUMBER': '7', 'REPO': REPO, 'WORKTREE_PATH': str(base),
                             'DEV_MODE_FILE': str(mode_file), 'LOADED_SKILL_MD': str(skill),
                             'BRAIN_URL': replacements['<Brain API根地址>'],
-                            'WATCHDOG_FACTS_FILE': str(facts) if mode.endswith('late-evidence') else '',
+                            'WATCHDOG_FACTS_FILE': str(facts) if (
+                                mode.endswith('late-evidence') or mode == 'watchdog-webhook-after-proof') else '',
                         }.items()) + '\n' + commands)
                 poison = base / 'engine-ship/scripts'
                 poison.mkdir(parents=True)
@@ -402,6 +431,49 @@ sys.exit(0)
                          ['原回归通过', POST_MERGE])
         self.assertEqual(trace[3]['body']['status'], 'completed')
         self.assertIn('worktree-remove', calls)
+
+    def test_watchdog_records_terminal_only_when_webhook_already_completed(self):
+        result, trace, state, calls = self.run_entry('watchdog-webhook-completed', watchdog=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+        self.assertEqual(set(trace[1]['body']), {'result'})
+        self.assertEqual(set(trace[1]['body']['result']), {'ship_terminal'})
+        self.assertEqual(state['result']['handoff']['title'], 'webhook 保留的交接内容')
+        self.assertEqual(state['status'], 'completed')
+        self.assertIn('worktree-remove', calls)
+
+    def test_watchdog_finishes_if_webhook_completes_after_recording_late_evidence(self):
+        result, trace, state, calls = self.run_entry('watchdog-webhook-after-proof', watchdog=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET', 'PATCH', 'GET'])
+        self.assertEqual(set(trace[3]['body']), {'result'})
+        self.assertEqual(state['result']['ship_terminal']['pending_criteria'], [])
+        self.assertEqual(state['result']['handoff']['verdict'], 'PASS')
+        self.assertEqual(state['status'], 'completed')
+        self.assertIn('worktree-remove', calls)
+
+    def test_watchdog_never_replaces_conflicting_receipts_on_a_completed_task(self):
+        for mode in ('watchdog-conflicting-handoff', 'watchdog-conflicting-terminal'):
+            with self.subTest(mode=mode):
+                result, trace, _, calls = self.run_entry(mode, watchdog=True)
+                self.assertEqual(result.returncode, 12, result.stdout)
+                self.assertEqual([entry['method'] for entry in trace], ['GET'])
+                self.assertNotIn('worktree-remove', calls)
+
+    def test_watchdog_no_selection_completes_only_an_explicit_legacy_non_coding_type(self):
+        for kind in ('research', 'dev', 'codex_dev', 'initiative_execute', 'pipeline_rescue',
+                     'research-coding-intent', 'missing', 'unregistered'):
+            with self.subTest(kind=kind):
+                result, trace, state, calls = self.run_entry('watchdog-no-selection-' + kind, watchdog=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if kind == 'research':
+                    self.assertEqual(state['status'], 'completed')
+                    self.assertEqual(state['result']['handoff']['verdict'], 'PASS')
+                    self.assertIn('worktree-remove', calls)
+                else:
+                    self.assertEqual(state['status'], 'in_progress')
+                    self.assertNotIn('status', trace[1]['body'])
+                    self.assertNotIn('worktree-remove', calls)
 
     def test_unknown_or_terminal_pr_never_writes_candidate(self):
         for mode in ['gh-error','bad-pr-json','wrong-head','wrong-repo','closed','merged','unknown']:
