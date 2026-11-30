@@ -1,5 +1,6 @@
 """真实 ci-poll 与 watchdog 命令块回归；仅替换外部 gh/sleep。"""
 import json
+import re
 import os
 import shlex
 import shutil
@@ -99,7 +100,7 @@ print(row if isinstance(row, str) else json.dumps(row))
                     shutil.copyfile(skill / 'SKILL.md', installed / 'SKILL.md')
                 elif loaded_path in ('stale_skill', 'wrong_identity'):
                     source = (skill / 'SKILL.md').read_text()
-                    source = source.replace('version: 3.5.4', 'version: 3.5.3') if loaded_path == 'stale_skill' else source.replace('name: engine-pr-watchdog', 'name: different-skill')
+                    source = re.sub(r'^version: .+$', 'version: 0.0.0', source, flags=re.M) if loaded_path == 'stale_skill' else source.replace('name: engine-pr-watchdog', 'name: different-skill')
                     (skill / 'SKILL.md').write_text(source)
                 elif loaded_path == 'escaped_script':
                     runtime = release / 'scripts/ci-poll.sh'
