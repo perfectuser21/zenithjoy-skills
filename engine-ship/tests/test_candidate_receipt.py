@@ -23,7 +23,7 @@ POST_MERGE = '镜像与发布验收'
 
 
 class CandidateReceiptTest(unittest.TestCase):
-    def run_entry(self, mode='ok', *, watchdog=False):
+    def run_entry(self, mode='ok', *, watchdog=False, legacy_selection=False, rewritten_readback=False):
         with tempfile.TemporaryDirectory(prefix='engine-ship-owned-') as tmp:
             base = Path(tmp)
             release = base / 'fixed release'
@@ -219,6 +219,11 @@ sys.exit(0)
                         final_artifact.write_text('tampered after hashing')
                     facts.write_text(json.dumps({'facts': ['后置验收真实读回'], 'evidence': [final_item],
                                                  'dod_evidence': {POST_MERGE: final_item['sha256']}}))
+            aliases = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
+            if legacy_selection:
+                selection = current['result']['coding_pathway_selection']
+                for canonical, legacy in aliases.items():
+                    selection[legacy] = selection.pop(canonical)
             trace = []
             class Handler(http.server.BaseHTTPRequestHandler):
                 def log_message(self, *_args):
@@ -234,6 +239,10 @@ sys.exit(0)
                     if mode == 'bad-task-json':
                         self.send_response(200); self.end_headers(); self.wfile.write(b'{broken'); return
                     out = copy.deepcopy(current)
+                    if rewritten_readback and len(trace) > 1:
+                        selection = out['result']['coding_pathway_selection']
+                        for canonical, legacy in aliases.items():
+                            selection[canonical] = selection.pop(legacy)
                     if mode == 'wrong-task': out['id'] = 'bad'
                     if mode == 'terminal-task': out['status'] = 'completed'
                     if mode in ('readback-mismatch', 'poteto-readback-mismatch') and len(trace) > 1: out['result']['ship_candidate']['head_sha'] = 'c' * 40
@@ -355,6 +364,41 @@ sys.exit(0)
         self.assertNotIn('coding_pathway_verification', trace[1]['body']['result'])
         self.assertEqual(state['status'], 'in_progress')
         self.assertIn('step_4_ship: done', state['_owned_marker'])
+
+    def test_frozen_legacy_fields_keep_stage_and_terminal_receipts_distinct(self):
+        for mode, watchdog in [('poteto-partial', False), ('watchdog-pending', True), ('watchdog-late-evidence', True)]:
+            with self.subTest(mode=mode):
+                result, trace, state, calls = self.run_entry(mode, watchdog=watchdog, legacy_selection=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                stored = state['result']
+                self.assertEqual(stored['coding_pathway_selection'], {
+                    'play': 'bug-fix', 'upstream_sha': 'b' * 40, 'actor': ACTOR, 'intent': '修复回归',
+                    'dod': ['原回归通过', POST_MERGE],
+                })
+                for request in trace:
+                    if request['method'] == 'PATCH':
+                        self.assertNotIn('coding_pathway_selection', request['body']['result'])
+                self.assertEqual(stored['coding_pathway_stage_verification']['pending_criteria'], [POST_MERGE])
+                if mode == 'watchdog-late-evidence':
+                    self.assertEqual(state['status'], 'completed')
+                    self.assertEqual(stored['coding_pathway_verification']['playbook'], 'bug-fix')
+                    self.assertEqual(stored['coding_pathway_verification']['source_revision'], 'b' * 40)
+                    self.assertIn('worktree-remove', calls)
+                else:
+                    self.assertEqual(state['status'], 'in_progress')
+                    self.assertNotIn('coding_pathway_verification', stored)
+                    self.assertNotIn('worktree-remove', calls)
+
+    def test_equivalent_rewrite_of_frozen_fields_fails_readback(self):
+        for mode, watchdog in [('poteto-partial', False), ('watchdog-late-evidence', True)]:
+            with self.subTest(mode=mode):
+                result, trace, state, calls = self.run_entry(mode, watchdog=watchdog,
+                    legacy_selection=True, rewritten_readback=True)
+                self.assertEqual(result.returncode, 12, result.stderr)
+                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+                self.assertEqual(state['status'], 'in_progress')
+                self.assertNotIn('worktree-remove', calls)
+                self.assertNotIn('"workflow", "run"', calls)
 
     def test_partial_candidate_preserves_existing_full_proof(self):
         result, trace, state, _ = self.run_entry('poteto-preserve-full')
