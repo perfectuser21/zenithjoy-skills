@@ -186,7 +186,7 @@
           "name": "wf-douyin_comment_scoring",
           "execution_directory": "services/phone-adb-controller/commander/skills/wf-douyin_comment_scoring",
           "status": "business-compatibility",
-          "sha256": "08a6b5564113fdc5aae741c9342a0aae7f3659b496bc2ec8d07b14592b4541af"
+          "sha256": "29a872bb7cece74f0ab9f4961e82c98634077100e937f4ceabcbf8bc4f9dd875"
         },
         {
           "path": "services/phone-adb-controller/commander/skills/wf-douyin_lead_outreach/SKILL.md",
@@ -243,7 +243,7 @@
           "name": "douyin-leadgen-103",
           "execution_directory": "services/phone-adb-controller/skills/douyin-leadgen-103",
           "status": "business-compatibility",
-          "sha256": "3a39b2d2e41d5754c7ceab1e4049f27cd5de62a01dbfd5051f410560a5770f43"
+          "sha256": "c54ca030ecdb8b8eb3551422f7cc84fdff03c805f8ddfa0cd0c3d40237b8df48"
         },
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-104/SKILL.md",
@@ -307,7 +307,7 @@
           "name": "douyin-leadgen-activity-103-scoring",
           "execution_directory": "services/phone-adb-controller/skills/douyin-leadgen-activity-103-scoring",
           "status": "business-compatibility",
-          "sha256": "26f46bb668c5ce3efb2d192c370a34fbed92acf5d5020eb35f199ef4b364c4b5"
+          "sha256": "0503fd931589350bd69c4c9a8251076d7bb7a2f4c23ba9c17f8ec145c3e8ffe2"
         },
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-104-cleanup/SKILL.md",
@@ -1387,25 +1387,25 @@
         {
           "path": ".claude/skills/engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "7206eec43049d736d184583c9dd81cf912c2d072546b4db6be36b994dc55d1f5",
+          "sha256": "4807c2491955f751e7046d6b5594b077b2019b8933678f41201527140bb740eb",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-ship/scripts/record-candidate.py",
           "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "0fe24e252607307f6f8908d3c5101e07991798679ed86c649a7af126002f7d83",
+          "sha256": "8c2eeb66839d9b9c114e455041dc9015554ae9f8334808c56a036171dc783227",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "a1af803800948124d3cde215b5c09012c93a9efe8cd8d6c51e55bc5feb5514b4",
+          "sha256": "6d255bd608846cb1f63dae83ea62beb638a4ae47e1543c301d65a4a2123306a7",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "9d2f81b2f97a4779ccb55054604d23aa39e3e721a0e34470ef3e1b3604924354",
+          "sha256": "24eee6663d7ecc3899f1201f06d1c5664a0516d863bd68b63cce257bcc31438c",
           "mode": "100644"
         },
         {

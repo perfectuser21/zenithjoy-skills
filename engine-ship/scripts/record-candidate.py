@@ -16,7 +16,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.2.1'
+SKILL_VERSION = '17.2.2'
 STAGE_KEY = 'coding_pathway_stage_verification'
 FULL_KEY = 'coding_pathway_verification'
 REVISION = re.compile(r'[0-9a-f]{40}')
@@ -139,24 +139,39 @@ def facts_report(value):
     return report
 
 
+def selection_actor(selection):
+    nested = selection.get('executor')
+    actor = selection.get('actor') if 'actor' in selection else (nested.get('actor') if isinstance(nested, dict) else None)
+    if (not has_text(actor) or (nested is not None and
+            (not isinstance(nested, dict) or nested.get('actor') != actor))):
+        raise Unknown('冻结选择的执行者身份无效或冲突')
+    return actor
+
+
 def coding_selection(task):
     selection = (task.get('result') or {}).get('coding_pathway_selection')
     if selection is None:
         return None
     if not isinstance(selection, dict):
         raise Unknown('原任务的 Poteto PLAY 无效')
+    actor = selection_actor(selection)
+    if (task.get('claimed_by') is not None or 'executor' in selection) and task.get('claimed_by') != actor:
+        raise Unknown('冻结执行者与当前claim不符')
     playbook, revision = selection.get('playbook'), selection.get('source_revision')
     criteria = selection.get('acceptance')
     if (not isinstance(playbook, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', playbook)
             or not isinstance(revision, str) or not REVISION.fullmatch(revision)
-            or not has_text(selection.get('intent')) or not has_text(selection.get('actor'))
+            or not has_text(selection.get('intent'))
             or not isinstance(criteria, list) or not criteria
-            or not all(map(has_text, criteria)) or len(set(criteria)) != len(criteria)):
+            or not all(map(has_text, criteria)) or len(set(criteria)) != len(criteria)
+            or ('DoD' in selection and selection['DoD'] != criteria)):
         raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
     return selection
 
 
 def verification_identity(task_id, selection, candidate):
+    if candidate.get('actor') != selection_actor(selection):
+        raise Unknown('候选执行者与冻结选择不符')
     return {'task_id': task_id, 'actor': candidate['actor'], 'playbook': selection['playbook'],
             'source_revision': selection['source_revision'], 'head_sha': candidate['head_sha'],
             'pr_url': candidate['pr_url']}
@@ -197,6 +212,8 @@ def coding_verification(stage):
 
 def receipt_evidence(task_id, selection, candidate, receipt, *, staged=False):
     """Match persisted evidence against the original DoD and candidate snapshot."""
+    if candidate.get('actor') != selection_actor(selection):
+        return None
     if not isinstance(receipt, dict) or any(receipt.get(key) != value for key, value
             in verification_identity(task_id, selection, candidate).items()):
         return None
@@ -229,6 +246,9 @@ def task_context(task, task_id, repo, actor):
     claimed_by = task.get('claimed_by')
     if claimed_by is not None and claimed_by != actor:
         raise Unknown('候选执行者与原Task归属不符')
+    selection = coding_selection(task)
+    if selection is not None and selection_actor(selection) != actor:
+        raise Unknown('候选执行者与冻结选择不符')
     task_repo = (task.get('payload') or {}).get('repo')
     if task_repo is not None and task_repo not in (repo, repo.split('/')[1]):
         raise Unknown('候选仓库与原Task仓库不符')
