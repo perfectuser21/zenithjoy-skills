@@ -1,11 +1,11 @@
 ---
 name: engine-ship
-version: 17.1.1
-updated: 2026-11-29
+version: 17.2.1
+updated: 2026-11-30
 description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
 trigger: Superpowers finishing-a-development-branch 创建PR后，按 /dev 接力进入
 changelog:
-  - "17.1.1: 候选凭证记录已经验证的 DoD 子集和待验项目，完整凭证仍要求覆盖原任务所有 DoD。"
+  - "17.2.1: 候选凭证记录已经验证的 DoD 子集和待验项目，完整凭证仍要求覆盖原任务所有 DoD。"
 ---
 
 所有输出使用简体中文。Task 是事件真身；知识按 Notion 知识库归位，PR 不是已合并交付。
@@ -63,7 +63,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.1.1']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.2.1']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -97,6 +97,9 @@ helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态�
 不要在这里猜测或覆盖终态。候选回执成功只代表候选事实已入账，不代表 GitHub CI/部署通过。
 
 ## 3. 接力到真实终态
+
+Cecelia 的有效阶段凭证或完整凭证精确读回后，helper 只请求 GitHub 从可信 `main` 运行 `poteto-merge-gate.yml`。触发未确认时返回 12，保留原单凭证和 pending 标记；相同 PR 的可信工作流重新读取当前 HEAD。空阶段只登记事实，不发起合并核验。
+
 
 候选回执读回后立即调用与本 Skill 同一中心 release 的 `engine-pr-watchdog`。它负责当前 PR 的 CI 轮询、失败修复、合并状态
 确认与 Task 终态 handoff；未知不能当绿，CLOSED 未合并不能写 PASS。

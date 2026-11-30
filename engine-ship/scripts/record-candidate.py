@@ -16,7 +16,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.1.1'
+SKILL_VERSION = '17.2.1'
 STAGE_KEY = 'coding_pathway_stage_verification'
 FULL_KEY = 'coding_pathway_verification'
 REVISION = re.compile(r'[0-9a-f]{40}')

@@ -94,6 +94,9 @@ class CandidateReceiptTest(unittest.TestCase):
 import json,os,sys,pathlib
 p=pathlib.Path(os.environ['OWNED_FIXTURE']);m=os.environ['OWNED_MODE']
 with (p/'calls').open('a') as f:f.write(json.dumps(['gh']+sys.argv[1:])+'\\n')
+if sys.argv[1:3]==['workflow','run']:
+    if not (p/'brain-proof-read').exists() or m=='poteto-dispatch-rejected':sys.exit(1)
+    sys.exit(0)
 if m=='gh-error':sys.exit(1)
 if m=='bad-pr-json':print('{broken');sys.exit(0)
 if m.startswith('watchdog-'):
@@ -233,9 +236,11 @@ sys.exit(0)
                     out = copy.deepcopy(current)
                     if mode == 'wrong-task': out['id'] = 'bad'
                     if mode == 'terminal-task': out['status'] = 'completed'
-                    if mode == 'readback-mismatch' and len(trace) > 1: out['result']['ship_candidate']['head_sha'] = 'c' * 40
+                    if mode in ('readback-mismatch', 'poteto-readback-mismatch') and len(trace) > 1: out['result']['ship_candidate']['head_sha'] = 'c' * 40
                     if mode == 'watchdog-readback-mismatch' and len(trace) > 1:
                         out['result']['ship_terminal']['merge_sha'] = 'c' * 40
+                    if len(trace) > 1 and mode != 'poteto-readback-mismatch':
+                        (base/'brain-proof-read').touch()
                     self.send_json(out)
                 def do_PATCH(self):
                     body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -279,6 +284,34 @@ sys.exit(0)
                 server.shutdown(); server.server_close(); thread.join()
             current['_owned_marker'] = mode_file.read_text()
             return result, trace, current, (base/'calls').read_text() if (base/'calls').exists() else ''
+
+    def test_trusted_main_refresh_follows_verified_stage_or_full_readback(self):
+        for mode in ('poteto-ok', 'poteto-partial'):
+            with self.subTest(mode=mode):
+                result, _, state, calls = self.run_entry(mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                refresh = ['gh', 'workflow', 'run', 'poteto-merge-gate.yml', '--repo', REPO,
+                           '--ref', 'main', '-f', 'pr_number=7']
+                self.assertEqual(json.loads(calls.splitlines()[-1]), refresh)
+                if mode == 'poteto-partial':
+                    self.assertNotIn('coding_pathway_verification', state['result'])
+
+    def test_empty_stage_never_requests_trusted_merge_refresh(self):
+        result, _, _, calls = self.run_entry('poteto-empty-dod')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('workflow', calls)
+
+    def test_rejected_refresh_preserves_proof_and_pending_marker(self):
+        result, _, state, calls = self.run_entry('poteto-dispatch-rejected')
+        self.assertEqual(result.returncode, 12)
+        self.assertIn('workflow', calls)
+        self.assertIn('coding_pathway_stage_verification', state['result'])
+        self.assertIn('step_4_ship: pending', state['_owned_marker'])
+
+    def test_mismatched_readback_does_not_request_refresh(self):
+        result, _, _, calls = self.run_entry('poteto-readback-mismatch')
+        self.assertEqual(result.returncode, 12)
+        self.assertNotIn('workflow', calls)
 
     def test_open_candidate_real_receipt_without_terminal_claim(self):
         r, trace, state, calls = self.run_entry()

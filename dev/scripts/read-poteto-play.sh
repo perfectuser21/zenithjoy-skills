@@ -2,17 +2,41 @@
 set -euo pipefail
 
 revision=2f87c854fe3e2fcda44ca86b46ede35aad3c46b7
-root="https://raw.githubusercontent.com/cursor/plugins/$revision/pstack/skills/poteto-mode"
-play="${1:-}"
+root="https://raw.githubusercontent.com/cursor/plugins/$revision/pstack/skills"
+slug='^[a-z][a-z0-9-]{0,63}$'
+script_path='^([a-z0-9][a-z0-9.-]*/)*[a-z0-9][a-z0-9.-]*$'
 
-if [[ "$play" == --mode ]]; then
-    target=SKILL.md
-elif [[ "$play" =~ ^[a-z][a-z0-9-]{0,63}$ ]]; then
-    target="playbooks/$play.md"
-else
-    echo '无效的 Poteto PLAY' >&2
+invalid() {
+    printf '无效的 Poteto %s\n' "${1:-读取参数}" >&2
     exit 2
-fi
+}
+
+case "${1:-}" in
+    --mode)
+        [[ $# -eq 1 ]] || invalid
+        target=poteto-mode/SKILL.md
+        ;;
+    --worker)
+        [[ $# -eq 1 ]] || invalid
+        target=poteto-mode/worker.md
+        ;;
+    --script)
+        [[ $# -eq 2 && "${2:-}" =~ $script_path ]] || invalid
+        target="poteto-mode/scripts/$2"
+        ;;
+    --reference)
+        [[ $# -eq 2 && "${2:-}" =~ $slug ]] || invalid
+        target="poteto-mode/references/$2.md"
+        ;;
+    --skill)
+        [[ $# -eq 2 && "${2:-}" =~ $slug ]] || invalid
+        target="$2/SKILL.md"
+        ;;
+    *)
+        [[ $# -eq 1 && "$1" =~ $slug ]] || invalid PLAY
+        target="poteto-mode/playbooks/$1.md"
+        ;;
+esac
 
 if ! curl --fail --silent --show-error --proto '=https' --connect-timeout 5 --max-time 15 "$root/$target"; then
     printf 'Poteto 固定版本读取失败：%s %s\n' "$revision" "$target" >&2
