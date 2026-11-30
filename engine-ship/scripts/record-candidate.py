@@ -334,6 +334,18 @@ def main():
             or after['result'].get('coding_pathway_selection') != selection
             or (FULL_KEY not in result_patch and after['result'].get(FULL_KEY) != previous.get(FULL_KEY))):
         raise Unknown('候选回执读回不一致，不能报告交付')
+    if selection is not None and args.repo == 'perfectuser21/cecelia':
+        saved = after['result']
+        staged = receipt_evidence(args.task_id, selection, candidate, saved.get(STAGE_KEY), staged=True)
+        full = receipt_evidence(args.task_id, selection, candidate, saved.get(FULL_KEY))
+        if staged or full:
+            refresh = subprocess.run(
+                ['gh', 'workflow', 'run', 'poteto-merge-gate.yml', '--repo', args.repo,
+                 '--ref', 'main', '-f', f'pr_number={args.pr}'],
+                capture_output=True, text=True, timeout=10,
+            )
+            if refresh.returncode:
+                raise Unknown('Poteto 合并核验触发未得到 GitHub 确认')
     if mode.read_bytes() != mode_bytes:
         raise Unknown('dev-mode并发改变，未标候选done')
     updated = re.sub(r'^step_4_ship:\s*pending[ \t]*$', 'step_4_ship: done', mode_text, flags=re.M)

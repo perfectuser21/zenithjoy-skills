@@ -5,7 +5,7 @@ updated: 2026-11-30
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
 changelog:
-  - "21.17.1: 候选先登记已验证 DoD，合并后补齐原任务完整验收再结单。"
+  - "21.18.1: 整合固定 P-Stack 资源读取与阶段合同；候选先登记已验证 DoD，合并后补齐完整验收再结单。"
   - "21.15.0: 退役自主coding编排入口；小改和大功能统一有头/dev隔离开发、PR与真实验收，保留普通codex_dev派发和任务claim。下列旧runner记录仅供历史回溯。"
   - "21.14.2: 六层上下文按tree实查；旧Ability/Feature提案不再作为当前业务树依据。"
   - "21.14.1: 精简发现描述，原触发细节移入按需读取正文；业务步骤与权限不变"
