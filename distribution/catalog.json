@@ -1368,25 +1368,25 @@
         {
           "path": ".claude/skills/dev/SKILL.md",
           "source": "dev/SKILL.md",
-          "sha256": "ae68c2be03587d88bd75f09b8da14d8a23e07d7b200c3fc70429c8d18b86e934",
+          "sha256": "89f2b6e2d48aa00bffbc1c86b96aa9fb8847ed47d2e778d05d4f725194c7fabf",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/dev/scripts/read-poteto-play.sh",
           "source": "dev/scripts/read-poteto-play.sh",
-          "sha256": "b52cbfea15df9a54e460e8335807f17074e2cf76c8e20555a117ab8839032106",
+          "sha256": "313cb2dcc100e70be1ad9addff6f475449db16bdf88876c46ddd3fb03e2d906d",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "66d99fc79831cfc684dabe40ff63e0241e5b8ea1d5cd29fd0cd99f37b00ca066",
+          "sha256": "60993e5d3fa610ee8d69b3816a1f1ed938a2b825469c4c02dfa92dcdb241bfff",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-ship/scripts/record-candidate.py",
           "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "574adeed03b7223310f32d6be948dd6a0ce404c2bbebd996dd2276b465bf4b01",
+          "sha256": "72413b654e17a2f96d1843d73497be9b5ded5df870ac9f6bfd21be624fbf108c",
           "mode": "100644"
         },
         {

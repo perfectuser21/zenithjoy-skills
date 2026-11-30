@@ -33,7 +33,7 @@ def loaded_source(value):
     parts = skill.read_text(encoding='utf-8').split('---', 2)
     if (len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.1.0']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.2.0']):
         raise Unknown('实际Skill身份或版本不符')
 
 
@@ -201,6 +201,14 @@ def main():
             or not isinstance(after.get('result'), dict)
             or any(after['result'].get(key) != value for key, value in result_patch.items())):
         raise Unknown('候选回执读回不一致，不能报告交付')
+    if verification is not None and args.repo == 'perfectuser21/cecelia':
+        refresh = subprocess.run(
+            ['gh', 'workflow', 'run', 'poteto-merge-gate.yml', '--repo', args.repo,
+             '--ref', 'main', '-f', f'pr_number={args.pr}'],
+            capture_output=True, text=True, timeout=10,
+        )
+        if refresh.returncode:
+            raise Unknown('Poteto 合并核验触发未得到 GitHub 确认')
     if mode.read_bytes() != mode_bytes:
         raise Unknown('dev-mode并发改变，未标候选done')
     updated = re.sub(r'^step_4_ship:\s*pending[ \t]*$', 'step_4_ship: done', mode_text, flags=re.M)

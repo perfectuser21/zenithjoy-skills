@@ -37,6 +37,9 @@ jobs:
       - name: Regression — dev真实建单示例路由证据
         run: python3 dev/tests/test_task_registration.py
 
+      - name: Regression — fixed Poteto upstream source
+        run: python3 dev/tests/test_poteto_source.py
+
       - name: Regression — engine-ship candidate Task receipt
         run: python3 engine-ship/tests/test_candidate_receipt.py
 

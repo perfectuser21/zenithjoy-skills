@@ -1,7 +1,7 @@
 ---
 name: dev
-version: 21.17.0
-updated: 2026-11-26
+version: 21.18.0
+updated: 2026-11-30
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
 changelog:
@@ -107,6 +107,8 @@ curl -s -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
 3. 根据本规则中 Bug、小改、大功能对应的范围要求准备 PrepPRD，然后按选定 PLAY 执行。Playbook 中关于开 PR、合并、发布的步骤通过现有隔离分支、仓库门禁、PR、CI 和真实效果验收落实。读取不到固定 Playbook 时保留任务和明确错误，恢复时读同一版本并续跑。
 4. 执行原 DoD 后，把每项验收绑定到本次真实产物，由同一任务的 engine-ship helper 记录 `coding_pathway_verification` 并读回，再按仓库交付规则结单。
 
+
+本次 PLAY 引用的 P-Stack 原则或支持技能用同一脚本 `--skill <名称>` 读取。引用参考文档时用 `--reference <名称>`。任务允许派发子 Agent 时，用 `--worker` 取同版本 Worker 规则，保存在本次工作树内并把绝对路径传给子 Agent。PLAY 指向上游辅助脚本时，用同一脚本的 `--script <相对路径>` 读取固定版本，例如 `worktree-audit.sh`。各入口只读取上游原文。涉及 Cursor 专属工具时，按工具的实际验收职责选本客户端可用的等效入口，并把对应的真实证据写回原单。
 
 目标或授权无法从原任务确定时，明确指出缺的那一项。
 

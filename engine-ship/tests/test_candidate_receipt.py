@@ -34,7 +34,7 @@ class CandidateReceiptTest(unittest.TestCase):
             self.assertIsNotNone(block, '真实Skill缺候选回执入口，不能以旧completed回调充交付')
             commands = block.group(1)
             if mode == 'wrong-version':
-                (release / 'engine-ship/SKILL.md').write_text(text.replace('version: 17.1.0', 'version: 0.0.0'))
+                (release / 'engine-ship/SKILL.md').write_text(text.replace('version: 17.2.0', 'version: 0.0.0'))
             if mode == 'missing-helper':
                 (release / 'engine-ship/scripts/record-candidate.py').unlink()
             if mode == 'escaped-helper':
@@ -71,6 +71,9 @@ class CandidateReceiptTest(unittest.TestCase):
 import json,os,sys,pathlib
 p=pathlib.Path(os.environ['OWNED_FIXTURE']);m=os.environ['OWNED_MODE']
 with (p/'calls').open('a') as f:f.write(json.dumps(['gh']+sys.argv[1:])+'\\n')
+if sys.argv[1:3]==['workflow','run']:
+    if not (p/'brain-proof-read').exists() or m=='poteto-dispatch-rejected':sys.exit(1)
+    sys.exit(0)
 if m=='gh-error':sys.exit(1)
 if m=='bad-pr-json':print('{broken');sys.exit(0)
 print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=='wrong-repo' else 'https://github.com/perfectuser21/cecelia/pull/7'),'headRefOid':('c'*40 if m=='wrong-head' else 'a'*40),'state':{'closed':'CLOSED','merged':'MERGED','unknown':'UNKNOWN'}.get(m,'OPEN')}))
@@ -106,7 +109,9 @@ print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=
                     out = copy.deepcopy(current)
                     if mode == 'wrong-task': out['id'] = 'bad'
                     if mode == 'terminal-task': out['status'] = 'completed'
-                    if mode == 'readback-mismatch' and len(trace) > 1: out['result']['ship_candidate']['head_sha'] = 'c' * 40
+                    if mode in ('readback-mismatch', 'poteto-readback-mismatch') and len(trace) > 1: out['result']['ship_candidate']['head_sha'] = 'c' * 40
+                    if out['result'].get('coding_pathway_verification') and mode != 'poteto-readback-mismatch':
+                        (base/'brain-proof-read').touch()
                     self.send_json(out)
                 def do_PATCH(self):
                     body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -136,6 +141,26 @@ print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=
                 server.shutdown(); server.server_close(); thread.join()
             current['_owned_marker'] = mode_file.read_text()
             return result, trace, current, (base/'calls').read_text() if (base/'calls').exists() else ''
+
+    def test_poteto_rechecks_trusted_main_workflow_after_proof_readback(self):
+        result, _, _, calls = self.run_entry('poteto-ok')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        refresh = ['gh', 'workflow', 'run', 'poteto-merge-gate.yml', '--repo', REPO,
+                   '--ref', 'main', '-f', 'pr_number=7']
+        self.assertEqual(json.loads(calls.splitlines()[-1]), refresh)
+
+    def test_poteto_readback_mismatch_never_schedules_merge_check(self):
+        result, _, state, calls = self.run_entry('poteto-readback-mismatch')
+        self.assertEqual(result.returncode, 12)
+        self.assertNotIn('workflow', calls)
+        self.assertIn('step_4_ship: pending', state['_owned_marker'])
+
+    def test_poteto_failed_refresh_keeps_verified_candidate_and_phase_pending(self):
+        result, _, state, calls = self.run_entry('poteto-dispatch-rejected')
+        self.assertEqual(result.returncode, 12)
+        self.assertIn('workflow', calls)
+        self.assertIn('coding_pathway_verification', state['result'])
+        self.assertIn('step_4_ship: pending', state['_owned_marker'])
 
     def test_open_candidate_real_receipt_without_terminal_claim(self):
         r, trace, state, calls = self.run_entry()
