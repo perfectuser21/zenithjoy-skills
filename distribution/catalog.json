@@ -1387,25 +1387,25 @@
         {
           "path": ".claude/skills/engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "4807c2491955f751e7046d6b5594b077b2019b8933678f41201527140bb740eb",
+          "sha256": "2c1f94db83c82fd414f11b614a5e22f9bf81d3e38089e80e8b967d962f842c1a",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-ship/scripts/record-candidate.py",
           "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "406bb7b6fec33706c00f72a8d0e700ca0bb0c4e90de9503e9a9a245292ef9317",
+          "sha256": "d1e041b4ff5333d59e01fb644d1b7055f2fe50575bf47f8b641841dbca0d3642",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "6d255bd608846cb1f63dae83ea62beb638a4ae47e1543c301d65a4a2123306a7",
+          "sha256": "cc1fa0be76f1264dc791085fa968162b8a994af2aefb60135a4be7bd6b940155",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "24eee6663d7ecc3899f1201f06d1c5664a0516d863bd68b63cce257bcc31438c",
+          "sha256": "24c027cdff730981c197187616ec6aa4ddf1278036d558fe7f5115d61037f147",
           "mode": "100644"
         },
         {

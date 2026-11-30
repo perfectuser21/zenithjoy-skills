@@ -23,7 +23,8 @@ POST_MERGE = '镜像与发布验收'
 
 
 class CandidateReceiptTest(unittest.TestCase):
-    def run_entry(self, mode='ok', *, watchdog=False):
+    def run_entry(self, mode='ok', *, watchdog=False, legacy_selection=False, rewritten_readback=False,
+                  executor_layout=None, bad_identity=None):
         with tempfile.TemporaryDirectory(prefix='engine-ship-owned-') as tmp:
             base = Path(tmp)
             release = base / 'fixed release'
@@ -219,6 +220,34 @@ sys.exit(0)
                         final_artifact.write_text('tampered after hashing')
                     facts.write_text(json.dumps({'facts': ['后置验收真实读回'], 'evidence': [final_item],
                                                  'dod_evidence': {POST_MERGE: final_item['sha256']}}))
+            aliases = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
+            if legacy_selection or executor_layout == 'legacy':
+                selection = current['result']['coding_pathway_selection']
+                for canonical, legacy in aliases.items():
+                    selection[legacy] = selection.pop(canonical)
+            if executor_layout:
+                selection = current['result']['coding_pathway_selection']
+                selection['executor'] = {'actor': selection.pop('actor')}
+                if executor_layout == 'historical':
+                    selection.update({'play': 'Bug fix', 'DoD': list(selection['acceptance'])})
+            if bad_identity == 'wrong-claim':
+                current['claimed_by'] = 'other:claim'
+            elif bad_identity == 'missing-claim':
+                current['claimed_by'] = None
+            elif bad_identity == 'candidate-actor':
+                current['result']['ship_candidate']['actor'] = 'other:actor'
+            elif bad_identity == 'frozen-actor':
+                selection['executor']['actor'] = 'other:actor'
+            elif bad_identity == 'frozen-dod':
+                selection['DoD'] = ['其他验收']
+            elif bad_identity == 'candidate-pr':
+                current['result']['ship_candidate']['pr_url'] = URL.replace('/7', '/8')
+            elif bad_identity == 'candidate-head':
+                current['result']['ship_candidate']['head_sha'] = 'c' * 40
+            elif bad_identity == 'terminal-status':
+                current['status'] = 'failed'
+            elif bad_identity == 'missing-full-proof':
+                current['result'].pop('coding_pathway_verification')
             trace = []
             class Handler(http.server.BaseHTTPRequestHandler):
                 def log_message(self, *_args):
@@ -234,6 +263,10 @@ sys.exit(0)
                     if mode == 'bad-task-json':
                         self.send_response(200); self.end_headers(); self.wfile.write(b'{broken'); return
                     out = copy.deepcopy(current)
+                    if rewritten_readback and len(trace) > 1:
+                        selection = out['result']['coding_pathway_selection']
+                        for canonical, legacy in aliases.items():
+                            selection[canonical] = selection.pop(legacy)
                     if mode == 'wrong-task': out['id'] = 'bad'
                     if mode == 'terminal-task': out['status'] = 'completed'
                     if mode in ('readback-mismatch', 'poteto-readback-mismatch') and len(trace) > 1: out['result']['ship_candidate']['head_sha'] = 'c' * 40
@@ -249,6 +282,8 @@ sys.exit(0)
                     current['result'].update(body.get('result', {}))
                     if 'status' in body:
                         current['status'] = body['status']
+                        if current['status'] in ('completed', 'completed_no_pr', 'failed'):
+                            current['claimed_by'] = None
                     if mode == 'watchdog-webhook-after-proof' and 'coding_pathway_verification' in body['result']:
                         current['status'] = 'completed'
                         current['claimed_by'] = None
@@ -355,6 +390,41 @@ sys.exit(0)
         self.assertNotIn('coding_pathway_verification', trace[1]['body']['result'])
         self.assertEqual(state['status'], 'in_progress')
         self.assertIn('step_4_ship: done', state['_owned_marker'])
+
+    def test_frozen_legacy_fields_keep_stage_and_terminal_receipts_distinct(self):
+        for mode, watchdog in [('poteto-partial', False), ('watchdog-pending', True), ('watchdog-late-evidence', True)]:
+            with self.subTest(mode=mode):
+                result, trace, state, calls = self.run_entry(mode, watchdog=watchdog, legacy_selection=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                stored = state['result']
+                self.assertEqual(stored['coding_pathway_selection'], {
+                    'play': 'bug-fix', 'upstream_sha': 'b' * 40, 'actor': ACTOR, 'intent': '修复回归',
+                    'dod': ['原回归通过', POST_MERGE],
+                })
+                for request in trace:
+                    if request['method'] == 'PATCH':
+                        self.assertNotIn('coding_pathway_selection', request['body']['result'])
+                self.assertEqual(stored['coding_pathway_stage_verification']['pending_criteria'], [POST_MERGE])
+                if mode == 'watchdog-late-evidence':
+                    self.assertEqual(state['status'], 'completed')
+                    self.assertEqual(stored['coding_pathway_verification']['playbook'], 'bug-fix')
+                    self.assertEqual(stored['coding_pathway_verification']['source_revision'], 'b' * 40)
+                    self.assertIn('worktree-remove', calls)
+                else:
+                    self.assertEqual(state['status'], 'in_progress')
+                    self.assertNotIn('coding_pathway_verification', stored)
+                    self.assertNotIn('worktree-remove', calls)
+
+    def test_equivalent_rewrite_of_frozen_fields_fails_readback(self):
+        for mode, watchdog in [('poteto-partial', False), ('watchdog-late-evidence', True)]:
+            with self.subTest(mode=mode):
+                result, trace, state, calls = self.run_entry(mode, watchdog=watchdog,
+                    legacy_selection=True, rewritten_readback=True)
+                self.assertEqual(result.returncode, 12, result.stderr)
+                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+                self.assertEqual(state['status'], 'in_progress')
+                self.assertNotIn('worktree-remove', calls)
+                self.assertNotIn('"workflow", "run"', calls)
 
     def test_partial_candidate_preserves_existing_full_proof(self):
         result, trace, state, _ = self.run_entry('poteto-preserve-full')
@@ -486,6 +556,45 @@ sys.exit(0)
         self.assertEqual(state['result']['handoff']['verdict'], 'PASS')
         self.assertEqual(state['status'], 'completed')
         self.assertIn('worktree-remove', calls)
+
+    def test_watchdog_confirms_frozen_executor_after_terminal_claim_release(self):
+        for layout in ('legacy', 'historical'):
+            for mode, status, methods in (
+                    ('watchdog-complete', 'completed', ['GET', 'PATCH', 'GET']),
+                    ('watchdog-webhook-completed', 'completed', ['GET', 'PATCH', 'GET']),
+                    ('watchdog-webhook-after-proof', 'completed', ['GET', 'PATCH', 'GET', 'PATCH', 'GET']),
+                    ('watchdog-closed', 'failed', ['GET', 'PATCH', 'GET'])):
+                with self.subTest(layout=layout, mode=mode):
+                    result, trace, task, calls = self.run_entry(mode, watchdog=True, executor_layout=layout)
+                    self.assertEqual([request['method'] for request in trace], methods, result.stderr)
+                    self.assertIsNone(task['claimed_by'])
+                    self.assertEqual(task['status'], status)
+                    for event in trace:
+                        if event['method'] == 'PATCH':
+                            self.assertNotIn('claimed_by', event['body'])
+                            self.assertNotIn('coding_pathway_selection', event['body']['result'])
+                    self.assertEqual(task['result']['ship_terminal']['actor'], ACTOR)
+                    self.assertEqual(task['result']['coding_pathway_selection']['executor']['actor'], ACTOR)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('worktree-remove', calls)
+
+    def test_watchdog_rejects_unowned_or_unverified_executor_candidate(self):
+        for mode, bad_identity in (
+                ('watchdog-complete', 'missing-claim'),
+                ('watchdog-webhook-completed', 'wrong-claim'),
+                ('watchdog-webhook-completed', 'candidate-actor'),
+                ('watchdog-webhook-completed', 'frozen-actor'),
+                ('watchdog-webhook-completed', 'frozen-dod'),
+                ('watchdog-webhook-completed', 'candidate-pr'),
+                ('watchdog-webhook-completed', 'candidate-head'),
+                ('watchdog-webhook-completed', 'terminal-status'),
+                ('watchdog-webhook-completed', 'missing-full-proof')):
+            with self.subTest(mode=mode, bad_identity=bad_identity):
+                result, trace, _, calls = self.run_entry(mode, watchdog=True, executor_layout='historical',
+                                                         bad_identity=bad_identity)
+                self.assertEqual(result.returncode, 12, result.stdout)
+                self.assertEqual([request['method'] for request in trace], ['GET'])
+                self.assertNotIn('worktree-remove', calls)
 
     def test_watchdog_never_replaces_conflicting_receipts_on_a_completed_task(self):
         for mode in ('watchdog-conflicting-handoff', 'watchdog-conflicting-terminal'):
