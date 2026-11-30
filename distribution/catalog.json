@@ -1105,6 +1105,13 @@
           "status": "business-compatibility"
         },
         {
+          "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
+          "source": "engine-pr-watchdog/SKILL.md",
+          "name": "engine-pr-watchdog",
+          "execution_directory": ".claude/skills/engine-pr-watchdog",
+          "status": "business-compatibility"
+        },
+        {
           "path": "packages/workflows/agents/autumnrice/SKILL.md",
           "source": "business-skills/cecelia/packages/workflows/agents/autumnrice/SKILL.md",
           "name": "autumnrice",
@@ -1368,7 +1375,7 @@
         {
           "path": ".claude/skills/dev/SKILL.md",
           "source": "dev/SKILL.md",
-          "sha256": "89f2b6e2d48aa00bffbc1c86b96aa9fb8847ed47d2e778d05d4f725194c7fabf",
+          "sha256": "14a31522baba5b551244d463adb0bcd0f9eac898b3cbbd4d1984231d63412156",
           "mode": "100644"
         },
         {
@@ -1380,14 +1387,32 @@
         {
           "path": ".claude/skills/engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "60993e5d3fa610ee8d69b3816a1f1ed938a2b825469c4c02dfa92dcdb241bfff",
+          "sha256": "7206eec43049d736d184583c9dd81cf912c2d072546b4db6be36b994dc55d1f5",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-ship/scripts/record-candidate.py",
           "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "72413b654e17a2f96d1843d73497be9b5ded5df870ac9f6bfd21be624fbf108c",
+          "sha256": "0fe24e252607307f6f8908d3c5101e07991798679ed86c649a7af126002f7d83",
           "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
+          "source": "engine-pr-watchdog/SKILL.md",
+          "sha256": "a1af803800948124d3cde215b5c09012c93a9efe8cd8d6c51e55bc5feb5514b4",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
+          "source": "engine-pr-watchdog/scripts/record-terminal.py",
+          "sha256": "9d2f81b2f97a4779ccb55054604d23aa39e3e721a0e34470ef3e1b3604924354",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/scripts/ci-poll.sh",
+          "source": "scripts/ci-poll.sh",
+          "sha256": "0b9ee9d34ab73a54553ff868eb28eb48918fcf404a2c87d8a09d4cae7526f47e",
+          "mode": "100755"
         },
         {
           "path": "packages/workflows/agents/autumnrice/SKILL.md",

@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 21.18.0
+version: 21.18.1
 updated: 2026-11-30
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
 changelog:
+  - "21.18.1: 整合固定 P-Stack 资源读取与阶段合同；候选先登记已验证 DoD，合并后补齐完整验收再结单。"
   - "21.15.0: 退役自主coding编排入口；小改和大功能统一有头/dev隔离开发、PR与真实验收，保留普通codex_dev派发和任务claim。下列旧runner记录仅供历史回溯。"
   - "21.14.2: 六层上下文按tree实查；旧Ability/Feature提案不再作为当前业务树依据。"
   - "21.14.1: 精简发现描述，原触发细节移入按需读取正文；业务步骤与权限不变"
@@ -105,7 +106,9 @@ curl -s -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
 1. 读固定版本的 [Poteto Mode](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode)，用 `bash scripts/read-poteto-play.sh --mode` 读取规则，选择最贴合的 PLAY，然后用同一脚本读取该 PLAY 的原文。脚本路径相对本 Skill 目录。缺陷对应 `bug-fix`，行为变更对应 `feature`，保持行为的结构调整对应 `refactoring`。性能等专门任务按该版本的 Playbook 目录匹配。
 2. 在现有任务的 `result.coding_pathway_selection` 登记 PLAY 名、上游完整 SHA、Intent、DoD 和当前执行者，并读回。恢复时沿用同一任务登记的 PLAY 与版本，从首个缺少证据的步骤接上。
 3. 根据本规则中 Bug、小改、大功能对应的范围要求准备 PrepPRD，然后按选定 PLAY 执行。Playbook 中关于开 PR、合并、发布的步骤通过现有隔离分支、仓库门禁、PR、CI 和真实效果验收落实。读取不到固定 Playbook 时保留任务和明确错误，恢复时读同一版本并续跑。
-4. 执行原 DoD 后，把每项验收绑定到本次真实产物，由同一任务的 engine-ship helper 记录 `coding_pathway_verification` 并读回，再按仓库交付规则结单。
+4. 用 engine-ship 将合并前已验证的原 DoD 绑定到真实产物，读回 `coding_pathway_stage_verification`。
+   若仍有原 DoD 要在合并后验收，由同 release 的 engine-pr-watchdog 登记合并事实并保留任务。
+   后置产物补齐全部原 DoD 后，读回 `coding_pathway_verification`，再按仓库交付规则结单。
 
 
 本次 PLAY 引用的 P-Stack 原则或支持技能用同一脚本 `--skill <名称>` 读取。引用参考文档时用 `--reference <名称>`。任务允许派发子 Agent 时，用 `--worker` 取同版本 Worker 规则，保存在本次工作树内并把绝对路径传给子 Agent。PLAY 指向上游辅助脚本时，用同一脚本的 `--script <相对路径>` 读取固定版本，例如 `worktree-audit.sh`。各入口只读取上游原文。涉及 Cursor 专属工具时，按工具的实际验收职责选本客户端可用的等效入口，并把对应的真实证据写回原单。
@@ -575,7 +578,8 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 执行已登记 PLAY 的复现、定位、最小修复和原场景复验。使用 engine-worktree 隔离变更，通过 PR、engine-ship 和 engine-pr-watchdog 完成交付。
 
-> **终态 handoff**（decisions cf998025）：engine-pr-watchdog 3.2.0 起在 merge 确认后自动写 handoff（SSOT: `tasks.result.handoff` + 镜像 `docs/handoffs/<timestamp>-<taskId>.md`）。无下一步时写明「完成，无下一步」。路径 A merge 后即为本任务终态。
+> **终态 handoff**（decisions cf998025）：engine-pr-watchdog 按真实 PR 终态和完整验收结果写入
+> `tasks.result.handoff`。合并后仍有原 DoD 待验时保留任务进行中。无下一步时写「完成，无下一步」。
 
 ---
 
@@ -624,7 +628,7 @@ Tier 1 固定默认：
 - finishing 完成 → 下一 tool call 必须 `Skill({"skill":"engine-ship"})` → engine-ship 完成 → 下一 tool call 必须 `Skill({"skill":"engine-pr-watchdog"})`
 - BLOCKED 第 3 次 → `superpowers:dispatching-parallel-agents`
 
-> **终态 handoff**（decisions cf998025）：engine-pr-watchdog 3.2.0 起在 merge 确认后自动写 handoff（SSOT: `tasks.result.handoff` + 镜像 `docs/handoffs/<timestamp>-<taskId>.md`）。无下一步时写明「完成，无下一步」。路径 B merge 后即为本任务终态。
+> **终态 handoff**：与路径 A 共用 engine-pr-watchdog 的原候选核验和完整验收规则。
 
 **smoke.sh 强制（feat: 类 PR）：**
 - ZenithJoy：必须有 `.github/workflows/scripts/smoke/<feature>-smoke.sh`

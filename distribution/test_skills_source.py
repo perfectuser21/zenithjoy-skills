@@ -122,6 +122,18 @@ class DistributionTests(unittest.TestCase):
         self.assertIn("coding_workflow", restored.read_text())
         self.assertNotIn("packages/engine/", restored.read_text())
         self.assertFalse((restored.parent / "steps").exists())
+        release = restored.parent.parent
+        handoff_files = (
+            "engine-ship/SKILL.md",
+            "engine-ship/scripts/record-candidate.py",
+            "engine-pr-watchdog/SKILL.md",
+            "engine-pr-watchdog/scripts/record-terminal.py",
+            "scripts/ci-poll.sh",
+        )
+        for relative in handoff_files:
+            with self.subTest(relative=relative):
+                self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
+        self.assertTrue(os.access(release / "scripts/ci-poll.sh", os.X_OK))
         read = subprocess.run([sys.executable, str(bootstrap), "cat", "--workspace", str(self.workspace),
                                "--source", str(self.source), "--path", ".claude/skills/dev/SKILL.md"],
                               capture_output=True)
