@@ -1393,7 +1393,7 @@
         {
           "path": ".claude/skills/engine-ship/scripts/record-candidate.py",
           "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "8c2eeb66839d9b9c114e455041dc9015554ae9f8334808c56a036171dc783227",
+          "sha256": "406bb7b6fec33706c00f72a8d0e700ca0bb0c4e90de9503e9a9a245292ef9317",
           "mode": "100644"
         },
         {

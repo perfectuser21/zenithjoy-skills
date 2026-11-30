@@ -142,7 +142,7 @@ def facts_report(value):
 def selection_actor(selection):
     nested = selection.get('executor')
     actor = selection.get('actor') if 'actor' in selection else (nested.get('actor') if isinstance(nested, dict) else None)
-    if (not has_text(actor) or (nested is not None and
+    if (not has_text(actor) or ('executor' in selection and
             (not isinstance(nested, dict) or nested.get('actor') != actor))):
         raise Unknown('冻结选择的执行者身份无效或冲突')
     return actor

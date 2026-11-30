@@ -13,13 +13,14 @@ class LegacySelection(unittest.TestCase):
    helper.task_context(self.task,self.task['id'],'perfectuser21/zenithjoy-toonflow',self.task['claimed_by'])
   self.assertEqual(self.task,before)
  def test_conflicts_and_claim_mismatch_rejected(self):
-  for mode in ['conflict','empty-top','wrong-claim','wrong-candidate','missing-claim','changed-dod']:
+  for mode in ['conflict','empty-top','wrong-claim','wrong-candidate','missing-claim','changed-dod','null-executor','invalid-executor']:
    t=copy.deepcopy(self.task);s=t['result']['coding_pathway_selection'];actor=t['claimed_by']
    if mode=='conflict':s['actor']='wrong'
    if mode=='empty-top':s['actor']=''
    if mode=='wrong-claim':t['claimed_by']='wrong'
    if mode=='wrong-candidate':actor='wrong'
    if mode=='missing-claim':t['claimed_by']=None
+   if mode in ('null-executor','invalid-executor'):s['actor']=actor;s['executor']=None if mode=='null-executor' else []
    if mode=='changed-dod':s['acceptance']=s['acceptance'][:-1]
    with self.subTest(mode=mode),self.assertRaises(ship.Unknown):
     ship.coding_selection(t);ship.task_context(t,t['id'],'perfectuser21/zenithjoy-toonflow',actor)
