@@ -16,13 +16,17 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.2.4'
+SKILL_VERSION = '17.2.5'
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
 STAGE_KEY = 'coding_pathway_stage_verification'
 FULL_KEY = 'coding_pathway_verification'
 REVISION = re.compile(r'[0-9a-f]{40}')
 DIGEST = re.compile(r'[0-9a-f]{64}')
+POTETO_WHITESPACE = (
+    ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005'
+    '\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+)
 REPO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
 PR_NUMBER = re.compile(r'[1-9][0-9]*')
 
@@ -150,18 +154,17 @@ def selection_actor(selection):
     return actor
 
 
+def has_poteto_text(value):
+    return isinstance(value, str) and bool(value.strip(POTETO_WHITESPACE))
+
+
 def coding_selection(task, *, released_claim_actor=None):
     selection = (task.get('result') or {}).get(SELECTION_KEY)
     if selection is None:
         return None
     if not isinstance(selection, dict):
         raise Unknown('原任务的 Poteto PLAY 无效')
-    actor = selection_actor(selection)
-    claimed_by = task.get('claimed_by')
-    claim_required = claimed_by is not None or ('executor' in selection and actor != released_claim_actor)
-    if claim_required and claimed_by != actor:
-        raise Unknown('冻结执行者与当前claim不符')
-
+    original_executor = 'original_executor' in selection
     canonical = SELECTION_FIELDS.keys() & selection.keys()
     legacy = SELECTION_FIELDS.values() & selection.keys()
     complete_canonical = len(canonical) == len(SELECTION_FIELDS)
@@ -176,16 +179,36 @@ def coding_selection(task, *, released_claim_actor=None):
                           and selection['play'] == selection['playbook'] == 'feature'
                           and isinstance(selection['upstream_sha'], str)
                           and REVISION.fullmatch(selection['upstream_sha']) is not None)
-    if not (complete_canonical and (not legacy or matching_aliases or historical_title or historical_feature)
-            or complete_legacy and not canonical):
-        raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
+    if original_executor:
+        actor = selection['original_executor']
+        playbook_digest = selection.get('playbook_sha256')
+        if (not complete_canonical or legacy != {'play', 'upstream_sha'}
+                or selection.keys() & {'actor', 'executor', 'DoD'}
+                or selection['play'] != 'feature' or selection['playbook'] != 'feature'
+                or not isinstance(selection['upstream_sha'], str) or not REVISION.fullmatch(selection['upstream_sha'])
+                or not isinstance(playbook_digest, str) or not DIGEST.fullmatch(playbook_digest)
+                or not has_poteto_text(actor)):
+            raise Unknown('历史冻结执行者及其选择字段无效或冲突')
+    else:
+        actor = selection_actor(selection)
+        if not (complete_canonical and (not legacy or matching_aliases or historical_title or historical_feature)
+                or complete_legacy and not canonical):
+            raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
+
+    claimed_by = task.get('claimed_by')
+    claim_required = claimed_by is not None or ((original_executor or 'executor' in selection)
+                                                and actor != released_claim_actor)
+    if claim_required and claimed_by != actor:
+        raise Unknown('冻结执行者与当前claim不符')
+
     fields = {key: selection[key if canonical else alias] for key, alias in SELECTION_FIELDS.items()}
     playbook, revision, criteria = fields['playbook'], fields['source_revision'], fields['acceptance']
+    has_selection_text = has_poteto_text if original_executor else has_text
     if (not isinstance(playbook, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', playbook)
             or not isinstance(revision, str) or not REVISION.fullmatch(revision)
-            or not has_text(selection.get('intent'))
+            or not has_selection_text(selection.get('intent'))
             or not isinstance(criteria, list) or not criteria
-            or not all(map(has_text, criteria)) or len(set(criteria)) != len(criteria)
+            or not all(map(has_selection_text, criteria)) or len(set(criteria)) != len(criteria)
             or ('DoD' in selection and selection['DoD'] != criteria)):
         raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
     return {**fields, 'acceptance': list(criteria), 'actor': actor, 'intent': selection['intent']}
