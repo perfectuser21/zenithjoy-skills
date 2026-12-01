@@ -225,7 +225,7 @@ sys.exit(0)
                 selection = current['result']['coding_pathway_selection']
                 for canonical, legacy in aliases.items():
                     selection[legacy] = selection.pop(canonical)
-            if executor_layout:
+            if executor_layout in ('legacy', 'historical', 'feature'):
                 selection = current['result']['coding_pathway_selection']
                 selection['executor'] = {'actor': selection.pop('actor')}
                 if executor_layout == 'historical':
@@ -237,6 +237,41 @@ sys.exit(0)
                 for key in ('coding_pathway_verification', 'coding_pathway_stage_verification'):
                     if key in current['result']:
                         current['result'][key]['playbook'] = 'feature'
+            if executor_layout == 'original-executor':
+                selection = current['result']['coding_pathway_selection']
+                selection.update({'original_executor': selection.pop('actor'), 'playbook': 'feature',
+                                  'play': 'feature', 'upstream_sha': 'e' * 40,
+                                  'playbook_sha256': 'f' * 64})
+                for key in ('coding_pathway_verification', 'coding_pathway_stage_verification'):
+                    if key in current['result']:
+                        current['result'][key]['playbook'] = 'feature'
+                if mode == 'poteto-preserve-full':
+                    old_identity = {'pr_url': URL.replace('/7', '/6'), 'head_sha': 'c' * 40}
+                    current['result']['ship_candidate'] = {
+                        **old_identity, 'schema_version': 1, 'stage': 'candidate', 'task_id': TASK,
+                        'actor': ACTOR, 'repo': REPO, 'pr_number': 6, 'pr_state': 'OPEN',
+                        'merged': False, 'facts': report['facts'], 'evidence': report['evidence'],
+                    }
+                    old_full = current['result']['coding_pathway_verification']
+                    old_full.update(old_identity)
+                    current['_expected_full'] = copy.deepcopy(old_full)
+                frozen_mutations = {
+                    'missing-original': lambda: selection.pop('original_executor'),
+                    'blank-original': lambda: selection.update(original_executor='\ufeff \t'),
+                    'conflicting-original': lambda: selection.update(original_executor='wrong:original'),
+                    'mixed-actor': lambda: selection.update(actor=ACTOR),
+                    'mixed-executor': lambda: selection.update(executor={'actor': ACTOR}),
+                    'mixed-DoD': lambda: selection.update(DoD=selection['acceptance']),
+                    'mixed-dod': lambda: selection.update(dod=selection['acceptance']),
+                    'bad-source': lambda: selection.update(source_revision='wrong:source'),
+                    'bad-upstream': lambda: selection.update(upstream_sha='wrong:upstream'),
+                    'bad-digest': lambda: selection.update(playbook_sha256='wrong:digest'),
+                }
+                if bad_identity in frozen_mutations:
+                    frozen_mutations[bad_identity]()
+            if bad_identity in ('modern-mixed-same', 'modern-mixed-conflict'):
+                frozen = current['result']['coding_pathway_selection']
+                frozen['original_executor'] = ACTOR if bad_identity == 'modern-mixed-same' else 'wrong:actor'
             if bad_identity == 'wrong-claim':
                 current['claimed_by'] = 'other:claim'
             elif bad_identity == 'missing-claim':
@@ -458,6 +493,58 @@ sys.exit(0)
                 self.assertEqual(result.returncode, 12, result.stdout)
                 self.assertEqual([event['method'] for event in trace], ['GET'])
                 self.assertNotIn('worktree-remove', calls)
+
+    def test_original_executor_uses_current_claim_and_keeps_frozen_source(self):
+        for mode, watchdog, status in [('poteto-preserve-full', False, 'in_progress'),
+                                       ('watchdog-pending', True, 'in_progress'),
+                                       ('watchdog-late-evidence', True, 'completed')]:
+            with self.subTest(mode=mode):
+                result, trace, task, calls = self.run_entry(
+                    mode, watchdog=watchdog, executor_layout='original-executor')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                stored = task['result']
+                self.assertEqual(stored['coding_pathway_selection'], {
+                    'intent': '修复回归', 'source_revision': 'b' * 40, 'playbook': 'feature',
+                    'original_executor': ACTOR, 'play': 'feature', 'upstream_sha': 'e' * 40,
+                    'playbook_sha256': 'f' * 64, 'acceptance': ['原回归通过', POST_MERGE],
+                })
+                self.assertEqual(task['status'], status)
+                self.assertEqual('worktree-remove' in calls, status == 'completed')
+                for event in trace:
+                    if event['method'] == 'PATCH':
+                        self.assertNotIn('coding_pathway_selection', event['body']['result'])
+                proof = stored['coding_pathway_stage_verification']
+                self.assertEqual((proof['playbook'], proof['source_revision'], proof['actor']),
+                                 ('feature', 'b' * 40, ACTOR))
+                self.assertEqual((proof['pr_url'], proof['head_sha']), (URL, HEAD))
+                if not watchdog:
+                    self.assertEqual(stored['coding_pathway_verification'], task['_expected_full'])
+                    self.assertNotIn('coding_pathway_verification', trace[1]['body']['result'])
+                if status == 'completed':
+                    self.assertIsNone(task['claimed_by'])
+                    self.assertEqual(stored['coding_pathway_verification']['verdict'], 'pass')
+
+    def test_original_executor_rejects_missing_conflicting_and_mixed_bindings(self):
+        for failure in ('missing-original', 'blank-original', 'conflicting-original', 'missing-claim',
+                        'wrong-claim', 'mixed-actor', 'mixed-executor', 'mixed-DoD', 'mixed-dod',
+                        'bad-source', 'bad-upstream', 'bad-digest'):
+            for mode, watchdog in [('poteto-partial', False), ('watchdog-pending', True)]:
+                with self.subTest(mode=mode, failure=failure):
+                    result, trace, task, calls = self.run_entry(
+                        mode, watchdog=watchdog, executor_layout='original-executor', bad_identity=failure)
+                    self.assertEqual(result.returncode, 12, result.stderr)
+                    self.assertEqual([event['method'] for event in trace], ['GET'])
+                    self.assertEqual(task['status'], 'in_progress')
+                    self.assertNotIn('worktree-remove', calls)
+
+    def test_modern_selection_rejects_mixed_original_executor(self):
+        for failure in ('modern-mixed-same', 'modern-mixed-conflict'):
+            with self.subTest(failure=failure):
+                for mode, watchdog in [('poteto-partial', False), ('watchdog-pending', True)]:
+                    result, trace, _, calls = self.run_entry(mode, watchdog=watchdog, bad_identity=failure)
+                    self.assertEqual(result.returncode, 12, result.stderr)
+                    self.assertEqual([event['method'] for event in trace], ['GET'])
+                    self.assertNotIn('worktree-remove', calls)
 
     def test_equivalent_rewrite_of_frozen_fields_fails_readback(self):
         for mode, watchdog in [('poteto-partial', False), ('watchdog-late-evidence', True)]:
