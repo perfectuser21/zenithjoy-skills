@@ -63,4 +63,43 @@ class LegacySelection(unittest.TestCase):
      with self.assertRaises(ship.Unknown):
       ship.task_context(task,task['id'],repo,actor)
     self.assertEqual(task,before)
+class HistoricalFeatureSelection(unittest.TestCase):
+ def setUp(self):
+  self.task=json.loads((ROOT/'engine-ship/tests/fixtures/historical-feature-selection.json').read_text())
+ def test_historical_feature_preserves_distinct_source_and_upstream(self):
+  before=copy.deepcopy(self.task)
+  raw=before['result']['coding_pathway_selection']
+  self.assertNotEqual(raw['source_revision'],raw['upstream_sha'])
+  for helper in [ship,terminal.same_release(str(ROOT/'engine-pr-watchdog/SKILL.md'))[0]]:
+   selection=helper.task_context(self.task,self.task['id'],'perfectuser21/cecelia',self.task['claimed_by'])
+   self.assertEqual(selection['source_revision'],raw['source_revision'])
+   self.assertEqual(selection['acceptance'],raw['DoD'])
+   self.assertEqual(selection['playbook'],'feature')
+   self.assertEqual(self.task,before)
+ def test_historical_feature_still_rejects_conflicts_and_wrong_identity(self):
+  for mode in ['play','source_revision','upstream_sha','dod','DoD','acceptance','executor',
+               'actor','missing-actor','claim','caller','repo','task','missing-upstream','missing-DoD']:
+   for helper in [ship,terminal.same_release(str(ROOT/'engine-pr-watchdog/SKILL.md'))[0]]:
+    task=copy.deepcopy(self.task); selection=task['result']['coding_pathway_selection']
+    actor=task['claimed_by'];repo='perfectuser21/cecelia';task_id=task['id']
+    if mode=='play':selection['play']='bug-fix'
+    if mode in ['source_revision','upstream_sha']:selection[mode]='short'
+    if mode=='dod':selection['dod']=copy.deepcopy(selection['acceptance'])
+    if mode=='DoD':selection['DoD']=['changed frozen acceptance']
+    if mode=='acceptance':
+     selection['acceptance']=['duplicate','duplicate']
+     selection['DoD']=list(selection['acceptance'])
+    if mode=='executor':selection.pop('executor')
+    if mode=='actor':selection['actor']='other-owner'
+    if mode=='missing-actor':selection.pop('actor')
+    if mode=='claim':task['claimed_by']='other-owner'
+    if mode=='caller':actor='other-owner'
+    if mode=='repo':repo='unrelated/repository'
+    if mode=='task':task_id='other-task'
+    if mode=='missing-upstream':selection.pop('upstream_sha')
+    if mode=='missing-DoD':selection.pop('DoD')
+    before=copy.deepcopy(task)
+    with self.subTest(mode=mode,helper=helper.__file__),self.assertRaises(helper.Unknown):
+     helper.task_context(task,task_id,repo,actor)
+    self.assertEqual(task,before)
 if __name__=='__main__':unittest.main()

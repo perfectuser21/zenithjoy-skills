@@ -1,0 +1,57 @@
+{
+  "id": "e5b72e60-a135-4ddd-b5ee-3147edb70b1d",
+  "claimed_by": "openmausbot-cecelia-rd-pm-0e332552",
+  "status": "in_progress",
+  "payload": {
+    "repo": "cecelia",
+    "branch": "cp-11300710-image-source",
+    "base_sha": "38e8eb1252e29d287b9ad5d430489950984cf0e2",
+    "map_scope": [
+      "F1"
+    ],
+    "tenant_id": "default",
+    "work_kind": "coding_mutation",
+    "depends_on": [],
+    "change_kind": "capability_change",
+    "orchestrator": "headed-session",
+    "headed_manual": "true",
+    "parent_task_id": "43f80b23-06df-40cb-8ae9-212c33519a95",
+    "candidate_pr_url": "https://github.com/perfectuser21/cecelia/pull/7083",
+    "candidate_head_sha": "d76785b348c7c32f3c3b76b7da810d0903f86a02",
+    "routing_receipt_id": "257a986f-f55b-41fa-940f-4b43f2911efc",
+    "requested_task_type": "dev",
+    "impact_contract_required": true,
+    "default_execution_profile": "capability-change-v1",
+    "execution_profile_override": null,
+    "candidate_existing_before_task": true
+  },
+  "result": {
+    "coding_pathway_selection": {
+      "DoD": [
+        "第6与8项固定来源分别绑定真实repo及d099d780 commit/tree/path/blob/SHA256，读取结果与独立Git对象逐字节一致",
+        "拒绝错误协议/仓库/revision/item/path/额外请求字段及被篡改tree/blob/内容、符号链接；外来缓存不参与图片入口",
+        "新增图片、既有固定Git和batch runtime三文件53项在独立Node22环境通过；通用仓库守卫及batch_mashup十路径不变",
+        "固定代码经非作者审查且无P1/P2，完整Brain lint、facts/version/DoD和正常提交hook通过；本切片不激活业务Map或修改产品/生产"
+      ],
+      "play": "feature",
+      "actor": "openmausbot-cecelia-rd-pm-0e332552",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "intent": "交付第6/8项受限独立图片固定来源读取切片及其合法候选关联；不包含产品生成/预览功能准入",
+      "executor": {
+        "actor": "openmausbot-cecelia-rd-pm-0e332552"
+      },
+      "playbook": "feature",
+      "acceptance": [
+        "第6与8项固定来源分别绑定真实repo及d099d780 commit/tree/path/blob/SHA256，读取结果与独立Git对象逐字节一致",
+        "拒绝错误协议/仓库/revision/item/path/额外请求字段及被篡改tree/blob/内容、符号链接；外来缓存不参与图片入口",
+        "新增图片、既有固定Git和batch runtime三文件53项在独立Node22环境通过；通用仓库守卫及batch_mashup十路径不变",
+        "固定代码经非作者审查且无P1/P2，完整Brain lint、facts/version/DoD和正常提交hook通过；本切片不激活业务Map或修改产品/生产"
+      ],
+      "upstream_sha": "38e8eb1252e29d287b9ad5d430489950984cf0e2",
+      "registered_at": "2026-11-30T15:29:52.913827+00:00",
+      "parent_task_id": "43f80b23-06df-40cb-8ae9-212c33519a95",
+      "source_revision": "2f87c854fe3e2fcda44ca86b46ede35aad3c46b7"
+    }
+  }
+}

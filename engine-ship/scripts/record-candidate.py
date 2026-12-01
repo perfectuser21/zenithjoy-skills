@@ -16,7 +16,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.2.3'
+SKILL_VERSION = '17.2.4'
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
 STAGE_KEY = 'coding_pathway_stage_verification'
@@ -171,7 +171,12 @@ def coding_selection(task, *, released_claim_actor=None):
     historical_title = (complete_canonical and legacy == {'play'} and 'DoD' in selection
                         and 'executor' in selection and selection['play'] == 'Bug fix'
                         and selection['playbook'] == 'bug-fix')
-    if not (complete_canonical and (not legacy or matching_aliases or historical_title)
+    historical_feature = (complete_canonical and legacy == {'play', 'upstream_sha'}
+                          and 'DoD' in selection and 'executor' in selection and 'actor' in selection
+                          and selection['play'] == selection['playbook'] == 'feature'
+                          and isinstance(selection['upstream_sha'], str)
+                          and REVISION.fullmatch(selection['upstream_sha']) is not None)
+    if not (complete_canonical and (not legacy or matching_aliases or historical_title or historical_feature)
             or complete_legacy and not canonical):
         raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
     fields = {key: selection[key if canonical else alias] for key, alias in SELECTION_FIELDS.items()}
