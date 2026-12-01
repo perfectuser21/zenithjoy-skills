@@ -78,7 +78,7 @@ class HistoricalFeatureSelection(unittest.TestCase):
    self.assertEqual(self.task,before)
  def test_historical_feature_still_rejects_conflicts_and_wrong_identity(self):
   for mode in ['play','source_revision','upstream_sha','dod','DoD','acceptance','executor',
-               'actor','claim','caller','repo','task','missing-upstream','missing-DoD']:
+               'actor','missing-actor','claim','caller','repo','task','missing-upstream','missing-DoD']:
    for helper in [ship,terminal.same_release(str(ROOT/'engine-pr-watchdog/SKILL.md'))[0]]:
     task=copy.deepcopy(self.task); selection=task['result']['coding_pathway_selection']
     actor=task['claimed_by'];repo='perfectuser21/cecelia';task_id=task['id']
@@ -86,9 +86,12 @@ class HistoricalFeatureSelection(unittest.TestCase):
     if mode in ['source_revision','upstream_sha']:selection[mode]='short'
     if mode=='dod':selection['dod']=copy.deepcopy(selection['acceptance'])
     if mode=='DoD':selection['DoD']=['changed frozen acceptance']
-    if mode=='acceptance':selection['acceptance']=['duplicate','duplicate']
+    if mode=='acceptance':
+     selection['acceptance']=['duplicate','duplicate']
+     selection['DoD']=list(selection['acceptance'])
     if mode=='executor':selection.pop('executor')
     if mode=='actor':selection['actor']='other-owner'
+    if mode=='missing-actor':selection.pop('actor')
     if mode=='claim':task['claimed_by']='other-owner'
     if mode=='caller':actor='other-owner'
     if mode=='repo':repo='unrelated/repository'
@@ -100,4 +103,3 @@ class HistoricalFeatureSelection(unittest.TestCase):
      helper.task_context(task,task_id,repo,actor)
     self.assertEqual(task,before)
 if __name__=='__main__':unittest.main()
-

@@ -230,6 +230,13 @@ sys.exit(0)
                 selection['executor'] = {'actor': selection.pop('actor')}
                 if executor_layout == 'historical':
                     selection.update({'play': 'Bug fix', 'DoD': list(selection['acceptance'])})
+            if executor_layout == 'feature':
+                selection['actor'] = ACTOR
+                selection.update({'playbook': 'feature', 'play': 'feature', 'DoD': list(selection['acceptance']),
+                                  'upstream_sha': 'e' * 40})
+                for key in ('coding_pathway_verification', 'coding_pathway_stage_verification'):
+                    if key in current['result']:
+                        current['result'][key]['playbook'] = 'feature'
             if bad_identity == 'wrong-claim':
                 current['claimed_by'] = 'other:claim'
             elif bad_identity == 'missing-claim':
@@ -414,6 +421,43 @@ sys.exit(0)
                     self.assertEqual(state['status'], 'in_progress')
                     self.assertNotIn('coding_pathway_verification', stored)
                     self.assertNotIn('worktree-remove', calls)
+
+    def test_historical_feature_actual_entries_keep_frozen_source_and_receipt_scope(self):
+        for mode, watchdog, status in [('poteto-partial', False, 'in_progress'),
+                                       ('watchdog-pending', True, 'in_progress'),
+                                       ('watchdog-late-evidence', True, 'completed')]:
+            with self.subTest(mode=mode):
+                result, trace, task, calls = self.run_entry(mode, watchdog=watchdog, executor_layout='feature')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                selection = task['result']['coding_pathway_selection']
+                self.assertEqual(selection['source_revision'], 'b' * 40)
+                self.assertEqual(selection['upstream_sha'], 'e' * 40)
+                self.assertEqual(selection['DoD'], ['原回归通过', POST_MERGE])
+                self.assertEqual(task['status'], status)
+                self.assertEqual('worktree-remove' in calls, status == 'completed')
+                for event in trace:
+                    if event['method'] == 'PATCH':
+                        self.assertNotIn('coding_pathway_selection', event['body']['result'])
+                proof = task['result']['coding_pathway_stage_verification']
+                self.assertEqual(proof['playbook'], 'feature')
+                self.assertEqual(proof['source_revision'], 'b' * 40)
+                if status == 'in_progress':
+                    self.assertNotIn('coding_pathway_verification', task['result'])
+
+    def test_historical_feature_actual_terminal_entry_rejects_wrong_bindings(self):
+        for mode, failure in [('watchdog-complete', 'missing-claim'),
+                              ('watchdog-webhook-completed', 'wrong-claim'),
+                              ('watchdog-webhook-completed', 'candidate-actor'),
+                              ('watchdog-webhook-completed', 'frozen-actor'),
+                              ('watchdog-webhook-completed', 'frozen-dod'),
+                              ('watchdog-webhook-completed', 'candidate-head'),
+                              ('watchdog-webhook-completed', 'missing-full-proof')]:
+            with self.subTest(failure=failure):
+                result, trace, _, calls = self.run_entry(mode, watchdog=True, executor_layout='feature',
+                                                         bad_identity=failure)
+                self.assertEqual(result.returncode, 12, result.stdout)
+                self.assertEqual([event['method'] for event in trace], ['GET'])
+                self.assertNotIn('worktree-remove', calls)
 
     def test_equivalent_rewrite_of_frozen_fields_fails_readback(self):
         for mode, watchdog in [('poteto-partial', False), ('watchdog-late-evidence', True)]:

@@ -1,10 +1,11 @@
 ---
 name: engine-ship
-version: 17.2.3
+version: 17.2.4
 updated: 2026-11-30
 description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
 trigger: Superpowers finishing-a-development-branch 创建PR后，按 /dev 接力进入
 changelog:
+  - "17.2.4: 只读识别历史 Feature 的独立开发基线，保留 canonical 来源版本及身份/DoD 校验。"
   - "17.2.3: 只读识别已冻结的 play/upstream_sha/dod，拒绝缺项或冲突，写后核对原字段。"
   - "17.2.2: 冻结 executor.actor 只读兼容；顶层/嵌套、claim、候选及凭证身份必须一致，不改冻结选择。"
   - "17.2.1: 候选凭证记录已经验证的 DoD 子集和待验项目，完整凭证仍要求覆盖原任务所有 DoD。"
@@ -65,7 +66,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.2.3']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.2.4']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
