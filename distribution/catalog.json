@@ -469,27 +469,6 @@
           "name": "runner-commander",
           "execution_directory": "services/phone-adb-controller/skills/runner-commander",
           "status": "business-compatibility"
-        },
-        {
-          "path": ".claude/skills/dev/SKILL.md",
-          "source": "dev/SKILL.md",
-          "name": "dev",
-          "execution_directory": ".claude/skills/dev",
-          "status": "business-compatibility"
-        },
-        {
-          "path": ".claude/skills/engine-ship/SKILL.md",
-          "source": "engine-ship/SKILL.md",
-          "name": "engine-ship",
-          "execution_directory": ".claude/skills/engine-ship",
-          "status": "business-compatibility"
-        },
-        {
-          "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
-          "source": "engine-pr-watchdog/SKILL.md",
-          "name": "engine-pr-watchdog",
-          "execution_directory": ".claude/skills/engine-pr-watchdog",
-          "status": "business-compatibility"
         }
       ],
       "files": [
@@ -1014,48 +993,6 @@
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-103-mark-leads/references/maintenance-scopes.md",
           "sha256": "9f5f947d0ed82da0f333cf9cdead99640fe82d12a2d96eff814fbe94c2991d4a",
           "mode": "100644"
-        },
-        {
-          "path": ".claude/skills/dev/SKILL.md",
-          "source": "dev/SKILL.md",
-          "sha256": "b2b9162147afea3936e8e674608a4cd6a07ca98986aa93baa94e9b8c46c61a33",
-          "mode": "100644"
-        },
-        {
-          "path": ".claude/skills/dev/scripts/read-poteto-play.sh",
-          "source": "dev/scripts/read-poteto-play.sh",
-          "sha256": "313cb2dcc100e70be1ad9addff6f475449db16bdf88876c46ddd3fb03e2d906d",
-          "mode": "100644"
-        },
-        {
-          "path": ".claude/skills/engine-ship/SKILL.md",
-          "source": "engine-ship/SKILL.md",
-          "sha256": "43092ce838ebf94f7e8637d5d740d1bd77b82dce3bbb1a3d27fbed1860dad17a",
-          "mode": "100644"
-        },
-        {
-          "path": ".claude/skills/engine-ship/scripts/record-candidate.py",
-          "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "8cece16d964367c1f00ee990ed787fdc3e0d4806b535da7d9d31e18fec84a80a",
-          "mode": "100644"
-        },
-        {
-          "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
-          "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "aca82e0fadcdca0f5a4eb45d950429c379838cc32919c7d3300736efaf7570d5",
-          "mode": "100644"
-        },
-        {
-          "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
-          "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "85ac150fcd585da36a83c12ced1de357378a87b3c3d3713e207aebc8c3c8670b",
-          "mode": "100644"
-        },
-        {
-          "path": ".claude/skills/scripts/ci-poll.sh",
-          "source": "scripts/ci-poll.sh",
-          "sha256": "0b9ee9d34ab73a54553ff868eb28eb48918fcf404a2c87d8a09d4cae7526f47e",
-          "mode": "100755"
         }
       ],
       "runtime_files": [
@@ -1785,6 +1722,78 @@
           "status": "retired-business-distribution"
         }
       ]
+    },
+    "coding": {
+      "origin": "perfectuser21/zenithjoy-skills",
+      "origin_revision": "a8a8feb1f0c1659fb78af3dc4850a14e16c405d2",
+      "files": [
+        {
+          "path": "dev/SKILL.md",
+          "source": "dev/SKILL.md",
+          "sha256": "b2b9162147afea3936e8e674608a4cd6a07ca98986aa93baa94e9b8c46c61a33",
+          "mode": "100644"
+        },
+        {
+          "path": "dev/scripts/read-poteto-play.sh",
+          "source": "dev/scripts/read-poteto-play.sh",
+          "sha256": "313cb2dcc100e70be1ad9addff6f475449db16bdf88876c46ddd3fb03e2d906d",
+          "mode": "100644"
+        },
+        {
+          "path": "engine-ship/SKILL.md",
+          "source": "engine-ship/SKILL.md",
+          "sha256": "43092ce838ebf94f7e8637d5d740d1bd77b82dce3bbb1a3d27fbed1860dad17a",
+          "mode": "100644"
+        },
+        {
+          "path": "engine-ship/scripts/record-candidate.py",
+          "source": "engine-ship/scripts/record-candidate.py",
+          "sha256": "8cece16d964367c1f00ee990ed787fdc3e0d4806b535da7d9d31e18fec84a80a",
+          "mode": "100644"
+        },
+        {
+          "path": "engine-pr-watchdog/SKILL.md",
+          "source": "engine-pr-watchdog/SKILL.md",
+          "sha256": "aca82e0fadcdca0f5a4eb45d950429c379838cc32919c7d3300736efaf7570d5",
+          "mode": "100644"
+        },
+        {
+          "path": "engine-pr-watchdog/scripts/record-terminal.py",
+          "source": "engine-pr-watchdog/scripts/record-terminal.py",
+          "sha256": "85ac150fcd585da36a83c12ced1de357378a87b3c3d3713e207aebc8c3c8670b",
+          "mode": "100644"
+        },
+        {
+          "path": "scripts/ci-poll.sh",
+          "source": "scripts/ci-poll.sh",
+          "sha256": "0b9ee9d34ab73a54553ff868eb28eb48918fcf404a2c87d8a09d4cae7526f47e",
+          "mode": "100755"
+        }
+      ],
+      "entrypoints": [
+        {
+          "path": "dev/SKILL.md",
+          "source": "dev/SKILL.md",
+          "name": "dev",
+          "execution_directory": "dev",
+          "status": "business-compatibility"
+        },
+        {
+          "path": "engine-ship/SKILL.md",
+          "source": "engine-ship/SKILL.md",
+          "name": "engine-ship",
+          "execution_directory": "engine-ship",
+          "status": "business-compatibility"
+        },
+        {
+          "path": "engine-pr-watchdog/SKILL.md",
+          "source": "engine-pr-watchdog/SKILL.md",
+          "name": "engine-pr-watchdog",
+          "execution_directory": "engine-pr-watchdog",
+          "status": "business-compatibility"
+        }
+      ],
+      "runtime_files": []
     }
   }
 }

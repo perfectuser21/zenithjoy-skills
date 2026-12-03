@@ -144,8 +144,16 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(read.returncode, 0, read.stderr)
         self.assertEqual(read.stdout, (root / "dev/SKILL.md").read_bytes())
 
-    def test_workspace_bootstrap_restores_the_same_coding_and_pr_followup_skills(self):
-        root, _ = self.bootstrap_business_profile("zenithjoy")
+    def test_independent_coding_bootstrap_keeps_workspace_business_snapshot(self):
+        self.bootstrap_business_profile("zenithjoy")
+        business = self.workspace
+        business_lock = business / ".skills-source.json"
+        locked = business_lock.read_bytes()
+        release = business / ".claude/skills"
+        self.assertFalse((release / "dev/SKILL.md").exists())
+        release.mkdir(parents=True, exist_ok=True)
+        self.workspace = release
+        root, _ = self.bootstrap_business_profile("coding")
         shared = (
             "dev/SKILL.md",
             "dev/scripts/read-poteto-play.sh",
@@ -155,13 +163,13 @@ class DistributionTests(unittest.TestCase):
             "engine-pr-watchdog/scripts/record-terminal.py",
             "scripts/ci-poll.sh",
         )
-        release = self.workspace / ".claude/skills"
         for relative in shared:
             with self.subTest(relative=relative):
                 self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
         self.assertTrue(os.access(release / "scripts/ci-poll.sh", os.X_OK))
-        self.assertTrue((self.workspace / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
-        self.assertFalse((self.workspace / "packages/workflows/skills").exists())
+        self.assertEqual(business_lock.read_bytes(), locked)
+        self.assertTrue((business / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
+        self.assertFalse((release / "packages/workflows/skills").exists())
 
     def test_local_edit_is_never_overwritten(self):
         self.module.install(self.workspace, self.source)
