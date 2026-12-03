@@ -85,13 +85,13 @@ class DistributionTests(unittest.TestCase):
             self.module.install(self.workspace, self.source)
         self.assertEqual((self.workspace / relative).read_bytes(), (root / support["source"]).read_bytes())
 
-    def test_cecelia_bootstrap_restores_dev_without_reviving_retired_packages(self):
+    def bootstrap_business_profile(self, profile):
         # Exercise the real catalog, bootstrap and pinned loader in a fresh
         # business workspace. The fixture commit pins candidate bytes without
         # requiring the working source repository to be committed first.
         root = Path(__file__).resolve().parents[1]
         self.catalog = json.loads((root / "distribution/catalog.json").read_text())
-        entries = self.catalog["profiles"]["cecelia"]["files"]
+        entries = self.catalog["profiles"][profile]["files"]
         for entry in entries:
             target = self.source / entry["source"]
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -99,20 +99,24 @@ class DistributionTests(unittest.TestCase):
         self.write_catalog()
         self.commit_source()
         lock = json.loads((self.workspace / ".skills-source.json").read_text())
-        lock["profile"] = "cecelia"
+        lock["profile"] = profile
         (self.workspace / ".skills-source.json").write_text(json.dumps(lock))
         subprocess.run(["git", "init", "-q", str(self.workspace)], check=True)
         subprocess.run(["git", "-C", str(self.workspace), "config", "core.hooksPath", "/dev/null"], check=True)
         subprocess.run(["git", "-C", str(self.workspace), "add", ".skills-source.json"], check=True)
         subprocess.run(["git", "-C", str(self.workspace), "-c", "user.name=Fixture", "-c",
                         "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
-                        "commit", "-qm", "pinned Cecelia source"], check=True)
+                        "commit", "-qm", "pinned business skill source"], check=True)
         bootstrap = Path(__file__).with_name("bootstrap.py")
         for command in ["install", "verify"]:
             result = subprocess.run([sys.executable, str(bootstrap), command,
                                      "--workspace", str(self.workspace), "--source", str(self.source)],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+        return root, bootstrap
+
+    def test_cecelia_bootstrap_restores_dev_without_reviving_retired_packages(self):
+        root, bootstrap = self.bootstrap_business_profile("cecelia")
         self.assertFalse((self.workspace / "packages/engine").exists())
         self.assertFalse((self.workspace / "packages/quality").exists())
         restored = self.workspace / ".claude/skills/dev/SKILL.md"
@@ -139,6 +143,25 @@ class DistributionTests(unittest.TestCase):
                               capture_output=True)
         self.assertEqual(read.returncode, 0, read.stderr)
         self.assertEqual(read.stdout, (root / "dev/SKILL.md").read_bytes())
+
+    def test_workspace_bootstrap_restores_the_same_coding_and_pr_followup_skills(self):
+        root, _ = self.bootstrap_business_profile("zenithjoy")
+        shared = (
+            "dev/SKILL.md",
+            "dev/scripts/read-poteto-play.sh",
+            "engine-ship/SKILL.md",
+            "engine-ship/scripts/record-candidate.py",
+            "engine-pr-watchdog/SKILL.md",
+            "engine-pr-watchdog/scripts/record-terminal.py",
+            "scripts/ci-poll.sh",
+        )
+        release = self.workspace / ".claude/skills"
+        for relative in shared:
+            with self.subTest(relative=relative):
+                self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
+        self.assertTrue(os.access(release / "scripts/ci-poll.sh", os.X_OK))
+        self.assertTrue((self.workspace / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
+        self.assertFalse((self.workspace / "packages/workflows/skills").exists())
 
     def test_local_edit_is_never_overwritten(self):
         self.module.install(self.workspace, self.source)
