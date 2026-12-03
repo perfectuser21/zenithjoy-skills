@@ -331,7 +331,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 ### ⚠️ 步骤 2（大功能必做）：核对前置工作
 
-**Golden Path 确认后、PrepPRD 写作前，必须完成此步。这是硬门槛。**
+**Golden Path 和 GP 锚点核对后、PrepPRD 写作前，必须完成此步。**
 
 从 Golden Path 推断本次 sprint 需要哪些外部依赖，逐条核对：
 
@@ -343,7 +343,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 | 外部服务接入 | API 端点、鉴权方式、示例 curl 已知 | 问用户要文档 |
 | **GP 锚点**（GP-Anchor Enforcement，仅当前仓库根目录存在 `product-map/generated/product-map.json` 时适用）| `jq --arg line "<line_id>" --arg gp "<gp_id>" '[.golden_paths[] \| select(.line_id==$line and .id==$gp)] \| length' product-map/generated/product-map.json` 结果 ≥1 | 不存在该文件（第三方仓库如 cecelia）→ 跳过本项，PrepPRD 里记一行 `gp-anchor: skipped (product-map.json not found, non-zenithjoy-workspace repo)`；文件存在但推断不出锚点或 id 查无 → 停下来问用户"这个功能该挂哪条 GP，还是走 `none(backlog)`"，不开工 |
 
-**全部 ✅ 才继续写 PrepPRD。有任何一项 ❌ → 停下来明确告诉用户缺什么，拿到后再继续。**
+**前置工作全部到位后继续写 PrepPRD。** 有未满足项时先在授权范围内补齐，确实依赖用户权限或决定时只交待办事项。
 
 > 唯一例外：用户主动说"只要 thin 骨架、不验真实行为" → 可继续，但 PrepPRD 验收标准里**禁止写** ffprobe / 真实 API 输出 / 真实文件等无法达到的条件，只能写 API schema / 服务启动 / 路由响应。
 
@@ -617,7 +617,7 @@ brainstorming → writing-plans → subagent-driven-development → finishing（
 
 **Autonomous 规则（必遵守）：**
 
-绝不停下问用户，所有交互点 → Research Subagent 代答。
+授权范围内的实施问题交 Research Subagent 协助判断。用户要求先过目、实质产品取舍、超出授权范围或不可逆操作需要用户决定时，仍按 PrepPRD 授权规则处理。
 
 Tier 1 固定默认：
 - brainstorming design approval → Research Subagent APPROVE（除非发现硬阻碍）

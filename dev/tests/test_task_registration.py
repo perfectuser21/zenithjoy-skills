@@ -149,6 +149,8 @@ class CodingPathwayTest(unittest.TestCase):
         self.assertNotIn('用户确认 PrepPRD（说', body)
         self.assertNotIn('→用户确认PrepPRD→', body)
         self.assertNotIn('用户对补全版说', body)
+        self.assertNotIn('所有交互点 → Research Subagent 代答', body)
+        self.assertNotIn('Golden Path 确认后', body)
         self.assertIn('执行者自选的依据记在任务里', body)
         for decision in ('修法', '改动方向', '功能方向'):
             self.assertIn(f'用户实际拍板{decision}时', body)
