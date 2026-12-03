@@ -138,6 +138,23 @@ SKILL = ROOT / 'dev/SKILL.md'
 
 
 class CodingPathwayTest(unittest.TestCase):
+    def test_routine_prepprd_uses_existing_authorization(self):
+        body = SKILL.read_text().split('---', 2)[2]
+        gate = body.split('## PrepPRD（三种格式', 1)[1].split('### ⚠️ 步骤 0', 1)[0]
+        self.assertIn('已有授权覆盖', gate)
+        self.assertIn('无需再确认', gate)
+        for reason in ('用户明确要求先过目', '实质产品取舍', '超出授权范围', '不可逆操作'):
+            self.assertIn(reason, gate)
+        self.assertNotIn('PrepPRD 是唯一的人工确认点', body)
+        self.assertNotIn('用户确认 PrepPRD（说', body)
+        self.assertNotIn('→用户确认PrepPRD→', body)
+        self.assertNotIn('用户对补全版说', body)
+        self.assertNotIn('所有交互点 → Research Subagent 代答', body)
+        self.assertNotIn('Golden Path 确认后', body)
+        self.assertIn('执行者自选的依据记在任务里', body)
+        for decision in ('修法', '改动方向', '功能方向'):
+            self.assertIn(f'用户实际拍板{decision}时', body)
+
     def test_selects_one_versioned_poteto_play_before_execution(self):
         source = SKILL.read_text()
         entry = source.split('## 第零步 Phase 1', 1)[1].split('## 第零步 Phase 2', 1)[0]

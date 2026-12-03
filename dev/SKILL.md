@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 21.18.1
-updated: 2026-11-30
+version: 21.18.2
+updated: 2026-12-03
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
 changelog:
+  - "21.18.2: 已授权的常规任务完成 PrepPRD 后直接执行，实质产品取舍和授权缺口保留人工拍板。"
   - "21.18.1: 整合固定 P-Stack 资源读取与阶段合同；候选先登记已验证 DoD，合并后补齐完整验收再结单。"
   - "21.15.0: 退役自主coding编排入口；小改和大功能统一有头/dev隔离开发、PR与真实验收，保留普通codex_dev派发和任务claim。下列旧runner记录仅供历史回溯。"
   - "21.14.2: 六层上下文按tree实查；旧Ability/Feature提案不再作为当前业务树依据。"
@@ -184,9 +185,11 @@ gh pr list --search "<关键词>" --state open --json number,title,url,createdAt
 
 ---
 
-## PrepPRD（三种格式，用户说"对"/"走"后才执行）
+## PrepPRD（三种格式，按原任务授权推进）
 
-**PrepPRD 是唯一的人工确认点。**
+**已有授权覆盖且范围和验收标准明确的常规任务，PrepPRD 无需再确认。** 核对前置工作后把 PrepPRD 落到原任务和现有工作记录，直接执行已选 PLAY。
+
+用户明确要求先过目、有实质产品取舍、需要超出授权范围或需要授权执行不可逆操作时，只把尚未落定的具体决定交给用户。仍有前置工作待满足时，先完成授权范围内可以完成的事项。
 
 ### ⚠️ 步骤 0（大功能前必做）：比对已有 Abilities，展示 Golden Path 草稿
 
@@ -218,13 +221,13 @@ gh pr list --search "<关键词>" --state open --json number,title,url,createdAt
    - 写"用户操作"，不写"系统组件"（❌ "建 check-health.js" ✅ "用户点'抖音登录'"）
    - 必须覆盖异常场景：掉线了 → 用户怎么知道 → 用户怎么恢复
 
-5. **展示草稿后不要立即求确认**——先进入步骤 1（对抗深挖），把补全后的版本再给用户确认。
+5. 展示草稿后进入步骤 1 补齐边界和异常路径。仍有待拍板的决定时，列明需要用户决定的具体事项。
 
 ---
 
 ### ⚠️ 步骤 1（对抗深挖）：GAN 对抗 + 并行补全，挖完整再给用户
 
-步骤 0 的草稿是用户的"顺利路径"，几乎一定不完整。**在求用户确认之前**，走两个阶段把所有漏洞堵上，**深度按路径缩放**：
+步骤 0 的草稿是用户的顺利路径。落地 PrepPRD 前走两个阶段补齐边界，深度按路径缩放：
 - 路径 A/B（bug/小改）：Phase 1 快跑 1 轮 + Phase 2 仅 Agent C（错误路径）
 - 路径 C（大功能）：Phase 1 跑到收敛 + Phase 2 三路并行全上
 
@@ -309,9 +312,9 @@ Phase 1 收敛后，派三路 Agent 并行执行，各自输出覆盖声明：
   - 租户隔离（decision #xxx）
 ```
 
-**用户对补全版说"对/走/可以"后 → 先写判定点，再进步骤 2。**
+**判定点依据齐全后记录在原任务并进入步骤 2。** 有必须由用户拍板的判定点时，拿到决定再执行依赖该决定的步骤。
 
-**判定点写库（确认后立即执行，每行一条 — 九要素 T5，保鲜守卫「判定点活性」指标数据源）**：
+**有用户实际拍板的判定点时才执行下列命令，每行一条。** 执行者自选的依据记在任务里。
 
 ```bash
 # ⚠️ 原样复制，category 必须是 judgment，禁止改成 type（type 被 Brain API 忽略）
@@ -328,7 +331,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 ### ⚠️ 步骤 2（大功能必做）：核对前置工作
 
-**Golden Path 确认后、PrepPRD 写作前，必须完成此步。这是硬门槛。**
+**Golden Path 和 GP 锚点核对后、PrepPRD 写作前，必须完成此步。**
 
 从 Golden Path 推断本次 sprint 需要哪些外部依赖，逐条核对：
 
@@ -340,7 +343,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 | 外部服务接入 | API 端点、鉴权方式、示例 curl 已知 | 问用户要文档 |
 | **GP 锚点**（GP-Anchor Enforcement，仅当前仓库根目录存在 `product-map/generated/product-map.json` 时适用）| `jq --arg line "<line_id>" --arg gp "<gp_id>" '[.golden_paths[] \| select(.line_id==$line and .id==$gp)] \| length' product-map/generated/product-map.json` 结果 ≥1 | 不存在该文件（第三方仓库如 cecelia）→ 跳过本项，PrepPRD 里记一行 `gp-anchor: skipped (product-map.json not found, non-zenithjoy-workspace repo)`；文件存在但推断不出锚点或 id 查无 → 停下来问用户"这个功能该挂哪条 GP，还是走 `none(backlog)`"，不开工 |
 
-**全部 ✅ 才继续写 PrepPRD。有任何一项 ❌ → 停下来明确告诉用户缺什么，拿到后再继续。**
+**前置工作全部到位后继续写 PrepPRD。** 有未满足项时先在授权范围内补齐，确实依赖用户权限或决定时只交待办事项。
 
 > 唯一例外：用户主动说"只要 thin 骨架、不验真实行为" → 可继续，但 PrepPRD 验收标准里**禁止写** ffprobe / 真实 API 输出 / 真实文件等无法达到的条件，只能写 API schema / 服务启动 / 路由响应。
 
@@ -490,9 +493,9 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 
 ---
 
-## PrepPRD 落地：确认后写文件
+## PrepPRD 落地
 
-用户确认 PrepPRD（说"对"/"走"/"可以"）后，**在写 decision 之前**，先生成落地文件：
+前置工作到位且所需授权已具备后，先生成落地文件，再记录确有拍板的决定：
 
 1. 根据功能名生成 `sprint_dir`，格式：`sprints/MMDDHHNN-功能名slug`（MMDDHHNN 取当前上海时间）
 2. 创建目录并写入 PrepPRD：
@@ -565,7 +568,7 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 
 ### 路径 A：Bug
 
-PrepPRD 落地后，**立即执行**这条 bash 命令写 decision：
+用户实际拍板修法时，PrepPRD 落地后用下列命令记录决定：
 
 ```bash
 # ⚠️ 原样复制，禁止把 category 改成 type（type 字段被 Brain API 忽略）
@@ -593,7 +596,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 ---
 
-PrepPRD 落地后，**立即执行**这条 bash 命令写 decision：
+用户实际拍板改动方向时，PrepPRD 落地后用下列命令记录决定：
 
 ```bash
 # ⚠️ 原样复制，禁止把 category 改成 type（type 字段被 Brain API 忽略）
@@ -614,7 +617,7 @@ brainstorming → writing-plans → subagent-driven-development → finishing（
 
 **Autonomous 规则（必遵守）：**
 
-绝不停下问用户，所有交互点 → Research Subagent 代答。
+授权范围内的实施问题交 Research Subagent 协助判断。用户要求先过目、实质产品取舍、超出授权范围或不可逆操作需要用户决定时，仍按 PrepPRD 授权规则处理。
 
 Tier 1 固定默认：
 - brainstorming design approval → Research Subagent APPROVE（除非发现硬阻碍）
@@ -638,7 +641,7 @@ Tier 1 固定默认：
 
 ### 路径 C：大功能（有头 /dev）
 
-PrepPRD 落地后，**立即执行**这条 bash 命令写 decision：
+用户实际拍板功能方向时，PrepPRD 落地后用下列命令记录决定：
 
 ```bash
 # ⚠️ 原样复制，禁止把 category 改成 type（type 字段被 Brain API 忽略）
@@ -835,4 +838,4 @@ PRD 里的 Ability/Feature 必须来自 `journey_features` 表，引用 `feature
 
 ## 触发范围与原运行约束
 
-Phase-1没带--task-id先归位（POST /projects/locate判attach/create，一步建单拿task-id）→Phase0 --task-id立即claim防tick抢跑→Phase1听懂意图→Phase2按路径按需查（路径A/B:3个curl，路径C:6个上下文源）→Phase2.5 GitHub撞车检查→比对已有Steps展示Golden Path草稿→确认前置工作全部到位（含GP锚点检查）→用户确认PrepPRD→路由执行（建worktree时经GP_ANCHOR env把锚机械写进.dev-mode）
+Phase-1没带--task-id先归位（POST /projects/locate判attach/create，一步建单拿task-id）→Phase0 --task-id立即claim防tick抢跑→Phase1听懂意图→Phase2按路径按需查（路径A/B:3个curl，路径C:6个上下文源）→Phase2.5 GitHub撞车检查→比对已有Steps展示Golden Path草稿→核对前置工作和授权（含GP锚点）→落地PrepPRD并路由执行（建worktree时经GP_ANCHOR env把锚写进.dev-mode）
