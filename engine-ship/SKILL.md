@@ -1,10 +1,11 @@
 ---
 name: engine-ship
-version: 17.2.5
-updated: 2026-11-30
+version: 17.3.0
+updated: 2026-12-04
 description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
 trigger: Superpowers finishing-a-development-branch 创建PR后，按 /dev 接力进入
 changelog:
+  - "17.3.0: Workspace 阶段凭证读回后发送当前候选通知，补接 L3 先结束的情况。"
   - "17.2.5: 只读核对原冻结 original_executor 与现有 claim，拒绝混合身份并保留固定来源版本。"
   - "17.2.4: 只读识别历史 Feature 的独立开发基线，保留 canonical 来源版本及身份/DoD 校验。"
   - "17.2.3: 只读识别已冻结的 play/upstream_sha/dod，拒绝缺项或冲突，写后核对原字段。"
@@ -67,7 +68,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.2.5']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.3.0']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -104,6 +105,10 @@ helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态�
 
 Cecelia 的有效阶段凭证或完整凭证精确读回后，helper 只请求 GitHub 从可信 `main` 运行 `poteto-merge-gate.yml`。触发未确认时返回 12，保留原单凭证和 pending 标记；相同 PR 的可信工作流重新读取当前 HEAD。空阶段只登记事实，不发起合并核验。
 
+
+Workspace 的有效阶段凭证或完整凭证精确读回后，helper 复用现有 GitHub 身份发送
+`poteto-workspace-candidate-ready-v1`，载荷仅含仓库、PR 和完整 HEAD。可信工作流重新核对原单和
+当前 L3。通知未确认时返回 12，保留候选回执，可用同一 PR 和 HEAD 重投。
 
 候选回执读回后立即调用与本 Skill 同一中心 release 的 `engine-pr-watchdog`。它负责当前 PR 的 CI 轮询、失败修复、合并状态
 确认与 Task 终态 handoff；未知不能当绿，CLOSED 未合并不能写 PASS。

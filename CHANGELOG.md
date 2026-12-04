@@ -1,3 +1,8 @@
+## [2026-12-04] engine-ship — updated（Workspace 候选通知）
+**症状**: Workspace 的 L3 先完成时，迟到的候选缺少独立验收通知。
+**根因**: 候选回执读回后只有 Cecelia 会发起重新核验。
+**修改**: Workspace 已验证候选读回后，使用现有 GitHub 身份发送固定候选通知。
+
 ## [2026-11-30] engine-ship — updated（历史冻结执行者）
 **症状**: 历史任务用 original_executor 记录原执行者，候选入口无法读取。
 **根因**: 候选入口只识别 actor 与 executor.actor。
