@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 3.5.8
-updated: 2026-11-30
+version: 3.6.0
+updated: 2026-12-04
 description: PR 合并守卫。任何 PR 开完后立刻调用，监控所有 repo 的 open PR，阻塞轮询 CI + 合并状态，CI 失败自动修复，直到全部 PR 合并才退出。不使用 ScheduleWakeup，不提前 exit。
 trigger: 任何 PR 开完之后（gh pr create 之后），立刻调用本 skill。engine-ship 完成后也调用。
 changelog:
+  - "3.6.0: Workspace 受管候选须读回原任务的独立签名与当前基线，再按完整提交 SHA 合并。"
   - "3.5.8: 同 release 支持原冻结 original_executor，并验证终态释放 claim 后的同候选回读。"
   - "3.5.7: 同 release 结单读取历史 Feature，拒绝冲突和错绑，保留原冻结记录。"
   - "3.5.6: 核对历史冻结字段与完整验收，写后保留原记录并验证字段未变。"
@@ -18,7 +19,7 @@ changelog:
 
 监控所有 repo 的 open PR，**全程阻塞不退出**：
 - CI 失败 → 自动诊断修复 → 继续轮询
-- CI 通过但未 merge → 确认 auto-merge 已启用 → 继续轮询
+- CI 通过且 PR 仍开放 → Workspace 受管候选核对独立签名与当前基线，再按完整提交 SHA 合并。其他 PR 确认 auto-merge 已启用。随后继续轮询终态。
 - 分支 BEHIND → rebase → 继续轮询
 - PR 有终态 → 核对原 Task 与候选 HEAD，完整验收后写 PASS，关闭未合并写 FAIL，合并后待验收则保留任务
 - 全部合并 → 退出
@@ -92,6 +93,8 @@ fi
 
 执行下列命令前，从**本次实际 Skill 加载上下文**取得本文件的绝对路径并填写 `LOADED_SKILL_MD`。路径未提供时保持未知状态，不执行命令。不要用当前目录、固定安装位置或 Claude 专属变量猜测该路径。安装引用可通过符号链接定位完整中央 release；脚本必须属于解析后的同一物理 release。
 
+Workspace 受管任务传入当前 worktree 的 `DEV_MODE_FILE`。同版本脚本从该文件取原 Task ID，只读核对 GitHub 候选与 Brain 独立验签投影，成功后输出唯一允许合并的完整提交 SHA。原任务缺少候选或签名验真异常时，保持任务开放并重新核验。原候选已有 GitHub 自动合并预约时返回清晰的未知状态，要求核对该预约才能确认验签顺序。
+
 ```bash
 LOADED_SKILL_MD='<本次实际加载的SKILL.md绝对路径>'
 if ! CI_POLL_SCRIPT=$(python3 - "$LOADED_SKILL_MD" <<'PYTHON'
@@ -111,7 +114,7 @@ try:
         raise ValueError("Skill 头部格式无效")
     header = frontmatter[1]
     if (re.findall(r"^name:\s*(.+?)\s*$", header, re.M) != ["engine-pr-watchdog"]
-            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.5.8"]):
+            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.6.0"]):
         raise ValueError("实际加载 Skill 名称或版本不符")
     release = skill.parent.parent
     script = release / "scripts" / "ci-poll.sh"
@@ -159,7 +162,7 @@ while true; do
 
   # ── CI 轮询（共享脚本，sleep 30 在脚本内）───────
   POLL_EXIT=0
-  bash "$CI_POLL_SCRIPT" "$PR_NUMBER" "$REPO" || POLL_EXIT=$?
+  MERGE_HEAD=$(bash "$CI_POLL_SCRIPT" "$PR_NUMBER" "$REPO" "$DEV_MODE_FILE") || POLL_EXIT=$?
 
   if [ "$POLL_EXIT" -eq 10 ]; then
     if [ "$FIX_COUNT" -ge "$MAX_FIXES" ]; then
@@ -183,10 +186,20 @@ while true; do
     exit "$POLL_EXIT"
   fi
 
-  # ── CI 全绿：确认 auto-merge ─────────────────────
-  AUTO_MERGE=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json autoMergeRequest --jq '.autoMergeRequest' 2>/dev/null)
-  if [ "$AUTO_MERGE" = "null" ] || [ -z "$AUTO_MERGE" ]; then
-    gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash 2>/dev/null && echo "✅ auto-merge 已启用"
+  if [ -n "$MERGE_HEAD" ]; then
+    if [[ "$REPO" != perfectuser21/zenithjoy-workspace || ! "$MERGE_HEAD" =~ ^[a-f0-9]{40}$ ]]; then
+      echo "CI_UNKNOWN: 合并回执的仓库或提交 SHA 无效" >&2
+      exit 12
+    fi
+    if ! gh pr merge "$PR_NUMBER" --repo "$REPO" --match-head-commit "$MERGE_HEAD" --squash; then
+      echo "CI_UNKNOWN: 指定提交的合并未获 GitHub 确认，需重新核验" >&2
+      exit 12
+    fi
+  else
+    AUTO_MERGE=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json autoMergeRequest --jq '.autoMergeRequest' 2>/dev/null)
+    if [ "$AUTO_MERGE" = "null" ] || [ -z "$AUTO_MERGE" ]; then
+      gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash 2>/dev/null && echo "✅ auto-merge 已启用"
+    fi
   fi
 
   sleep 30
