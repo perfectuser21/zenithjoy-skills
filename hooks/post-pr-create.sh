@@ -32,9 +32,14 @@ fi
 #   - gh 成功 → 用 gh 结果判断分支
 #   - gh 失败 + git 成功 → 以本地分支名作兜底继续判断
 #   - gh 失败 + git 也失败 → fail-closed：保守跳过 auto-merge，不因网络抖动静默放行
-LOCAL_BRANCH=$(git branch --show-current 2>/dev/null)
-HEAD_BRANCH=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefName -q .headRefName 2>/dev/null)
-if [[ -z "$HEAD_BRANCH" ]]; then
+if ! HEAD_BRANCH=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefName -q .headRefName 2>/dev/null) || [[ -z "$HEAD_BRANCH" ]]; then
+  if [[ "$REPO" == perfectuser21/zenithjoy-workspace ]]; then
+    printf '%s %s\n' \
+      "PR #${PR_NUMBER} (${REPO}) 已创建。请使用 gh pr view 核对远端分支。" \
+      "cp-* 分支由 engine-ship 登记原任务候选后交给同一 Workspace 固定版本的 engine-pr-watchdog。" >&2
+    exit 2
+  fi
+  LOCAL_BRANCH=$(git branch --show-current 2>/dev/null)
   if [[ -z "$LOCAL_BRANCH" ]]; then
     echo "[post-pr-create] gh pr view 失败且 git branch 失败，fail-closed: 跳过 auto-merge。" >&2
     exit 0
@@ -45,6 +50,16 @@ fi
 if [[ "$HEAD_BRANCH" == rewrite/* ]]; then
   echo "[post-pr-create] rewrite/* 分支（${HEAD_BRANCH}）：跳过 auto-merge，重写 PR 停人工 review，等主理人批准。" >&2
   exit 0
+fi
+
+if [[ "$REPO" == perfectuser21/zenithjoy-workspace && "$HEAD_BRANCH" == cp-* ]]; then
+  printf '%s\n' \
+    "PR #${PR_NUMBER} (${REPO}) 已创建。请从 Workspace 工作树的 .claude/skills 加载同一固定中央版本。" \
+    '确认 engine-ship 支持 Workspace 候选通知，engine-pr-watchdog 支持独立验签合并。' \
+    '先调用 Skill({"skill":"engine-ship"}) 将当前完整 HEAD 的候选登记到原任务并读回。' \
+    '随后调用 Skill({"skill":"engine-pr-watchdog"})，传入原工作树的 DEV_MODE_FILE，并设置 POTETO_WORKSPACE_MANAGED=1。' \
+    '合并须由该守卫核对独立签名，再按完整 HEAD 执行。' >&2
+  exit 2
 fi
 
 # 立刻 enable auto-merge
