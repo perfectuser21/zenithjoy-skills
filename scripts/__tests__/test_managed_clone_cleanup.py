@@ -103,6 +103,10 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 (repository / 'keep.txt').write_text('untracked user work\n')
             elif mode == 'another-worktree':
                 git(repository, 'worktree', 'add', '--detach', str(fixtures / 'other'), head)
+            elif mode == 'symbolic-branch':
+                git(repository, 'switch', '--detach', head)
+                git(repository, 'branch', 'cp-keep-user-branch', head)
+                git(repository, 'symbolic-ref', f'refs/heads/{BRANCH}', 'refs/heads/cp-keep-user-branch')
             elif mode == 'different-local-branch':
                 git(repository, 'switch', '-c', 'cp-different-local-branch')
             path = str(repository / 'README.md')
@@ -181,6 +185,8 @@ class ManagedCloneCleanupTest(unittest.TestCase):
             candidate_present = git(repository, 'show-ref', '--verify', f'refs/heads/{BRANCH}',
                                     check=False).returncode == 0
             self.assertEqual(candidate_present, mode not in ('clean', 'repeat'), result.stdout + result.stderr)
+            if mode == 'symbolic-branch':
+                self.assertEqual(git(repository, 'rev-parse', 'cp-keep-user-branch').stdout.strip(), head)
 
     def test_completed_exact_squash_retires_the_branch_and_preserves_the_checkout(self):
         for product in ('workspace', 'toonflow'):
@@ -192,7 +198,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
 
     def test_ambiguous_or_incomplete_cleanup_leaves_the_local_branch(self):
         for mode in ('pending', 'wrong-tree', 'dirty', 'another-worktree', 'cross-repo',
-                     'different-local-branch', 'wrong-task-branch'):
+                     'different-local-branch', 'wrong-task-branch', 'symbolic-branch'):
             with self.subTest(mode=mode):
                 self.run_step(mode)
 
