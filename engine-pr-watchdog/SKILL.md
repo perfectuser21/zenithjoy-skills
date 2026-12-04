@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 3.6.0
+version: 3.7.0
 updated: 2026-12-04
 description: PR 合并守卫。任何 PR 开完后立刻调用，监控所有 repo 的 open PR，阻塞轮询 CI + 合并状态，CI 失败自动修复，直到全部 PR 合并才退出。不使用 ScheduleWakeup，不提前 exit。
 trigger: 任何 PR 开完之后（gh pr create 之后），立刻调用本 skill。engine-ship 完成后也调用。
 changelog:
+  - "3.7.0: Toonflow 受管原候选观察独立验签和产品可信合并，核对原任务终态。"
   - "3.6.0: Workspace 受管候选须读回原任务的独立签名与当前基线，再按完整提交 SHA 合并。"
   - "3.5.8: 同 release 支持原冻结 original_executor，并验证终态释放 claim 后的同候选回读。"
   - "3.5.7: 同 release 结单读取历史 Feature，拒绝冲突和错绑，保留原冻结记录。"
@@ -19,7 +20,7 @@ changelog:
 
 监控所有 repo 的 open PR，**全程阻塞不退出**：
 - CI 失败 → 自动诊断修复 → 继续轮询
-- CI 通过且 PR 仍开放 → Workspace 受管候选核对独立签名与当前基线，再按完整提交 SHA 合并。其他 PR 确认 auto-merge 已启用。随后继续轮询终态。
+- CI 通过且 PR 仍开放 → Workspace 受管候选核对独立签名与当前基线，再按完整提交 SHA 合并。Toonflow 普通受管候选等待可信产品工作流合并。其他 PR 确认 auto-merge 已启用。随后继续轮询终态。
 - 分支 BEHIND → rebase → 继续轮询
 - PR 有终态 → 核对原 Task 与候选 HEAD，完整验收后写 PASS，关闭未合并写 FAIL，合并后待验收则保留任务
 - 全部合并 → 退出
@@ -95,6 +96,9 @@ fi
 
 Workspace 受管任务传入当前 worktree 的 `DEV_MODE_FILE`。同版本脚本从该文件取原 Task ID，只读核对 GitHub 候选与 Brain 独立验签投影，成功后输出唯一允许合并的完整提交 SHA。原任务缺少候选或签名验真异常时，保持任务开放并重新核验。原候选已有 GitHub 自动合并预约时返回清晰的未知状态，要求核对该预约才能确认验签顺序。
 
+Toonflow 普通受管任务保留原任务标记和工作树，轮询真实回归、Brain 验签回执与 GitHub 独立状态。
+即使签名已确认也继续等待 master 的可信工作流。原候选基线变化或身份无法验真时保持未知。
+
 ```bash
 LOADED_SKILL_MD='<本次实际加载的SKILL.md绝对路径>'
 if ! CI_POLL_SCRIPT=$(python3 - "$LOADED_SKILL_MD" <<'PYTHON'
@@ -114,7 +118,7 @@ try:
         raise ValueError("Skill 头部格式无效")
     header = frontmatter[1]
     if (re.findall(r"^name:\s*(.+?)\s*$", header, re.M) != ["engine-pr-watchdog"]
-            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.6.0"]):
+            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.7.0"]):
         raise ValueError("实际加载 Skill 名称或版本不符")
     release = skill.parent.parent
     script = release / "scripts" / "ci-poll.sh"
@@ -138,9 +142,43 @@ MAX_FIXES=3
 FIX_COUNT_FILE="/tmp/watchdog-fix-count-${PR_NUMBER}"
 FIX_COUNT=$(cat "$FIX_COUNT_FILE" 2>/dev/null || echo 0)
 
+record_ci_failure() {
+  if [ "$FIX_COUNT" -ge "$MAX_FIXES" ]; then
+    echo "🚨 连续修复 $MAX_FIXES 次仍失败，需要人工介入"
+    rm -f "$FIX_COUNT_FILE"
+    exit 10
+  fi
+  FIX_COUNT=$((FIX_COUNT+1))
+  echo "$FIX_COUNT" > "$FIX_COUNT_FILE"
+  echo "❌ CI 有失败（第 $FIX_COUNT 次）"
+  exit 10
+}
+
 echo "🔍 开始监控 PR #$PR_NUMBER ($REPO)"
 
 while true; do
+  if [[ "$REPO" == perfectuser21/zenithjoy-toonflow ]]; then
+    TOONFLOW_OBSERVATION=$(python3 "${CI_POLL_SCRIPT%/scripts/ci-poll.sh}/engine-pr-watchdog/scripts/record-terminal.py" \
+      --loaded-skill "$LOADED_SKILL_MD" --repo "$REPO" --pr "$PR_NUMBER" \
+      --worktree "$WORKTREE_PATH" --dev-mode "$DEV_MODE_FILE" \
+      --brain-url "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}" --observe-toonflow) || {
+      OBSERVE_EXIT=$?
+      if [ "$OBSERVE_EXIT" -eq 10 ]; then
+        record_ci_failure
+      fi
+      exit "$OBSERVE_EXIT"
+    }
+    case "$TOONFLOW_OBSERVATION" in
+      LEGACY) ;;
+      TOONFLOW_TERMINAL) break ;;
+      TOONFLOW_WAITING_CI|TOONFLOW_WAITING_SIGNATURE|TOONFLOW_WAITING_MERGE)
+        printf '%s\n' "$TOONFLOW_OBSERVATION" >&2
+        sleep 30 || exit "$?"
+        continue
+        ;;
+      *) echo 'CI_UNKNOWN: 无法确认 Toonflow 原任务候选状态' >&2; exit 12 ;;
+    esac
+  fi
   # ── 检查是否已合并 ──────────────────────────────
   if ! STATE=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json state --jq '.state' 2>/dev/null); then
     echo "CI_UNKNOWN: 无法读取 PR 状态，不能判定已合并" >&2
@@ -165,15 +203,7 @@ while true; do
   MERGE_HEAD=$(bash "$CI_POLL_SCRIPT" "$PR_NUMBER" "$REPO" "$DEV_MODE_FILE") || POLL_EXIT=$?
 
   if [ "$POLL_EXIT" -eq 10 ]; then
-    if [ "$FIX_COUNT" -ge "$MAX_FIXES" ]; then
-      echo "🚨 连续修复 $MAX_FIXES 次仍失败，需要人工介入"
-      rm -f "$FIX_COUNT_FILE"
-      exit 10
-    fi
-    FIX_COUNT=$((FIX_COUNT+1))
-    echo "$FIX_COUNT" > "$FIX_COUNT_FILE"
-    echo "❌ CI 有失败（第 $FIX_COUNT 次）"
-    exit 10
+    record_ci_failure
   fi
 
   if [ "$POLL_EXIT" -eq 11 ]; then
@@ -298,7 +328,8 @@ push 同步返回后，用 engine-ship 读回 rebase 后的候选 HEAD 及对应
 从与 engine-ship 同一中心 release 加载本 Skill。用原候选的 `PR_NUMBER`、`REPO`、
 `WORKTREE_PATH`、`DEV_MODE_FILE` 和本次实际加载的
 `LOADED_SKILL_MD`。helper 核对 GitHub PR 编号、仓库 URL、终态、完整 head 和合并提交，
-交叉验证工作树 HEAD、原 Task、执行者及已登记的 `ship_candidate`。缺少原候选或核对失败返回 12，
+交叉验证工作树 HEAD、原 Task、执行者及已登记的 `ship_candidate`。Toonflow 普通受管合并还核对
+同一原任务、基线、运行和完整 HEAD 的 Brain 验签回执与 GitHub 独立状态。缺少原候选或核对失败返回 12，
 保留工作树。无任务关联的监控目标仅汇报 GitHub 终态。
 
 ```bash
@@ -353,7 +384,8 @@ esac
 
 - `MERGED_PENDING` 写入并读回 `result.ship_terminal`，保留 GitHub 合并事实及未完成 DoD，
   Task 继续 `in_progress`。停止此 PR 的合并轮询，到待验项目各自的现场取证。跳过 Step 5.5 和 5.6。
-- 后置 DoD 验收完成后，可设置 `WATCHDOG_FACTS_FILE` 为新证据 JSON 的绝对路径并直接再跑 Step 5。
+- Toonflow 普通受管任务按 Brain 已保存的完整凭证结单。已合并但仍缺 DoD 证据时保留任务。
+- 其他任务的后置 DoD 验收完成后，可设置 `WATCHDOG_FACTS_FILE` 为新证据 JSON 的绝对路径并直接再跑 Step 5。
   JSON 沿用 engine-ship 的 `facts`、`evidence`、`dod_evidence` 合同，提交每项后置 DoD 的
   本地验收产物。helper 用新产物和原候选阶段已核验的绑定覆盖全部原 DoD，先追加产物并写入
   `result.coding_pathway_verification`，读回后再单独写终态。候选事实与候选阶段快照保留。

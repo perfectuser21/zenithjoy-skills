@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 from test_watchdog_discovery import WatchdogDiscoveryTest
+from test_toonflow_watchdog import ToonflowWatchdogTest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'

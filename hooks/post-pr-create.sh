@@ -39,6 +39,10 @@ if ! HEAD_BRANCH=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefName -q 
       "cp-* 分支由 engine-ship 登记原任务候选后交给同一 Workspace 固定版本的 engine-pr-watchdog。" >&2
     exit 2
   fi
+  if [[ "$REPO" == perfectuser21/zenithjoy-toonflow ]]; then
+    echo "PR #${PR_NUMBER} (${REPO}) 已创建。请使用 gh pr view 核对远端分支后继续交接。" >&2
+    exit 2
+  fi
   LOCAL_BRANCH=$(git branch --show-current 2>/dev/null)
   if [[ -z "$LOCAL_BRANCH" ]]; then
     echo "[post-pr-create] gh pr view 失败且 git branch 失败，fail-closed: 跳过 auto-merge。" >&2
@@ -59,6 +63,15 @@ if [[ "$REPO" == perfectuser21/zenithjoy-workspace && "$HEAD_BRANCH" == cp-* ]];
     '读取 .claude/skills/engine-ship/SKILL.md，按其中步骤将当前完整 HEAD 的候选登记到原任务并读回。' \
     '随后读取同版的 .claude/skills/engine-pr-watchdog/SKILL.md，传入原工作树的 DEV_MODE_FILE，并设置 POTETO_WORKSPACE_MANAGED=1。' \
     '核对所读技能版本分别支持 Workspace 候选通知和独立验签。合并须由该守卫核对签名后按完整 HEAD 执行。' >&2
+  exit 2
+fi
+
+if [[ "$REPO" == perfectuser21/zenithjoy-toonflow && "$HEAD_BRANCH" == cp-* ]]; then
+  printf '%s\n' \
+    "PR #${PR_NUMBER} (${REPO}) 已创建。请先核对原任务的受管身份。" \
+    '历史有头任务按原任务权限交付。受管任务在 Toonflow 工作树运行 bash scripts/ensureCodingSkillsSource.sh。' \
+    '从固定路径读取 engine-ship，登记原候选，再交同版本 engine-pr-watchdog。' \
+    '核对守卫支持 Toonflow 独立验签和可信合并观察，传入原工作树的 DEV_MODE_FILE 与真实 PR。' >&2
   exit 2
 fi
 
