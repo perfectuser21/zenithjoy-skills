@@ -55,6 +55,7 @@ fi
 if [[ "$REPO" == perfectuser21/zenithjoy-workspace && "$HEAD_BRANCH" == cp-* ]]; then
   printf '%s\n' \
     "PR #${PR_NUMBER} (${REPO}) 已创建。请在 Workspace 工作树运行 bash scripts/ensure-coding-skills-source.sh，确认仓内固定版本。" \
+    '本机无预置源缓存时，从中央技能仓隔离检出 .claude/skills/.skills-source.json 锁定提交，并将 CODING_SKILLS_SOURCE_DIR 指向该检出。' \
     '读取 .claude/skills/engine-ship/SKILL.md，按其中步骤将当前完整 HEAD 的候选登记到原任务并读回。' \
     '随后读取同版的 .claude/skills/engine-pr-watchdog/SKILL.md，传入原工作树的 DEV_MODE_FILE，并设置 POTETO_WORKSPACE_MANAGED=1。' \
     '核对所读技能版本分别支持 Workspace 候选通知和独立验签。合并须由该守卫核对签名后按完整 HEAD 执行。' >&2
