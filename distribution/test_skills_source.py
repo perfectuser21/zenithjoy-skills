@@ -1,4 +1,5 @@
 """Behavioral checks for pinned, generated business-repository skill files."""
+import base64
 import importlib.util
 import hashlib
 import json
@@ -54,6 +55,120 @@ class DistributionTests(unittest.TestCase):
                 "revision": revision, "profile": "example",
                 "loader_sha256": hashlib.sha256((self.source / "distribution/skills_source.py").read_bytes()).hexdigest()}
         (self.workspace / ".skills-source.json").write_text(json.dumps(lock))
+
+    def run_plan_entry(self, command, supplied):
+        return subprocess.run([sys.executable, str(self.source / "distribution/skills_source.py"), command,
+                               "--source", str(self.source), "--lock-name", "skillsSource.json"],
+                              input=json.dumps(supplied), text=True, capture_output=True, cwd=self.workspace)
+
+    def test_nested_git_cat_reads_exact_committed_lock_for_both_names(self):
+        nested = self.workspace / ".claude/skills"
+        nested.mkdir(parents=True)
+        lock = (self.workspace / ".skills-source.json").read_bytes()
+        (nested / "skillsSource.json").write_bytes(lock)
+        (nested / ".skills-source.json").write_bytes(lock)
+        # A root lock with another profile catches accidental reads from the Git root.
+        (self.workspace / ".skills-source.json").write_text('{"profile":"wrong-root"}')
+        subprocess.run(["git", "init", "-q", str(self.workspace)], check=True)
+        subprocess.run(["git", "-C", str(self.workspace), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.workspace), "-c", "user.name=Fixture",
+                        "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null",
+                        "-c", "commit.gpgsign=false", "commit", "-qm", "fixture lock"], check=True)
+        for name in (".skills-source.json", "skillsSource.json"):
+            with self.subTest(name=name):
+                (nested / name).write_text('{"profile":"wrong-working-tree"}')
+                args = [] if name.startswith(".") else ["--lock-name", name]
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name("bootstrap.py")), "cat",
+                                         "--workspace", str(nested), "--source", str(self.source),
+                                         "--ref", "HEAD", "--path", self.entry["path"], *args], capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, self.payload)
+
+    def test_product_plan_uses_a_read_only_snapshot_with_binary_content_and_drift_checks(self):
+        lock_path = self.workspace / ".skills-source.json"
+        lock = json.loads(lock_path.read_text())
+        target = self.entry["path"]
+        old = "other/obsolete.md"
+        old_hash = hashlib.sha256(b"original obsolete").hexdigest()
+        state_bytes = json.dumps({"revision": lock["revision"], "files": {old: old_hash}}).encode()
+        snapshot = {"lock": lock, "state_base64": base64.b64encode(state_bytes).decode()}
+        untouched = {str(path.relative_to(self.workspace)): path.read_bytes()
+                     for path in self.workspace.rglob("*") if path.is_file()}
+        manifest = self.run_plan_entry("manifest", snapshot)
+        self.assertEqual(manifest.returncode, 0, manifest.stderr)
+        manifest = json.loads(manifest.stdout)
+        self.assertEqual(manifest["paths"], [target, old])
+        self.assertEqual(manifest["state_path"], "skillsSourceState.json")
+        response = self.run_plan_entry("plan", {**snapshot, "current": {target: None, old: old_hash}})
+        self.assertEqual(response.returncode, 0, response.stderr)
+        plan = json.loads(response.stdout)
+        write, remove = plan["operations"]
+        self.assertEqual(write, {"action": "write", "path": target, "old_sha256": None,
+                                "sha256": self.entry["sha256"], "mode": "100644",
+                                "content_base64": base64.b64encode(self.payload).decode()})
+        self.assertEqual(remove, {"action": "remove", "path": old, "old_sha256": old_hash,
+                                 "sha256": None, "mode": None, "content_base64": None})
+        state = plan["state"]
+        self.assertEqual(state["old_sha256"], hashlib.sha256(state_bytes).hexdigest())
+        self.assertEqual(json.loads(base64.b64decode(state["content_base64"])), {
+            "revision": lock["revision"], "files": {target: self.entry["sha256"]}})
+        for current in ({target: None}, {target: "c" * 64, old: old_hash}, {target: None, old: "c" * 64}):
+            result = self.run_plan_entry("plan", {**snapshot, "current": current})
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+        self.assertEqual({str(path.relative_to(self.workspace)): path.read_bytes()
+                          for path in self.workspace.rglob("*") if path.is_file()}, untouched)
+
+    def test_plan_and_legacy_install_share_update_and_obsolete_decisions(self):
+        target = self.entry["path"]
+        self.module.install(self.workspace, self.source)
+        original = self.entry.copy()
+        old_state = (self.workspace / ".skills-source-state.json").read_bytes()
+        new = "skills/new/script.sh"
+        content = b"\x00\xff\x80\n"
+        (self.source / "new.bin").write_bytes(content)
+        self.catalog["profiles"]["example"]["files"] = [{
+            "path": new, "source": "new.bin", "sha256": hashlib.sha256(content).hexdigest(), "mode": "100755"}]
+        self.write_catalog()
+        self.commit_source()
+        lock = json.loads((self.workspace / ".skills-source.json").read_bytes())
+        snapshot = {"lock": lock, "state_base64": base64.b64encode(old_state).decode(),
+                    "current": {new: None, target: original["sha256"]}}
+        result = self.run_plan_entry("plan", snapshot)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertFalse((self.workspace / new).exists())
+        self.module.install(self.workspace, self.source)
+        for entry in plan["operations"]:
+            if entry["action"] == "remove":
+                self.assertFalse((self.workspace / entry["path"]).exists())
+                continue
+            installed = self.workspace / entry["path"]
+            self.assertEqual(installed.read_bytes(), base64.b64decode(entry["content_base64"]))
+            self.assertTrue(os.access(installed, os.X_OK))
+        self.assertEqual((self.workspace / ".skills-source-state.json").read_bytes(),
+                         base64.b64decode(plan["state"]["content_base64"]))
+
+    def test_readonly_plan_rejects_unpinned_inputs_and_unsafe_old_state(self):
+        lock = json.loads((self.workspace / ".skills-source.json").read_bytes())
+        samples = [
+            ({**lock, "revision": "c" * 40}, None, "revision"),
+            ({**lock, "loader_sha256": "c" * 64}, None, "loader checksum"),
+            (lock, "not valid base64", "base64"),
+        ]
+        for relative in ("../escape", "skillsSource.json", "skillsSourceState.json", "non//canonical"):
+            state = {"revision": lock["revision"], "files": {relative: "a" * 64}}
+            samples.append((lock, base64.b64encode(json.dumps(state).encode()).decode(), "path"))
+        for supplied_lock, state, error in samples:
+            with self.subTest(error=error, state=state):
+                result = self.run_plan_entry("manifest", {"lock": supplied_lock, "state_base64": state})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error.lower(), result.stderr.lower())
+                self.assertEqual(result.stdout, "")
+        (self.source / "example.md").write_bytes(b"not the pinned source")
+        result = self.run_plan_entry("manifest", {"lock": lock, "state_base64": None})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("source checksum mismatch", result.stderr)
 
     def test_install_restores_original_path_and_checks_content(self):
         self.assertEqual(self.module.install(self.workspace, self.source), 1)
@@ -170,6 +285,25 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(business_lock.read_bytes(), locked)
         self.assertTrue((business / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
         self.assertFalse((release / "packages/workflows/skills").exists())
+
+    def test_readonly_coding_profile_resolves_the_same_seven_paths_as_install(self):
+        self.bootstrap_business_profile("coding")
+        lock = json.loads((self.workspace / ".skills-source.json").read_bytes())
+        request = {"lock": lock, "state_base64": None}
+        manifest = self.run_plan_entry("manifest", request)
+        self.assertEqual(manifest.returncode, 0, manifest.stderr)
+        paths = json.loads(manifest.stdout)["paths"]
+        self.assertEqual(len(paths), 7)
+        actual = {path: hashlib.sha256((self.workspace / path).read_bytes()).hexdigest() for path in paths}
+        result = self.run_plan_entry("plan", {**request, "current": actual})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        for entry in plan["operations"]:
+            self.assertEqual(entry["old_sha256"], entry["sha256"])
+            self.assertEqual(base64.b64decode(entry["content_base64"]), (self.workspace / entry["path"]).read_bytes())
+        self.assertEqual((self.workspace / ".skills-source-state.json").read_bytes(),
+                         base64.b64decode(plan["state"]["content_base64"]))
+        self.assertFalse((self.workspace / "skillsSourceState.json").exists())
 
     def test_local_edit_is_never_overwritten(self):
         self.module.install(self.workspace, self.source)

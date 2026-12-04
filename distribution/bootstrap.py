@@ -14,6 +14,8 @@ import time
 
 
 # Every retry retains the same pinned object, private identity and host-key check.
+DEFAULT_LOCK = ".skills-source.json"
+PRODUCT_LOCK = "skillsSource.json"
 FETCH_ATTEMPTS = 3
 FETCH_TIMEOUT_SECONDS = 35
 FETCH_RETRY_DELAYS = (1, 2)
@@ -102,12 +104,17 @@ def report_identity(keyfile, env):
         print('skill source identity diagnostic unavailable', file=sys.stderr)
 
 
-def bootstrap(workspace, source, command, ref="HEAD", read_path=None):
+def bootstrap(workspace, source, command, ref="HEAD", read_path=None, lock_name=DEFAULT_LOCK):
     if command == "cat":
+        commit = subprocess.check_output(
+            ["git", "-C", str(workspace), "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"],
+            text=True).strip()
+        if not re.fullmatch(r"[a-f0-9]{40}", commit):
+            raise ValueError("invalid product revision")
         lock = json.loads(subprocess.check_output(["git", "-C", str(workspace), "show",
-                                                  f"{ref}:.skills-source.json"]))
+                                                  f"{commit}:./{lock_name}"]))
     else:
-        lock = json.loads((workspace / ".skills-source.json").read_text())
+        lock = json.loads((workspace / lock_name).read_text())
     if lock.get("repository") != "perfectuser21/zenithjoy-skills":
         raise ValueError("unexpected skill source repository")
     revision = lock.get("revision", "")
@@ -126,6 +133,8 @@ def bootstrap(workspace, source, command, ref="HEAD", read_path=None):
         ["git", "-C", str(source), "cat-file", "-e", revision + "^{commit}"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
     if not object_present:
+        if lock_name == PRODUCT_LOCK:
+            raise ValueError("product cat requires the pinned commit in an existing source checkout")
         with tempfile.TemporaryDirectory(prefix="skill-source-auth-") as private:
             env = os.environ.copy()
             # Keep a read-only deploy key in a private temporary file, never in arguments/logs.
@@ -182,11 +191,16 @@ def main():
     parser.add_argument("--source", type=Path)
     parser.add_argument("--ref", default="HEAD")
     parser.add_argument("--path")
+    parser.add_argument("--lock-name", choices=[DEFAULT_LOCK, PRODUCT_LOCK], default=DEFAULT_LOCK)
     args = parser.parse_args()
     workspace = args.workspace.resolve()
     source = args.source.resolve() if args.source else workspace / ".skills-source"
     try:
-        bootstrap(workspace, source, args.command, args.ref, args.path)
+        if args.command == "cat" and not args.path:
+            raise ValueError("cat requires a catalog output path")
+        if args.lock_name == PRODUCT_LOCK and (args.command != "cat" or args.source is None):
+            raise ValueError("product bootstrap supports read-only cat with an explicit source")
+        bootstrap(workspace, source, args.command, args.ref, args.path, args.lock_name)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, str(error) + "\n")
 
