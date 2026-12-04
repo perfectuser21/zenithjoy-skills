@@ -109,9 +109,11 @@ Cecelia 的有效阶段凭证或完整凭证精确读回后，helper 只请求 G
 
 Workspace 的有效阶段凭证或完整凭证精确读回后，helper 复用现有 GitHub 身份发送
 `poteto-workspace-candidate-ready-v1`，载荷仅含仓库、PR 和完整 HEAD。可信工作流重新核对原单和
-当前 L3。Toonflow 同样要求确认原任务仓库，读回有效凭证后发送 `poteto-toonflow-candidate-ready-v1`。
+当前 L3。Toonflow 的原任务须为 `codex_dev`，且具备 `toonflow_managed_coding` 范围、仓库与 `master` 绑定。
+确认实际 PR 分支后，读回有效凭证并发送 `poteto-toonflow-candidate-ready-v1`。
 通知目标仅限 `perfectuser21/zenithjoy-toonflow`，载荷同样只含仓库、PR 和完整 HEAD，由可信
-`master` 工作流重新核验。通知未确认时返回 12，保留候选回执和当前 ship 阶段，可用同一 PR 和 HEAD 重投。
+`master` 工作流重新核验。历史任务保持候选登记，缺少受管身份的候选不发通知。发送未确认时
+返回 12，保留候选回执和当前 ship 阶段，可用同一 PR 和 HEAD 重投。
 
 候选回执读回后立即调用与本 Skill 同一中心 release 的 `engine-pr-watchdog`。它负责当前 PR 的 CI 轮询、失败修复、合并状态
 确认与 Task 终态 handoff；未知不能当绿，CLOSED 未合并不能写 PASS。

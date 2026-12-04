@@ -124,7 +124,9 @@ if m.startswith('watchdog-'):
           'headRefOid':('c' if m.endswith('wrong-head') else 'a')*40,'state':state,
           'mergeCommit':{'oid':'d'*40} if state=='MERGED' else None}))
     sys.exit(0)
-print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=='wrong-repo' else 'https://github.com/'+repo+'/pull/7'),'headRefOid':('c'*40 if m=='wrong-head' else 'a'*40),'state':{'closed':'CLOSED','merged':'MERGED','unknown':'UNKNOWN'}.get(m,'OPEN')}))
+print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=='wrong-repo' else 'https://github.com/'+repo+'/pull/7'),'headRefOid':('c'*40 if m=='wrong-head' else 'a'*40),'state':{'closed':'CLOSED','merged':'MERGED','unknown':'UNKNOWN'}.get(m,'OPEN'),
+  'headRefName':'cp-unrelated' if m=='poteto-toonflow-wrong-pr-head' else 'cp-toonflow-test',
+  'baseRefName':'main' if m=='poteto-toonflow-wrong-pr-base' else 'master'}))
 """)
             gh.chmod(0o755)
             git = bindir / 'git'
@@ -147,6 +149,24 @@ sys.exit(0)
                     'playbook': 'bug-fix', 'source_revision': 'b' * 40, 'intent': '修复回归',
                     'actor': ACTOR, 'acceptance': ['原回归通过'],
                 }
+            if repo == TOONFLOW and mode.startswith('poteto-'):
+                current['task_type'] = 'codex_dev'
+                current['payload'].update({
+                    'base_repo': repo, 'base_ref': 'refs/heads/master',
+                    'map_scope': ['toonflow_managed_coding'], 'branch': 'cp-toonflow-test', 'base_sha': 'b' * 40,
+                })
+                if mode == 'poteto-historical-toonflow':
+                    current['task_type'] = 'dev'
+                    current.pop('payload')
+                if mode == 'poteto-toonflow-dev-task':
+                    current['task_type'] = 'dev'
+                for field, value in {
+                    'base_repo': 'other/zenithjoy-toonflow', 'base_ref': 'refs/heads/main',
+                    'map_scope': ['toonflow_managed_coding', 'F1'], 'branch': 'feature/toonflow',
+                    'base_sha': 'short',
+                }.items():
+                    if mode == 'poteto-toonflow-wrong-' + field:
+                        current['payload'][field] = value
             criteria = current['result'].get('coding_pathway_selection', {}).get('acceptance')
             if mode in ('poteto-partial', 'poteto-preserve-full', 'poteto-full-after-stage', 'poteto-stage-after-empty',
                         'watchdog-pending', 'watchdog-partial-pass', 'watchdog-late-evidence',
@@ -427,12 +447,19 @@ sys.exit(0)
                 _, _, _, calls = self.run_entry('poteto-ok', repo=repo)
                 self.assertNotIn('dispatches', calls)
 
-    def test_toonflow_rejects_a_task_without_a_repository_binding(self):
-        result, trace, state, calls = self.run_entry('poteto-missing-task-repo', repo=TOONFLOW)
-        self.assertEqual(result.returncode, 12)
-        self.assertEqual([entry['method'] for entry in trace], ['GET'])
-        self.assertIn('step_4_ship: pending', state['_owned_marker'])
-        self.assertNotIn('dispatches', calls)
+    def test_toonflow_records_without_dispatch_for_legacy_and_nonmatching_managed_identity(self):
+        modes = ('poteto-historical-toonflow', 'poteto-missing-task-repo', 'poteto-toonflow-dev-task',
+                 'poteto-toonflow-wrong-base_repo', 'poteto-toonflow-wrong-base_ref',
+                 'poteto-toonflow-wrong-map_scope', 'poteto-toonflow-wrong-branch', 'poteto-toonflow-wrong-base_sha',
+                 'poteto-toonflow-wrong-pr-head', 'poteto-toonflow-wrong-pr-base')
+        for mode in modes:
+            with self.subTest(mode=mode):
+                result, trace, state, calls = self.run_entry(mode, repo=TOONFLOW)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+                self.assertEqual(state['result']['ship_candidate']['repo'], TOONFLOW)
+                self.assertIn('step_4_ship: done', state['_owned_marker'])
+                self.assertNotIn('dispatches', calls)
 
     def test_dispatch_rejection_retains_candidate_and_retries_identically(self):
         for repo, product in CANDIDATE_EVENTS.items():

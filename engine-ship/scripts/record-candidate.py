@@ -305,8 +305,6 @@ def task_context(task, task_id, repo, actor, *, terminal_status=None):
     if selection is not None and selection['actor'] != actor:
         raise Unknown('候选执行者与冻结选择不符')
     task_repo = (task.get('payload') or {}).get('repo')
-    if repo == TOONFLOW_REPO and selection is not None and task_repo is None:
-        raise Unknown('Toonflow 原Task缺少仓库绑定')
     if task_repo is not None and task_repo not in (repo, repo.split('/')[1]):
         raise Unknown('候选仓库与原Task仓库不符')
     return selection
@@ -324,6 +322,20 @@ def merge_bindings(criteria, existing, additional):
     by_criterion = {item['criterion']: item for item in additional}
     by_criterion.update({item['criterion']: item for item in existing})
     return [by_criterion[criterion] for criterion in criteria if criterion in by_criterion]
+
+
+def toonflow_dispatch_allowed(task, pr):
+    payload = task.get('payload') or {}
+    branch = payload.get('branch')
+    base = payload.get('base_sha')
+    return (task.get('task_type') == 'codex_dev'
+            and payload.get('repo') == 'zenithjoy-toonflow'
+            and payload.get('base_repo') == TOONFLOW_REPO
+            and payload.get('base_ref') == 'refs/heads/master'
+            and payload.get('map_scope') == ['toonflow_managed_coding']
+            and isinstance(branch, str) and re.fullmatch(r'cp-[a-z0-9][a-z0-9_-]{0,119}', branch) is not None
+            and isinstance(base, str) and REVISION.fullmatch(base) is not None
+            and pr.get('headRefName') == branch and pr.get('baseRefName') == 'master')
 
 
 def wake_product_candidate(candidate, product, event_type):
@@ -377,8 +389,10 @@ def main():
     request = brain_client(args.brain_url)
     if command(['git', 'rev-parse', 'HEAD']) != args.head or command(['git', 'status', '--porcelain']):
         raise Unknown('当前Git候选HEAD不符或工作树未提交')
-    pr = json.loads(command(['gh', 'pr', 'view', args.pr, '--repo', args.repo,
-        '--json', 'number,url,headRefOid,state']))
+    fields = 'number,url,headRefOid,state'
+    if args.repo == TOONFLOW_REPO:
+        fields += ',headRefName,baseRefName'
+    pr = json.loads(command(['gh', 'pr', 'view', args.pr, '--repo', args.repo, '--json', fields]))
     url = 'https://github.com/' + args.repo + '/pull/' + args.pr
     if (not isinstance(pr, dict) or type(pr.get('number')) is not int
             or pr['number'] != int(args.pr) or pr.get('url') != url
@@ -431,6 +445,8 @@ def main():
             or (FULL_KEY not in result_patch and after['result'].get(FULL_KEY) != previous.get(FULL_KEY))):
         raise Unknown('候选回执读回不一致，不能报告交付')
     dispatch = CANDIDATE_DISPATCH.get(args.repo)
+    if args.repo == TOONFLOW_REPO and not toonflow_dispatch_allowed(after, pr):
+        dispatch = None
     if selection is not None and (dispatch or args.repo == 'perfectuser21/cecelia'):
         saved = after['result']
         staged = receipt_evidence(args.task_id, selection, candidate, saved.get(STAGE_KEY), staged=True)
