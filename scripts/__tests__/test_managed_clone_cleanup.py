@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -160,6 +161,14 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 '  cat "$FIXTURE_DIR/merge.json"\n'
                 'else\n  exit 23\nfi\n')
             gh.chmod(0o755)
+            if mode == 'race-checkout':
+                wrapper = fixtures / 'git'
+                actual_git = shlex.quote(shutil.which('git'))
+                wrapper.write_text(
+                    '#!/bin/bash\n'
+                    f'if [[ "$3" == update-ref ]]; then {actual_git} "$1" "$2" -c core.hooksPath=/dev/null switch {BRANCH} >&2; fi\n'
+                    f'exec {actual_git} "$@"\n')
+                wrapper.chmod(0o755)
             shell = SKILL.read_text().split('## Step 5:', 1)[1].split('```bash\n', 1)[1].split('```', 1)[0]
             with serve_task(task) as brain:
                 fields = {'WORKTREE_PATH': repository, 'DEV_MODE_FILE': marker, 'LOADED_SKILL_MD': SKILL,
@@ -180,7 +189,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 self.assertFalse(repository.exists())
                 return
             self.assertEqual(Path(path).read_text(), 'accepted evidence\n')
-            self.assertEqual(git(repository, 'rev-parse', 'HEAD').stdout.strip(), head)
+            self.assertEqual(git(repository, 'rev-parse', '--verify', 'HEAD', check=False).stdout.strip(), head)
             self.assertEqual(git(repository, 'show-ref', '--verify', f'refs/heads/{default}').returncode, 0)
             candidate_present = git(repository, 'show-ref', '--verify', f'refs/heads/{BRANCH}',
                                     check=False).returncode == 0
@@ -201,6 +210,9 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                      'different-local-branch', 'wrong-task-branch', 'symbolic-branch'):
             with self.subTest(mode=mode):
                 self.run_step(mode)
+
+    def test_concurrent_checkout_keeps_the_current_branch(self):
+        self.run_step('race-checkout')
 
     def test_associated_git_worktree_keeps_its_existing_cleanup(self):
         self.run_step('linked')
