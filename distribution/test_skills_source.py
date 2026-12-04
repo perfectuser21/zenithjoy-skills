@@ -119,6 +119,57 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual({str(path.relative_to(self.workspace)): path.read_bytes()
                           for path in self.workspace.rglob("*") if path.is_file()}, untouched)
 
+    def test_plan_and_legacy_install_share_update_and_obsolete_decisions(self):
+        target = self.entry["path"]
+        self.module.install(self.workspace, self.source)
+        original = self.entry.copy()
+        old_state = (self.workspace / ".skills-source-state.json").read_bytes()
+        new = "skills/new/script.sh"
+        content = b"\x00\xff\x80\n"
+        (self.source / "new.bin").write_bytes(content)
+        self.catalog["profiles"]["example"]["files"] = [{
+            "path": new, "source": "new.bin", "sha256": hashlib.sha256(content).hexdigest(), "mode": "100755"}]
+        self.write_catalog()
+        self.commit_source()
+        lock = json.loads((self.workspace / ".skills-source.json").read_bytes())
+        snapshot = {"lock": lock, "state_base64": base64.b64encode(old_state).decode(),
+                    "current": {new: None, target: original["sha256"]}}
+        result = self.run_plan_entry("plan", snapshot)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertFalse((self.workspace / new).exists())
+        self.module.install(self.workspace, self.source)
+        for entry in plan["operations"]:
+            if entry["action"] == "remove":
+                self.assertFalse((self.workspace / entry["path"]).exists())
+                continue
+            installed = self.workspace / entry["path"]
+            self.assertEqual(installed.read_bytes(), base64.b64decode(entry["content_base64"]))
+            self.assertTrue(os.access(installed, os.X_OK))
+        self.assertEqual((self.workspace / ".skills-source-state.json").read_bytes(),
+                         base64.b64decode(plan["state"]["content_base64"]))
+
+    def test_readonly_plan_rejects_unpinned_inputs_and_unsafe_old_state(self):
+        lock = json.loads((self.workspace / ".skills-source.json").read_bytes())
+        samples = [
+            ({**lock, "revision": "c" * 40}, None, "revision"),
+            ({**lock, "loader_sha256": "c" * 64}, None, "loader checksum"),
+            (lock, "not valid base64", "base64"),
+        ]
+        for relative in ("../escape", "skillsSource.json", "skillsSourceState.json", "non//canonical"):
+            state = {"revision": lock["revision"], "files": {relative: "a" * 64}}
+            samples.append((lock, base64.b64encode(json.dumps(state).encode()).decode(), "path"))
+        for supplied_lock, state, error in samples:
+            with self.subTest(error=error, state=state):
+                result = self.run_plan_entry("manifest", {"lock": supplied_lock, "state_base64": state})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error.lower(), result.stderr.lower())
+                self.assertEqual(result.stdout, "")
+        (self.source / "example.md").write_bytes(b"not the pinned source")
+        result = self.run_plan_entry("manifest", {"lock": lock, "state_base64": None})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("source checksum mismatch", result.stderr)
+
     def test_install_restores_original_path_and_checks_content(self):
         self.assertEqual(self.module.install(self.workspace, self.source), 1)
         restored = self.workspace / self.entry["path"]
@@ -234,6 +285,25 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(business_lock.read_bytes(), locked)
         self.assertTrue((business / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
         self.assertFalse((release / "packages/workflows/skills").exists())
+
+    def test_readonly_coding_profile_resolves_the_same_seven_paths_as_install(self):
+        self.bootstrap_business_profile("coding")
+        lock = json.loads((self.workspace / ".skills-source.json").read_bytes())
+        request = {"lock": lock, "state_base64": None}
+        manifest = self.run_plan_entry("manifest", request)
+        self.assertEqual(manifest.returncode, 0, manifest.stderr)
+        paths = json.loads(manifest.stdout)["paths"]
+        self.assertEqual(len(paths), 7)
+        actual = {path: hashlib.sha256((self.workspace / path).read_bytes()).hexdigest() for path in paths}
+        result = self.run_plan_entry("plan", {**request, "current": actual})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        for entry in plan["operations"]:
+            self.assertEqual(entry["old_sha256"], entry["sha256"])
+            self.assertEqual(base64.b64decode(entry["content_base64"]), (self.workspace / entry["path"]).read_bytes())
+        self.assertEqual((self.workspace / ".skills-source-state.json").read_bytes(),
+                         base64.b64decode(plan["state"]["content_base64"]))
+        self.assertFalse((self.workspace / "skillsSourceState.json").exists())
 
     def test_local_edit_is_never_overwritten(self):
         self.module.install(self.workspace, self.source)

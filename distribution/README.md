@@ -25,3 +25,26 @@ python3 scripts/skills-source.py verify
 首次 fetch 前诊断临时身份，只输出派生公钥的类型和 SHA256 fingerprint；不输出公钥、私钥或任何密钥正文片段。`ssh-keygen -y -P ''` 关闭标准输入且限时 5 秒；诊断不可用时仅报告固定提示，实际 fetch 与后续字节校验仍按原规则成功或失败。SSH 使用 `-F /dev/null`，不继承 runner 的用户配置。
 
 Git SSH 命令文本保持常量；身份和 known-hosts 临时路径只经双引号环境变量传入。known-hosts 参数另按 OpenSSH 配置语法转义，含空格、单双引号、反引号或 `$()` 的临时目录不能改变执行代码。隔离测试经过真实 shell 和 `ssh -G` 配置解析，不访问网络。
+
+## Toonflow 的只读分发
+
+Toonflow 使用 `skillsSource.json` 和生成状态 `skillsSourceState.json`。维护脚本按固定
+Git 提交检出中央源，并通过 Toonflow 的统一文件入口读取锁、状态和目标。中央程序读取标准
+输入的产品快照及中央源，产品目录无需作为命令参数。
+
+```bash
+python3 /path/to/pinned/distribution/skills_source.py manifest --source /path/to/pinned --lock-name skillsSource.json < snapshot.json
+python3 /path/to/pinned/distribution/skills_source.py plan --source /path/to/pinned --lock-name skillsSource.json < observed.json
+```
+
+- `manifest` 的标准输入含 `lock` 对象和 `state_base64`。状态缺席用 `null`，其余传原始文件字节的
+  Base64。输出包含版本、固定提交、profile、`state_path` 和 `paths`。相对路径包含现行目标及上一状态中可能移除的目标。
+- `plan` 使用相同的快照，再加 `current` 对象。它必须为每个 `paths` 项提供实际 SHA-256，缺席时
+  用 `null`。目标漂移、未知路径或缺项会拒绝整个计划。
+- 输出包含 `operations` 和单列的 `state`。每项给出 `action`、相对 `path`、`old_sha256`、
+  `sha256`、`content_base64` 和 `mode`。删除项的后三个字段为 `null`。消费者通过统一文件入口
+  校验路径和预计旧哈希、应用操作，再最后写入状态。工作区文件与计划不符时重新读取快照。
+
+需要读取产品指定提交的锁时，`bootstrap.py cat` 从 `--workspace` 对应的 Git 子目录定位文件。
+Toonflow 参数为 `--lock-name skillsSource.json`，并提供已有固定提交的 `--source`。这一读取路径
+无需在产品仓建立缓存。
