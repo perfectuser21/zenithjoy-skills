@@ -4,6 +4,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -12,7 +13,12 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '3.7.0'
+SKILL_VERSION = '3.7.1'
+WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
+PRODUCT_CHECKOUTS = {
+    WORKSPACE_REPO: ('workspace-managed', 'main'),
+    'perfectuser21/zenithjoy-toonflow': ('toonflow-managed', 'master'),
+}
 TOONFLOW_DETAILS = 'isCrossRepository,isDraft,headRefName,baseRefName,baseRefOid,autoMergeRequest,statusCheckRollup'
 TOONFLOW_SCOPE = 'toonflow_managed_coding'
 INDEPENDENT_CONTEXT = 'poteto/independent-e2e-v1'
@@ -78,6 +84,8 @@ def verify_pr(ship, args, directory, *, allow_open=False):
     fields = 'number,url,headRefOid,state,mergeCommit'
     if args.repo == ship.TOONFLOW_REPO:
         fields += ',' + TOONFLOW_DETAILS
+    elif args.repo == WORKSPACE_REPO:
+        fields += ',isCrossRepository,isDraft,headRefName,baseRefName'
     pr = json.loads(ship.command(['gh', 'pr', 'view', args.pr, '--repo', args.repo, '--json', fields]))
     url = f'https://github.com/{args.repo}/pull/{args.pr}'
     states = ('OPEN', 'MERGED', 'CLOSED') if allow_open else ('MERGED', 'CLOSED')
@@ -263,6 +271,70 @@ def terminal_patch(task, result, snapshot, target_status):
     return patch
 
 
+def managed_clone_root(repo, task_id, directory):
+    product = PRODUCT_CHECKOUTS.get(repo)
+    root = Path(os.environ.get('WORKTREE_BASE', ''))
+    git_dir = directory / '.git'
+    if (product is None or not root.is_absolute() or root.resolve() != directory.parent
+            or directory.name != 'repository' or directory.parent.name != task_id
+            or directory.parent.parent.name != product[0] or git_dir.is_symlink() or not git_dir.is_dir()
+            or any(path.stat().st_uid != os.geteuid() for path in (directory.parent, directory, git_dir))):
+        return None
+    return product[1]
+
+
+def retire_managed_branch(ship, task, snapshot, pr, directory, default_branch):
+    repo = snapshot['repo']
+    payload = task.get('payload') or {}
+    branch = payload.get('branch')
+    if (task.get('task_type') != 'codex_dev' or payload.get('work_kind') != 'coding_mutation'
+            or payload.get('base_repo', payload.get('repo')) not in (repo, repo.split('/')[1], f'https://github.com/{repo}')
+            or not isinstance(branch, str) or not re.fullmatch(r'cp-[A-Za-z0-9_-]{1,120}', branch)
+            or pr.get('headRefName') != branch or pr.get('baseRefName') != default_branch
+            or pr.get('isCrossRepository') is not False or pr.get('isDraft') is not False):
+        return False
+
+    git = ['git', '-C', str(directory)]
+    origin = ship.command(git + ['config', '--local', '--get-all', 'remote.origin.url'])
+    checkouts = [line for line in ship.command(git + ['worktree', 'list', '--porcelain']).splitlines()
+                 if line.startswith('worktree ')]
+    if (origin not in (f'https://github.com/{repo}', f'https://github.com/{repo}.git', f'git@github.com:{repo}.git')
+            or ship.command(git + ['rev-parse', '--show-toplevel']) != str(directory)
+            or ship.command(git + ['rev-parse', '--path-format=absolute', '--git-common-dir']) != str(directory / '.git')
+            or checkouts != [f'worktree {directory}']
+            or ship.command(git + ['status', '--porcelain', '--untracked-files=all'])):
+        return False
+
+    head = snapshot['head_sha']
+    merge = snapshot['merge_sha']
+    ref = f'refs/heads/{branch}'
+    current = ship.command(git + ['branch', '--show-current'])
+    ref_value = ship.command(git + ['for-each-ref', '--format=%(objectname) %(symref)', ref])
+    if not current and not ref_value:
+        return True
+    if current not in ('', branch) or ref_value != head:
+        return False
+    git_dir = directory / '.git'
+    if any((git_dir / state).exists() for state in ('rebase-apply', 'rebase-merge', 'sequencer',
+                                                   'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_START')):
+        return False
+
+    commit = json.loads(ship.command(['gh', 'api', f'repos/{repo}/git/commits/{merge}']))
+    tree = ship.command(git + ['rev-parse', f'{head}^{{tree}}'])
+    if commit.get('sha') != merge or (commit.get('tree') or {}).get('sha') != tree:
+        return False
+    if current:
+        subprocess.run(git + ['-c', 'core.hooksPath=/dev/null', 'switch', '--detach', head],
+                       check=True, capture_output=True, timeout=10)
+    if (ship.command(git + ['branch', '--show-current'])
+            or ship.command(git + ['rev-parse', 'HEAD']) != head):
+        return False
+    transaction = f'option no-deref\nverify HEAD {head}\noption no-deref\ndelete {ref} {head}\n'
+    subprocess.run(git + ['update-ref', '--stdin'], input=transaction, text=True,
+                   check=True, capture_output=True, timeout=10)
+    return not ship.command(git + ['for-each-ref', '--format=%(objectname)', ref])
+
+
 def record_terminal(args, ship):
     task_id, directory = marker(args.worktree, args.dev_mode)
     identity, state, merge_sha, pr = verify_pr(ship, args, directory)
@@ -317,6 +389,15 @@ def record_terminal(args, ship):
             marker(args.worktree, args.dev_mode) != (task_id, directory)
             or ship.command(['git', '-C', str(directory), 'rev-parse', 'HEAD']) != identity['head_sha']):
         raise Unknown('读回后工作树身份已变化，未清理')
+    if outcome == 'MERGED_COMPLETED':
+        try:
+            default_branch = managed_clone_root(args.repo, task_id, directory)
+            if default_branch:
+                retired = retire_managed_branch(ship, task, snapshot, pr, directory, default_branch)
+                print('受管本地开发分支已回收，保留验收副本' if retired else '受管本地分支回收条件未满足，保留现场',
+                      file=sys.stderr)
+        except (ship.Unknown, OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            print('受管本地分支回收未确认，保留验收副本', file=sys.stderr)
     return outcome
 
 
