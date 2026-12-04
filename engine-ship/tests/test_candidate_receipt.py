@@ -18,6 +18,8 @@ TASK = '11111111-1111-4111-8111-111111111111'
 HEAD = 'a' * 40
 REPO = 'perfectuser21/cecelia'
 WORKSPACE = 'perfectuser21/zenithjoy-workspace'
+TOONFLOW = 'perfectuser21/zenithjoy-toonflow'
+CANDIDATE_EVENTS = {WORKSPACE: 'Workspace', TOONFLOW: 'Toonflow'}
 ACTOR = 'codex:owned-review'
 URL = 'https://github.com/' + REPO + '/pull/7'
 POST_MERGE = '镜像与发布验收'
@@ -156,6 +158,8 @@ sys.exit(0)
                 current['claimed_by'] = 'different-actor'
             if mode == 'poteto-wrong-task-repo':
                 current['payload']['repo'] = 'zenithjoy-skills'
+            if mode == 'poteto-missing-task-repo':
+                current['payload'].pop('repo')
             proof = {'task_id': TASK, 'actor': ACTOR, 'playbook': 'bug-fix',
                      'source_revision': 'b' * 40, 'head_sha': HEAD, 'pr_url': URL,
                      'evidence': [{'criterion': '原回归通过', 'ref': item.get('path'),
@@ -396,43 +400,56 @@ sys.exit(0)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('workflow', calls)
 
-    def test_workspace_dispatches_exactly_the_candidate_after_brain_readback(self):
-        expected = {'event_type': 'poteto-workspace-candidate-ready-v1',
-                    'client_payload': {'repo': WORKSPACE, 'pr': 7, 'head': HEAD}}
-        for mode in ('poteto-ok', 'poteto-partial'):
-            with self.subTest(mode=mode):
-                result, trace, state, calls = self.run_entry(mode, repo=WORKSPACE)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
-                self.assertIn('dispatches', calls)
-                argv, payload = map(json.loads, calls.splitlines()[-2:])
-                self.assertEqual(argv, ['gh', 'api', '--hostname', 'github.com', '--method', 'POST',
-                                        'repos/' + WORKSPACE + '/dispatches', '--input', '-'])
-                self.assertEqual(payload, expected)
-                self.assertIn('step_4_ship: done', state['_owned_marker'])
+    def test_dispatches_exactly_the_candidate_after_brain_readback(self):
+        for repo, product in CANDIDATE_EVENTS.items():
+            expected = {'event_type': f'poteto-{product.lower()}-candidate-ready-v1',
+                        'client_payload': {'repo': repo, 'pr': 7, 'head': HEAD}}
+            for mode in ('poteto-ok', 'poteto-partial'):
+                with self.subTest(mode=mode, repo=repo):
+                    result, trace, state, calls = self.run_entry(mode, repo=repo)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+                    self.assertIn('dispatches', calls)
+                    argv, payload = map(json.loads, calls.splitlines()[-2:])
+                    self.assertEqual(argv, ['gh', 'api', '--hostname', 'github.com', '--method', 'POST',
+                                            f'repos/{repo}/dispatches', '--input', '-'])
+                    self.assertEqual(payload, expected)
+                    self.assertIn('step_4_ship: done', state['_owned_marker'])
 
-    def test_workspace_does_not_dispatch_an_empty_or_unconfirmed_candidate(self):
-        for mode, repo in [('poteto-empty-dod', WORKSPACE), ('ok', WORKSPACE),
-                           ('poteto-readback-mismatch', WORKSPACE),
-                           ('poteto-ok', 'perfectuser21/zenithjoy-skills')]:
-            with self.subTest(mode=mode, repo=repo):
-                _, _, _, calls = self.run_entry(mode, repo=repo)
+    def test_does_not_dispatch_an_empty_or_unconfirmed_candidate(self):
+        for repo in CANDIDATE_EVENTS:
+            for mode in ('poteto-empty-dod', 'ok', 'poteto-readback-mismatch', 'poteto-wrong-task-repo'):
+                with self.subTest(mode=mode, repo=repo):
+                    _, _, _, calls = self.run_entry(mode, repo=repo)
+                    self.assertNotIn('dispatches', calls)
+        for repo in ('perfectuser21/zenithjoy-skills', 'other/zenithjoy-toonflow'):
+            with self.subTest(repo=repo):
+                _, _, _, calls = self.run_entry('poteto-ok', repo=repo)
                 self.assertNotIn('dispatches', calls)
 
-    def test_workspace_dispatch_rejection_retains_candidate_and_retries_identically(self):
-        result, _, state, calls = self.run_entry('poteto-dispatch-rejected', repo=WORKSPACE)
+    def test_toonflow_rejects_a_task_without_a_repository_binding(self):
+        result, trace, state, calls = self.run_entry('poteto-missing-task-repo', repo=TOONFLOW)
         self.assertEqual(result.returncode, 12)
-        self.assertIn('Workspace 候选通知未确认', result.stderr)
-        self.assertNotIn('untrusted fixture diagnostic', result.stderr)
+        self.assertEqual([entry['method'] for entry in trace], ['GET'])
         self.assertIn('step_4_ship: pending', state['_owned_marker'])
-        self.assertEqual(state['result']['ship_candidate']['head_sha'], HEAD)
-        self.assertIn('dispatches', calls)
-        result, trace, state, calls = self.run_entry('poteto-wake-retry', repo=WORKSPACE, retry=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'] * 2)
-        first, second = [json.loads(line) for line in calls.splitlines() if line.startswith('{')]
-        self.assertEqual(first, second)
-        self.assertIn('step_4_ship: done', state['_owned_marker'])
+        self.assertNotIn('dispatches', calls)
+
+    def test_dispatch_rejection_retains_candidate_and_retries_identically(self):
+        for repo, product in CANDIDATE_EVENTS.items():
+            with self.subTest(repo=repo):
+                result, _, state, calls = self.run_entry('poteto-dispatch-rejected', repo=repo)
+                self.assertEqual(result.returncode, 12)
+                self.assertIn(f'{product} 候选通知未确认', result.stderr)
+                self.assertNotIn('untrusted fixture diagnostic', result.stderr)
+                self.assertIn('step_4_ship: pending', state['_owned_marker'])
+                self.assertEqual(state['result']['ship_candidate']['head_sha'], HEAD)
+                self.assertIn('dispatches', calls)
+                result, trace, state, calls = self.run_entry('poteto-wake-retry', repo=repo, retry=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'] * 2)
+                first, second = [json.loads(line) for line in calls.splitlines() if line.startswith('{')]
+                self.assertEqual(first, second)
+                self.assertIn('step_4_ship: done', state['_owned_marker'])
 
     def test_rejected_refresh_preserves_proof_and_pending_marker(self):
         result, _, state, calls = self.run_entry('poteto-dispatch-rejected')
