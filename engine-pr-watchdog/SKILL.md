@@ -142,6 +142,18 @@ MAX_FIXES=3
 FIX_COUNT_FILE="/tmp/watchdog-fix-count-${PR_NUMBER}"
 FIX_COUNT=$(cat "$FIX_COUNT_FILE" 2>/dev/null || echo 0)
 
+record_ci_failure() {
+  if [ "$FIX_COUNT" -ge "$MAX_FIXES" ]; then
+    echo "🚨 连续修复 $MAX_FIXES 次仍失败，需要人工介入"
+    rm -f "$FIX_COUNT_FILE"
+    exit 10
+  fi
+  FIX_COUNT=$((FIX_COUNT+1))
+  echo "$FIX_COUNT" > "$FIX_COUNT_FILE"
+  echo "❌ CI 有失败（第 $FIX_COUNT 次）"
+  exit 10
+}
+
 echo "🔍 开始监控 PR #$PR_NUMBER ($REPO)"
 
 while true; do
@@ -149,7 +161,13 @@ while true; do
     TOONFLOW_OBSERVATION=$(python3 "${CI_POLL_SCRIPT%/scripts/ci-poll.sh}/engine-pr-watchdog/scripts/record-terminal.py" \
       --loaded-skill "$LOADED_SKILL_MD" --repo "$REPO" --pr "$PR_NUMBER" \
       --worktree "$WORKTREE_PATH" --dev-mode "$DEV_MODE_FILE" \
-      --brain-url "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}" --observe-toonflow) || exit "$?"
+      --brain-url "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}" --observe-toonflow) || {
+      OBSERVE_EXIT=$?
+      if [ "$OBSERVE_EXIT" -eq 10 ]; then
+        record_ci_failure
+      fi
+      exit "$OBSERVE_EXIT"
+    }
     case "$TOONFLOW_OBSERVATION" in
       LEGACY) ;;
       TOONFLOW_TERMINAL) break ;;
@@ -185,15 +203,7 @@ while true; do
   MERGE_HEAD=$(bash "$CI_POLL_SCRIPT" "$PR_NUMBER" "$REPO" "$DEV_MODE_FILE") || POLL_EXIT=$?
 
   if [ "$POLL_EXIT" -eq 10 ]; then
-    if [ "$FIX_COUNT" -ge "$MAX_FIXES" ]; then
-      echo "🚨 连续修复 $MAX_FIXES 次仍失败，需要人工介入"
-      rm -f "$FIX_COUNT_FILE"
-      exit 10
-    fi
-    FIX_COUNT=$((FIX_COUNT+1))
-    echo "$FIX_COUNT" > "$FIX_COUNT_FILE"
-    echo "❌ CI 有失败（第 $FIX_COUNT 次）"
-    exit 10
+    record_ci_failure
   fi
 
   if [ "$POLL_EXIT" -eq 11 ]; then

@@ -53,7 +53,7 @@ class ToonflowWatchdogTest(unittest.TestCase):
                     'run_id': BASE if mode == 'stale-seal' else RUN, 'signature': 'opaque-test-signature'}
             terminal = mode in ('signed-merged', 'unsigned-merged', 'signed-merged-pending', 'stale-seal', 'stale-terminal-readback')
             check = {'__typename': 'CheckRun', 'name': 'Toonflow PR regression', 'workflowName': 'Server build', 'status': 'COMPLETED',
-                     'conclusion': 'FAILURE' if mode == 'ci-failed' else 'SUCCESS'}
+                     'conclusion': 'FAILURE' if mode.startswith('ci-failed') else 'SUCCESS'}
             checks = [check]
             if mode in ('signed', 'signed-merged', 'signed-merged-pending', 'stale-seal', 'stale-terminal-readback'):
                 checks.append({'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'SUCCESS'})
@@ -81,6 +81,9 @@ class ToonflowWatchdogTest(unittest.TestCase):
 
             (directory / '.dev-mode').write_text(f'task_id: {TASK}\nstep_4_ship: done\n')
             calls = directory / 'calls'
+            fix_count = directory / 'fix-count'
+            if mode == 'ci-failed-budget':
+                fix_count.write_text('3\n')
             for name, code in {
                 'sleep': '''echo sleep >> "$FIXTURE_DIR/calls"
 if [[ -f "$FIXTURE_DIR/after-sleep.json" ]]; then
@@ -134,7 +137,7 @@ fi
                 commands = SKILL.read_text().split(f'## Step {step}:', 1)[1].split('```bash\n', 1)[1].split('```', 1)[0]
                 values = {'LOADED_SKILL_MD': str(SKILL), 'REPO': REPO, 'PR_NUMBER': '7',
                           'WORKTREE_PATH': str(directory), 'DEV_MODE_FILE': str(directory / '.dev-mode'),
-                          'BRAIN_URL': f'http://127.0.0.1:{server.server_port}', 'WATCHDOG_FACTS_FILE': ''}
+                          'BRAIN_URL': f'http://127.0.0.1:{server.server_port}', 'WATCHDOG_FACTS_FILE': '', 'FIX_COUNT_FILE': str(fix_count)}
                 assignments = '\n'.join(f'{k}={shlex.quote(v)}' for k, v in values.items())
                 if step == 2:
                     for key, value in values.items():
@@ -148,7 +151,10 @@ fi
                 server.shutdown()
                 server.server_close()
                 thread.join()
-            return result, calls.read_text() if calls.exists() else '', requests
+            observed_calls = calls.read_text() if calls.exists() else ''
+            if fix_count.exists():
+                observed_calls += 'fix_count=' + fix_count.read_text().strip()
+            return result, observed_calls, requests
 
     def test_waits_on_green_checks_and_even_after_signed_success(self):
         for mode in ('green', 'signed'):
@@ -210,3 +216,12 @@ fi
         self.assertNotIn('worktree remove', calls)
         task_path = f'/api/brain/tasks/{TASK}'
         self.assertEqual(requests, [('GET', task_path), ('PATCH', task_path), ('GET', task_path)])
+
+    def test_ci_failure_uses_watchdog_repair_limit(self):
+        result, calls, _ = self.run_watchdog('ci-failed')
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertIn('fix_count=1', calls)
+        result, calls, _ = self.run_watchdog('ci-failed-budget')
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertIn('连续修复 3 次', result.stdout)
+        self.assertNotIn('fix_count=', calls)
