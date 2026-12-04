@@ -60,7 +60,7 @@ run_case "gh失败+git兜底cp-*→正常auto-merge" "" 1 2 yes "cp-07120000-foo
 run_case "gh失败+git也失败→fail-closed跳过" "" 1 0 no "" 1
 
 WORKSPACE=perfectuser21/zenithjoy-workspace
-run_case "Workspace 受管分支先登记候选，后核验签名" "cp-workspace-fix" 0 2 no "" 0 "$WORKSPACE" '\.claude/skills.*Skill\(\{"skill":"engine-ship"\}\).*Skill\(\{"skill":"engine-pr-watchdog"\}\).*DEV_MODE_FILE.*POTETO_WORKSPACE_MANAGED=1.*完整 HEAD'
+run_case "Workspace 受管分支先登记候选，后核验签名" "cp-workspace-fix" 0 2 no "" 0 "$WORKSPACE" 'ensure-coding-skills-source\.sh.*\.claude/skills/engine-ship/SKILL\.md.*\.claude/skills/engine-pr-watchdog/SKILL\.md.*DEV_MODE_FILE.*POTETO_WORKSPACE_MANAGED=1.*完整 HEAD'
 run_case "Workspace 远端分支读取失败时保留合并门" "" 1 2 no "feature/unrelated" 0 "$WORKSPACE" '核对.*分支'
 run_case "Workspace 非受管开发保留原路径" "feature/unmanaged" 0 2 yes "" 0 "$WORKSPACE"
 run_case "Workspace 人工重写不进入候选交接" "rewrite/workspace" 0 0 no "" 0 "$WORKSPACE"
