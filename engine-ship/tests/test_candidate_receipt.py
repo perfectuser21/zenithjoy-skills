@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TASK = '11111111-1111-4111-8111-111111111111'
 HEAD = 'a' * 40
 REPO = 'perfectuser21/cecelia'
+WORKSPACE = 'perfectuser21/zenithjoy-workspace'
 ACTOR = 'codex:owned-review'
 URL = 'https://github.com/' + REPO + '/pull/7'
 POST_MERGE = '镜像与发布验收'
@@ -24,7 +25,7 @@ POST_MERGE = '镜像与发布验收'
 
 class CandidateReceiptTest(unittest.TestCase):
     def run_entry(self, mode='ok', *, watchdog=False, legacy_selection=False, rewritten_readback=False,
-                  executor_layout=None, bad_identity=None):
+                  executor_layout=None, bad_identity=None, repo=REPO, retry=False):
         with tempfile.TemporaryDirectory(prefix='engine-ship-owned-') as tmp:
             base = Path(tmp)
             release = base / 'fixed release'
@@ -94,7 +95,19 @@ class CandidateReceiptTest(unittest.TestCase):
             gh.write_text("""#!/usr/bin/env python3
 import json,os,sys,pathlib
 p=pathlib.Path(os.environ['OWNED_FIXTURE']);m=os.environ['OWNED_MODE']
+repo=os.environ['OWNED_REPO']
 with (p/'calls').open('a') as f:f.write(json.dumps(['gh']+sys.argv[1:])+'\\n')
+if sys.argv[1]=='api':
+    data=json.load(sys.stdin)
+    with (p/'calls').open('a') as f:f.write(json.dumps(data)+'\\n')
+    proof=p/'brain-proof-read'
+    if not proof.exists():sys.exit(2)
+    proof.unlink()
+    if m=='poteto-dispatch-rejected' or (m=='poteto-wake-retry' and not (p/'attempted').exists()):
+        (p/'attempted').touch()
+        print('untrusted fixture diagnostic', file=sys.stderr)
+        sys.exit(1)
+    sys.exit(0)
 if sys.argv[1:3]==['workflow','run']:
     if not (p/'brain-proof-read').exists() or m=='poteto-dispatch-rejected':sys.exit(1)
     sys.exit(0)
@@ -109,7 +122,7 @@ if m.startswith('watchdog-'):
           'headRefOid':('c' if m.endswith('wrong-head') else 'a')*40,'state':state,
           'mergeCommit':{'oid':'d'*40} if state=='MERGED' else None}))
     sys.exit(0)
-print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=='wrong-repo' else 'https://github.com/perfectuser21/cecelia/pull/7'),'headRefOid':('c'*40 if m=='wrong-head' else 'a'*40),'state':{'closed':'CLOSED','merged':'MERGED','unknown':'UNKNOWN'}.get(m,'OPEN')}))
+print(json.dumps({'number':7,'url':('https://github.com/other/repo/pull/7' if m=='wrong-repo' else 'https://github.com/'+repo+'/pull/7'),'headRefOid':('c'*40 if m=='wrong-head' else 'a'*40),'state':{'closed':'CLOSED','merged':'MERGED','unknown':'UNKNOWN'}.get(m,'OPEN')}))
 """)
             gh.chmod(0o755)
             git = bindir / 'git'
@@ -125,7 +138,7 @@ sys.exit(0)
 """)
             curl.chmod(0o755)
             current = {'id': TASK, 'status': 'in_progress', 'claimed_by': ACTOR,
-                       'payload': {'repo': 'cecelia'}, 'result': {'unrelated': {'keep': True}}}
+                       'payload': {'repo': repo.split('/')[1]}, 'result': {'unrelated': {'keep': True}}}
             if mode.startswith('poteto-') or watchdog:
                 current['task_type'] = 'dev'
                 current['result']['coding_pathway_selection'] = {
@@ -336,7 +349,7 @@ sys.exit(0)
             try:
                 replacements = {
                     '<本次实际加载的SKILL.md绝对路径>': str(skill),
-                    '<Task UUID>': TASK, '<owner/repo>': REPO, '<PR号>': '7',
+                    '<Task UUID>': TASK, '<owner/repo>': repo, '<PR号>': '7',
                     '<当前候选完整HEAD>': HEAD, '<执行者>': 'codex:owned-review',
                     '<事实证据JSON绝对路径>': str(facts),
                     '<本仓.dev-mode绝对路径>': str(mode_file),
@@ -355,8 +368,13 @@ sys.exit(0)
                 poison = base / 'engine-ship/scripts'
                 poison.mkdir(parents=True)
                 (poison / 'record-candidate.py').write_text("raise Exception('CWD fallback executed')")
-                env = {**os.environ, 'PATH': str(bindir)+os.pathsep+os.environ['PATH'], 'OWNED_FIXTURE':str(base), 'OWNED_MODE': mode, 'PYTHONDONTWRITEBYTECODE':'1'}
+                env = {**os.environ, 'PATH': str(bindir)+os.pathsep+os.environ['PATH'], 'OWNED_FIXTURE':str(base), 'OWNED_MODE': mode, 'OWNED_REPO': repo, 'PYTHONDONTWRITEBYTECODE':'1'}
                 result = subprocess.run(['bash','-euo','pipefail','-c',commands],cwd=base,env=env,capture_output=True,text=True,timeout=15)
+                if retry:
+                    self.assertEqual(result.returncode, 12, result.stdout)
+                    self.assertIn('step_4_ship: pending', mode_file.read_text())
+                    self.assertEqual(current['result']['ship_candidate']['head_sha'], HEAD)
+                    result = subprocess.run(['bash','-euo','pipefail','-c',commands],cwd=base,env=env,capture_output=True,text=True,timeout=15)
             finally:
                 server.shutdown(); server.server_close(); thread.join()
             current['_owned_marker'] = mode_file.read_text()
@@ -377,6 +395,44 @@ sys.exit(0)
         result, _, _, calls = self.run_entry('poteto-empty-dod')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('workflow', calls)
+
+    def test_workspace_dispatches_exactly_the_candidate_after_brain_readback(self):
+        expected = {'event_type': 'poteto-workspace-candidate-ready-v1',
+                    'client_payload': {'repo': WORKSPACE, 'pr': 7, 'head': HEAD}}
+        for mode in ('poteto-ok', 'poteto-partial'):
+            with self.subTest(mode=mode):
+                result, trace, state, calls = self.run_entry(mode, repo=WORKSPACE)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
+                self.assertIn('dispatches', calls)
+                argv, payload = map(json.loads, calls.splitlines()[-2:])
+                self.assertEqual(argv, ['gh', 'api', '--hostname', 'github.com', '--method', 'POST',
+                                        'repos/' + WORKSPACE + '/dispatches', '--input', '-'])
+                self.assertEqual(payload, expected)
+                self.assertIn('step_4_ship: done', state['_owned_marker'])
+
+    def test_workspace_does_not_dispatch_an_empty_or_unconfirmed_candidate(self):
+        for mode, repo in [('poteto-empty-dod', WORKSPACE), ('ok', WORKSPACE),
+                           ('poteto-readback-mismatch', WORKSPACE),
+                           ('poteto-ok', 'perfectuser21/zenithjoy-skills')]:
+            with self.subTest(mode=mode, repo=repo):
+                _, _, _, calls = self.run_entry(mode, repo=repo)
+                self.assertNotIn('dispatches', calls)
+
+    def test_workspace_dispatch_rejection_retains_candidate_and_retries_identically(self):
+        result, _, state, calls = self.run_entry('poteto-dispatch-rejected', repo=WORKSPACE)
+        self.assertEqual(result.returncode, 12)
+        self.assertIn('Workspace 候选通知未确认', result.stderr)
+        self.assertNotIn('untrusted fixture diagnostic', result.stderr)
+        self.assertIn('step_4_ship: pending', state['_owned_marker'])
+        self.assertEqual(state['result']['ship_candidate']['head_sha'], HEAD)
+        self.assertIn('dispatches', calls)
+        result, trace, state, calls = self.run_entry('poteto-wake-retry', repo=WORKSPACE, retry=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'] * 2)
+        first, second = [json.loads(line) for line in calls.splitlines() if line.startswith('{')]
+        self.assertEqual(first, second)
+        self.assertIn('step_4_ship: done', state['_owned_marker'])
 
     def test_rejected_refresh_preserves_proof_and_pending_marker(self):
         result, _, state, calls = self.run_entry('poteto-dispatch-rejected')
