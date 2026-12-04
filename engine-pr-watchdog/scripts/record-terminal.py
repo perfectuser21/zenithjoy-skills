@@ -12,7 +12,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '3.5.8'
+SKILL_VERSION = '3.6.0'
 # The ordinary legacy handoff types below are non-coding in Brain's task-type
 # registry. Unrecognized types still require explicit completion evidence.
 LEGACY_NON_CODING = ('research', 'talk', 'data', 'qa', 'audit', 'review',
