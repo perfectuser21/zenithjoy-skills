@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 3.7.0
+version: 3.7.1
 updated: 2026-12-04
 description: PR 合并守卫。任何 PR 开完后立刻调用，监控所有 repo 的 open PR，阻塞轮询 CI + 合并状态，CI 失败自动修复，直到全部 PR 合并才退出。不使用 ScheduleWakeup，不提前 exit。
 trigger: 任何 PR 开完之后（gh pr create 之后），立刻调用本 skill。engine-ship 完成后也调用。
 changelog:
+  - "3.7.1: Workspace 与 Toonflow 受管独立仓在合并结单后回收精确本地开发分支，保留验收副本。"
   - "3.7.0: Toonflow 受管原候选观察独立验签和产品可信合并，核对原任务终态。"
   - "3.6.0: Workspace 受管候选须读回原任务的独立签名与当前基线，再按完整提交 SHA 合并。"
   - "3.5.8: 同 release 支持原冻结 original_executor，并验证终态释放 claim 后的同候选回读。"
@@ -118,7 +119,7 @@ try:
         raise ValueError("Skill 头部格式无效")
     header = frontmatter[1]
     if (re.findall(r"^name:\s*(.+?)\s*$", header, re.M) != ["engine-pr-watchdog"]
-            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.7.0"]):
+            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["3.7.1"]):
         raise ValueError("实际加载 Skill 名称或版本不符")
     release = skill.parent.parent
     script = release / "scripts" / "ci-poll.sh"
@@ -371,8 +372,10 @@ case "$TERMINAL_OUTCOME" in
     echo "PR #${PR_NUMBER} 已合并，仍有待验收项目，保留任务和工作树"
     ;;
   MERGED_COMPLETED|CLOSED_FAILED)
-    git -C "$WORKTREE_PATH" worktree remove "$WORKTREE_PATH" 2>/dev/null \
-      && echo "worktree 已清理" || echo "worktree 清理未完成"
+    if [ ! -d "$WORKTREE_PATH/.git" ]; then
+      git -C "$WORKTREE_PATH" worktree remove "$WORKTREE_PATH" 2>/dev/null \
+        && echo "worktree 已清理" || echo "worktree 清理未完成"
+    fi
     echo "PR #${PR_NUMBER} 终态已读回 ($TERMINAL_OUTCOME)"
     ;;
   *)
@@ -392,6 +395,7 @@ esac
 - 编码任务须有 GitHub `MERGED` 与同候选的完整验收凭证，才能写 `completed` 和 `PASS`。
   原 Task 明确为历史兼容的非编码类型时，验真同候选的合并后结单。GitHub `CLOSED` 且未合并时
   写 `failed` 和 `FAIL`。两种终态读回后才清理。
+- Workspace 与 Toonflow 受管独立仓仅在合并结单、GitHub 合并树与候选树一致且本地干净时回收精确开发分支，保留验收副本。
 - GitHub 回调已先完成同一 Task 时，补记缺失的终态回执，保留已有且匹配的 PASS handoff。
 
 ### Step 5.5: 补充 handoff 交接单
