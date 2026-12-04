@@ -66,5 +66,11 @@ run_case "Workspace 非受管开发保留原路径" "feature/unmanaged" 0 2 yes 
 run_case "Workspace 人工重写不进入候选交接" "rewrite/workspace" 0 0 no "" 0 "$WORKSPACE"
 run_case "Workspace Harness 保留独立执行入口" "cp-harness" 0 0 no "" 0 "$WORKSPACE" 'Brain harness' generator
 
+TOONFLOW=perfectuser21/zenithjoy-toonflow
+run_case "Toonflow 开发分支交给原任务守卫" "cp-toonflow-fix" 0 2 no "" 0 "$TOONFLOW" 'ensureCodingSkillsSource.*engine-ship.*engine-pr-watchdog'
+run_case "Toonflow 远端分支未知时保留合并门" "" 1 2 no "feature/unrelated" 0 "$TOONFLOW" '核对.*分支'
+run_case "Toonflow 非开发分支保留原路径" "feature/unmanaged" 0 2 yes "" 0 "$TOONFLOW"
+run_case "Toonflow 人工重写仍停审" "rewrite/toonflow" 0 0 no "" 0 "$TOONFLOW"
+
 if [ "$FAILS" -gt 0 ]; then exit 1; fi
 echo "all cases passed"
