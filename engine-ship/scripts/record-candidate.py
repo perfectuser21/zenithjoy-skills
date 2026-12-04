@@ -16,8 +16,12 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.3.0'
-WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
+SKILL_VERSION = '17.4.0'
+TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
+CANDIDATE_DISPATCH = {
+    'perfectuser21/zenithjoy-workspace': ('Workspace', 'poteto-workspace-candidate-ready-v1'),
+    TOONFLOW_REPO: ('Toonflow', 'poteto-toonflow-candidate-ready-v1'),
+}
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
 STAGE_KEY = 'coding_pathway_stage_verification'
@@ -36,7 +40,7 @@ class Unknown(Exception):
     pass
 
 
-class WorkspaceWakeUnknown(Unknown):
+class CandidateWakeUnknown(Unknown):
     pass
 
 
@@ -301,6 +305,8 @@ def task_context(task, task_id, repo, actor, *, terminal_status=None):
     if selection is not None and selection['actor'] != actor:
         raise Unknown('候选执行者与冻结选择不符')
     task_repo = (task.get('payload') or {}).get('repo')
+    if repo == TOONFLOW_REPO and selection is not None and task_repo is None:
+        raise Unknown('Toonflow 原Task缺少仓库绑定')
     if task_repo is not None and task_repo not in (repo, repo.split('/')[1]):
         raise Unknown('候选仓库与原Task仓库不符')
     return selection
@@ -320,22 +326,23 @@ def merge_bindings(criteria, existing, additional):
     return [by_criterion[criterion] for criterion in criteria if criterion in by_criterion]
 
 
-def wake_workspace_candidate(candidate):
+def wake_product_candidate(candidate, product, event_type):
+    repo = candidate['repo']
     body = {
-        'event_type': 'poteto-workspace-candidate-ready-v1',
-        'client_payload': {'repo': WORKSPACE_REPO,
+        'event_type': event_type,
+        'client_payload': {'repo': repo,
                            'pr': candidate['pr_number'], 'head': candidate['head_sha']},
     }
     try:
         dispatched = subprocess.run(
             ['gh', 'api', '--hostname', 'github.com', '--method', 'POST',
-             f'repos/{WORKSPACE_REPO}/dispatches', '--input', '-'],
+             f'repos/{repo}/dispatches', '--input', '-'],
             input=json.dumps(body), capture_output=True, text=True, timeout=10,
         )
     except (OSError, subprocess.SubprocessError):
-        raise WorkspaceWakeUnknown from None
+        raise CandidateWakeUnknown(product) from None
     if dispatched.returncode:
-        raise WorkspaceWakeUnknown
+        raise CandidateWakeUnknown(product)
 
 
 def main():
@@ -423,12 +430,13 @@ def main():
             or after['result'].get(SELECTION_KEY) != previous.get(SELECTION_KEY)
             or (FULL_KEY not in result_patch and after['result'].get(FULL_KEY) != previous.get(FULL_KEY))):
         raise Unknown('候选回执读回不一致，不能报告交付')
-    if selection is not None and args.repo in ('perfectuser21/cecelia', WORKSPACE_REPO):
+    dispatch = CANDIDATE_DISPATCH.get(args.repo)
+    if selection is not None and (dispatch or args.repo == 'perfectuser21/cecelia'):
         saved = after['result']
         staged = receipt_evidence(args.task_id, selection, candidate, saved.get(STAGE_KEY), staged=True)
         full = receipt_evidence(args.task_id, selection, candidate, saved.get(FULL_KEY))
-        if (staged or full) and args.repo == WORKSPACE_REPO:
-            wake_workspace_candidate(saved['ship_candidate'])
+        if (staged or full) and dispatch:
+            wake_product_candidate(saved['ship_candidate'], *dispatch)
         elif staged or full:
             refresh = subprocess.run(
                 ['gh', 'workflow', 'run', 'poteto-merge-gate.yml', '--repo', args.repo,
@@ -458,8 +466,8 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except WorkspaceWakeUnknown:
-        print('SHIP_UNKNOWN: Workspace 候选通知未确认。已保留候选回执，可按同一 PR 和 HEAD 重新交付。', file=sys.stderr)
+    except CandidateWakeUnknown as error:
+        print(f'SHIP_UNKNOWN: {error} 候选通知未确认。已保留候选回执，可按同一 PR 和 HEAD 重新交付。', file=sys.stderr)
         sys.exit(12)
     except (Unknown, OSError, ValueError, TypeError, subprocess.SubprocessError, urllib.error.URLError):
         # 不输出原HTTP body/子进程输出/事实正文，以免把敏感上下文带进日志。
