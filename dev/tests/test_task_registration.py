@@ -196,6 +196,14 @@ class CodingPathwayTest(unittest.TestCase):
         for governance in ('engine-worktree', 'engine-ship', 'engine-pr-watchdog', 'handoff'):
             self.assertIn(governance, feature_path)
 
+    def test_prepprd_and_shipping_follow_the_repository_runtime(self):
+        source = SKILL.read_text()
+        prep_and_ship = source.split('## PrepPRD 落地', 1)[1].split('## 哨兵', 1)[0]
+        for phrase in ('Cecelia 调用 `engine-worktree`', 'Workspace 和 Toonflow',
+                       '已有受管隔离工作目录', 'MERGE_READY', 'WATCHDOG_PHASE=terminal',
+                       '--match-head-commit', '受保护合并服务'):
+            self.assertIn(phrase, prep_and_ship)
+
     def test_refuses_invalid_upstream_play_identifier(self):
         command = ['bash', str(SKILL.parent / 'scripts/read-poteto-play.sh'), '../bug-fix']
         result = subprocess.run(command, capture_output=True, text=True, timeout=3)

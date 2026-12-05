@@ -376,7 +376,7 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 
 ## PrepPRD 落地
 
-前置工作、所需授权和 GP 锚点到位后，先通过 `engine-worktree` 隔离变更，将所需锚点经 `GP_ANCHOR` 带入 `.dev-mode`，再落地 PrepPRD，记录确有拍板的决定：
+前置核验完成后，在原任务的独立工作目录落地 PrepPRD。Cecelia 调用 `engine-worktree`，把所需锚点经 `GP_ANCHOR` 带入 `.dev-mode`。Workspace 和 Toonflow 的 Worker 复用该任务已有受管隔离工作目录，核对仓库、分支和原任务绑定。其他仓遵循实际加载的仓库隔离入口。记录确有拍板的决定。
 
 1. 根据功能名生成 `sprint_dir`，格式：`sprints/MMDDHHNN-功能名slug`（MMDDHHNN 取当前上海时间）
 2. 创建目录并写入 PrepPRD：
@@ -391,7 +391,10 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 
 将 PrepPRD 要点及可验证验收项记录在当前开发任务。上述 sprint_dir 适用于已有该工作记录格式的仓库。原话、意图和验收证据继续随原任务传递。
 
-从已选 PLAY 的下一步继续。在原授权和仓库规则内，按 P-Stack 的 `opening-a-pr`、`babysit` 和 `shipping` 原文完成开 PR、看护与合并。用 `engine-ship` 将合并前已验证的原 DoD 绑定到实际候选，读回 `coding_pathway_stage_verification`，再按同 release 的 `engine-pr-watchdog` 处理候选和真实终态。还有合并后验收时保留原任务并补齐原 DoD，读回 `coding_pathway_verification` 后按仓库交付规则结单。
+从已选 PLAY 的下一步继续。在原授权和仓库规则内，按 P-Stack 的 `opening-a-pr`、`babysit` 和 `shipping` 原文完成开 PR、看护与合并。用 `engine-ship` 将合并前已验证的原 DoD 绑定到实际候选，读回 `coding_pathway_stage_verification`，再按同 release 的 `engine-pr-watchdog` 观察指定 PR 与完整候选提交。
+
+看护交回 `MERGE_READY` 后，原任务执行者按 `shipping` 核对同一提交的独立评审、准入与最新基线。Workspace 由实际准入核对当前基线和独立签名。Toonflow 经受保护合并服务执行，沿用 `engine-ship` 为这一候选登记的交付入口。其余允许原执行者发起合并的仓，在仓库保护规则内通过 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"` 请求合并。同 release 用 `WATCHDOG_PHASE=terminal` 观察实际终态，验证后再按仓库规则结单和回收本任务分支。
+还有合并后验收时保留原任务，按实际受保护验收入口补齐原 DoD，读回 `coding_pathway_verification` 后再结单。
 
 ---
 
@@ -462,7 +465,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 > Brain API 不可用时跳过。
 
-执行已登记 PLAY 的复现、定位、最小修复和原场景复验。使用 engine-worktree 隔离变更，通过 PR、engine-ship 和 engine-pr-watchdog 完成交付。
+执行已登记 PLAY 的复现、定位、最小修复和原场景复验。按 PrepPRD 所述的本仓入口隔离变更，通过 PR、engine-ship 和 engine-pr-watchdog 完成交付。
 
 > **终态 handoff**（decisions cf998025）：engine-pr-watchdog 按真实 PR 终态和完整验收结果写入
 > `tasks.result.handoff`。合并后仍有原 DoD 待验时保留任务进行中。无下一步时写「完成，无下一步」。
@@ -473,7 +476,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 #### B0：当前会话开发
 
-小改动按已登记的 PLAY 执行，通过下面的 engine-worktree → PR → engine-ship → engine-pr-watchdog 接力链。建单只完成任务登记，继续实现、验证和交付，不能以返回 task id 代替完成。
+小改动按已登记的 PLAY 执行，通过本仓工作树 → PR → engine-ship → engine-pr-watchdog 接力链。建单只完成任务登记，继续实现、验证和交付，不能以返回 task id 代替完成。
 
 旧 coding workflow runner、new-task.mjs 及其自动编排已退役，不再调用。用户授权将编码任务交给 Agent 时仍可使用普通 `codex_dev` 派发；它不启动旧 runner，也不替代任务归位、claim、验收及交接。
 
@@ -517,7 +520,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 路径 C 的 P-Stack 选择沿用 Phase 1 的判据。由 `feature` 主导边界明确的行为变更，由 `figure-it-out` 组织跨域、多阶段或无人值守的工作。按原流程写出设计、验收和分工依据。需要多棒时按可独立验证交付拆解，挂同一 project，保留 parent_task_id / sequence_no 与 handoff，每棒完成后读回实际产出。已有 task 直接复用。
 
-经 engine-worktree 建隔离分支，按已登记的 PLAY 实现与验收，再走 PR → engine-ship → engine-pr-watchdog；只有 CI 与真实效果确认后才写完成。旧自动开发编排不再点火。普通 `codex_dev` 编码 Agent 派发能力保留，执行者仍须遵循同样的任务、分支、PR和验收规则。
+按 PrepPRD 所述入口隔离工作目录（Cecelia 使用 engine-worktree），按已登记的 PLAY 实现与验收，再走 PR → engine-ship → engine-pr-watchdog；只有 CI 与真实效果确认后才写完成。旧自动开发编排不再点火。普通 `codex_dev` 编码 Agent 派发能力保留，执行者仍须遵循同样的任务、分支、PR和验收规则。
 
 有头建单前，核对真实目标仓绝对路径、origin、cp-* 分支名和基准完整 SHA。repo_hint / map_scope_hint 必须取目标仓实际的权威登记，change_kind 按事实选择。响应内部路由字段由 Brain 填写。三条路径共用下面的有头建单示例，按实际项目填写 project_id，独立任务保留 null。示例使用 ZenithJoy Workspace，执行时按已核实的仓库调整 origin 和 repo_hint。提交实际描述时用 JSON 序列化原话和上下文。创建成功即 claim：
 
