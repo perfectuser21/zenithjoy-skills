@@ -2,8 +2,8 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  change_summary: "冻结设备绑定为开工输入，领取中央与本地锁后独立核验设备及账号"
-  version: 0.11.5
+  change_summary: "明确中央与本地锁各自的 owner 和宿主 API 参数"
+  version: 0.11.6
   primary_execution: agent-v1
   primary_hosts:
     - official-child-v1
@@ -59,6 +59,7 @@ metadata:
 
 1. 从宿主冻结输入取得本次 Task、Run 和设备身份，读回公司配置、设备注册和工具来源。执行 Agent 的 Brain 工具用于设备租约。公司、租户、line、profile、serial与目标账号须精确对应；按配置的明确启用/授权字段判断，不靠名字或昵称猜。注册表的在线状态不代替实际设备检查。
 2. 用冻结硬件 serial 核中央锁，按本轮 Task 取得或读回既有中央租约，再为本轮本地 owner 执行 `lock-acquire-new` 或读回原锁。只有两把锁都确认归本轮才继续。发现他人占用或设备未注册时停止。保留宿主返回的本地与中央取得回执，记录 owner、中央租约版本和独立状态读回。
+   在提供 `brain device-locks/acquire` 的宿主上，参数 `device_name` 取冻结硬件 serial，`locked_by` 取本轮中央 owner。中央 owner 是当前 Brain Task 的 UUID。`task_id` 不能替代 `locked_by`。如填写 `ttl_minutes`，从当前合同和剩余预算取值。中央锁确认后，本地领锁使用冻结的本地 owner。
 3. 确认两把锁后，用受管设备通道核验目标硬件 serial、在线、前台和通话状态。按当前签名使用 `preflight`、`status` 或 `window`。设备离线、身份不符或通话未空闲时停止，按本轮清理责任交接已取得的锁。手机网关返回的原始路径只作来源线索，不把它拼接成运行目录下的附件。
 4. 持有效授权打开抖音。用本轮新鲜前台、截图、控件树及原生账号读取确认实际抖音号；例如实际工具提供 `open-app`、`account-current EID` 时按其签名调用。账号、公司或设备不符、登录挑战、PIN/验证码、风控时停止，不自行切号或换云/实体设备。
 5. 确定后续资源由谁持有、谁收尾。输出真实中央 owner/lease version、本地 owner、资源截止及清理责任；后续 Activity沿用，不把 Task UUID、manual owner、工具 nonce混为同一身份。

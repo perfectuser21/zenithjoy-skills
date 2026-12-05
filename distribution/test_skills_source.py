@@ -660,6 +660,10 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         operation = body.split("## 操作\n", 1)[1].split("## 成功条件", 1)[0]
         self.assertLess(operation.index("中央租约"), operation.index("`lock-acquire-new`"))
         self.assertLess(operation.index("`lock-acquire-new`"), operation.index("用受管设备通道核验"))
+        self.assertIn("`device_name` 取冻结硬件 serial", operation)
+        self.assertIn("`locked_by` 取本轮中央 owner", operation)
+        self.assertIn("中央 owner 是当前 Brain Task 的 UUID", operation)
+        self.assertIn("`task_id` 不能替代 `locked_by`", operation)
 
     def test_shared_cleanup_covers_only_real_resources_and_current_receipts(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-cleanup/SKILL.md").read_text()
@@ -753,7 +757,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         activity, workflows, wrappers, commander = self.skills()
         def version(path):
             return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.5', 'douyin-leadgen-activity-102-cleanup': '0.11.4', 'douyin-leadgen-activity-102-collection': '0.10.8', 'douyin-leadgen-activity-102-dedup': '0.8.8', 'douyin-leadgen-activity-102-preflight': '0.11.5', 'douyin-leadgen-activity-102-qualification': '0.9.4', 'douyin-leadgen-activity-103-mark-leads': '0.19.2', 'douyin-leadgen-activity-103-scoring': '0.19.2', 'douyin-leadgen-activity-104-cleanup': '0.7.2', 'douyin-leadgen-activity-104-preflight': '1.4.2', 'douyin-leadgen-activity-104-send-dm': '1.4.3', 'douyin-leadgen-activity-104-write-back': '1.2.2', 'douyin-leadgen-101': '0.12.18', 'wf-douyin_video_discovery': '0.12.18', 'douyin-leadgen-102': '0.13.30', 'wf-douyin_video_processing': '0.12.30', 'douyin-leadgen-103': '0.22.2', 'wf-douyin_comment_scoring': '0.20.2', 'douyin-leadgen-104': '0.9.5', 'wf-douyin_lead_outreach': '0.9.5'}
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.5', 'douyin-leadgen-activity-102-cleanup': '0.11.4', 'douyin-leadgen-activity-102-collection': '0.10.8', 'douyin-leadgen-activity-102-dedup': '0.8.8', 'douyin-leadgen-activity-102-preflight': '0.11.6', 'douyin-leadgen-activity-102-qualification': '0.9.4', 'douyin-leadgen-activity-103-mark-leads': '0.19.2', 'douyin-leadgen-activity-103-scoring': '0.19.2', 'douyin-leadgen-activity-104-cleanup': '0.7.2', 'douyin-leadgen-activity-104-preflight': '1.4.2', 'douyin-leadgen-activity-104-send-dm': '1.4.3', 'douyin-leadgen-activity-104-write-back': '1.2.2', 'douyin-leadgen-101': '0.12.19', 'wf-douyin_video_discovery': '0.12.19', 'douyin-leadgen-102': '0.13.31', 'wf-douyin_video_processing': '0.12.31', 'douyin-leadgen-103': '0.22.2', 'wf-douyin_comment_scoring': '0.20.2', 'douyin-leadgen-104': '0.9.5', 'wf-douyin_lead_outreach': '0.9.5'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")
