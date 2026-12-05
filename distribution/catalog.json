@@ -1098,6 +1098,13 @@
           "status": "business-compatibility"
         },
         {
+          "path": ".claude/skills/engine-worktree/SKILL.md",
+          "source": "engine-worktree/SKILL.md",
+          "name": "engine-worktree",
+          "execution_directory": ".claude/skills/engine-worktree",
+          "status": "business-compatibility"
+        },
+        {
           "path": ".claude/skills/engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
           "name": "engine-ship",
@@ -1382,6 +1389,12 @@
           "path": ".claude/skills/dev/scripts/read-poteto-play.sh",
           "source": "dev/scripts/read-poteto-play.sh",
           "sha256": "313cb2dcc100e70be1ad9addff6f475449db16bdf88876c46ddd3fb03e2d906d",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/engine-worktree/SKILL.md",
+          "source": "engine-worktree/SKILL.md",
+          "sha256": "6a4afac852b34bb2cc5b925f8cea19f8bd0ccb52cb8291841252f14a9ecbf272",
           "mode": "100644"
         },
         {
