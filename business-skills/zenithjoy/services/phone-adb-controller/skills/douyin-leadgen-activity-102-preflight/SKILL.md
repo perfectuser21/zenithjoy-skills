@@ -2,8 +2,8 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  change_summary: "处理原生界面树缺失时的本人页定位，并以原生账号证据验收"
-  version: 0.12.0
+  change_summary: "处理受管预检从已证实的抖音视频详情页起步"
+  version: 0.12.1
   primary_execution: agent-v1
   primary_hosts:
     - official-child-v1
@@ -61,7 +61,11 @@ metadata:
 2. 用冻结硬件 serial 核中央锁，按本轮 Task 取得或读回既有中央租约，再为本轮本地 owner 执行 `lock-acquire-new` 或读回原锁。只有两把锁都确认归本轮才继续。发现他人占用或设备未注册时停止。保留宿主返回的本地与中央取得回执，记录 owner、中央租约版本和独立状态读回。
    在提供 `brain device-locks/acquire` 的宿主上，参数 `device_name` 取冻结硬件 serial，`locked_by` 取本轮中央 owner。中央 owner 是当前 Brain Task 的 UUID。`task_id` 不能替代 `locked_by`。如填写 `ttl_minutes`，从当前合同和剩余预算取值。中央锁确认后，本地领锁使用冻结的本地 owner。
 3. 确认两把锁后，用受管设备通道核验目标硬件 serial、在线、前台和通话状态。按当前签名使用 `preflight`、`status` 或 `window`。设备离线、身份不符或通话未空闲时停止，按本轮清理责任交接已取得的锁。手机网关返回的原始路径只作来源线索，不把它拼接成运行目录下的附件。
-4. 持有效授权打开抖音，调用 `account-current` 读取本轮本人账号。已有原生账号成功回执，就按冻结绑定核对实际抖音号并交件。账号、公司或设备不符、登录挑战、PIN/验证码、风控时停止，不自行切号或换设备。
+4. 准备读取本轮本人账号。已有原生账号成功回执，就按冻结绑定核对实际抖音号并交件。账号、公司或设备不符、登录挑战、PIN/验证码、风控时停止，不自行切号或换设备。
+   - 持有效授权准备抖音前台。已经在前台时直接观察，需要打开时按原流程打开。判断起点只用本轮最近的原生前台原件，可用已获授权的 `native-readback` 读取 `preflight.foreground`。`open_app=app_foreground` 只表示抖音已在前台，不能据此判断已离开原页面。正常起点沿用原流程。
+   - 详情起点恢复限于首次账号读取之前。只接受同一冻结设备上新鲜原生前台明确为 `com.ss.android.ugc.aweme/.detail.ui.DetailActivity` 或同包的全限定等价写法。双锁须仍归本轮且有效，同轮动作回执须确认无在途或未知动作。`native-readback` 中 `operations.native_process_count` 须为 0、`operations.live_pids` 须为空，并确认本轮未启动录制或已知录制均有停止原件。接手记录不全或发现旧录制未确认结束时停止。仅在当前 schema 已允许相应工具、剩余业务时间能覆盖恢复及原账号核验、未遇到挑战或账号冲突时进入。已开始账号读取或固定视图取证后，不进入恢复分支。
+   - 在该分支调用一次 `close-app`。必须有同轮终态成功回执，且实际 `foreground=` 能确认已回设备桌面。仅退出 0、前台缺失或非抖音包不构成桌面证据，不能确认就停止。确认桌面后，按现有签名调用一次 `open-app`。复开必须终态成功且新鲜原生前台确认已经回到可继续本人账号核验的抖音页面。仍在详情、前台未知、挑战或其他账号迹象一律停止，不再关闭或复开。
+   - 前台和授权符合原合同后，调用 `account-current` 读取本轮本人账号。恢复不增加账号读取、固定视图或视觉点击次数，也不改变取证标识。
    - 仅在本轮账号调用已结束并明确返回 `visual_required` 时，使用当前工具中可用的截图和取证能力。若超时、终态未知、缺权限，或返回 `own_profile_unverified`，交接实际原因。
    - 用 `snapshot-evidence` 保存 `<本轮本地锁owner>-account-view`，查看这张本轮原图。若需取回文件，用已经绑定的 `fetch-native` 读取同名 PNG。截图不清楚、没有可识别的抖音本人入口、打不开原图或不在抖音前台时停止。
    - 以图中原始像素坐标定位抖音底部明确可见的「我」入口，调用一次 `account-visual-tap X Y SNAPSHOT_ID EVIDENCE_ID`。`SNAPSHOT_ID` 使用刚刚得到的 `<本轮本地锁owner>-account-view`，`EVIDENCE_ID` 使用 `<本轮本地锁owner>-account-tap`。回执部分成功或状态未知时保留现场，不重复点击。

@@ -766,12 +766,36 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertIn("不重复点击", body[tap:verify])
         self.assertIn("账号比对以原生本人页的控件树为准", body[verify:])
 
+    def test_shared_preflight_recovers_only_a_verified_detail_start_before_account_read(self):
+        path = self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md"
+        operation = path.read_text().split("## 操作\n", 1)[1].split("## 成功条件", 1)[0]
+        self.assertIn("详情起点恢复", operation, "详情起点没有受管恢复路径，首次账号读回缺少本人入口")
+        restore = operation.index("详情起点恢复")
+        close = operation.index("调用一次 `close-app`", restore)
+        reopen = operation.index("调用一次 `open-app`", close)
+        normal = operation.index("调用 `account-current`", reopen)
+        capture = operation.index("用 `snapshot-evidence` 保存", normal)
+        entry = operation[restore:close]
+        for fact in ("com.ss.android.ugc.aweme/.detail.ui.DetailActivity", "双锁", "同轮动作回执",
+                     "无在途或未知动作", "native_process_count", "live_pids", "录制", "schema", "剩余业务时间"):
+            self.assertIn(fact, entry)
+        desktop = operation[close:reopen]
+        self.assertIn("终态成功", desktop)
+        self.assertIn("`foreground=`", desktop)
+        self.assertIn("设备桌面", desktop)
+        self.assertIn("停止", desktop)
+        self.assertIn("仍在详情", operation[reopen:normal])
+        self.assertIn("停止", operation[reopen:normal])
+        self.assertEqual(operation.count("调用一次 `close-app`"), 1)
+        self.assertIn("已开始账号读取或固定视图取证后，不进入恢复分支", operation[restore:capture])
+        self.assertNotIn("`close-app`", operation[capture:])
+
     def test_method_versions_and_all_workflow_dependency_rows_are_upgraded_together(self):
         import re
         activity, workflows, wrappers, commander = self.skills()
         def version(path):
             return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.5', 'douyin-leadgen-activity-102-cleanup': '0.11.4', 'douyin-leadgen-activity-102-collection': '0.10.8', 'douyin-leadgen-activity-102-dedup': '0.8.8', 'douyin-leadgen-activity-102-preflight': '0.12.0', 'douyin-leadgen-activity-102-qualification': '0.9.4', 'douyin-leadgen-activity-103-mark-leads': '0.19.2', 'douyin-leadgen-activity-103-scoring': '0.19.2', 'douyin-leadgen-activity-104-cleanup': '0.7.2', 'douyin-leadgen-activity-104-preflight': '1.4.2', 'douyin-leadgen-activity-104-send-dm': '1.4.3', 'douyin-leadgen-activity-104-write-back': '1.2.2', 'douyin-leadgen-101': '0.12.21', 'wf-douyin_video_discovery': '0.12.21', 'douyin-leadgen-102': '0.13.33', 'wf-douyin_video_processing': '0.12.33', 'douyin-leadgen-103': '0.22.2', 'wf-douyin_comment_scoring': '0.20.2', 'douyin-leadgen-104': '0.9.5', 'wf-douyin_lead_outreach': '0.9.5'}
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.5', 'douyin-leadgen-activity-102-cleanup': '0.11.4', 'douyin-leadgen-activity-102-collection': '0.10.8', 'douyin-leadgen-activity-102-dedup': '0.8.8', 'douyin-leadgen-activity-102-preflight': '0.12.1', 'douyin-leadgen-activity-102-qualification': '0.9.4', 'douyin-leadgen-activity-103-mark-leads': '0.19.2', 'douyin-leadgen-activity-103-scoring': '0.19.2', 'douyin-leadgen-activity-104-cleanup': '0.7.2', 'douyin-leadgen-activity-104-preflight': '1.4.2', 'douyin-leadgen-activity-104-send-dm': '1.4.3', 'douyin-leadgen-activity-104-write-back': '1.2.2', 'douyin-leadgen-101': '0.12.22', 'wf-douyin_video_discovery': '0.12.22', 'douyin-leadgen-102': '0.13.34', 'wf-douyin_video_processing': '0.12.34', 'douyin-leadgen-103': '0.22.2', 'wf-douyin_comment_scoring': '0.20.2', 'douyin-leadgen-104': '0.9.5', 'wf-douyin_lead_outreach': '0.9.5'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")
