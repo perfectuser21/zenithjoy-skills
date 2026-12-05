@@ -1,3 +1,8 @@
+## [2026-12-05] douyin-leadgen-activity-102-preflight — updated
+**症状**: 正式预检以 task_id 请求中央设备锁，被宿主拒绝。
+**根因**: 方法没有写出宿主已部署的字段名。
+**修改**: 写明 device_name、locked_by 与两类 owner 的关系，同步 101 和 102 的版本引用。
+
 ## [2026-12-04] douyin-leadgen-activity-102-preflight — updated
 **症状**: 受管云手机的原生探测发生在设备租约之前，预检无法启动。
 **根因**: 手机访问要求本轮已持有中央和本地两把锁。
