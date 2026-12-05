@@ -204,6 +204,12 @@ class CodingPathwayTest(unittest.TestCase):
                        '--match-head-commit', '受保护合并服务'):
             self.assertIn(phrase, prep_and_ship)
 
+        self.assertIn('Workspace 的交付', prep_and_ship)
+        workspace = prep_and_ship.split('Workspace 的交付', 1)[1].split('Toonflow 经', 1)[0]
+        self.assertIn('原任务执行者', workspace)
+        self.assertIn('gh pr merge', workspace)
+        self.assertIn('--match-head-commit "$EXPECTED_HEAD"', workspace)
+
     def test_refuses_invalid_upstream_play_identifier(self):
         command = ['bash', str(SKILL.parent / 'scripts/read-poteto-play.sh'), '../bug-fix']
         result = subprocess.run(command, capture_output=True, text=True, timeout=3)

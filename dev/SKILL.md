@@ -393,7 +393,7 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 
 从已选 PLAY 的下一步继续。在原授权和仓库规则内，按 P-Stack 的 `opening-a-pr`、`babysit` 和 `shipping` 原文完成开 PR、看护与合并。用 `engine-ship` 将合并前已验证的原 DoD 绑定到实际候选，读回 `coding_pathway_stage_verification`，再按同 release 的 `engine-pr-watchdog` 观察指定 PR 与完整候选提交。
 
-看护交回 `MERGE_READY` 后，原任务执行者按 `shipping` 核对同一提交的独立评审、准入与最新基线。Workspace 由实际准入核对当前基线和独立签名。Toonflow 经受保护合并服务执行，沿用 `engine-ship` 为这一候选登记的交付入口。其余允许原执行者发起合并的仓，在仓库保护规则内通过 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"` 请求合并。同 release 用 `WATCHDOG_PHASE=terminal` 观察实际终态，验证后再按仓库规则结单和回收本任务分支。
+看护交回 `MERGE_READY` 后，原任务执行者按 `shipping` 核对同一提交的独立评审、准入与最新基线。Workspace 的交付先核对同一候选的独立签名和当前基线回执，再由原任务执行者调用 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"` 经现有仓库保护规则发起合并。Toonflow 经受保护合并服务执行，沿用 `engine-ship` 为这一候选登记的交付入口。其余允许原执行者发起合并的仓，在仓库保护规则内通过 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"` 请求合并。同 release 用 `WATCHDOG_PHASE=terminal` 观察实际终态，验证后再按仓库规则结单和回收本任务分支。
 还有合并后验收时保留原任务，按实际受保护验收入口补齐原 DoD，读回 `coding_pathway_verification` 后再结单。
 
 ---
