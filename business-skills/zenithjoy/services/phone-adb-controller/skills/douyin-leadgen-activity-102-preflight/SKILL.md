@@ -2,8 +2,8 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  change_summary: "同步共用预检 Activity 的 1200 秒预算合同"
-  version: 0.11.7
+  change_summary: "处理原生界面树缺失时的本人页定位，并以原生账号证据验收"
+  version: 0.12.0
   primary_execution: agent-v1
   primary_hosts:
     - official-child-v1
@@ -21,7 +21,7 @@ metadata:
 
 # 取得采集设备与账号执行上下文
 
-仅执行 `douyin_video_processing.preflight`，使用业务合同版本 `2.6.5`。
+仅执行调用方指定的 101 或 102 预检 Activity，使用本轮冻结的业务合同。
 
 ## 合同、执行提案与独立验收
 
@@ -61,7 +61,11 @@ metadata:
 2. 用冻结硬件 serial 核中央锁，按本轮 Task 取得或读回既有中央租约，再为本轮本地 owner 执行 `lock-acquire-new` 或读回原锁。只有两把锁都确认归本轮才继续。发现他人占用或设备未注册时停止。保留宿主返回的本地与中央取得回执，记录 owner、中央租约版本和独立状态读回。
    在提供 `brain device-locks/acquire` 的宿主上，参数 `device_name` 取冻结硬件 serial，`locked_by` 取本轮中央 owner。中央 owner 是当前 Brain Task 的 UUID。`task_id` 不能替代 `locked_by`。如填写 `ttl_minutes`，从当前合同和剩余预算取值。中央锁确认后，本地领锁使用冻结的本地 owner。
 3. 确认两把锁后，用受管设备通道核验目标硬件 serial、在线、前台和通话状态。按当前签名使用 `preflight`、`status` 或 `window`。设备离线、身份不符或通话未空闲时停止，按本轮清理责任交接已取得的锁。手机网关返回的原始路径只作来源线索，不把它拼接成运行目录下的附件。
-4. 持有效授权打开抖音。用本轮新鲜前台、截图、控件树及原生账号读取确认实际抖音号；例如实际工具提供 `open-app`、`account-current EID` 时按其签名调用。账号、公司或设备不符、登录挑战、PIN/验证码、风控时停止，不自行切号或换云/实体设备。
+4. 持有效授权打开抖音，调用 `account-current` 读取本轮本人账号。已有原生账号成功回执，就按冻结绑定核对实际抖音号并交件。账号、公司或设备不符、登录挑战、PIN/验证码、风控时停止，不自行切号或换设备。
+   - 仅在本轮账号调用已结束并明确返回 `visual_required` 时，使用当前工具中可用的截图和取证能力。若超时、终态未知、缺权限，或返回 `own_profile_unverified`，交接实际原因。
+   - 用 `snapshot-evidence` 保存 `<本轮本地锁owner>-account-view`，查看这张本轮原图。若需取回文件，用已经绑定的 `fetch-native` 读取同名 PNG。截图不清楚、没有可识别的抖音本人入口、打不开原图或不在抖音前台时停止。
+   - 以图中原始像素坐标定位抖音底部明确可见的「我」入口，调用一次 `account-visual-tap X Y SNAPSHOT_ID EVIDENCE_ID`。`SNAPSHOT_ID` 使用刚刚得到的 `<本轮本地锁owner>-account-view`，`EVIDENCE_ID` 使用 `<本轮本地锁owner>-account-tap`。回执部分成功或状态未知时保留现场，不重复点击。
+   - 点击确认结束后，使用新本轮 run_tag 前缀的证据 ID 调用 `account-current EID --verify-own-profile`，只读检查本人主页。以原生本人页证据比对冻结抖音号。成功后直接交付本轮原件。截图用于定位本人入口。账号比对以原生本人页的控件树为准。
 5. 确定后续资源由谁持有、谁收尾。输出真实中央 owner/lease version、本地 owner、资源截止及清理责任；后续 Activity沿用，不把 Task UUID、manual owner、工具 nonce混为同一身份。
 
 ## 成功条件
