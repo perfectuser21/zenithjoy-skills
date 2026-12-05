@@ -1412,7 +1412,7 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "31d071c16a99b64fcd7ec89da44a5e0aa12b06b00a9b62a6ef231672bc25968d",
+          "sha256": "cb54f87f734b70fdbaded020feccdcfd57c87acfb719fc7ef174d6eae1b4dd62",
           "mode": "100644"
         },
         {
@@ -1767,7 +1767,7 @@
         {
           "path": "engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "31d071c16a99b64fcd7ec89da44a5e0aa12b06b00a9b62a6ef231672bc25968d",
+          "sha256": "cb54f87f734b70fdbaded020feccdcfd57c87acfb719fc7ef174d6eae1b4dd62",
           "mode": "100644"
         },
         {

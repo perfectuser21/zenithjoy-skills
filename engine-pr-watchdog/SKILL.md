@@ -226,8 +226,8 @@ SHA。发现其他执行者推送后交给根任务协调。登记新候选后�
 
 收到 `MERGE_READY` 后，owner 按原任务核对最新 trunk、独立验收和同候选 CI，并经仓库受保护入口交付。
 Workspace 的准入以原任务的当次独立签名与当前基线为准。Toonflow Babysit 按当前候选的原生 CI 和
-审查交付 `MERGE_READY`。owner 在独立交付阶段登记原任务、PR、完整 HEAD 和当前基线的
-`coding_pathway_shipping_request`，由 master 的可信工作流发布独立验签状态并执行受保护合并。请求完成后以
+审查交付 `MERGE_READY`。owner 通过同 release 的 engine-ship 受管交付入口交接原任务、PR、完整 HEAD
+和当前基线。master 的可信工作流发布独立验签状态并执行受保护合并。交接完成后以
 `WATCHDOG_MODE=drive WATCHDOG_PHASE=terminal` 返回 Step 2。仅观察或人的审批尚待取得时，将候选保留在就绪状态。
 
 ---
