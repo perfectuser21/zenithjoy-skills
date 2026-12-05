@@ -18,10 +18,8 @@ concurrency:
   group: lint-skills-${{ github.ref }}
   cancel-in-progress: true
 
-# auto-merge 需要 contents:write（合并 + 删分支）与 pull-requests:write
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   lint-skills:
@@ -39,6 +37,9 @@ jobs:
 
       - name: Regression — fixed Poteto upstream source
         run: python3 dev/tests/test_poteto_source.py
+
+      - name: Regression — lint cannot merge a coding candidate
+        run: python3 .github/workflows/scripts/test/test_skill_shipping_boundary.py
 
       - name: Regression — worktree preserves the selected Poteto play
         run: python3 engine-worktree/tests/test_play_handoff.py
@@ -95,40 +96,3 @@ jobs:
 
       # janitor 回归守卫已随脚本迁往 cecelia 仓（决策 c14a3e6f，cecelia#4769/#4774），
       # 现由 cecelia CI 的 ops-tests-shell job 执行。
-
-  # ─── 选择性 auto-merge：cp-* 分支 PR 且 lint 闸门绿 → 自动 squash 合并 ───
-  # 自指安全：auto-merge needs lint-skills，坏 gate 自己也过不了，不会乱合。
-  auto-merge:
-    needs: [lint-skills]
-    if: needs.lint-skills.result == 'success' && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Auto-merge cp-* PR（含重试）
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          # 只自动合并 cp-* 分支 PR，其余跳过
-          HEAD_BRANCH="${{ github.head_ref }}"
-          if ! echo "$HEAD_BRANCH" | grep -qE '^cp-'; then
-            echo "ℹ️  非 cp-* 分支（$HEAD_BRANCH），跳过 auto-merge"
-            exit 0
-          fi
-
-          MERGED=false
-          for attempt in 1 2; do
-            echo "Auto-merge 尝试 $attempt / 2"
-            if gh pr merge "$PR_NUMBER" --squash --delete-branch --repo "$GITHUB_REPOSITORY"; then
-              MERGED=true
-              echo "✅ Auto-merge 成功（尝试 $attempt）"
-              break
-            fi
-            echo "⚠️  尝试 $attempt 失败，重试..."
-            [ "$attempt" -lt 2 ] && sleep 10
-          done
-
-          if [ "$MERGED" != "true" ]; then
-            echo "❌ Auto-merge 失败（已重试 2 次）"
-            exit 1
-          fi

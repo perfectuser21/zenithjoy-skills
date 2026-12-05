@@ -10,8 +10,7 @@ CI 闸门只做机器能客观判断的事（见 `.github/workflows/lint-skills.
 
 ## 1. PR 变更清单（提交前自检）
 
-- [ ] **分支命名** `cp-<时间戳>-<简述>`（例 `cp-06251442-skills-cigate`）。只有 `cp-*`
-      分支的 PR 才会被 auto-merge。
+- [ ] **分支命名** `cp-<时间戳>-<简述>`（例 `cp-06251442-skills-cigate`）。
 - [ ] **改了 `.github/**`** → PR 标题加 `[CONFIG]` 前缀。
 - [ ] 新建或修改的 skill，其 `SKILL.md` frontmatter 满足下面「frontmatter 规范」。
 - [ ] 改了任何 skill → 在根 `CHANGELOG.md` 顶部追加一条记录（格式见下）。
@@ -83,7 +82,6 @@ bump version 时，同步在 SKILL.md 的内联 `changelog:` 列表顶部加一�
 
 ## 6. 合并方式
 
-- `cp-*` 分支 PR，`lint-skills` 闸门（self-test + 全量 lint）全绿后 → 由 auto-merge
-  workflow **自动 squash 合并并删分支**。
-- auto-merge 自指安全：它 `needs` lint 闸门，坏 gate 自己也过不了，不会乱合。
-- 非 `cp-*` 分支不自动合并，走人工 review。
+- GitHub 的 `lint-skills` 闸门须在当前 PR 提交上通过。
+- 原开发任务按选定的 P-Stack 流程完成独立评审，核对当前提交与基线，再按仓库保护规则发起合并。
+- 确认 PR 合并后，清理本任务的开发分支和工作树。
