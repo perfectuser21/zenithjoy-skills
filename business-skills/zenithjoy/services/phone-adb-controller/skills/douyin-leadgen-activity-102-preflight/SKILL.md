@@ -2,15 +2,15 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  change_summary: "明确中央与本地锁各自的 owner 和宿主 API 参数"
-  version: 0.11.6
+  change_summary: "同步共用预检 Activity 的 1200 秒预算合同"
+  version: 0.11.7
   primary_execution: agent-v1
   primary_hosts:
     - official-child-v1
   execution_transports:
     - raw-model-v1
   activity_ref: douyin_video_processing.preflight
-  activity_version: 2.6.5
+  activity_version: 2.6.6
   validation: awaiting-real-run
   support_files: []
 
