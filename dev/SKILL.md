@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 21.18.2
-updated: 2026-12-03
+version: 22.0.0
+updated: 2026-12-05
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
 changelog:
+  - "22.0.0: 先用固定 P-Stack 调查和界定新请求，再决定是否归项目；保留已知任务的认领与治理；由所选 PLAY 主导 PrepPRD、实施和评审。旧流程条目仅供历史回溯。"
   - "21.18.2: 已授权的常规任务完成 PrepPRD 后直接执行，实质产品取舍和授权缺口保留人工拍板。"
   - "21.18.1: 整合固定 P-Stack 资源读取与阶段合同；候选先登记已验证 DoD，合并后补齐完整验收再结单。"
   - "21.15.0: 退役自主coding编排入口；小改和大功能统一有头/dev隔离开发、PR与真实验收，保留普通codex_dev派发和任务claim。下列旧runner记录仅供历史回溯。"
@@ -34,89 +35,35 @@ changelog:
 
 ## 技能任务先路由中心仓
 
-收到创建或修改团队 skill（`SKILL.md`、步骤、技能参考资料）的开发请求时，先将该部分工作路由到 `perfectuser21/zenithjoy-skills` 的独立 worktree 和 feature branch，再按团队 `skill-creator` 流程执行。不要因为当前 cwd 在 Cecelia 或 ZenithJoy 就把技能实体写进业务仓，也不要把 Codex 系统 initializer 的安装默认目录当作团队维护源。初始化时显式指定中心 worktree 绝对路径。
+确定本次工作涉及创建或修改团队 skill（`SKILL.md`、步骤、技能参考资料）后，写入前将该部分工作路由到 `perfectuser21/zenithjoy-skills` 的独立 worktree 和 feature branch，再按团队 `skill-creator` 流程执行。不要因为当前 cwd 在 Cecelia 或 ZenithJoy 就把技能实体写进业务仓，也不要把 Codex 系统 initializer 的安装默认目录当作团队维护源。初始化时显式指定中心 worktree 绝对路径。
 
 应用服务、发布器、控制器和其他业务运行实现仍在对应业务仓开发；技能引用其接口或业务路径。跨仓改动分别提交：中心维护正文，消费者只更新 `.skills-source.json` 固定版本和必要加载配置，使用 `ensure-skills-source.sh` 还原验证；生成正文不得重新提交业务仓。
 
-## 第零步 Phase -1：归位（没带 --task-id 时，先判断该挂哪个 project）
+## 第零步 Phase 0：已知任务先核对执行权
 
-如果本次调用**没带** `--task-id`（用户在有头会话里随口说"去做 X"，不是 Brain 派发、也不是已经
-注册过 Brain task 再来调本 skill 的场景）：
-
-**这是本 skill 真正的第一个动作，必须在 Phase 0 之前执行。带 `--task-id` 时直接跳过本节**
-（Brain headless 派发的任务本来就已经挂在 project 上，不需要再归位一次）。
-
-1. 归位查询——把用户这句话原文丢给 locate：
+已知 task ID 时先处理所有权，再开始新一轮调查。Brain 派发由原 dispatcher 持有运行身份，使用启动参数的同一 task ID 和 `BRAIN_API_URL` 读回任务及当前运行标识。有头会话尚未认领时立即 claim：
 
 ```bash
-curl -s -X POST localhost:5221/api/brain/projects/locate \
-  -H "Content-Type: application/json" \
-  -d "{\"text\": \"<用户这句话原文>\"}"
-```
-
-2. 返回 `suggestion=="attach"` → 挂到 `candidates[0].project_id`，一步建单：
-
-```bash
-curl -s -X POST "localhost:5221/api/brain/projects/<candidates[0].project_id>/tasks" \
-  -H "Content-Type: application/json" \
-  -d "{\"title\": \"<一句话标题>\", \"description\": \"<用户原话>\"}"
-```
-
-响应体的 `id` 就是本次任务的 task-id。
-
-3. 返回 `suggestion=="create"` → 先建一个新 project（挂一个 KR），再建第 1 棒：
-   - 从 `curl localhost:5221/api/brain/okr/current` 里语义挑一个最贴近的 KR；挑不出就用
-     locate 返回的建议，或留空并在最终汇报里说明"未挂 KR，待主理人补"。
-   ```bash
-   curl -s -X POST localhost:5221/api/brain/projects \
-     -H "Content-Type: application/json" \
-     -d "{\"name\": \"<project 名>\", \"description\": \"<用户原话>\", \"kr_id\": \"<挑到的 kr_id，没有则省略>\"}"
-   ```
-   - 用新建 project 的 `id`，照第 2 步同样调 `POST /projects/<id>/tasks` 一步建单，响应体
-     的 `id` 就是本次任务的 task-id。
-
-4. 拿到 task-id 后**立即**进入 Phase 0（`POST /tasks/:id/claim`），正常往下走，不再停下问用户。
-
----
-
-## 第零步 Phase 0：收到 --task-id 立即 claim（防 Brain tick 抢跑）
-
-Brain 已派发的任务由原 dispatcher 持有运行身份。使用启动参数中的同一 task ID 和 `BRAIN_API_URL` 读回任务及当前运行标识，复用这次派发，继续 Phase 1。有头会话按下方规则认领。
-
-如果本次调用带 `--task-id <id>`（有头模式：人工/交互先 `POST /api/brain/tasks` 注册了 Brain task，再调用本 skill）：
-
-**这是本 skill 的第一个动作，必须在 Phase 1 之前执行，不可跳过、不可拖后到 PrepPRD 或更晚。**
-
-```bash
-curl -s -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
+curl -sS -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
   -H "Content-Type: application/json" -d '{"claimer": "interactive-dev-skill"}'
 ```
 
-- 返回 200 → claim 成功，继续往下走正常流程
-- 返回 409 → 已经被别的执行体抢先 claim（通常是 Brain tick 的自动派发）。**停下来**，把情况告诉用户：这个 task 已被 `<claimed_by>` 抢走，可能正在跑或已经产出 PR，先 `gh pr list`/查 task 状态确认，别在别人已经在跑的任务上再做一遍
-- 没有 `--task-id`（本次不是先注册 Brain task 的场景）→ 跳过本步骤，直接进 Phase 1
-
-**为什么必须做**：Brain tick 循环每 2 分钟扫一次 `status='queued' AND claimed_by IS NULL` 的任务自动派发到容器跑 headless claude。`POST /api/brain/tasks` 建出来的任务默认就是这个状态——注册后不立刻 claim，2 分钟内必然被 tick 当无主任务抢走，产出一份和你手动处理完全独立、互相不知情、大概率冲突的重复实现。2026-07-09 实测复现：task `f30dace8` 被人工 `/dev` 流程和 Brain 自动 tick 同时处理，各自独立开出 PR #3665（人工，已合并）和 #3663（Brain 自动，事后发现关闭），实现方式完全不同。这不是查重能防住的问题（两边都没查到对方，因为两边都还没来得及开分支/PR）——唯一有效的防线是注册后立刻上锁。
+- 返回 200，读回任务原文、上下文和已登记的 PLAY，继续 Phase 1。
+- 返回 409，读回实际 owner、任务和已有 PR。确认由原会话持有时从证据断点续接。由其他执行体持有时保持单一执行权。
+- 没有已知任务 ID 时直接进入 Phase 1。Phase 2.6 查到已有任务或创建成功后立即回到本节认领。
 
 ---
 
 ## 第零步 Phase 1：统一 Coding Pathway
 
-本会话与 Brain 派发都从此处开始。先从原任务提取 Intent（目标、范围与授权）和 DoD（真实验收证据），由 Poteto 选一个 PLAY。PrepPRD 承载同一份 Intent 与 DoD。
+保留用户原话和相关对话上下文，包括前轮更正、限制、待回答的问题和已给授权。对已知任务同时读取原描述、验收证据及现有进度。用一句话复述用户要达成的结果和最小范围。保留原文供核对，补充后的 Intent（目标、范围与授权）和 DoD（可证伪的验收标准）单独记录。
 
-1. 读固定版本的 [Poteto Mode](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode)，用 `bash scripts/read-poteto-play.sh --mode` 读取规则，选择最贴合的 PLAY，然后用同一脚本读取该 PLAY 的原文。脚本路径相对本 Skill 目录。缺陷对应 `bug-fix`，行为变更对应 `feature`，保持行为的结构调整对应 `refactoring`。性能等专门任务按该版本的 Playbook 目录匹配。
-2. 在现有任务的 `result.coding_pathway_selection` 登记 PLAY 名、上游完整 SHA、Intent、DoD 和当前执行者，并读回。恢复时沿用同一任务登记的 PLAY 与版本，从首个缺少证据的步骤接上。
-3. 根据本规则中 Bug、小改、大功能对应的范围要求准备 PrepPRD，然后按选定 PLAY 执行。Playbook 中关于开 PR、合并、发布的步骤通过现有隔离分支、仓库门禁、PR、CI 和真实效果验收落实。读取不到固定 Playbook 时保留任务和明确错误，恢复时读同一版本并续跑。
-4. 用 engine-ship 将合并前已验证的原 DoD 绑定到真实产物，读回 `coding_pathway_stage_verification`。
-   若仍有原 DoD 要在合并后验收，由同 release 的 engine-pr-watchdog 登记合并事实并保留任务。
-   后置产物补齐全部原 DoD 后，读回 `coding_pathway_verification`，再按仓库交付规则结单。
+1. 用 `bash scripts/read-poteto-play.sh --mode` 读取固定版本的 [Poteto Mode](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode) 并依其判据选择路线。按本节指引选出适用资源，每次先用同一脚本读取原文再执行。脚本路径相对本 Skill 目录。
+2. 现状、故障或归属不清时用 `investigation` 沿真实入口追查。技能编写或修改按 `authoring-a-skill` 及中心仓的团队 `skill-creator`。提问没有说清方法或验收时用 `--skill sharpen` 保持范围并加深，记录取证材料与客观通过条件。可由实验解决的选择用 `prototype`，在与生产源码隔离的试验目录观察实际结果。跨域、多阶段、无人值守或无合适专门 PLAY 的工作用 `--skill figure-it-out`，先写下可证伪目标、规模、风险和按证据推进的阶段。按本次问题需要选用，范围清楚时直接选实施 PLAY。
+3. 纯调查交付带证据的结论或推荐，到此收尾。调查确认有改动需求时，仅在原授权覆盖时切回实施 PLAY。缺陷选 `bug-fix`，新增或改变行为选 `feature`，等行为重整选 `refactoring`。性能等专门任务按固定版本目录匹配。实施前读取选定 PLAY 或 `figure-it-out` 的原文，将原步骤加入本次待办。实验能解决的实施取舍按 P-Stack 证据落定，实验无法决定且影响产品方向、范围或偏好的选择交用户。已有授权覆盖的可逆工作照原 PLAY 推进。
+4. 恢复时沿用同一任务登记的 PLAY 与版本，从首个缺少证据的步骤接上。没有既有登记时，待范围、授权和 DoD 明确且任务认领后，向 `result.coding_pathway_selection` 写入 `playbook`（短名）、`source_revision`（上游完整 SHA）、`intent`（文本）、`acceptance`（逐条 DoD 原文）、`actor`（任务 owner）并读回。在无已知任务的会话里，完成下方归位后再写这份记录。固定版本读取失败时保留具体错误，恢复后用同一来源继续。
 
-
-本次 PLAY 引用的 P-Stack 原则或支持技能用同一脚本 `--skill <名称>` 读取。引用参考文档时用 `--reference <名称>`。任务允许派发子 Agent 时，用 `--worker` 取同版本 Worker 规则，保存在本次工作树内并把绝对路径传给子 Agent。PLAY 指向上游辅助脚本时，用同一脚本的 `--script <相对路径>` 读取固定版本，例如 `worktree-audit.sh`。各入口只读取上游原文。涉及 Cursor 专属工具时，按工具的实际验收职责选本客户端可用的等效入口，并把对应的真实证据写回原单。
-
-目标或授权无法从原任务确定时，明确指出缺的那一项。
-
----
+PLAY 引用的 P-Stack 原则或支持技能用同一脚本 `--skill <名称>` 读取，引用的参考文档用 `--reference <名称>`。按已选 PLAY 及授权决定是否委派。委派时用 `--worker` 取同版本 Worker 规则，保存后把绝对路径传给子 Agent。PLAY 指向上游脚本时用 `--script <相对路径>` 读取固定版本。Cursor 专属工具按其职责使用当前客户端可用的等效入口，保留实际模型、执行者和验证证据。
 
 ## 第零步 Phase 2：按路径按需查上下文
 
@@ -143,7 +90,7 @@ curl -s -X POST "localhost:5221/api/brain/decisions/match" \
 curl -s "localhost:5221/api/brain/tasks?status=in_progress&limit=20"
 ```
 
-### 路径 C（大功能）— 5 个上下文源
+### 路径 C（大功能）— 按 P-Stack 取证
 
 ```bash
 # 1: 六层业务树按 tree Step 0；journey_features 仅供历史提案回溯
@@ -161,7 +108,7 @@ curl -s -X POST "localhost:5221/api/brain/decisions/match" \
   -H "Content-Type: application/json" -d "{\"prd\": \"<用户描述关键词>\"}"
 ```
 
-> 路径 C 不查 api_registry / db_schema_registry / test_registry / issues / skills / OKR（已移到 Proposer 阶段）。
+涉及 API、数据结构、历史问题、测试或产品目标时，按已选 PLAY 查对应的真实入口、现有证据和登记。
 
 ---
 
@@ -178,10 +125,21 @@ gh pr list --search "<关键词>" --state open --json number,title,url,createdAt
 **分支处理**：
 
 - **查到语义相近的 open PR，且它 CI 全绿或接近可合并** → 不要另起一份实现。改为"认领"这个已有 PR：切到它的分支，把它推向合并（解冲突 / 补测试 / 等 CI），完成后正常收尾。这比重新实现快，也不会再制造一份要被人工发现和清理的重复劳动。
-- **查到语义相近的 open PR，但它已经 stale（长时间没动）、和 main 冲突严重、或 CI 有真实失败（非 flaky）** → 可以重新做，但动手前先把旧 PR 关掉，评论里写清楚"与 #<即将开的新 PR> 重复"，避免两份同时挂着让下一个人再撞一次。
+- **查到语义相近且停滞的 open PR** → 核实当前 owner、实际失败和可复用产物，优先在有授权的原 PR 上修复。确需另开时记录对现有工作的引用和依据，由有权限的 owner 处理重复 PR。
 - **没查到** → 正常往下走。
 
 这一步的价值在动手写代码**之前**兑现——写完才发现撞车，返工成本已经付了；写之前查一遍，几秒钟的事。
+
+---
+
+## Phase 2.6：任务归位（范围明确后，写代码前）
+
+已有 Brain task 继续使用原单。没有已知 task ID 时，按 Phase 1 得到的原话、上下文和明确范围查同语义任务与项目，可用 `POST /api/brain/projects/locate` 做只读归属判断。
+
+- 找到同一任务，读回原单并回到 Phase 0 核对认领。
+- 找到目标相符的现有项目，将已明确的开发任务挂在该项目下。
+- 单项工作无可复用项目时，登记独立任务。即使 locate 返回 `suggestion=create`，也要先根据调查结果判断工作是否确需新项目。需要多阶段接力或长期目标且原授权覆盖时，再用 `POST /api/brain/projects` 建项目并挂首项任务。KR 根据实际目标关联。
+- 新有头开发任务沿用下文建单示例的真实仓库、基准、分支、地图节点及认领校验。有项目时提交已验证的 `project_id`。保留可记录的用户原话及上下文、已确认范围和证据出处。新 task ID 返回后立即认领，在写代码前读回 owner、路由及 PLAY 登记。
 
 ---
 
@@ -191,9 +149,9 @@ gh pr list --search "<关键词>" --state open --json number,title,url,createdAt
 
 用户明确要求先过目、有实质产品取舍、需要超出授权范围或需要授权执行不可逆操作时，只把尚未落定的具体决定交给用户。仍有前置工作待满足时，先完成授权范围内可以完成的事项。
 
-### ⚠️ 步骤 0（大功能前必做）：比对已有 Abilities，展示 Golden Path 草稿
+### 步骤 0（大功能涉及用户流程时）：比对已有能力，记录 Golden Path
 
-在生成 PrepPRD 之前，必须完成这一步（基于路径 C 已查的 5 个源）：
+涉及用户流程的路径 C 在写 PrepPRD 前，基于已选 PLAY 查到的真实入口和业务树完成以下核对。基础设施、工具链或跨域迁移使用实际开发者入口和验收证据。
 
 1. **确定本次坐标**：按 tree Step 0 找到部门 · 价值流 · 能力 · 流程，分别保留实体 ID；不能以混合 journeys 响应替代判层。
 
@@ -221,98 +179,21 @@ gh pr list --search "<关键词>" --state open --json number,title,url,createdAt
    - 写"用户操作"，不写"系统组件"（❌ "建 check-health.js" ✅ "用户点'抖音登录'"）
    - 必须覆盖异常场景：掉线了 → 用户怎么知道 → 用户怎么恢复
 
-5. 展示草稿后进入步骤 1 补齐边界和异常路径。仍有待拍板的决定时，列明需要用户决定的具体事项。
+5. 在已选 PLAY 的规格或阶段计划中记录草稿，并沿真实入口补齐边界和异常路径。需要产品选择时呈现可观察的取舍。
 
 ---
 
-### ⚠️ 步骤 1（对抗深挖）：GAN 对抗 + 并行补全，挖完整再给用户
+### 步骤 1：按 P-Stack 补齐规格和判断依据
 
-步骤 0 的草稿是用户的顺利路径。落地 PrepPRD 前走两个阶段补齐边界，深度按路径缩放：
-- 路径 A/B（bug/小改）：Phase 1 快跑 1 轮 + Phase 2 仅 Agent C（错误路径）
-- 路径 C（大功能）：Phase 1 跑到收敛 + Phase 2 三路并行全上
+已选 PLAY 决定调查、设计、试验、评审和分工。PrepPRD 记录已得到的证据、已命中的业务不变量、正确路径、实际失败场景及本次适用的权限、并发、超时、可观测性要求。检查最近的真实调用、测试与历史决策，并按风险选择相应深度。
 
----
-
-#### Phase 1（串行）：FR GAN 功能需求对抗
-
-**先喂料**（不喂 = 退化成通用脑暴，照样漏）：
+对系统需要推断的外部真实状态，逐条记录候选、选择、观察依据及误判后果（决策 e035dad8）。用可复验的现象判断能实测的分歧。对静默丢数据、直接面客错误或不可逆动作等严重后果，按原授权与本节的产品拍板规则处理。
 
 ```bash
-# 横切不变量登记表（铁律清单）
 curl -s "localhost:5221/api/brain/decisions?category=invariant&limit=50"
-# 相关历史教训
-curl -s -X POST localhost:5221/api/brain/decisions/match \
-  -H "Content-Type: application/json" -d "{\"prd\": \"<本次关键词>\"}"
 ```
 
-**Proposer sub-agent**（角色：产品经理）：基于步骤 0 草稿，补全功能需求：
-- 缺失的中间步骤（识别 / 路由 / 确认真成功 / 去重）
-- 边界 case（并发 / 超时 / 空输入 / 特殊输入）
-- 权限 / 租户 / 日志安全
-
-**Challenger sub-agent**（角色：挑剔审查员）：逐维度挑战 Proposer 输出，必须输出结构化 JSON：
-
-```json
-{
-  "new_issues": ["<具体缺口描述，空数组=收敛>"],
-  "verified": {
-    "completeness": "✅ 步骤1/3/5覆盖场景A/B/C",
-    "consistency":  "✅ 无前后矛盾",
-    "testability":  "✅ 每步有可验证输出",
-    "edge_cases":   "✅ 空输入/并发/超时已定义",
-    "error_paths":  "✅ 所有外部依赖有失败场景"
-  }
-}
-```
-
-**收敛条件**：`new_issues = []` 且每个维度有具体证据（不可省略证据、不可只写 ✅ 无说明）。
-**安全上限**：5 轮（到达上限仍未收敛 → 将未解决 issues 列给用户拍板）。
-
----
-
-#### Phase 2（并行，Phase 1 收敛后）：三路补全
-
-Phase 1 收敛后，派三路 Agent 并行执行，各自输出覆盖声明：
-
-| Agent | 角色 | 聚焦 | 输入 |
-|-------|------|------|------|
-| **Agent B** | 产品经理 | 正确路径补全（边界 case、中间确认步、去重） | FR GAN 收敛结果 |
-| **Agent C** | 混沌工程师 | 错误路径补全（所有外部依赖 × 失败场景 × 降级策略） | FR GAN 收敛结果 |
-| **Agent D** | 运维专家 | NFR 补全（延迟/频控/规模/可观测缺口 + 建议值） | FR GAN 收敛结果 + `decisions?category=nfr` |
-
-每个 Agent 输出必须包含：检查了哪些维度 / 哪些有证据 / 哪些是缺口。
-
----
-
-#### 综合：单次呈现给用户
-
-合并四路结果，**产出分三流（关键，别混着砸用户）**：
-- 【要用户拍的】policy / 阈值 / FR 范围（回所有还是名单？延迟几秒？失败重试几次？）→ **用人话列给用户，等他定**
-- 【判定点】对模糊现实的判断假设（RPA 状态判定 / API 返回解读 / 真机反馈识别，decisions e035dad8）→ 逐条登记候选方法/所选/依据/误判后果；**误判后果严重的（静默丢数据/直接面客错误/不可逆动作）升为拍板点主动请教用户**——用户常有比 AI 自选更优的土办法
-- 【机器铁律】登记表里命中的（租户隔离/不回自己/泄密…）→ **自动标注，不打扰用户**，留给合同阶段 enforce
-
-**最终呈现格式**：
-```
-补全后的 Golden Path（含边界 + 错误路径）：
-  步骤 1: ...
-  步骤 1-失败: 若 <外部服务> 超时 → 重试3次 → 通知用户
-  ...
-
-需要你拍板的 N 个决策点：
-  1. 回复延迟容忍：2秒还是5秒？
-  2. 失败重试次数：3次还是不重试？
-  3. ⚠️ 判定点「<名>」：AI 打算用 <所选方法>（候选还有 <B/C>），误判后果 <后果>——有更好的土办法吗？
-  ...
-
-判定点登记表（误判后果轻的自动登记，不打扰）：
-  | 判定点 | 候选方法 | 所选方法 | 依据 | 误判后果 |
-
-已命中的铁律（自动 enforce，无需拍板）：
-  - 不回自己（decision #xxx）
-  - 租户隔离（decision #xxx）
-```
-
-**判定点依据齐全后记录在原任务并进入步骤 2。** 有必须由用户拍板的判定点时，拿到决定再执行依赖该决定的步骤。
+**判定点依据齐全后记录在原任务。** 有待用户决定的事项时，继续能独立推进的授权工作。
 
 **有用户实际拍板的判定点时才执行下列命令，每行一条。** 执行者自选的依据记在任务里。
 
@@ -325,7 +206,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 > 用户被 ⚠️ 判定点请教后给出了不同于 AI 所选的方法 → 写库时所选方法用用户的，reason 加 `用户纠正`；被用户明确❌过的判定方法按 e035dad8 第④条走 Invariant Gate 升铁律（另一条 category=invariant，不在此处写）。Brain API 不可用时跳过，不阻塞。路径 A/B/C 均在此处写入已确认的判定点，并把记录 ID 放进 PrepPRD；路径 C 已不调用旧 harness reviewer，不再等待旧 Step 5 回填，后续评审引用记录 ID 避免重复。
 
-> 🔁 **闭环**：生产里新发现的坑（用户吐槽 / 事故）→ 提炼成一条铁律写回登记表（`POST /decisions category=invariant`）→ 下次 Phase 1 喂料时自动覆盖。这是让系统越跑越聪明、同类坑不再踩第二次的机制。
+> 🔁 **闭环**：生产里新发现的坑（用户吐槽 / 事故）→ 提炼成一条铁律写回登记表（`POST /decisions category=invariant`）→ 下次取证时读取并落实。这是让系统越跑越聪明、同类坑不再踩第二次的机制。
 
 ---
 
@@ -461,7 +342,7 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 ## 判定点登记表（对模糊现实的判断假设 — decisions e035dad8）
 
 > 凡"系统自行推断外部真实状态"的地方（RPA 状态判定 / API 返回解读 / 真机反馈识别）逐条登记。
-> 误判后果严重（静默丢数据/直接面客错误/不可逆动作）的行在判定点名前标 ⚠️——这些已在上方对抗深挖的拍板点里让用户拍过。
+> 误判后果严重（静默丢数据/直接面客错误/不可逆动作）的行在判定点名前标 ⚠️——关联本次可复验的证据和实际产品决定。
 > 无接缝判定点显式写：`（本任务无接缝判定点，N/A）`
 
 | 判定点 | 候选方法 | 所选方法 | 依据 | 误判后果 |
@@ -495,7 +376,7 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 
 ## PrepPRD 落地
 
-前置工作到位且所需授权已具备后，先生成落地文件，再记录确有拍板的决定：
+前置工作、所需授权和 GP 锚点到位后，先通过 `engine-worktree` 隔离变更，将所需锚点经 `GP_ANCHOR` 带入 `.dev-mode`，再落地 PrepPRD，记录确有拍板的决定：
 
 1. 根据功能名生成 `sprint_dir`，格式：`sprints/MMDDHHNN-功能名slug`（MMDDHHNN 取当前上海时间）
 2. 创建目录并写入 PrepPRD：
@@ -508,7 +389,9 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
    ```
 3. 输出确认：`已保存 PrepPRD 到 $SPRINT_DIR/prep-prd.md`
 
-路径 C 将 PrepPRD 要点及可验证验收项写入当前开发任务的 description 与验收记录；此处 sprint_dir 仅用于保存需求草稿。
+将 PrepPRD 要点及可验证验收项记录在当前开发任务。上述 sprint_dir 适用于已有该工作记录格式的仓库。原话、意图和验收证据继续随原任务传递。
+
+从已选 PLAY 的下一步继续。在原授权和仓库规则内，按 P-Stack 的 `opening-a-pr`、`babysit` 和 `shipping` 原文完成开 PR、看护与合并。用 `engine-ship` 将合并前已验证的原 DoD 绑定到实际候选，读回 `coding_pathway_stage_verification`，再按同 release 的 `engine-pr-watchdog` 处理候选和真实终态。还有合并后验收时保留原任务并补齐原 DoD，读回 `coding_pathway_verification` 后按仓库交付规则结单。
 
 ---
 
@@ -607,29 +490,7 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 > Brain API 不可用时跳过。
 
-然后 **下一 tool call 必须是**：
-```
-Skill({"skill":"engine-worktree"})
-```
-
-Superpowers autonomous 接力链：
-brainstorming → writing-plans → subagent-driven-development → finishing（Option 2 push+PR）→ engine-ship → engine-pr-watchdog
-
-**Autonomous 规则（必遵守）：**
-
-授权范围内的实施问题交 Research Subagent 协助判断。用户要求先过目、实质产品取舍、超出授权范围或不可逆操作需要用户决定时，仍按 PrepPRD 授权规则处理。
-
-Tier 1 固定默认：
-- brainstorming design approval → Research Subagent APPROVE（除非发现硬阻碍）
-- brainstorming clarifying question → Research Subagent 查代码 + `curl localhost:5221/api/brain/decisions/match` (payload `{"prd":"<关键词>"}`) + `docs/learnings/` 回答
-- brainstorming spec 必须含「测试策略」段（E2E / integration / unit / trivial 四档，缺则 reject）
-- writing-plans → subagent-driven
-- subagent prompt 必须 inline TDD iron law：
-  - "NO PRODUCTION CODE WITHOUT FAILING TEST FIRST"
-  - "每 plan task commit 顺序：commit-1 fail test / commit-2 impl"
-- finishing → Option 2 (push+PR)
-- finishing 完成 → 下一 tool call 必须 `Skill({"skill":"engine-ship"})` → engine-ship 完成 → 下一 tool call 必须 `Skill({"skill":"engine-pr-watchdog"})`
-- BLOCKED 第 3 次 → `superpowers:dispatching-parallel-agents`
+完成隔离后从原 PLAY 的下一步实施和验证。通过现有 engine-ship 与 engine-pr-watchdog 交付。仓库要求的测试策略、回归测试顺序和 CI 门禁继续执行。
 
 > **终态 handoff**：与路径 A 共用 engine-pr-watchdog 的原候选核验和完整验收规则。
 
@@ -654,11 +515,11 @@ curl -s -X POST localhost:5221/api/brain/strategic-decisions \
 
 业务树先按 `tree` 判层，再按 `db-update` 核实现行实体写入路由；已有实体直接复用。旧 `add-feature.js` / `journey_features` 仅用于明确指定的历史 Ability/Feature 对象维护，不属于路径 C 的建单步骤，也不创建六层 capabilities。
 
-大功能按可验证交付拆成有序子任务，挂同一 project，保留 parent_task_id / sequence_no 与 handoff；每棒完成后读回真实产出再推进。已有 task 直接复用，不能重复建单。
+路径 C 的 P-Stack 选择沿用 Phase 1 的判据。由 `feature` 主导边界明确的行为变更，由 `figure-it-out` 组织跨域、多阶段或无人值守的工作。按原流程写出设计、验收和分工依据。需要多棒时按可独立验证交付拆解，挂同一 project，保留 parent_task_id / sequence_no 与 handoff，每棒完成后读回实际产出。已有 task 直接复用。
 
 经 engine-worktree 建隔离分支，按已登记的 PLAY 实现与验收，再走 PR → engine-ship → engine-pr-watchdog；只有 CI 与真实效果确认后才写完成。旧自动开发编排不再点火。普通 `codex_dev` 编码 Agent 派发能力保留，执行者仍须遵循同样的任务、分支、PR和验收规则。
 
-有头建单前，核对真实目标仓绝对路径、origin、cp-* 分支名和基准完整 SHA。repo_hint / map_scope_hint 必须取目标仓真实地图，change_kind 按事实选择；响应内部路由字段不复制到请求。下面示例保留路由身份校验，创建成功即 claim：
+有头建单前，核对真实目标仓绝对路径、origin、cp-* 分支名和基准完整 SHA。repo_hint / map_scope_hint 必须取目标仓实际的权威登记，change_kind 按事实选择。响应内部路由字段由 Brain 填写。三条路径共用下面的有头建单示例，按实际项目填写 project_id，独立任务保留 null。示例使用 ZenithJoy Workspace，执行时按已核实的仓库调整 origin 和 repo_hint。提交实际描述时用 JSON 序列化原话和上下文。创建成功即 claim：
 
 ```bash
 TASK_REPO='<真实目标仓绝对路径>'
@@ -677,7 +538,7 @@ esac
 BASE_SHA=$(git -C "$TASK_REPO" rev-parse --verify --end-of-options "$TASK_BASE^{commit}") || exit 12
 [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 12
 TASK_CREATED=$(curl -fsS -X POST localhost:5221/api/brain/tasks -H "Content-Type: application/json" \
-  -d "{\"title\": \"<PR 标题>\", \"task_type\": \"dev\", \"mutation_intent\": \"write\", \"priority\": \"P1\", \"change_kind\": \"capability_change\",
+  -d "{\"title\": \"<PR 标题>\", \"task_type\": \"dev\", \"mutation_intent\": \"write\", \"priority\": \"P1\", \"change_kind\": \"capability_change\", \"project_id\": null,
        \"repo_hint\": \"https://github.com/perfectuser21/zenithjoy-workspace\", \"map_scope_hint\": [\"<格子>\"],
        \"branch\": \"$TASK_BRANCH\", \"base_sha\": \"$BASE_SHA\",
        \"trigger_source\": \"manual\", \"payload\": {\"headed_manual\": \"true\"}}") || exit 12
@@ -700,7 +561,9 @@ curl -fsS -X POST "localhost:5221/api/brain/tasks/$TASK_ID/claim" -H "Content-Ty
 
 ---
 
-## Walking Skeleton 概念（路径 C 参考）
+## Walking Skeleton 概念（历史对象维护参考）
+
+此节保留旧能力轴术语和历史对象命令。当前业务树与开发归属按上方的 `tree` 和 Phase 2.6 核实。
 
 ### 层级结构（能力轴 5 层，decision 13013a49）
 
@@ -838,4 +701,4 @@ PRD 里的 Ability/Feature 必须来自 `journey_features` 表，引用 `feature
 
 ## 触发范围与原运行约束
 
-Phase-1没带--task-id先归位（POST /projects/locate判attach/create，一步建单拿task-id）→Phase0 --task-id立即claim防tick抢跑→Phase1听懂意图→Phase2按路径按需查（路径A/B:3个curl，路径C:6个上下文源）→Phase2.5 GitHub撞车检查→比对已有Steps展示Golden Path草稿→核对前置工作和授权（含GP锚点）→落地PrepPRD并路由执行（建worktree时经GP_ANCHOR env把锚写进.dev-mode）
+已知任务先核对执行权 → 保留原话和上下文 → 固定 P-Stack 取证并选择 PLAY → 查重 → 范围明确后归位登记并认领 → 核实现有门禁与授权 → 落地 PrepPRD 并按原 PLAY 执行、验收和交付。

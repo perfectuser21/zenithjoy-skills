@@ -23,6 +23,12 @@ class PotetoSourceTest(unittest.TestCase):
         routes = {
             ("--mode",): "/poteto-mode/SKILL.md",
             ("bug-fix",): "/poteto-mode/playbooks/bug-fix.md",
+            ("feature",): "/poteto-mode/playbooks/feature.md",
+            ("investigation",): "/poteto-mode/playbooks/investigation.md",
+            ("prototype",): "/poteto-mode/playbooks/prototype.md",
+            ("authoring-a-skill",): "/poteto-mode/playbooks/authoring-a-skill.md",
+            ("--skill", "sharpen"): "/sharpen/SKILL.md",
+            ("--skill", "figure-it-out"): "/figure-it-out/SKILL.md",
             ("--worker",): "/poteto-mode/worker.md",
             ("--script", "worktree-audit.sh"): "/poteto-mode/scripts/worktree-audit.sh",
             ("--script", "watch-pr/cli.ts"): "/poteto-mode/scripts/watch-pr/cli.ts",

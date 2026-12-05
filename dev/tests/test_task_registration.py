@@ -140,7 +140,7 @@ SKILL = ROOT / 'dev/SKILL.md'
 class CodingPathwayTest(unittest.TestCase):
     def test_routine_prepprd_uses_existing_authorization(self):
         body = SKILL.read_text().split('---', 2)[2]
-        gate = body.split('## PrepPRD（三种格式', 1)[1].split('### ⚠️ 步骤 0', 1)[0]
+        gate = body.split('## PrepPRD（三种格式', 1)[1].split('### 步骤 0', 1)[0]
         self.assertIn('已有授权覆盖', gate)
         self.assertIn('无需再确认', gate)
         for reason in ('用户明确要求先过目', '实质产品取舍', '超出授权范围', '不可逆操作'):
@@ -166,6 +166,35 @@ class CodingPathwayTest(unittest.TestCase):
             self.assertIn(play, entry)
         self.assertNotIn('systematic-debugging →', source)
         self.assertRegex(entry, re.compile(r'恢复.*同一.*PLAY'))
+
+    def test_only_known_tasks_claim_before_intake(self):
+        body = SKILL.read_text().split('---', 2)[2]
+        claim = body.index('## 第零步 Phase 0')
+        intake = body.index('## 第零步 Phase 1')
+        self.assertIn('## Phase 2.6：任务归位', body, '范围明确后才处理归属')
+        placement = body.index('## Phase 2.6：任务归位')
+        self.assertLess(claim, intake)
+        self.assertLess(intake, placement)
+        self.assertNotIn('## 第零步 Phase -1', body)
+        framed = body[intake:placement]
+        self.assertIn('用户原话', framed)
+        self.assertIn('对话上下文', framed)
+        for invocation in ('investigation', '--skill sharpen', 'prototype', '--skill figure-it-out'):
+            self.assertIn(invocation, framed)
+        self.assertNotIn('POST localhost:5221/api/brain/projects', body[:placement])
+        self.assertIn('suggestion=create', body[placement:])
+        self.assertIn('单项工作', body[placement:])
+
+    def test_selected_play_controls_all_paths_without_shadow_workflow(self):
+        body = SKILL.read_text().split('---', 2)[2]
+        for legacy in ('GAN 对抗', 'Research Subagent', 'superpowers:', 'brainstorming',
+                       'subagent-driven-development', 'writing-plans', 'Challenger sub-agent'):
+            self.assertFalse(legacy in body, f'当前入口仍含旧流程 {legacy}')
+        feature_path = body.split('### 路径 C：大功能', 1)[1].split('## Walking Skeleton', 1)[0]
+        self.assertIn('figure-it-out', feature_path)
+        self.assertIn('feature', feature_path)
+        for governance in ('engine-worktree', 'engine-ship', 'engine-pr-watchdog', 'handoff'):
+            self.assertIn(governance, feature_path)
 
     def test_refuses_invalid_upstream_play_identifier(self):
         command = ['bash', str(SKILL.parent / 'scripts/read-poteto-play.sh'), '../bug-fix']
