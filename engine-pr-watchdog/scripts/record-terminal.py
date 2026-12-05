@@ -13,7 +13,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '3.7.1'
+SKILL_VERSION = '4.0.0'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
@@ -34,6 +34,10 @@ class Unknown(Exception):
 
 
 class ToonflowCIFailed(Exception):
+    pass
+
+
+class ToonflowQAFailed(Exception):
     pass
 
 
@@ -176,6 +180,8 @@ def observe_toonflow(args, ship):
     if task.get('id') != task_id or not isinstance(task.get('payload'), (dict, type(None))):
         raise Unknown('Toonflow 原任务身份无法确认')
     identity, state, _, pr = verify_pr(ship, args, directory, allow_open=True)
+    if args.expected_head and identity['head_sha'] != args.expected_head:
+        raise Unknown('Toonflow 观察的 HEAD 与预期候选不符')
     status = {'MERGED': 'completed', 'CLOSED': 'failed'}.get(state)
     task, _, _, _ = read_candidate(ship, request, task_id, identity, terminal_status=status, task=task)
     if not is_managed_toonflow(task):
@@ -197,7 +203,7 @@ def observe_toonflow(args, ship):
     else:
         return 'TOONFLOW_WAITING_CI'
     if signature in ('FAILURE', 'ERROR'):
-        raise Unknown('Toonflow 可信验签流程返回失败')
+        raise ToonflowQAFailed
     if signature != 'SUCCESS' or not toonflow_seal_matches(ship, task, identity):
         return 'TOONFLOW_WAITING_SIGNATURE'
     return 'TOONFLOW_WAITING_MERGE'
@@ -408,6 +414,7 @@ def main():
     parser.add_argument('--brain-url', default='http://localhost:5221')
     parser.add_argument('--facts-file')
     parser.add_argument('--observe-toonflow', action='store_true')
+    parser.add_argument('--expected-head')
     args = parser.parse_args()
     ship, ship_skill = same_release(args.loaded_skill)
     try:
@@ -423,6 +430,9 @@ if __name__ == '__main__':
     except ToonflowCIFailed:
         print('CI_FAILED: Toonflow PR regression 未通过', file=sys.stderr)
         sys.exit(10)
+    except ToonflowQAFailed:
+        print('TOONFLOW_QA_FAILED: 原候选的独立验签状态失败，保留原任务与工作树', file=sys.stderr)
+        sys.exit(12)
     except (Unknown, OSError, ValueError, TypeError, subprocess.SubprocessError, urllib.error.URLError):
         print('CI_UNKNOWN: PR终态或原Task回执未确认，保留工作树', file=sys.stderr)
         sys.exit(12)

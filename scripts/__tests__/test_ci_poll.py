@@ -13,6 +13,7 @@ from test_toonflow_watchdog import ToonflowWatchdogTest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
+TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 WORKSPACE_PR = 987654321
 TASK_ID = '15931ded-fb89-4954-a841-699503755420'
 QA_RUN_ID = '4928ffee-0806-4d02-9c89-313596ad3abe'
@@ -55,12 +56,15 @@ def signed_receipt(**fields):
 
 
 class CiPollTest(unittest.TestCase):
-    def run_entry(self, snapshots, *, api_exit=0, watchdog=False, state_exit=0, initial_state="OPEN", final_state="MERGED", release_fixture=False, loaded_path="valid", install_dir=".agents", repo='owned/fixture', task=None, receipt=None, proof_status=200, sleep_exit=0, managed=False):
+    def run_entry(self, snapshots, *, api_exit=0, watchdog=False, state_exit=0, initial_state="OPEN", release_fixture=False, loaded_path="valid", install_dir=".agents", repo='owned/fixture', task=None, receipt=None, proof_status=200, sleep_exit=0, managed=False, mode="drive", phase="babysit", expected_head=HEAD, threads=None, thread_head=HEAD):
         with tempfile.TemporaryDirectory(prefix='ci-poll-regression-') as tmp:
             base = Path(tmp)
             bin_dir = base / 'bin'
             bin_dir.mkdir()
             (base / 'fixtures.json').write_text(json.dumps(snapshots))
+            (base / 'threads.json').write_text(json.dumps([{'data': {'repository': {'pullRequest': {
+                'headRefOid': thread_head, 'reviewThreads': {'nodes': threads or [], 'pageInfo': {'hasNextPage': False}}}
+            }}}]))
             (base / 'task.json').write_text(json.dumps(task))
             (base / 'receipt.json').write_text(json.dumps(receipt))
             # gh fixture只交付外部响应；不包含CI成功/失败判断。
@@ -70,21 +74,24 @@ import json, os, pathlib, sys
 p = pathlib.Path(os.environ['FIXTURE_DIR'])
 args = sys.argv[1:]
 with (p/'calls').open('a') as f: f.write(json.dumps(args)+'\\n')
-if args[:2] == ['pr', 'merge']: sys.exit(0)
-if '--json' in args and args[args.index('--json')+1] == 'state':
-    if int(os.environ['STATE_EXIT']): sys.exit(int(os.environ['STATE_EXIT']))
-    state = p/'state-count'; n = int(state.read_text()) if state.exists() else 0
-    state.write_text(str(n+1))
-    print(os.environ['INITIAL_STATE'] if n == 0 else os.environ['FINAL_STATE']); sys.exit(0)
-if '--json' in args and args[args.index('--json')+1] == 'url':
-    print('https://fixture.invalid/pr/1'); sys.exit(0)
-if '--json' in args and args[args.index('--json')+1] == 'autoMergeRequest':
-    print('null'); sys.exit(0)
+if args[:2] == ['pr', 'merge']: sys.exit(99)
+if args[:2] == ['api', 'graphql']:
+    print((p/'threads.json').read_text()); sys.exit(0)
 if int(os.environ['API_EXIT']): sys.exit(int(os.environ['API_EXIT']))
 counter = p/'count'; n = int(counter.read_text()) if counter.exists() else 0
 counter.write_text(str(n+1))
 rows = json.loads((p/'fixtures.json').read_text())
 row = rows[min(n, len(rows)-1)]
+if os.environ['WATCHDOG_TEST'] == '1':
+    if int(os.environ['STATE_EXIT']): sys.exit(int(os.environ['STATE_EXIT']))
+    if isinstance(row, dict):
+        repo, pr = args[args.index('--repo')+1], int(args[2])
+        row = {'number': pr, 'url': f'https://github.com/{repo}/pull/{pr}',
+               'state': os.environ['INITIAL_STATE'], 'headRefOid': 'a'*40, 'baseRefOid': 'b'*40,
+               'headRefName': 'cp-owned', 'baseRefName': 'master' if repo.endswith('/zenithjoy-toonflow') else 'main',
+               'mergeable': 'MERGEABLE',
+               'reviewDecision': 'APPROVED', 'isDraft': False, 'isCrossRepository': False,
+               'autoMergeRequest': None, 'mergeCommit': {'oid': 'c'*40} if os.environ['INITIAL_STATE'] == 'MERGED' else None, **row}
 print(row if isinstance(row, str) else json.dumps(row))
 ''')
             gh.chmod(0o755)
@@ -159,21 +166,21 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
             env = {**os.environ, 'PATH': str(bin_dir) + ':' + os.environ['PATH'],
                    'FIXTURE_DIR': str(base), 'API_EXIT': str(api_exit),
                    'STATE_EXIT': str(state_exit), 'HOME': str(home), 'INITIAL_STATE': initial_state,
-                   'FINAL_STATE': final_state, 'PROOF_STATUS': str(proof_status), 'SLEEP_EXIT': str(sleep_exit),
+                   'WATCHDOG_TEST': '1' if watchdog else '0', 'WATCHDOG_MODE': mode,
+                   'WATCHDOG_PHASE': phase, 'PROOF_STATUS': str(proof_status), 'SLEEP_EXIT': str(sleep_exit),
                    'BRAIN_API_URL': 'http://localhost:5221',
                    'POTETO_WORKSPACE_MANAGED': '1' if managed else ''}
             command = ['bash', str(ROOT / 'scripts/ci-poll.sh'), '987654321', 'owned/fixture']
             if watchdog:
                 text = (ROOT / 'engine-pr-watchdog/SKILL.md').read_text()
                 blocks = text.split('```bash\n')
-                block = next(b.split('```')[0] for b in blocks[1:] if 'MAX_FIXES=3' in b)
+                block = next(b.split('```')[0] for b in blocks[1:] if 'EXPECTED_HEAD=<原候选完整SHA>' in b)
                 block = block.replace("LOADED_SKILL_MD='<本次实际加载的SKILL.md绝对路径>'", 'LOADED_SKILL_MD=' + shlex.quote(str(loaded)))
                 block = block.replace('PR_NUMBER=<PR号>', 'PR_NUMBER=987654321')
                 block = block.replace('REPO=<owner/repo>', 'REPO=' + shlex.quote(repo))
                 block = block.replace('WORKTREE_PATH=<worktree路径>', 'WORKTREE_PATH=/unused')
                 block = block.replace('DEV_MODE_FILE=<.dev-mode文件路径>', 'DEV_MODE_FILE=' + str(base/'dev-mode'))
-                # 隔离原命令块的计数文件，不修改控制流。
-                block = block.replace('/tmp/watchdog-fix-count-', str(base) + '/watchdog-fix-count-')
+                block = block.replace('EXPECTED_HEAD=<原候选完整SHA>', 'EXPECTED_HEAD=' + shlex.quote(expected_head))
                 command = ['bash', '-c', block]
             result = subprocess.run(command, cwd=cwd, env=env, text=True, capture_output=True, timeout=5)
             calls = [json.loads(x) for x in (base/'calls').read_text().splitlines()] if (base/'calls').exists() else []
@@ -191,7 +198,7 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
 
     def test_loaded_release_beats_poisoned_main_and_cwd(self):
         for installation in ('.agents', '.claude'):
-            for value, code, api_exit in [(snapshot(), 12, 1), (snapshot(), 0, 0),
+            for value, code, api_exit in [(snapshot(), 12, 1), (snapshot(), 13, 0),
                     (snapshot([check(conclusion='FAILURE')]), 10, 0),
                     (snapshot(merge='BEHIND'), 11, 0)]:
                 with self.subTest(installation=installation, code=code):
@@ -264,14 +271,14 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
         self.assertTrue(slept)
         self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
 
-    def test_workspace_signature_uses_exact_head_immediate_merge(self):
+    def test_workspace_signature_reports_exact_head_to_owner(self):
         for verdict in ('PASS', 'PASS+NOTES'):
             with self.subTest(verdict=verdict):
                 result, calls, _ = self.run_entry([workspace_snapshot()], watchdog=True, repo=WORKSPACE_REPO,
                     task=workspace_task(), receipt=signed_receipt(verdict=verdict), managed=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(['pr', 'merge', str(WORKSPACE_PR), '--repo', WORKSPACE_REPO,
-                               '--match-head-commit', HEAD, '--squash'], calls)
+                self.assertEqual(result.returncode, 13, result.stderr)
+                self.assertEqual(json.loads(result.stdout)['head_sha'], HEAD)
+                self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
                 proof_url = f'http://localhost:5221/api/brain/tasks/{TASK_ID}/coding-merge-receipt?pr={WORKSPACE_PR}&head={HEAD}&base={BASE}'
                 self.assertTrue(any(c[0] == 'fixture-curl' and c[-1] == proof_url for c in calls))
                 self.assertFalse(any('--auto' in c for c in calls))
@@ -286,21 +293,21 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
                 self.assertEqual(result.returncode, 12, result.stderr)
                 self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
 
-    def test_workspace_untracked_pr_preserves_legacy_policy(self):
+    def test_workspace_untracked_pr_reports_to_owner(self):
         result, calls, _ = self.run_entry([workspace_snapshot(signed=False)], watchdog=True, repo=WORKSPACE_REPO)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(c[:2] == ['pr', 'merge'] and '--auto' in c for c in calls))
+        self.assertEqual(result.returncode, 13, result.stderr)
+        self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
         self.assertFalse(any(c[0] == 'fixture-curl' for c in calls))
 
     def test_workspace_managed_launcher_with_missing_marker_does_not_use_legacy_merge(self):
         self.assert_unknown(workspace_snapshot(signed=False), watchdog=True, repo=WORKSPACE_REPO, managed=True)
 
-    def test_workspace_non_coding_task_preserves_legacy_policy(self):
+    def test_workspace_non_coding_task_reports_to_owner(self):
         task = {'id': TASK_ID, 'task_type': 'ops', 'result': {}}
         result, calls, _ = self.run_entry([workspace_snapshot(signed=False)], watchdog=True,
             repo=WORKSPACE_REPO, task=task)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(c[:2] == ['pr', 'merge'] and '--auto' in c for c in calls))
+        self.assertEqual(result.returncode, 13, result.stderr)
+        self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
         self.assertFalse(any('/coding-merge-receipt?' in c[-1] for c in calls))
 
     def test_workspace_signed_but_not_clean_waits_without_merge(self):
@@ -336,10 +343,78 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
                 self.assertEqual(len(calls), 1)
                 self.assertEqual(calls[0][:2], ['pr', 'view'])
 
-    def test_watchdog_green_can_request_auto_merge(self):
+    def test_watchdog_green_hands_back_to_owner_without_arming_merge(self):
         result, calls, _ = self.run_entry([snapshot()], watchdog=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(c[:2] == ['pr', 'merge'] for c in calls))
+        self.assertEqual(result.returncode, 13, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {'status': 'MERGE_READY', 'repo': 'owned/fixture',
+            'pr': WORKSPACE_PR, 'url': f'https://github.com/owned/fixture/pull/{WORKSPACE_PR}',
+            'branch': 'cp-owned', 'head_sha': HEAD, 'base_branch': 'main', 'base_sha': BASE,
+            'unresolved_threads': []})
+        self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
+
+    def test_conflict_and_behind_take_priority_over_threads_and_ci(self):
+        for state, mergeable, expected in [('DIRTY', 'CONFLICTING', 'CONFLICT'), ('BEHIND', 'MERGEABLE', 'BEHIND')]:
+            value = {**snapshot([check(conclusion='FAILURE')], merge=state), 'mergeable': mergeable}
+            result, calls, slept = self.run_entry([value], watchdog=True)
+            self.assertEqual(result.returncode, 11, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual((report['status'], report['branch']), (expected, 'cp-owned'))
+            self.assertIn('漂移', report['next'])
+            self.assertFalse(slept)
+            self.assertEqual(len(calls), 1)
+
+    def test_review_threads_and_owner_approval_stop_before_merge_ready(self):
+        entries = [(snapshot([check(conclusion='FAILURE')]), [{'id': 'thread', 'isResolved': False}], 'REVIEW_REQUIRED'),
+                   ({**snapshot(), 'reviewDecision': 'REVIEW_REQUIRED'}, [], 'OWNER_APPROVAL')]
+        for value, threads, expected in entries:
+            result, calls, _ = self.run_entry([value], watchdog=True, threads=threads)
+            self.assertEqual(result.returncode, 14, result.stderr)
+            self.assertEqual(json.loads(result.stdout)['status'], expected)
+            self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
+
+    def test_threads_only_and_check_do_not_wait_or_touch_ci_in_threads_mode(self):
+        value = snapshot([check(status='QUEUED', conclusion=None)])
+        for mode, expected in [('threads-only', 'REVIEW_THREADS'), ('check', 'PENDING')]:
+            result, calls, slept = self.run_entry([value], watchdog=True, mode=mode, expected_head='')
+            self.assertEqual(result.returncode, 14, result.stderr)
+            self.assertEqual(json.loads(result.stdout)['status'], expected)
+            fields = calls[0][calls[0].index('--json') + 1]
+            self.assertEqual('statusCheckRollup' in fields, mode == 'check')
+            self.assertFalse(slept)
+
+    def test_head_drift_or_stale_thread_page_is_unknown(self):
+        for kwargs in ({'expected_head': BASE}, {'thread_head': BASE}):
+            self.assert_unknown(snapshot(), watchdog=True, **kwargs)
+
+    def test_merge_without_exact_commit_fails_closed(self):
+        self.assert_unknown({**snapshot(), 'mergeCommit': None}, watchdog=True, initial_state='MERGED')
+
+    def test_threads_only_cannot_wait_for_terminal(self):
+        result, calls, slept = self.run_entry([snapshot()], watchdog=True, mode='threads-only', phase='terminal')
+        self.assertEqual(result.returncode, 12, result.stderr)
+        self.assertEqual(calls, [])
+        self.assertFalse(slept)
+
+    def test_toonflow_native_ci_hands_off_before_shipping_publishes_signature(self):
+        regression = {**check(name='Toonflow PR regression'), 'workflowName': 'Server build'}
+        signature = {'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'PENDING'}
+        for checks in ([regression], [regression, signature]):
+            result, calls, slept = self.run_entry([snapshot(checks, merge='BLOCKED')], watchdog=True,
+                repo=TOONFLOW_REPO, sleep_exit=12)
+            self.assertEqual(result.returncode, 13, result.stderr)
+            self.assertEqual(json.loads(result.stdout)['status'], 'MERGE_READY')
+            self.assertFalse(slept)
+            self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
+
+    def test_toonflow_cannot_handoff_without_the_native_regression(self):
+        self.assert_unknown(snapshot(), watchdog=True, repo=TOONFLOW_REPO)
+
+    def test_authorized_terminal_observation_is_read_only(self):
+        result, calls, slept = self.run_entry([snapshot()], watchdog=True, phase='terminal', sleep_exit=12)
+        self.assertEqual(result.returncode, 12, result.stderr)
+        self.assertTrue(slept)
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn('statusCheckRollup', calls[0][-1])
 
 
 if __name__ == '__main__':

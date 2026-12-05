@@ -22,7 +22,7 @@ BRANCH = 'cp-toonflow-managed'
 
 
 class ToonflowWatchdogTest(unittest.TestCase):
-    def run_watchdog(self, mode, *, step=2):
+    def run_watchdog(self, mode, *, step=2, expected_head=HEAD):
         with tempfile.TemporaryDirectory(prefix='toonflow-watchdog-') as temp:
             directory = Path(temp)
             task = {
@@ -57,6 +57,8 @@ class ToonflowWatchdogTest(unittest.TestCase):
             checks = [check]
             if mode in ('signed', 'signed-merged', 'signed-merged-pending', 'stale-seal', 'stale-terminal-readback'):
                 checks.append({'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'SUCCESS'})
+            if mode == 'qa-failed':
+                checks.append({'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'FAILURE'})
             pr = {'number': 7, 'url': URL, 'state': 'MERGED' if terminal else 'OPEN', 'headRefOid': HEAD,
                   'headRefName': BRANCH, 'baseRefName': 'master', 'baseRefOid': BASE, 'isCrossRepository': False, 'isDraft': False,
                   'autoMergeRequest': {} if mode == 'reserved' else None,
@@ -81,9 +83,6 @@ class ToonflowWatchdogTest(unittest.TestCase):
 
             (directory / '.dev-mode').write_text(f'task_id: {TASK}\nstep_4_ship: done\n')
             calls = directory / 'calls'
-            fix_count = directory / 'fix-count'
-            if mode == 'ci-failed-budget':
-                fix_count.write_text('3\n')
             for name, code in {
                 'sleep': '''echo sleep >> "$FIXTURE_DIR/calls"
 if [[ -f "$FIXTURE_DIR/after-sleep.json" ]]; then
@@ -94,11 +93,8 @@ exit 88
 ''',
                 'git': 'echo "git $*" >> "$FIXTURE_DIR/calls"\nprintf "%s\\n" "' + HEAD + '"\n',
                 'gh': '''echo "$*" >> "$FIXTURE_DIR/calls"
-if [[ "$*" == *"--json state --jq .state" ]]; then
-  if [[ -f "$FIXTURE_DIR/state-queried" ]]; then echo MERGED; else echo OPEN; fi
-  touch "$FIXTURE_DIR/state-queried"
-elif [[ "$*" == *"--json autoMergeRequest --jq .autoMergeRequest" ]]; then echo null
-elif [[ "$1 $2" == "pr view" ]]; then cat "$FIXTURE_DIR/pr.json"
+if [[ "$1 $2" == "pr view" ]]; then
+  cat "$FIXTURE_DIR/pr.json"
 fi
 ''',
             }.items():
@@ -137,7 +133,8 @@ fi
                 commands = SKILL.read_text().split(f'## Step {step}:', 1)[1].split('```bash\n', 1)[1].split('```', 1)[0]
                 values = {'LOADED_SKILL_MD': str(SKILL), 'REPO': REPO, 'PR_NUMBER': '7',
                           'WORKTREE_PATH': str(directory), 'DEV_MODE_FILE': str(directory / '.dev-mode'),
-                          'BRAIN_URL': f'http://127.0.0.1:{server.server_port}', 'WATCHDOG_FACTS_FILE': '', 'FIX_COUNT_FILE': str(fix_count)}
+                          'BRAIN_URL': f'http://127.0.0.1:{server.server_port}', 'WATCHDOG_FACTS_FILE': '',
+                          'EXPECTED_HEAD': expected_head}
                 assignments = '\n'.join(f'{k}={shlex.quote(v)}' for k, v in values.items())
                 if step == 2:
                     for key, value in values.items():
@@ -145,15 +142,14 @@ fi
                             commands = re.sub(r'^' + key + r'=.*$', key + '=' + shlex.quote(value), commands, flags=re.M)
                 result = subprocess.run(['bash', '-c', assignments + '\n' + commands], cwd=directory,
                     env={**os.environ, 'PATH': str(directory) + os.pathsep + os.environ['PATH'],
-                         'FIXTURE_DIR': str(directory), 'BRAIN_API_URL': values['BRAIN_URL'], 'PYTHONDONTWRITEBYTECODE': '1'},
+                         'FIXTURE_DIR': str(directory), 'BRAIN_API_URL': values['BRAIN_URL'], 'PYTHONDONTWRITEBYTECODE': '1',
+                         'WATCHDOG_MODE': 'drive', 'WATCHDOG_PHASE': 'terminal'},
                     capture_output=True, text=True, timeout=8)
             finally:
                 server.shutdown()
                 server.server_close()
                 thread.join()
             observed_calls = calls.read_text() if calls.exists() else ''
-            if fix_count.exists():
-                observed_calls += 'fix_count=' + fix_count.read_text().strip()
             return result, observed_calls, requests
 
     def test_waits_on_green_checks_and_even_after_signed_success(self):
@@ -181,9 +177,11 @@ fi
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertNotIn('pr merge', calls)
 
-    def test_legacy_task_retains_legacy_watchdog(self):
+    def test_legacy_task_observes_without_arming_merge(self):
         result, calls, _ = self.run_watchdog('legacy')
-        self.assertIn('pr merge 7 --repo perfectuser21/zenithjoy-toonflow --auto --squash', calls)
+        self.assertNotIn('pr merge', calls)
+        self.assertIn('sleep', calls)
+        self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('TOONFLOW', result.stderr)
 
     def test_polls_until_exact_signed_merge(self):
@@ -217,11 +215,23 @@ fi
         task_path = f'/api/brain/tasks/{TASK}'
         self.assertEqual(requests, [('GET', task_path), ('PATCH', task_path), ('GET', task_path)])
 
-    def test_ci_failure_uses_watchdog_repair_limit(self):
-        result, calls, _ = self.run_watchdog('ci-failed')
+    def test_ci_failure_keeps_owner_worktree_and_task(self):
+        result, calls, requests = self.run_watchdog('ci-failed')
         self.assertEqual(result.returncode, 10, result.stderr)
-        self.assertIn('fix_count=1', calls)
-        result, calls, _ = self.run_watchdog('ci-failed-budget')
-        self.assertEqual(result.returncode, 10, result.stderr)
-        self.assertIn('连续修复 3 次', result.stdout)
-        self.assertNotIn('fix_count=', calls)
+        self.assertNotIn('git push', calls)
+        self.assertNotIn('pr merge', calls)
+        self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
+
+    def test_terminal_observer_rejects_expected_head_drift(self):
+        result, calls, requests = self.run_watchdog('signed-merged', expected_head=BASE)
+        self.assertEqual(result.returncode, 12, result.stderr)
+        self.assertNotIn('worktree remove', calls)
+        self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
+
+
+    def test_terminal_observer_reports_independent_qa_failure(self):
+        result, calls, requests = self.run_watchdog('qa-failed')
+        self.assertEqual(result.returncode, 12, result.stderr)
+        self.assertIn('TOONFLOW_QA_FAILED', result.stderr)
+        self.assertNotIn('pr merge', calls)
+        self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
