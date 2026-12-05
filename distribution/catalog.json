@@ -1400,7 +1400,7 @@
         {
           "path": ".claude/skills/engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "f00dc249ebf4757ad3c725ad438547dceb64fe45d66c7621b665904e2de06730",
+          "sha256": "49adb658b105d1011aa260b405ff51c34641bbcf859d32b496f6511439d07f5f",
           "mode": "100644"
         },
         {
@@ -1412,7 +1412,7 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "cb54f87f734b70fdbaded020feccdcfd57c87acfb719fc7ef174d6eae1b4dd62",
+          "sha256": "f78f83532478b1ca497c72d166c6904019752fb4b22b7e66325b4fc26f394081",
           "mode": "100644"
         },
         {
@@ -1755,7 +1755,7 @@
         {
           "path": "engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "f00dc249ebf4757ad3c725ad438547dceb64fe45d66c7621b665904e2de06730",
+          "sha256": "49adb658b105d1011aa260b405ff51c34641bbcf859d32b496f6511439d07f5f",
           "mode": "100644"
         },
         {
@@ -1767,7 +1767,7 @@
         {
           "path": "engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "cb54f87f734b70fdbaded020feccdcfd57c87acfb719fc7ef174d6eae1b4dd62",
+          "sha256": "f78f83532478b1ca497c72d166c6904019752fb4b22b7e66325b4fc26f394081",
           "mode": "100644"
         },
         {

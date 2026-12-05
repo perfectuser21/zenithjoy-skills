@@ -3,7 +3,7 @@ name: engine-ship
 version: 17.4.1
 updated: 2026-12-05
 description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
-trigger: Superpowers finishing-a-development-branch 创建PR后，按 /dev 接力进入
+trigger: 按中央 /dev 的 P-Stack 流程创建 PR 后进入
 changelog:
   - "17.4.1: 对齐指定候选看护和原任务受保护交付。"
   - "17.4.0: Toonflow 原任务阶段或完整凭证读回后通知可信工作流重新验核。"
@@ -112,8 +112,7 @@ Workspace 的有效阶段凭证或完整凭证精确读回后，helper 复用现
 `poteto-workspace-candidate-ready-v1`，载荷仅含仓库、PR 和完整 HEAD。可信工作流重新核对原单和
 当前 L3。Toonflow 的原任务须为 `codex_dev`，且具备 `toonflow_managed_coding` 范围、仓库与 `master` 绑定。
 确认实际 PR 分支后，读回有效凭证并发送 `poteto-toonflow-candidate-ready-v1`。
-通知目标仅限 `perfectuser21/zenithjoy-toonflow`，载荷同样只含仓库、PR 和完整 HEAD，由可信
-`master` 工作流重新核验。历史任务保持候选登记，缺少受管身份的候选不发通知。发送未确认时
+通知目标仅限 `perfectuser21/zenithjoy-toonflow`，载荷同样只含仓库、PR 和完整 HEAD。真正的合并准入由 Brain 受保护服务按当前原任务与候选重新核验。历史任务保持候选登记，缺少受管身份的候选不发通知。发送未确认时
 返回 12，保留候选回执和当前 ship 阶段，可用同一 PR 和 HEAD 重投。
 
 候选回执读回后立即调用与本 Skill 同一中心 release 的 `engine-pr-watchdog`。它观察指定 PR 的候选、CI、评审和真实终态，向原执行者交回 `MERGE_READY`、失败或漂移。由原任务执行者按选定的 P-Stack 流程处理失败并经仓库准入交付，合并确认后写终态与 handoff。候选状态未知或已关闭仍保留原任务。
