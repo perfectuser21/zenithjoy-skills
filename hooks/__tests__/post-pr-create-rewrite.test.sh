@@ -22,7 +22,7 @@ STUB
   chmod +x "$tmp/gh"
   cat > "$tmp/git" <<GITSTUB
 #!/bin/bash
-if [ "\$1" = "branch" ] && [ "\$2" = "--show-current" ]; then
+if [[ "\$*" == *"branch --show-current" ]]; then
   if [ $git_exit -ne 0 ]; then exit $git_exit; fi
   echo "$git_branch"
   exit 0
@@ -71,6 +71,106 @@ run_case "Toonflow 开发分支交给原任务守卫" "cp-toonflow-fix" 0 2 no "
 run_case "Toonflow 远端分支未知时保留合并门" "" 1 2 no "feature/unrelated" 0 "$TOONFLOW" '核对.*分支'
 run_case "Toonflow 非开发分支保留原路径" "feature/unmanaged" 0 2 yes "" 0 "$TOONFLOW"
 run_case "Toonflow 人工重写仍停审" "rewrite/toonflow" 0 0 no "" 0 "$TOONFLOW"
+
+
+run_pstack_case() (
+  local kind="$1" expected="$2"
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  local main="$tmp/main repo" worktree="$tmp/development worktree"
+  local branch=cp-pstack-selected repo=perfectuser21/cecelia
+  case "$kind" in
+    workspace) repo=perfectuser21/zenithjoy-workspace ;;
+    toonflow) repo=perfectuser21/zenithjoy-toonflow ;;
+  esac
+  local task=15931ded-fb89-4954-a841-699503755420 actor=headed:fixture
+  "$REAL_GIT" init -q -b main "$main"
+  "$REAL_GIT" -C "$main" -c user.name=Fixture -c user.email=fixture@example.com -c core.hooksPath=/dev/null \
+    -c commit.gpgsign=false commit --allow-empty -qm fixture
+  local origin="$repo"
+  [[ "$kind" != wrong-origin ]] || origin=other/cecelia
+  "$REAL_GIT" -C "$main" remote add origin "https://github.com/$origin.git"
+  "$REAL_GIT" -C "$main" -c core.hooksPath=/dev/null worktree add -q -b "$branch" "$worktree"
+  printf 'branch: %s
+task_id: %s
+' "$branch" "$task" > "$worktree/.dev-mode.$branch"
+  case "$kind" in
+    duplicate-markers) cp "$worktree/.dev-mode.$branch" "$worktree/.dev-mode" ;;
+    duplicate) printf 'task_id: %s
+' "$task" >> "$worktree/.dev-mode.$branch" ;;
+    no-marker) rm "$worktree/.dev-mode.$branch" ;;
+    remote-error) touch "$tmp/remote-error" ;;
+  esac
+  jq -cn --arg task "$task" --arg repo "$repo" --arg short "${repo##*/}" --arg branch "$branch" --arg actor "$actor" --arg kind "$kind" '
+    {id:$task,status:"in_progress",claimed_by:$actor,payload:{repo:$short,base_repo:$repo,branch:$branch},
+     result:{coding_pathway_selection:{playbook:"bug-fix",source_revision:("a"*40),intent:"fix",
+                                     acceptance:["check"],actor:$actor}}}
+    | if $kind=="wrong-task" then .id="another-task"
+      elif $kind=="wrong-branch" then .payload.branch="cp-unrelated"
+      elif $kind=="wrong-repo" then .payload.base_repo="other/cecelia"
+      elif $kind=="wrong-actor" then .result.coding_pathway_selection.actor="wrong:owner"
+      elif $kind=="no-selection" then .result={}
+      elif $kind=="legacy-fields" then .result.coding_pathway_selection |=
+        (.executor={actor:.actor} | del(.actor))
+      elif $kind=="original-executor" then .result.coding_pathway_selection |=
+        (.original_executor=.actor | del(.actor))
+      else . end' > "$tmp/task.json"
+  cat > "$tmp/gh" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$FIXTURE/calls.log"
+if [ "$1 $2" = 'pr view' ]; then
+  if [ -f "$FIXTURE/remote-error" ]; then exit 1; fi
+  printf '%s
+' "$FIXTURE_BRANCH"
+fi
+STUB
+  cat > "$tmp/curl" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$FIXTURE/calls.log"
+[ "$FIXTURE_KIND" != unavailable ] || exit 22
+[ "${!#}" = "http://localhost:5221/api/brain/tasks/$FIXTURE_TASK" ] || exit 90
+cat "$FIXTURE/task.json"
+STUB
+  chmod +x "$tmp/gh" "$tmp/curl"
+  local input
+  input=$(jq -cn --arg pwd "$main" --arg repo "$repo"     '{cwd:$pwd,tool_input:{command:"git push && gh pr create"},tool_response:{stdout:("https://github.com/" + $repo + "/pull/47")}}')
+  case "$kind" in
+    remote-error) input=$(jq -c --arg cwd "$worktree" '.cwd=$cwd' <<< "$input") ;;
+    outside-git) input=$(jq -c --arg cwd "$tmp" '.cwd=$cwd' <<< "$input") ;;
+  esac
+  PATH="$tmp:$PATH" FIXTURE="$tmp" FIXTURE_KIND="$kind" FIXTURE_BRANCH="$branch" FIXTURE_TASK="$task" HARNESS_NODE=     bash "$HOOK" <<< "$input" > /dev/null 2> "$tmp/stderr.log"
+  local rc=$?
+  case "$expected" in
+    ship) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
+      grep -q "$task" "$tmp/stderr.log" && grep -q 'engine-ship' "$tmp/stderr.log" ;;
+    workspace) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
+      grep -q "$task" "$tmp/stderr.log" && grep -q 'POTETO_WORKSPACE_MANAGED=1' "$tmp/stderr.log" ;;
+    toonflow) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
+      grep -q "$task" "$tmp/stderr.log" && grep -q '可信合并观察' "$tmp/stderr.log" ;;
+    hold) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
+      grep -q '原任务' "$tmp/stderr.log" ;;
+    legacy) [ "$rc" -eq 2 ] && grep -q 'pr merge' "$tmp/calls.log" ;;
+  esac
+  local result=$?
+  if [ "$result" -eq 0 ]; then
+    printf 'OK %s 的原任务交接
+' "$kind"
+  else
+    printf 'FAIL %s 的原任务交接
+' "$kind"
+    cat "$tmp/calls.log" "$tmp/stderr.log"
+  fi
+  exit "$result"
+)
+
+for scenario in selected legacy-fields original-executor workspace:workspace toonflow:toonflow \
+    remote-error:hold wrong-task:hold wrong-branch:hold wrong-repo:hold wrong-origin:hold \
+    wrong-actor:hold duplicate:hold duplicate-markers:hold unavailable:hold no-selection:hold no-marker:legacy outside-git:legacy; do
+  expected=ship
+  [[ "$scenario" != *:* ]] || expected=${scenario#*:}
+  run_pstack_case "${scenario%%:*}" "$expected" || FAILS=$((FAILS+1))
+done
 
 if [ "$FAILS" -gt 0 ]; then exit 1; fi
 echo "all cases passed"

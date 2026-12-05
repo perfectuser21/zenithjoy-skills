@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ci-poll.sh — CI 状态轮询真身，供 engine-pr-watchdog 复用。
 # 用法：scripts/ci-poll.sh <PR_NUMBER> <owner/repo> [DEV_MODE_FILE]
-# 退出码：0=已取得完整成功状态；10=明确失败；11=BEHIND；12=未知/不可判定。
+# 兼容调用保留既有退出码；watchdog 调用另传 mode、phase、expected head。
 # 依赖 gh、python3；只报状态，不执行 merge/rebase/fix。
 set -euo pipefail
 
@@ -9,13 +9,113 @@ PR_NUMBER="${1:?需要 PR 号}"
 REPO="${2:?需要 repo（格式：owner/repo）}"
 DEV_MODE_FILE="${3:-}"
 MANAGED_WORKSPACE="${POTETO_WORKSPACE_MANAGED:-}"
+WATCHDOG_MODE="${4:-}"
+WATCHDOG_PHASE="${5:-babysit}"
+EXPECTED_HEAD="${6:-}"
 CHECK_FIELDS=mergeStateStatus,statusCheckRollup
-if [[ "$REPO" == perfectuser21/zenithjoy-workspace && ( -f "$DEV_MODE_FILE" || "$MANAGED_WORKSPACE" == 1 ) ]]; then
-  CHECK_FIELDS+=,number,url,state,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,baseRefOid,autoMergeRequest
-fi
+IDENTITY_FIELDS=number,url,state,headRefName,headRefOid,baseRefName,baseRefOid
+WORKSPACE_SIGNATURE=0
+TOONFLOW_REPO=perfectuser21/zenithjoy-toonflow
 
 unknown() { echo "CI_UNKNOWN: $1" >&2; exit 12; }
 command -v python3 >/dev/null 2>&1 || unknown '缺少 JSON 解析器 python3'
+if [[ "$REPO" == perfectuser21/zenithjoy-workspace && ( -f "$DEV_MODE_FILE" || "$MANAGED_WORKSPACE" == 1 ) ]]; then
+  WORKSPACE_SIGNATURE=1
+  CHECK_FIELDS+=,$IDENTITY_FIELDS,isDraft,isCrossRepository,autoMergeRequest
+fi
+if [[ -n "$WATCHDOG_MODE" ]]; then
+  [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || unknown '需要明确仓库和 PR'
+  [[ "$WATCHDOG_MODE" =~ ^(drive|check|threads-only)$ && "$WATCHDOG_PHASE" =~ ^(babysit|terminal)$ ]] || unknown '观察模式或阶段未知'
+  if [[ "$WATCHDOG_MODE" == drive || -n "$EXPECTED_HEAD" ]]; then
+    [[ "$EXPECTED_HEAD" =~ ^[a-f0-9]{40}$ ]] || unknown '需要原候选完整 HEAD'
+  fi
+  [[ "$WATCHDOG_MODE/$WATCHDOG_PHASE" != threads-only/terminal ]] || unknown '终态阶段需要 drive 或 check 模式'
+  CHECK_FIELDS=$IDENTITY_FIELDS,mergeCommit
+  case "$WATCHDOG_MODE/$WATCHDOG_PHASE" in
+    drive/babysit|check/babysit)
+      CHECK_FIELDS+=,mergeStateStatus,statusCheckRollup,mergeable,reviewDecision,isDraft,isCrossRepository,autoMergeRequest ;;
+  esac
+fi
+
+read_scope() {
+  python3 -c '
+import json, re, sys
+
+try:
+    pr, repo, head = sys.argv[1:]
+    data = json.load(sys.stdin)
+    if (type(data["number"]) is not int or data["number"] != int(pr)
+            or data["url"] != f"https://github.com/{repo}/pull/{pr}"
+            or data["state"] not in ("OPEN", "MERGED", "CLOSED")
+            or not all(re.fullmatch(r"[a-f0-9]{40}", data[k]) for k in ("headRefOid", "baseRefOid"))
+            or not all(isinstance(data[k], str) and data[k].strip() for k in ("headRefName", "baseRefName"))
+            or (head and data["headRefOid"] != head)):
+        raise ValueError("PR 或原候选 SHA 不匹配")
+    commit = data["mergeCommit"]
+    if data["state"] == "MERGED":
+        if not isinstance(commit, dict) or not re.fullmatch(r"[a-f0-9]{40}", commit.get("oid", "")):
+            raise ValueError("合并提交缺失或无效")
+    elif commit is not None:
+        raise ValueError("开放或关闭状态与合并提交矛盾")
+    print(data["state"])
+except (ValueError, KeyError, TypeError):
+    sys.exit(12)
+' "$PR_NUMBER" "$REPO" "$EXPECTED_HEAD"
+}
+
+observe_review_threads() {
+  gh api graphql --paginate --slurp \
+    -f query='query($owner:String!,$name:String!,$pr:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){headRefOid reviewThreads(first:100,after:$endCursor){nodes{id isResolved} pageInfo{hasNextPage endCursor}}}}}' \
+    -f owner="${REPO%/*}" -f name="${REPO#*/}" -F pr="$PR_NUMBER" | python3 -c '
+import json, sys
+
+try:
+    head = sys.argv[1]
+    pages = json.load(sys.stdin)
+    unresolved = []
+    seen = set()
+    if not isinstance(pages, list) or not pages:
+        raise ValueError()
+    for index, page in enumerate(pages):
+        if page.get("errors"):
+            raise ValueError()
+        pr = page["data"]["repository"]["pullRequest"]
+        threads = pr["reviewThreads"]
+        if (pr["headRefOid"] != head or not isinstance(threads["nodes"], list)
+                or threads["pageInfo"]["hasNextPage"] is not (index < len(pages) - 1)):
+            raise ValueError()
+        for thread in threads["nodes"]:
+            thread_id = thread["id"]
+            if not isinstance(thread_id, str) or not thread_id or thread_id in seen:
+                raise ValueError()
+            seen.add(thread_id)
+            if type(thread["isResolved"]) is not bool:
+                raise ValueError()
+            if not thread["isResolved"]:
+                unresolved.append(thread_id)
+    print(json.dumps(unresolved))
+except (AttributeError, KeyError, TypeError, ValueError):
+    sys.exit(12)
+' "$1"
+}
+
+report_watchdog() {
+  printf '%s' "$SNAPSHOT" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+repo, outcome, threads = sys.argv[1:]
+record = {"status": outcome, "repo": repo, "pr": data["number"], "url": data["url"],
+          "branch": data["headRefName"], "head_sha": data["headRefOid"],
+          "base_branch": data["baseRefName"], "base_sha": data["baseRefOid"],
+          "unresolved_threads": json.loads(threads)}
+if outcome in ("BEHIND", "CONFLICT"):
+    record["next"] = "由原候选 owner 核对授权、基线漂移和受影响的调用方，再按需更新自己的分支"
+if outcome == "MERGED":
+    record["merge_sha"] = data["mergeCommit"]["oid"]
+print(json.dumps(record, ensure_ascii=False))
+' "$REPO" "$1" "${THREADS:-[]}"
+  exit "$2"
+}
 
 check_workspace_signature() {
   python3 -c '
@@ -101,6 +201,61 @@ while true; do
     --json "$CHECK_FIELDS" 2>/dev/null); then
     unknown '无法读取 PR 检查状态'
   fi
+  if [[ -n "$WATCHDOG_MODE" ]]; then
+    PR_STATE=$(printf '%s' "$SNAPSHOT" | read_scope) || unknown 'PR 状态或原候选身份不匹配'
+    if [[ "$PR_STATE" != OPEN ]]; then
+      report_watchdog "$PR_STATE" 0
+    fi
+    if [[ "$WATCHDOG_PHASE" == terminal ]]; then
+      if [[ "$WATCHDOG_MODE" == check ]]; then report_watchdog OPEN 14; fi
+      sleep 30
+      continue
+    fi
+    if [[ "$WATCHDOG_MODE" != threads-only ]]; then
+      MERGE_STATE=$(printf '%s' "$SNAPSHOT" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+m, s = d.get("mergeable"), d.get("mergeStateStatus")
+if m == "CONFLICTING" or s == "DIRTY":
+    print("CONFLICT")
+elif m != "MERGEABLE" or s not in {"BEHIND", "BLOCKED", "CLEAN", "DRAFT", "HAS_HOOKS", "UNSTABLE"}:
+    sys.exit(12)
+else:
+    print(s)
+') || unknown '合并风险未知'
+      case "$MERGE_STATE" in
+        CONFLICT|BEHIND) report_watchdog "$MERGE_STATE" 11 ;;
+      esac
+    fi
+    HEAD=$(printf '%s' "$SNAPSHOT" | python3 -c 'import json, sys; print(json.load(sys.stdin)["headRefOid"])')
+    THREADS=$(observe_review_threads "$HEAD") || unknown '审查线程或其候选 HEAD 无法读回'
+    if [[ "$WATCHDOG_MODE" == threads-only ]]; then
+      report_watchdog REVIEW_THREADS 14
+    fi
+    if [[ "$THREADS" != '[]' ]]; then
+      report_watchdog REVIEW_REQUIRED 14
+    fi
+    GATE=$(printf '%s' "$SNAPSHOT" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+if (type(d.get("isDraft")) is not bool or type(d.get("isCrossRepository")) is not bool
+        or "autoMergeRequest" not in d or "reviewDecision" not in d
+        or d["reviewDecision"] not in ("", None, "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED")):
+    sys.exit(12)
+if d["autoMergeRequest"] is not None:
+    print("RESERVED")
+elif d["isDraft"] or d["isCrossRepository"] or d["reviewDecision"] in ("CHANGES_REQUESTED", "REVIEW_REQUIRED"):
+    print("OWNER_APPROVAL")
+else:
+    print("CHECKS")
+') || unknown '草稿、审查或自动合并预约无法确认'
+    case "$GATE" in
+      RESERVED) unknown '原候选已有 GitHub 自动合并预约，需由授权 owner 核对' ;;
+      OWNER_APPROVAL) report_watchdog OWNER_APPROVAL 14 ;;
+    esac
+  fi
+  PRODUCT=other
+  if [[ "$REPO" == "$TOONFLOW_REPO" && -n "$WATCHDOG_MODE" ]]; then PRODUCT=toonflow; fi
   if ! STATE=$(printf '%s' "$SNAPSHOT" | python3 -c '
 import json, sys
 
@@ -113,6 +268,18 @@ def classify(data):
     checks = data.get("statusCheckRollup")
     if not isinstance(checks, list) or not checks:
         return "UNKNOWN"
+    if sys.argv[1] == "toonflow":
+        # GitHub 独立验签状态由受保护交付阶段发布。
+        checks = [item for item in checks if not isinstance(item, dict)
+                  or item.get("context") != "poteto/independent-e2e-v1"]
+        native = [item for item in checks if isinstance(item, dict)
+                  and item.get("__typename") == "CheckRun"
+                  and item.get("name") == "Toonflow PR regression"
+                  and item.get("workflowName") == "Server build"]
+        if len(native) != 1 or data.get("baseRefName") != "master":
+            return "UNKNOWN"
+        if native[0].get("conclusion") in {"NEUTRAL", "SKIPPED"}:
+            return "UNKNOWN"
     states = []
     for item in checks:
         if not isinstance(item, dict):
@@ -158,11 +325,11 @@ try:
     print(classify(json.load(sys.stdin)))
 except (ValueError, TypeError):
     print("UNKNOWN")
-'); then
+' "$PRODUCT"); then
     unknown '检查状态解析失败'
   fi
 
-  if [[ "$CHECK_FIELDS" != mergeStateStatus,statusCheckRollup ]]; then
+  if [[ "$WORKSPACE_SIGNATURE" == 1 ]]; then
     if ! SIGNATURE=$(printf '%s' "$SNAPSHOT" | check_workspace_signature); then
       unknown '无法读取 Workspace 独立签名'
     fi
@@ -170,11 +337,25 @@ except (ValueError, TypeError):
       LEGACY) ;;
       WAIT) STATE=WORKSPACE_PENDING ;;
       RESERVED) unknown 'Workspace 原候选已有 GitHub 自动合并预约，无法保证先验签再合并' ;;
-      *) if [[ "$SIGNATURE" =~ ^[a-f0-9]{40}$ ]]; then printf '%s\n' "$SIGNATURE"
+      *) if [[ "$SIGNATURE" =~ ^[a-f0-9]{40}$ ]]; then
+           if [[ -z "$WATCHDOG_MODE" ]]; then printf '%s\n' "$SIGNATURE"; fi
          else unknown 'Workspace 独立签名回执或原任务身份不匹配'; fi ;;
     esac
   fi
 
+  if [[ -n "$WATCHDOG_MODE" ]]; then
+    case "$STATE" in
+      FAILED) report_watchdog CI_FAILED 10 ;;
+      BEHIND) report_watchdog BEHIND 11 ;;
+      GREEN)
+        if [[ "$MERGE_STATE" == CLEAN || "$PRODUCT/$MERGE_STATE" == toonflow/BLOCKED ]]; then
+          report_watchdog MERGE_READY 13
+        fi
+        report_watchdog OWNER_APPROVAL 14 ;;
+      PENDING|WORKSPACE_PENDING)
+        if [[ "$WATCHDOG_MODE" == check ]]; then report_watchdog "$STATE" 14; fi ;;
+    esac
+  fi
   case "$STATE" in
     FAILED) echo 'CI_FAILED: 存在明确失败的 check' >&2; exit 10 ;;
     BEHIND) echo 'BEHIND: 分支落后 main' >&2; exit 11 ;;

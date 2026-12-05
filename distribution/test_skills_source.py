@@ -243,6 +243,7 @@ class DistributionTests(unittest.TestCase):
         self.assertFalse((restored.parent / "steps").exists())
         release = restored.parent.parent
         handoff_files = (
+            "engine-worktree/SKILL.md",
             "engine-ship/SKILL.md",
             "engine-ship/scripts/record-candidate.py",
             "engine-pr-watchdog/SKILL.md",
@@ -285,6 +286,7 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(business_lock.read_bytes(), locked)
         self.assertTrue((business / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
         self.assertFalse((release / "packages/workflows/skills").exists())
+        self.assertFalse((release / "engine-worktree").exists())
 
     def test_readonly_coding_profile_resolves_the_same_seven_paths_as_install(self):
         self.bootstrap_business_profile("coding")

@@ -16,7 +16,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.4.0'
+SKILL_VERSION = '17.4.1'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 CANDIDATE_DISPATCH = {
     'perfectuser21/zenithjoy-workspace': ('Workspace', 'poteto-workspace-candidate-ready-v1'),
