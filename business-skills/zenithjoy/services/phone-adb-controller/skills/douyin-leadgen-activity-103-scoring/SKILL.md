@@ -2,11 +2,11 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.4
+  version: 0.19.5
   primary_execution: agent-v1
     - codex-cli
   activity_ref: douyin_comment_scoring.scoring
-  activity_version: 2.10.4
+  activity_version: 2.10.5
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-103-scoring/references/maintenance-scopes.md
@@ -19,7 +19,7 @@ metadata:
 
 # 交出按公司原政策持久化的评论评分
 
-仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.4`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。若 `score_input` 或 `score_submit` 不可用，报告该宿主尚未接入。离线校验不等于实机验收。
+仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.5`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。若 `record_read` 或 `record_update` 不可用，报告该宿主尚未接入。离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -50,11 +50,13 @@ metadata:
 ## 操作
 
 1. 从冻结公司快照核政策与处理量；默认只消费公司合法待评分且其视频“评论已采”的队列。调用方提供 committed_partial_ids 时只读 1～50 条、source_run=null 及精确 ID→原 102 批次映射。用已提交的原生用户身份、同 VID 和正文原件、102 账号及双方政策匹配核准入。仅正式采样分支核 102 原 run、同源码、逐 VID 资格与采集通过及配额回执。维护任务明示时才读[历史接纳范围](references/maintenance-scopes.md)。
-2. 通过已授权的逐行输入工具取得原评论、原视频标题及转写、政策及 input_sha256，保持给定范围。每条评分只由本 Activity Agent 做一次，按该公司冻结规则使用原文；不相关和技术失败分别处理。保留真实 grade、audience_id、matched_rule、comment_signal、video_signal、exclusion_rule 与 reason；引用须能回到原文。材料不足记 blocked。
-3. 用无模型的受控提交保存相同输入摘要、真实评分及 policy_evidence；保持原动作与精确评论身份。独立读回同一评论、政策、原视频、原输入和已存评分。“不相关”保留 relevance、intent_grade=null 和实际理由，不自动造已排除行。回执未知先读原分数，不再次评分或重提。已存在有效评分不为补样重算。
+2. 通过 record_read 取得已确认的评论行和同一视频的标题、原转写；公司政策跟随本次 company_snapshot 的原回执。每条评分只由本 Activity Agent 做一次，按该公司冻结规则使用原文；不相关和技术失败分别处理。保留真实 grade、audience_id、matched_rule、comment_signal、video_signal、exclusion_rule 与 reason；引用须能回到原文。材料不足记 blocked。
+3. 用 record_update 保存一次真实评分和 policy_evidence；通用工具按本次原件绑定输入、公司政策和执行身份。独立读回同一评论、政策、原视频、原输入和已存评分。“不相关”保留 relevance、intent_grade=null 和实际理由，不自动造已排除行。回执未知先读原分数，不再次评分或重提。已存在有效评分不为补样重算。
 4. 按 scored/excluded/blocked、实际模型调用、处理来源和实际提交数交付。无合法评论须有真实查询原件。不创建 Lead 或触达订单，不等待整轮 102 完成。
 
-company_snapshot、score_input 读回冻结公司及当前行；score_submit 沿当前 schema 提交 input_sha256 和 score 对象。若 score_input 未交视频转写、原始规则或精确范围，保留阻塞，不按猜测评分。
+任务的 `scope.source_tasks` 按评论 ID 给出已验收的 102 任务，`scope.sources` 给出同一评论的原运行 ID。用 `record_read` 的一个 JSON 参数 `{"id":"真实评论ID"}` 读取结果。row 是持久评论，related 是同一视频的已持久标题与转写。材料为空、转写缺失或上游身份不匹配时保持未决；已有评分只读回。
+
+用 `record_update` 提交 `key`（仅 id）、`expected` 和 `changes`、`receipts`。expected 从同一 row 原样抄 harvest_batch、dedup_key、profile_url、douyin_id、comment_body、source_video、source_video_url、recipient_evidence、process_status、relevance、intent_grade、judgment_reason、judgment_config。changes 填 relevance、intent_grade、judgment_reason、judgment_config，对相关仅用 A/B/C，对不相关的 intent_grade 填 null。judgment_config 只提交 model_audit.policy_evidence，包括 audience_id、matched_rule、comment_signal、video_signal、exclusion_rule、reason。receipts.material 用本次成功读取的动作名，receipts.company 用本次公司快照动作名。独立 Checker 按原评论、原视频转写与冻结规则核引文和判断；保留更新及读回原件。
 
 ## 成功条件
 

@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.4
+  version: 0.19.5
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
-  activity_version: 3.10.4
+  activity_version: 3.10.5
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-103-mark-leads/references/maintenance-scopes.md
@@ -18,7 +18,7 @@ metadata:
 
 # 交出原生身份核实的线索与配送状态
 
-仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.10.4`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。若现有宿主仍硬性要求旧双审，报告实现尚未适配，不伪造字段绕过。离线校验不等于实机验收。
+仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.10.5`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。若现有宿主仍硬性要求旧双审，报告实现尚未适配，不伪造字段绕过。离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -46,10 +46,11 @@ metadata:
 
 1. 只读同公司已完成唯一评分、原文证据齐全且状态可分拣的原评论。原状态已排除的行即便有历史 A 分也不入线索。保持同一轮评分输入的普通队列、正式采样或精确 committed_partial_ids 作用域和 ID→批次映射；维护任务才可用[历史接纳范围](references/maintenance-scopes.md)。
 2. 对照原视频、原评论、稳定原生抖音号、主页/返回评论证据、原评分所属公司政策及资格依据，取得 passed/excluded/unknown。按冻结公司政策复用评分决定保留或排除，不由新模型再评、升降等级或猜身份。unknown 不向下游放行。
-3. 用已授权的原子标记事务在 line 级去重，保持评论关联、Lead 与原 outbox 一致。读回原评论、Lead、资格、outbox 和动作身份。外部配送只用该公司已授予的原 outbox 通道；先持久化 attempted，读回同一外部 record_id 和完整字段才报 confirmed。外部工具缺失交已持久结果和缺口；丢回执沿原标记读回，不重复创建。
-4. 只有当前公司版本、资格 passed 且配送 confirmed 的原单满足 104 的业务输入条件。资格、PG 创建、外部配送、发送授权分别报告。零合格可如实交付；本活动不操作手机、不发送消息。
-
-lead_mark 提交同一原评论的标记事务；只有冻结授权提供 lead_dispatch 时才尝试已有 outbox 的配送。两者沿同一任务和评论范围，独立核真实外部单号，回执未知不重复创建。
+3. 用 `record_read` 读取 `{"store":"comment","id":"本轮评论ID"}`。核同一已验收来源、当前运行的评分与未分拣状态。无关评论只提交 `record_update` 的 comment 存储，将本次处理收尾；资格不明确则保留待确认。
+4. 对独立确认合格、相关的同一行，用 `record_insert` 的 lead 存储登记线索。参数为 store=lead、nickname、douyin_id、profile_url、comment_body、source_video、ai_judgment_reason。使用实际返回的 Lead ID；复用既有行须核同公司的完整抖音号，昵称相撞或未知身份就停止。
+5. 用 `record_insert` 的 outbox 存储准备本评论唯一配送单。参数为 store=outbox、lead_id、payload；payload 放本次真实 target_douyin_id、nickname、profile_url、comment_body、source_video、source_video_url 及可见的地区/时间。工具由原评论核正文、主页、ID 和原视频，由原线索核抖音号，并写入公司、任务与原单范围。
+6. 用 `outbox_fields` 读取获授权的外部列类型；用 `outbox_deliver` 传一个 JSON 字符串，外层只含 fields。补齐适用的标记说明、原采集时间及来源视频字段；正文、收件人身份、原链接、默认状态和唯一标记按已登记原单由工具绑定。确认外部原单后才把评论收尾。protected 原样报告既有记录；unknown 保持已尝试状态，下一次只按原标记读回。该活动不操作手机或发私信。
+7. 收尾用 `record_update`。无关评论用 store=comment；相关评论用 store=finalize。key 只填 id，changes 是空对象。expected 逐字填原读回的 harvest_batch、dedup_key、douyin_id、profile_url、comment_body、source_video_url、recipient_evidence、relevance、judgment_config、process_status。保留评论、线索、配送意图、外部读回和最终更新的原回执。只有已确认且独立验收的外部原单才交给 104。
 
 ## 成功条件
 

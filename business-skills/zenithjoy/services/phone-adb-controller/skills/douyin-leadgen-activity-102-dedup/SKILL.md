@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验101来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.12
+  version: 0.8.14
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
-  activity_version: 3.3.8
+  activity_version: 3.3.9
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出本轮可处理的视频集合
 
-仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.8`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
+仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.9`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
 
 ## 合同、执行提案与独立验收
 
@@ -32,7 +32,9 @@ metadata:
 
 ## 现场执行
 
-读取本任务冻结的 `business.observation_mode`。默认 `tree_first`，默认读取当前控件树，按本轮节点的文本、角色和边界定位。指定 `vision_only` 时不调用控件树，纯视觉模式直接观察当前原截图；树为空、过期或节点含糊时也可改用截图。图片必须实际可见，只有路径、摘要或文字描述时不能据此点击。截图可用于普通导航；持久化身份或指标时逐项满足冻结合同的原件要求。若纯视觉模式缺合同要求的其他证明，保留已取得的图像并报告缺口，不偷偷读取树。动作后再看新页面，页面或目标身份不清时停止。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
+判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
+
+记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
 
 ## 输入与交付
 
@@ -47,7 +49,7 @@ metadata:
 3. 若 101 原件已能核验该 VID 的原生作者抖音号，直接复用；否则沿原视频链接核对实际 VID，从这条视频的作者入口进入主页，读取明确标作「抖音号」的完整字段，保存详情、导航、主页证据。按本公司启用并已验证的 douyin_id 精确排除自家号。昵称、评论者、未映射的 sec_uid 不能用于该比较。身份不足保留 unknown，不认领。
 4. 只用本轮获准的原子认领工具提交已核可认领的精确 VID；普通队列沿原事务规则，只有冻结输入明确提供受信的上游描述才走对应来源分支。不发空认领，不竞争旁单。按写回行核本轮 owner、line、批次、同 VID 租约；使用事务返回的原已采 comment_count，包括真实 0。认领回复未知只读原行。逐 VID 交 received/eligible/claimed/skipped 和理由，保留来源及 owner 到期依据，空集合附筛选事实。
 
-video_read 沿本任务冻结范围读持久行，video_claim 原子认领。冻结 API 若只授予这两项，原生身份必须已在上游证据中可核，否则报告缺原件并保持未认领。
+使用获授的 `record_read`，唯一参数为含 `video_id` 的 JSON 字符串。它核本轮授权对象、已验收来源、持久行和租户；来源不足时保持未认领。确认符合本 Skill 的原生作者与业务条件后，通过 `record_update` 认领。参数含 `key`（仅 video_id）、`expected`（逐字抄本次读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）、`changes`（空对象）。工具从本轮身份设置租约持有人。只有更新回执 `updated=true` 且行指向本 run 才交 claimed；否则读回现状，不认领别人的租约。保留 read、update 回执，并使用同一行的实际 comment_count 和 updated_at。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 复用合格的上游 VID/原生作者身份原件；需要补证时分别读原图中完整 douyin_id 或 comment_count_raw。截图中的昵称、封面或计数不能单独建立视频与作者关系。无可独立验证的来源及关联时继续保持未认领。
 
