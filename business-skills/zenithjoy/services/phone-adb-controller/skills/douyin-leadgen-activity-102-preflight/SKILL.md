@@ -52,6 +52,8 @@ metadata:
 
 使用 phone_preflight 前核冻结 serial 和本轮 owner，不把手机网关原路径拼为本地附件。资源取得遵守先中央租约、后本地锁、再受管原生检查。保存本地与中央取得回执、中央租约版本和独立状态读回。按当前 delivery.report 交 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire` 的原件。
 
+若有 `resource_identity_ref`，据其核对本任务冻结的公司、账号、设备和 owner 作用域。它只给出预期绑定；当前账号、设备状态和锁须用本轮独立原件读回。
+
 ## 成功条件
 
 设备实际在线、通话空闲、公司绑定唯一有效、实际原生账号匹配、本人资源授权读回成立、后续操作与清理责任明确。这里只交预检上下文，不搜索、不领视频、不录音、不采评论、不改设备台账镜像状态。
