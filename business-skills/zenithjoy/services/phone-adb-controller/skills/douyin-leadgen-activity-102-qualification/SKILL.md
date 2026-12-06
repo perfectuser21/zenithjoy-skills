@@ -64,7 +64,7 @@ metadata:
 
 单次 `qualification_commit` 同时交顶层现场 frame_action 与 `coverage`。顶层引用录制期间从手机取得的原截图；coverage 包含依次标记 A、B、C、D、E 的五个对象，每项只用 `label, frame_action, observation_action` 关联本轮覆盖证据。对有画面的视频录制，先读真实 recording 帧数及时间索引，再用 `phone_record_frame` 的三个参数「同轮 start 动作名、stop 动作名、从 0 起实际帧号」取得各帧。逐帧用独立 `visual_observe` 读 playback_elapsed、playback_total、playback_state，B～D 中 1～3 张还读取 frame_observation。单帧动作名与对应观察动作名必须属于这一次录像，不等于顶层现场截图。SDK31 若没有录像画面，只有具备可信时基的同步现场图且当前验核工具支持该形式才可证明覆盖；否则交 unknown，不从总时长或 ASR 伪造完整周期。
 
-动态 101 任务交接可只冻结 VID、全片许可、捕获和 ASR 的上限及各一次额度。此时不要求填预计视频秒数，也不以调用时长上限替作片长。用本人对同一 VID 的实录及五帧 A–E 内原生可见的 `playback_total`、实际完整播放周期、WAV 时长与 ASR 回执相互核对。历史任务若冻结了 `qualification_coverage_seconds`，还须核对该值和真实资料。时码不可见、同片身份或全程未获证实，或超过本单捕获及 ASR 额度，保持未验证。
+动态 101 任务交接可只冻结 VID、全片许可、捕获和 ASR 的上限及各一次额度。此时不要求填预计视频秒数，也不以调用时长上限替作片长。用本人对同一 VID 的实录及五帧 A–E 内原生可见的 `playback_total`、实际完整播放周期、WAV 时长与 ASR 回执相互核对。历史任务可仅在 `scope.qualification_input.coverage.source_duration_display_seconds` 冻结来源时长，也可在顶层 `qualification_coverage_seconds` 给出。对照所有已冻结的秒数与真实资料；两处同时给出须相等。`capture_max_seconds` 仅为捕获上限。时码不可见、同片身份或全程未获证实，或超过本单捕获及 ASR 额度，保持未验证。
 
 ## 成功条件
 

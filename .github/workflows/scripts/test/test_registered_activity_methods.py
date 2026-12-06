@@ -44,7 +44,7 @@ class RegisteredActivityMethods(unittest.TestCase):
 
     def test_visual_comment_and_outreach_use_registered_evidence(self):
         fields = {
-            "102-qualification": ("playback_total", "qualification_coverage_seconds", "完整播放周期", "时码不可见"),
+            "102-qualification": ("playback_total", "qualification_coverage_seconds", "scope.qualification_input.coverage.source_duration_display_seconds", "capture_max_seconds", "完整播放周期", "时码不可见"),
             "102-dedup": ("business.producer_key", "scope.upstream", "UUID"),
             "102-collection": ("comment_row_bounds", "personal_profile", "row_point", "comment_avatar_bounds", "observations"),
             "104-preflight": ("dm_self_tab_bounds", "image_action", "visual_observe", "phone_open_self"),
