@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.7.4
+  version: 0.7.5
   activity_ref: douyin_lead_outreach.cleanup
   activity_version: 3.5.4
   validation: awaiting-real-run
@@ -30,7 +30,9 @@ metadata:
 
 ## 现场执行
 
-读取本任务冻结的 `business.observation_mode`。默认 `tree_first`，默认读取当前控件树，按本轮节点的文本、角色和边界定位。指定 `vision_only` 时不调用控件树，纯视觉模式直接观察当前原截图；树为空、过期或节点含糊时也可改用截图。图片必须实际可见，只有路径、摘要或文字描述时不能据此点击。截图可用于普通导航；持久化身份或指标时逐项满足冻结合同的原件要求。若纯视觉模式缺合同要求的其他证明，保留已取得的图像并报告缺口，不偷偷读取树。动作后再看新页面，页面或目标身份不清时停止。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
+判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
+
+记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
 
 ## 输入与交付
 

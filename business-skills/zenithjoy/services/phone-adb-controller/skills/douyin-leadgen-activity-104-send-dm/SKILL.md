@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.6
+  version: 1.4.7
   activity_ref: douyin_lead_outreach.send_dm
   activity_version: 6.1.6
   validation: awaiting-real-run
@@ -30,7 +30,9 @@ metadata:
 
 ## 现场执行
 
-按本轮 `business.observation_mode` 核对设备和会话。默认 `tree_first` 优先只读控件树；`vision_only` 时不调用控件树，直接观察实际可见的原截图。纯视觉时须看清目标及状态，路径或摘要不能作为看图证据。实际发送遵守下述唯一动作协议。
+判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
+
+记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。实际发送按本 Activity 的单次发送协议执行。
 
 ## 输入与交付
 

@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.8
+  version: 0.13.9
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.6
@@ -32,7 +32,9 @@ metadata:
 
 ## 现场执行
 
-读取本任务冻结的 `business.observation_mode`。默认 `tree_first`，默认读取当前控件树，按本轮节点的文本、角色和边界定位。指定 `vision_only` 时不调用控件树，纯视觉模式直接观察当前原截图；树为空、过期或节点含糊时也可改用截图。图片必须实际可见，只有路径、摘要或文字描述时不能据此点击。截图可用于普通导航；持久化身份或指标时逐项满足冻结合同的原件要求。若纯视觉模式缺合同要求的其他证明，保留已取得的图像并报告缺口，不偷偷读取树。动作后再看新页面，页面或目标身份不清时停止。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
+判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
+
+记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
 
 ## 输入与交付
 
@@ -55,17 +57,17 @@ metadata:
 
 按本轮冻结的 delivery.report 保留 video_page_screenshot、cards_screenshot，要求 XML 时保留实际 video_page_xml、cards_xml。两种观察方式均以同一关键词、已选页签和同一首屏为依据。每行原始指标保留 company_binding、source_commit、evidence_id、comment_tier、observed_at 和 digest。持久 inserted 只用原写入回执；judgment_status 属于资格，与本次新增独立。保留写前后原件和取链/详情动作名，不能事后补写前状态。
 
-video_commit 只引用本轮真实详情及链接动作原件；title、keyword 须与原始任务及现场一致。视频 ID、规范链接、点赞/评论指标只以原件和独立读回为准。
+在同一次详情页面取得真实标题、作者、点赞与评论显示值。短链用 `link_resolve` 的一个字符串参数解析，参数取同次粘贴回读中的实际 HTTPS 链接。只接受明确的作品链接，Agent 从已确认的跳转路径读取 VID；图文或身份不明单独记账。同轮证据保留详情、打开分享、复制、粘贴前空输入框、粘贴后实际链接和解析回执。链接本身已经是规范长链时保留粘贴回读原件。记录页面指标的原文及等值数值；明确 0 评论时排除，缺失或无法精确换算时保留 null。分档为 zero、1_100、101_500、over_500 或 unknown。
 
-`video_commit` 的 args 为含一个 JSON 字符串的数组，对象只含 `title, keyword, link`。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。 视频 ID 和指标从原件核出，不能用提案自报值写库。
+`record_read` 的一个 JSON 字符串参数为 `{"video_id":"本轮已核VID"}`。返回对象是持久行，返回 null 表示该范围内无行。新行用 `record_insert`，参数为 `{"record":{"video_id":"…","video_url":"…","title":"…","discovery_metrics":{…}},"evidence":{"action":"详情原件动作名","format":"xml或png"}}`。discovery_metrics 填同一详情的 version、video_id、video_url、evidence_id、likes、comment_total 和 comment_tier；run、来源、公司、证据摘要由工具从当前执行与原件生成。record_read 回执分别作为写前和写后证据。
 
-纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。
+重复记录先检查当前 process_status。其他运行正在处理或来源时间较新时保留原状态。允许更新时用 `record_update`，以 `key` 指定同一 VID，`expected` 逐字填写前读回的 discovery_metrics、harvest_batch、process_status、comment_count、judgment_status，`changes` 仅放已核的 video_url 和新的 discovery_metrics，`evidence` 仍引用本次详情原件。updated=false 表示前置条件未满足，读回现状后交未决。保留写前、写入、写后真实回执，禁止在未知结果时重新写。每条写后行交实际字段值，author 单独用同 VID 原件核实。
 
-纯视觉取链时，每个链接证明对象在原八个动作外增加第九个键 `observations`，值是「本轮手机截图动作名 → 针对该图的 visual_observe 动作名」的映射。对首次粘贴留下的 before 图、复制后确认空输入框的 field 图、最终粘贴的 result 图分别取 search_value；空框须明确为 EMPTY_FIELD。detail 图取 share_bounds，panel 图取 copy_bounds。若需点安全搜索框，用动作前的新截图取 search_bounds。只使用各自原图的像素边界，份数、顺序或前后剪贴板结果不足以证明本次复制时交未决。 发现视频时在同一 detail 图同时取 title、likes_raw 和 comment_count_raw，保留实际原文和缺失项。把含 observations 的 link 放入本次 video_commit 参数。
+控件树缺少本步字段时，用当步原图和 `visual_observe` 对指定可见字段独立取证。原图与该次观测分别归档；同一详情原件按格式交 `share_xml` 或 `share_screenshot`。视觉无法看清身份或确认粘贴值时，把该条记为未决。
 
 ## 成功条件
 
-本轮真实视频身份、原生筛选、指标与来源均有原件，实际持久行和专用指标独立读回通过，计数/停止原因可回算。只交发现结果；不录音、不判断视频业务资格、不采评论、不调用103，也不释放共享设备资源。
+本轮真实视频身份、原生筛选、指标与来源均有原件，实际持久行和页面指标独立读回通过，计数/停止原因可回算。只交发现结果；不录音、不判断视频业务资格、不采评论、不调用103，也不释放共享设备资源。
 
 ## 副作用
 
