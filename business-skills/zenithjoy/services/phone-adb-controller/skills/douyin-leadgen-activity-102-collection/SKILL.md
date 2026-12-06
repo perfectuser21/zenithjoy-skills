@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.12
+  version: 0.10.13
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.10
@@ -49,16 +49,13 @@ metadata:
 3. 精确平台评论 ID 优先；缺 ID 时只用冻结合同允许的近似键并说明局限。以逐行主页证据、VID、原文、账号、公司及来源通过已授予的原子提交保存；读回真实 PG ID、UID、内容、VID、原批次。持久状态未知先读原动作，不能换批重交。历史命中须有同视频/正文/身份实证，组织或缺身份按公司原政策分别处理，不当新增。
 4. 样本上限、真实页尾、停滞和超时分别记录。显式 committed_partial_ids 仅交调用方指定的 1～50 条及精确原批次映射，并保持 source_run=null；正式采样保留同批次资格与采集原件。保留原视频处理状态，不代 103 评分或发单。
 
-comment_commit 只引用本轮评论面板、该人原生主页链接、同一视频真实链接及返回原评论的原件。动作名来自工具回执，完整正文和昵称必须能逐项对照；不能自行声明稳定 UID/URL 或复制另一人的证据。
+先从 qualification 的已验收交付核同一 `Video` 与资格，用 `record_read` 按冻结 VID 核实际租约、已入库 matched 和同本轮资格，再在当前设备核画面连续性。使用本轮原始评论面板、用户原生主页、复制后重新打开同一主页、返回同一条评论这四份原件。按实际观察用控件树或 PNG，记录真实动作名和格式。树无法确认单一作者或正文时，在当前原图读相同行与完整身份。
 
-先读取上一个 qualification Activity 交付的同一 `Video` 与资格原件，再在当前设备核画面、有效租约及连续性。若上游缺少可读的资格或视频身份，记录具体缺口。
+核主页完整抖音号、个人主页类型及昵称；匹配公司已启用抖音账号时排除，不能用昵称去猜抖音号。用该行头像进入主页、读取分享链接、回到同一条评论并逐字核对正文。纯视觉回到该行时重新读取昵称、正文和 comment_author；归属必须为 commenter。有多行时，独立看图按可见行锚核对。同一主页的原生回读通过后才提交，未确认的链接或昵称相似不能当同一身份。
 
-`comment_commit` 单个 JSON 参数包含 `panel_action, profile_action, profile_link, reopen_action, reopened_profile_action, returned_action, video_link, nickname, body`。tree_first 用当前实际树原件；`phone_open_pasted_profile` 的 args 为 `[profile_link.result]`，随后读取新树核账号。同一链接组内的 `before,detail,share,panel,copy,field,paste,result` 分别引用基线、详情、打开分享、分享面板、复制、受控输入框、粘贴及其结果的真实动作名。
+用 `record_insert` 提交一个 JSON 字符串，外层仅含 `record` 和 `artifacts`。record 填 source_video（当前持久行的视频标题）、comment_body、nickname、douyin_id、profile_url、account_type、comment_time、profile_ip、region、recipient_evidence。未知可选字段填 null；recipient_evidence 只填写本次身份判断和真实原件之间的关联说明。租户、视频来源、批次、正文摘要和旧款去重键由工具按冻结定义绑定。artifacts 提供 profile、panel、returned、reopened 四个对象，各含 action（本轮原件动作名）、format（xml 或 png）。
 
-vision_only 全程使用新鲜 PNG。顶层另传 `observations`，映射每个截图动作名到其独立 `visual_observe` 动作名。每个 `profile_link`、`video_link` 各有自己的 `observations`。在新图定位评论入口 `comments_bounds`，滚动位置用 `comment_scroll_bounds`；选择评论和回到该评论时分别读 `nickname,body,comment_author,comment_row_bounds,comment_avatar_bounds`。归属须为 commenter。存在多行时可给独立读图工具行内像素 `row_point:[x,y]`。只点本行头像。地区与时间只有可见才交 `comment_region,comment_time`。
-
-在原生资料页独立核 `profile_nickname,personal_profile,douyin_id,profile_more_bounds`；`personal_profile` 必须为 personal，资料 IP 可按 `profile_ip` 原样保留。在名片菜单核该人的 `profile_share_bounds,profile_nickname,douyin_id`，分享面板核 `copy_bounds`，用 `search_value` 读回受控输入框的唯一官方链接。用 `phone_open_pasted_profile` 传 `[profile_link.result,profile_link.observations[profile_link.result]]`，打开刚粘贴的真实链接。以新截图再次核相同完整账号、昵称和个人主页，记 `reopen_action,reopened_profile_action`。原路返回核同一行，再回原视频核真实 VID。两种链接组可复用 `profile_link.result` 为 `video_link.before`。提交后读回实际评论 ID 及原公司签署的图像证据，向 103 交付 `committed_partial_ids` 和原采集 run。103 从原公司运行快照验签、核原件，无需操作手机。无法核任何强制原件时该行保持未决。
-
+原写入回执中的 row 提供真实评论 ID、批次与原始证据引用。只有本轮新增、字段与当前所选评论一致，才计入提交。去重命中保留原行并记历史；缺转入资格、超过配额或原件不足时按实际缺项交付。向 103 交付独立验收的 ID 与原采集任务、运行身份。103 按同一冻结来源验证身份和业务行。
 
 ## 成功条件
 
@@ -72,7 +69,7 @@ vision_only 全程使用新鲜 PNG。顶层另传 `observations`，映射每个�
 
 业务交付的一级键为`outputs.Comment`（数组）、`outputs.Video`（数组）。只交已核实的字段。
 
-交接时以实际 PG 评论 ID 和公司、批次对住本轮 `comment_commit` 读回。独立 Checker 在同一评论行核 `comment_body` 和 `source_video_url`，再从该行受信、可验证的 `recipient_evidence` 核实真实身份及评论来自哪条视频。使用该活动已封存的原生树或签署的图片来源交叉核对。评论操作的入参 `body` 是现场选择的文本；它不能代替持久化的 `comment_body`。字段缺失、原件或归属不匹配时，该条保留未核实，再交付已证实的部分。
+交接时以实际 PG 评论 ID 和公司、批次对住本轮 `record_insert` 写入和读回。独立 Checker 在同一评论行核 `comment_body` 和 `source_video_url`，再从该行受信、可验证的 `recipient_evidence` 核实真实身份及评论来自哪条视频。使用该活动已封存的原生树或原始截图交叉核对。评论操作所见的正文 是现场选择的文本；它不能代替持久化的 `comment_body`。字段缺失、原件或归属不匹配时，该条保留未核实，再交付已证实的部分。
 
 `evidence` 按本次合同的作用域和证据角色分组。每个叶值仅填写本 Activity 实际取得、可归档的相对文件路径。已确认终态宿主回执用输入的 `host_receipt_dir`、斜杠、真实动作名和 `.json` 形成该路径；业务读回取原文件的 `/response/output/result`。动作名、账号、正文、错误说明、哈希及 JSON 指针都不能独立作为凭证路径。
 
