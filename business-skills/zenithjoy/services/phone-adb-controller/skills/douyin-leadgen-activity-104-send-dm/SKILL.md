@@ -5,7 +5,7 @@ metadata:
   primary_execution: agent-v1
   version: 1.4.8
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.1.6
+  activity_version: 6.1.7
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出一次可核验的批准私信发送结果
 
-仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.6`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.7`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 

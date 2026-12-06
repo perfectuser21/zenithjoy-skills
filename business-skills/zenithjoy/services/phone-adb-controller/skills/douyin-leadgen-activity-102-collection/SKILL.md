@@ -5,7 +5,7 @@ metadata:
   version: 0.10.13
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
-  activity_version: 2.8.10
+  activity_version: 2.8.11
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出持久化且身份可验证的评论
 
-仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.10`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
+仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.11`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 

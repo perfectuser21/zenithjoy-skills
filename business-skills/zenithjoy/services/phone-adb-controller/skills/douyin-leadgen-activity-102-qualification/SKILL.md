@@ -6,7 +6,7 @@ metadata:
   primary_execution: agent-v1
     - codex-cli
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.5
+  activity_version: 3.6.6
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-102-qualification/references/sdk31-capture.md

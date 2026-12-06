@@ -6,7 +6,7 @@ metadata:
   primary_execution: agent-v1
     - codex-cli
   activity_ref: douyin_comment_scoring.scoring
-  activity_version: 2.10.4
+  activity_version: 2.10.5
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-103-scoring/references/maintenance-scopes.md
@@ -19,7 +19,7 @@ metadata:
 
 # 交出按公司原政策持久化的评论评分
 
-仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.4`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。若 `record_read` 或 `record_update` 不可用，报告该宿主尚未接入。离线校验不等于实机验收。
+仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.5`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。若 `record_read` 或 `record_update` 不可用，报告该宿主尚未接入。离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 

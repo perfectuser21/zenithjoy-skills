@@ -3,7 +3,7 @@ name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
   change_summary: "0.9.3: 说明104对原订单两种评分存档的读回"
-  version: 0.9.9
+  version: 0.9.10
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json

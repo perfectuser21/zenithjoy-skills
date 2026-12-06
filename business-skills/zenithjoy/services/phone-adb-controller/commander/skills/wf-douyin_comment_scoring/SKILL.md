@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.20.4
+version: 0.20.5
 changelog:
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.15.0: 同步official-child-v1精确内部宿主兼容；原授权和验收边界不变"
