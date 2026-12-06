@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.2
+  version: 0.12.3
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.7
@@ -53,6 +53,8 @@ metadata:
 使用 phone_preflight 前核冻结 serial 和本轮 owner，不把手机网关原路径拼为本地附件。资源取得遵守先中央租约、后本地锁、再受管原生检查。保存本地与中央取得回执、中央租约版本和独立状态读回。按当前 delivery.report 交 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire` 的原件。
 
 若有 `resource_identity_ref`，据其核对本任务冻结的公司、账号、设备和 owner 作用域。它只给出预期绑定；当前账号、设备状态和锁须用本轮独立原件读回。
+
+纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 本人原生主页须能辨认账号标签，按冻结合同观察完整 douyin_id、nickname。沿本人入口导航和相同设备的前后台原件证明归属；静态冻结账号不能证明本机登录。
 
 ## 成功条件
 

@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.3
+  version: 1.4.4
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.3
   validation: awaiting-real-run
@@ -53,6 +53,8 @@ metadata:
 3. 保留公司、账号、授权、现行可用额度、资源状态和清理责任。预检不认领、不准备、不发送订单。
 
 若有 `resource_identity_ref`，据其核对本任务冻结的公司、账号、设备和 owner 作用域。它只给出预期绑定；当前账号、设备状态和锁须用本轮独立原件读回。 核对账号后保留当前本人主页交给发送 Activity。open_target 会从此页只读复核发件号，再打开原单链接。
+
+当发送者本人主页尚未打开时，只可用本 Activity 授予的 `phone_open_self` 导航。args 仅含刚返回的同一 Activity `phone_tree` 动作名。工具在设备锁内重读当前树，仅允许唯一原生底部「我」入口；缺少该节点不触机，不传视觉坐标或改用通用点击。成功后读新树核本人的完整抖音号并保持此页。vision_only 若已在可核本人页，可以用真实原图及获准的独立观察核可见字段；若需本工具且缺少所需树证，则阻塞并说明，不暗中获取树。
 
 ## 成功条件
 

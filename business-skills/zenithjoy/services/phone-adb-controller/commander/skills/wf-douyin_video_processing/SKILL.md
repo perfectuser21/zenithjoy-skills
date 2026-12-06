@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.35
+version: 0.12.36
 changelog:
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.12.19: 同步采集入口的视频身份交接版本"
