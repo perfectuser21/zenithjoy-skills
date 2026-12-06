@@ -50,7 +50,14 @@ metadata:
 3. 从订单提供的身份和导航原件确认原生目标。发送前必须由受控持久状态机原子确认同订单、同账号、同正文摘要与唯一 action 的 prepared、独占执行权和唯一发送额度。必须由能消费该持久 action 的受控发送能力执行一次；通用坐标点击或文本输入不能承担发送动作。任一必需能力缺失时报告具体缺口，零发送。
 4. 保存同一目标会话发送前后原件。核准确正文、新气泡增量、发送账号和平台提示；区分 sent、restricted、rate_limited、unknown。退出、超时或写回缺失时按原订单和会话读回，不换 action、不重复点击。发出、送达、已读分别按原件交付。
 
-按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 order_send 接受并消费相同 prepared 动作时才允许单次发送。工具回执未知保留原订单保护。
+按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 outward_send_once 接受并消费相同 prepared 动作时才允许单次发送。工具回执未知保留原订单保护。
+
+受控手机能力名为 `outward_send_once`。先调用 order_read，再在合法原单取得 order_claim、order_prepare。二者成功后，按当前 phase 选择受控动作，观察手机时用单独命名的 phone_tree 或 phone_screenshot。受控动作只返回阶段或终态原件摘要。
+
+- `observe`、`open_target` 使用空 args。对同一原单的 open_target 导航完毕后，观察原生页面。
+- `open_native`、`open_menu`、`enter_chat`、`type_message` 的 args 各含一个 JSON 字符串，对象只含 `bounds`。使用当前对应原生节点的完整边界，按可见页面选下一步；正文由宿主从 prepared 原件读取。
+- `send_once` 的单个 JSON 参数只含 `avatar_bounds, send_bounds`。用当前会话的对方头像和发送按钮的精确边界。宿主从该头像独立核目标抖音号，返回会话复核正文并消费本单发送额度，才可能真正点击。不能改传目标、话术或自行指定的文件路径。
+- 若实屏不能给出可由当前原生节点独立匹配的精确边界，或 vision_only 所需身份证据不足，阻塞并保留 prepared。不能估坐标发送或为取得边界改读控件树。未知发送结果只读同动作原件；由独立 Checker 取 outward_send_evidence。
 
 ## 成功条件
 

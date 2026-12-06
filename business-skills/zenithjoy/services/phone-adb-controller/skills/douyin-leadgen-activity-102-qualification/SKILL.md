@@ -56,6 +56,8 @@ metadata:
 
 提交时引用本轮原生视频链接、音频、转写和画面的成功动作名。qualification_commit 若未在本部署提供或缺必要原件，应保留 unknown。截图、输入文件名及 Agent 自述不能代替实际音源和转写。
 
+语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。`qualification_commit` 的单个 JSON 参数只含 `audio_action, transcript_action, video_before, video_after, frame_action, verdict, reason, quote, policy_quote`。转写和画面引用同片成功动作，判断和引文由本 Activity Agent 提供；video_before、video_after 分别证明录制前后视频身份。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
+
 ## 成功条件
 
 本次所有目标VID都有可验证的真实资格结果。保留逐VID的真实判断、持久读回和原始证据。如果所有已认领目标均由原政策真实判为 rejected，提交完整执行提案并注明「无合格视频」，由独立 Checker 验完所有条款后给出 empty，流程进 cleanup。只为独立验收通过的 matched 视频提供采集资格。存在捕获、ASR、身份或工具未知则相应VID为unknown并交partial/blocked，不能按无合格视频收尾。不打开评论采集、不评分、不替后续活动报完成。

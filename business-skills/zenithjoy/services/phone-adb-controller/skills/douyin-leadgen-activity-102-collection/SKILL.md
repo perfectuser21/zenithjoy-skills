@@ -49,6 +49,8 @@ metadata:
 
 comment_commit 只引用本轮评论面板、该人原生主页链接、同一视频真实链接及返回原评论的原件。动作名来自工具回执，完整正文和昵称必须能逐项对照；不能自行声明稳定 UID/URL 或复制另一人的证据。
 
+`comment_commit` 的单个 JSON 参数只含 `panel_action, profile_action, profile_link, returned_action, video_link, nickname, body`。profile_link 与 video_link 分开取证；前者 detail 为该评论者原生主页，share 为该主页分享名片。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
+
 ## 成功条件
 
 当前采样/范围目标满足，完整身份和本轮资格/来源逐条可核，实际PG行与本次所选交接模式的读回一致。未达配额或缺身份/交接为partial/blocked；真实0评论按正式替代证据单列，不冒采到0条就达成5条配额。
