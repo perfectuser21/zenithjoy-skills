@@ -18,6 +18,24 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
         return data.decode()
 
+    def method(self, suffix):
+        return self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md")
+
+    def test_visual_proofs_belong_to_their_original_screenshot(self):
+        for suffix in ("101-collect-videos", "102-qualification"):
+            with self.subTest(suffix=suffix):
+                method = self.method(suffix)
+                for token in ("visual_observe", "image_action", "observations", "share_bounds",
+                              "copy_bounds", "search_value", "EMPTY_FIELD", "search_bounds"):
+                    self.assertIn(token, method)
+        for token in ("likes_raw", "comment_count_raw"):
+            self.assertIn(token, self.method("101-collect-videos"))
+
+    def test_outreach_preflight_only_opens_the_bound_self_tab(self):
+        method = self.method("104-preflight")
+        for token in ("phone_open_self", "phone_tree", "vision_only", "本人主页"):
+            self.assertIn(token, method)
+
     def test_workflows_resolve_independent_agent_methods(self):
         seen = {}
         count = 0

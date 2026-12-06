@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.5
+  version: 0.9.6
   primary_execution: agent-v1
     - codex-cli
   activity_ref: douyin_video_processing.qualification
@@ -57,6 +57,10 @@ metadata:
 提交时引用本轮原生视频链接、音频、转写和画面的成功动作名。qualification_commit 若未在本部署提供或缺必要原件，应保留 unknown。截图、输入文件名及 Agent 自述不能代替实际音源和转写。
 
 语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。`qualification_commit` 的单个 JSON 参数只含 `audio_action, transcript_action, video_before, video_after, frame_action, verdict, reason, quote, policy_quote`。转写和画面引用同片成功动作，判断和引文由本 Activity Agent 提供；video_before、video_after 分别证明录制前后视频身份。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
+
+纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。
+
+纯视觉取链时，每个链接证明对象在原八个动作外增加第九个键 `observations`，值是「本轮手机截图动作名 → 针对该图的 visual_observe 动作名」的映射。对首次粘贴留下的 before 图、复制后确认空输入框的 field 图、最终粘贴的 result 图分别取 search_value；空框须明确为 EMPTY_FIELD。detail 图取 share_bounds，panel 图取 copy_bounds。若需点安全搜索框，用动作前的新截图取 search_bounds。只使用各自原图的像素边界，份数、顺序或前后剪贴板结果不足以证明本次复制时交未决。 录制前后各取独立的 video_before、video_after 链接证明，分别内含各自 observations，不在提交顶层混放。frame_action 引用两次取链之间、本轮实际录制期间该视频的画面。
 
 ## 成功条件
 
