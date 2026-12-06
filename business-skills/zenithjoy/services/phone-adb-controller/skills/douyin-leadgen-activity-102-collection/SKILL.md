@@ -49,7 +49,7 @@ metadata:
 
 comment_commit 只引用本轮评论面板、该人原生主页链接、同一视频真实链接及返回原评论的原件。动作名来自工具回执，完整正文和昵称必须能逐项对照；不能自行声明稳定 UID/URL 或复制另一人的证据。
 
-`comment_commit` 的单个 JSON 参数只含 `panel_action, profile_action, profile_link, returned_action, video_link, nickname, body`。profile_link 与 video_link 分开取证；前者 detail 为该评论者原生主页，share 为该主页分享名片。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
+`comment_commit` 的单个 JSON 参数只含 `panel_action, profile_action, profile_link, reopen_action, reopened_profile_action, returned_action, video_link, nickname, body`。profile_link 与 video_link 分开取证；前者 detail 是显示该评论者 UID 和分享名片按钮的菜单，share 为该主页分享名片。以 `args=[profile_link.result]` 调用 `phone_open_pasted_profile`；它只使用本 Activity 粘贴后 phone_tree 原件中聚焦输入框的唯一官方链接。记录该重开动作名 reopen_action，再读取一份新鲜树，记为 reopened_profile_action；用该原件重新核同一真实 UID 和昵称。若 vision_only 无法取得写库要求的控件树原证则保留未决，不提交该行。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
 
 ## 成功条件
 
