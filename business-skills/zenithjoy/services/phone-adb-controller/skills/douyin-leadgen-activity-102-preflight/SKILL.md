@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.3
+  version: 0.12.4
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
-  activity_version: 2.6.7
+  activity_version: 2.6.8
   validation: awaiting-real-run
   support_files: []
 
@@ -66,9 +66,9 @@ metadata:
 
 ## 结果与验收
 
-业务交付的一级键为`outputs.Device`（对象）、`outputs.Account`（对象）、`outputs.Run`（对象）。逐项按合同字段交值，证据另放 handoff。
+预检交 `outputs.Device`、`outputs.Account`、`outputs.Run`，只填写已核实的合同字段。预期绑定不能证明手机在线、已登录或已取得锁。用 `company_snapshot` 空 args 读本轮公司、租户、冻结版本和已绑定账号。只有当前预检还需某项政策时，才按已授予的工具说明读取对应字段的页；核对同一版本与该字段完整性。若宿主返回 `host_tool_response_limit` 或未确认结果，保留宿主错误，缺少的设备和账号事实保持未知。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
+`evidence` 的两层键分别是合同的作用域与证据角色，每个叶值只填一份允许范围内、可归档原件的相对路径。运行级可用 `evidence.run.resource_identity` 引用输入中的 `resource_identity_ref`，它仅证明派定身份。已确认的终态宿主回执可放在 `evidence.run` 下对应角色，路径取本 Activity 的 `host_receipt_dir` 加斜杠、真实动作名和 `.json`。Checker 打开此文件后在 `/response/output/result` 读业务结果；JSON 指针不拼入文件路径。未知、在途回执及下一步尚未发生的操作不能作为完成证据。失败原因、状态、动作名和哈希都不是文件路径。协议若使用 `handoff` 别名，它也是同一份路径映射；只交一个映射。
 
 ## 宿主恢复能力声明
 
