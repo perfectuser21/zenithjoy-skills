@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.4
+  version: 1.4.5
   activity_ref: douyin_lead_outreach.preflight
-  activity_version: 5.3.3
+  activity_version: 5.3.4
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 取得已授权触达上下文
 
-仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.3`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.4`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -54,7 +54,8 @@ metadata:
 
 若有 `resource_identity_ref`，据其核对本任务冻结的公司、账号、设备和 owner 作用域。它只给出预期绑定；当前账号、设备状态和锁须用本轮独立原件读回。 核对账号后保留当前本人主页交给发送 Activity。open_target 会从此页只读复核发件号，再打开原单链接。
 
-当发送者本人主页尚未打开时，只可用本 Activity 授予的 `phone_open_self` 导航。args 仅含刚返回的同一 Activity `phone_tree` 动作名。工具在设备锁内重读当前树，仅允许唯一原生底部「我」入口；缺少该节点不触机，不传视觉坐标或改用通用点击。成功后读新树核本人的完整抖音号并保持此页。vision_only 若已在可核本人页，可以用真实原图及获准的独立观察核可见字段；若需本工具且缺少所需树证，则阻塞并说明，不暗中获取树。
+当需要打开本人主页时，仅调用已授予的 `phone_open_self`。tree_first 用 `args=[刚返回的 phone_tree 动作名]`，随后用新树核本人页的完整抖音号。vision_only 先用 `phone_screenshot` 看见唯一底部「我」，以 `visual_observe` 读取 `{image_action,fields:["dm_self_tab_bounds"]}`，再传 `args=[同一截图动作名,同一独立观察动作名]` 给 phone_open_self。宿主在设备锁内核原图及当前画面，归属或位置不明确时不点击。已在本人页时直接取新图，独立观察 `dm_page=self` 与 `douyin_id`，和实际派定号逐字相符后保持此页，交付绑定及原件。
+
 
 ## 成功条件
 

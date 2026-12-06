@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验101来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.10
+  version: 0.8.11
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
-  activity_version: 3.3.6
+  activity_version: 3.3.7
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出本轮可处理的视频集合
 
-仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.6`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
+仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.7`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
 
 ## 合同、执行提案与独立验收
 
@@ -50,6 +50,8 @@ metadata:
 video_read 沿本任务冻结范围读持久行，video_claim 原子认领。冻结 API 若只授予这两项，原生身份必须已在上游证据中可核，否则报告缺原件并保持未认领。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 复用合格的上游 VID/原生作者身份原件；需要补证时分别读原图中完整 douyin_id 或 comment_count_raw。截图中的昵称、封面或计数不能单独建立视频与作者关系。无可独立验证的来源及关联时继续保持未认领。
+
+任务的 `business.producer_key` 可填已完成的 101 Brain 任务 UUID，或本公司已登记的来源别名。宿主用该键核上游已验收的 task/run，在该 run 的真实视频产出中核 `scope.video_ids` 和 `scope.upstream[VID].run`。沿用来源 run_tag，逐项核公司、租户和视频归属。缺原件或跨公司时保持未认领，不能用另一个 run 的同 VID 或标题填写来源。
 
 ## 成功条件
 
