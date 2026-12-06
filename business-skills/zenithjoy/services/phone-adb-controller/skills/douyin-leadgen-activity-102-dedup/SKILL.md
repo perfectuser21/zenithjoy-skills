@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验101来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.11
+  version: 0.8.12
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
-  activity_version: 3.3.7
+  activity_version: 3.3.8
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出本轮可处理的视频集合
 
-仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.7`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
+仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.8`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
 
 ## 合同、执行提案与独立验收
 
@@ -63,9 +63,11 @@ video_read 沿本任务冻结范围读持久行，video_claim 原子认领。冻
 
 ## 结果与验收
 
-业务交付的一级键为`outputs.Video`（数组）。逐项按合同字段交值，证据另放 handoff。
+业务交付的一级键为`outputs.Video`（数组）。只交已核实的字段。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
+按当前 Task、公司、租户和已冻结的公司版本核实际平台账号。独立 Checker 的公司只读事实从该公司行的 `runtime_config.platform_accounts` 核匹配账号，与本轮预检账号、来源和实际视频作者交叉核对。Actor 用当前已获的视频读取及领取工具，提交真实作者原件和领取回执；冻结派定号或不同来源的昵称不能单独证明同一作者。
+
+`evidence` 按本次合同的作用域和证据角色分组。每个叶值仅填写本 Activity 实际取得、可归档的相对文件路径。已确认终态宿主回执用输入的 `host_receipt_dir`、斜杠、真实动作名和 `.json` 形成该路径；业务读回取原文件的 `/response/output/result`。动作名、账号、正文、错误说明、哈希及 JSON 指针都不能独立作为凭证路径。
 
 ## 宿主恢复能力声明
 

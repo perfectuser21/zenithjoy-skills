@@ -77,6 +77,11 @@ class RegisteredActivityMethods(unittest.TestCase):
                 self.assertIn(token, method)
         self.assertNotIn("run_read_fact", self.method("104-send-dm"))
 
+    def test_processing_facts_use_the_bound_company_and_real_comment_columns(self):
+        self.assertIn("runtime_config.platform_accounts", self.method("102-dedup"))
+        for token in ("comment_body", "source_video_url", "recipient_evidence"):
+            self.assertIn(token, self.method("102-collection"))
+
     def test_empty_outputs_still_require_evidence_of_the_actual_state(self):
         for suffix in ("102-cleanup", "104-cleanup", "104-send-dm"):
             with self.subTest(suffix=suffix):
