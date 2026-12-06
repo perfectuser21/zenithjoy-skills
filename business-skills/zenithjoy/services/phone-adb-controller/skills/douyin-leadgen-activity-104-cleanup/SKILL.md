@@ -2,9 +2,10 @@
 name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.7.2
+  primary_execution: agent-v1
+  version: 0.7.3
   activity_ref: douyin_lead_outreach.cleanup
-  activity_version: 3.5.2
+  activity_version: 3.5.3
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -13,7 +14,7 @@ metadata:
 
 # 归位触达现场并保留未决发送
 
-仅执行 `douyin_lead_outreach.cleanup`，业务合同版本 `3.5.2`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.cleanup`，业务合同版本 `3.5.3`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -25,17 +26,11 @@ metadata:
 
 ## 执行上下文与工具边界
 
-本活动所需的宿主能力以当前合同的 `required_host_tools` 为准，沿用运行器提供的统一工具入口和回执格式。
+读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。现场只调用本 Activity 工具清单中的能力，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。不调用旧脚本、整段 Activity 处理器、裸 ADB 或 SQL。未知副作用按原动作读回，不换动作重试。
 
-本文件就是本 Activity 的操作方法；不要求加载 Workflow 母 Skill 或旧业务 Skill。Workflow 决定活动顺序，本方法只完成当前输入指定的活动。
+## 现场执行
 
-- 输入须明确真实 `task_id`、`run_id/run_tag`、`activity_ref`、公司/租户/业务线、公司配置与政策版本、处理范围、业务及收尾截止、实际工具与授权。已有 Task 只读回，不重复建单；缺身份或范围由调用方补齐，不从示例、最新目录或其他租户借值。
-- 正式 Workflow 宿主给出的合同原件、方法/源码摘要、绑定、资源 owner 和工具 schema 都要核对；校验失败停止。普通 API 单 Activity 任务使用本任务明确授予、来源和作用域已核的工具，不伪造 Workflow ACK、actor、broker request 或冻结合同，也不因缺正式绑定而擅自切为手工模式。
-- 下文是所需能力和已存在的操作名示例，不是新的工具注册或写入授权。用当前真实 schema/已部署签名确定调用；缺少合法单活动工具就报 `tool_unavailable`，不启动整条 Workflow、原 Activity handler 或任意裸 RPC/SQL顶替。保留原运行权限与公司校验。
-- 已绑定 child/失败接手只使用该次交接授予的工具和操作。旧 owner/child、连接或原生操作终态不明就保留隔离；不通过新 run、nonce 或 generation 重置次数。`resume` 仅在原宿主明确授予时按原共享额度执行，不能因为读了本 Skill 新增恢复权。返工必须另有本次冻结的 `runtime.checker_repair`，不能由方法声明推断额度。
-- 原生调用采用本次工具已验证的执行超时并受当前合同剩余预算约束。工具返回running/session不是失败或已停止，沿同一session等真实返回，不并发重试或换EID；预算不足不启动新动作，未知终态由原owner收尾。
-- 副作用保留同一持久动作身份；回执未知先读回，不换 ID 重交。数据与字段写入走已授权业务接口，凭据只经组织凭据工具/1Password取得，放入工具进程，不进正文、参数回显或日志。到业务截止停止新增业务，保留收尾预算。
-
+默认读取当前控件树，按本轮节点的文本、角色和边界定位。纯视觉模式直接观察当前原截图；树为空、过期或节点含糊时也可改用截图。图片必须实际可见，只有路径、摘要或文字描述时不能据此点击。动作后再看新页面，页面或目标身份不清时停止。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
 
 ## 输入与交付
 
@@ -52,10 +47,11 @@ metadata:
 
 ## 操作
 
-1. 本Activity独立于102收尾。先核对订单claimed/prepared/sent/unknown及原发送回执；收尾不再次发消息。
-2. 仅通过原状态机释放本run尚未prepared、归属和状态明确且可安全回队列的claim；先核当前工具真实签名和原件；当前冻结宿主提供时，使用 `commander_host_tools.invoke` 的 `kind="outreach"`、唯一 `action_name` 与 `args=[JSON.stringify({op:"release"})]`，身份来自冻结context，不自填原单ID。接口缺失不伪造释放；结果未证先读原订单/PG事实，不补发。prepared、已发或结果未知保持原保护，不按TTL或退出码回成待发送。
-3. 关闭应用、回安全桌面，精确释放本人设备锁与中央租约，并独立读回；不清除其他owner资源、不恢复/移除不属于自己的暂停标志。
-4. 输出真实订单保留情况、设备清理和锁读回。清理完成不能替代发送/写回验收，未决必须进入最终报告。
+1. 根据本轮动作账本和原单读回区分未认领、claimed、prepared、sent 和 unknown。仅释放本轮已确认归属、尚未 prepared、状态机允许安全回队列的认领。保留 prepared/sent/unknown 的原订单保护。
+2. 核本人在途操作已停止，再通过本活动授权能力归位并释放本人设备锁，读回实际 owner 和释放状态。若仅发送结果未知但手机已确认停稳，按原合同归还设备，继续保护订单。未开工须有无本人资源的独立原件；不能凭缺回执猜空。
+3. 同时交订单保护、设备归位、锁读回及已经发生的业务结果。清场不发送、补发或把业务未决改成完成。
+
+仅用 order_release 释放状态机允许释放的本人原认领；手机已确认停稳时按当前合同用 phone_release 精确归还。缺少工具保持原保护和读回事实。
 
 ## 成功条件
 
@@ -69,13 +65,9 @@ metadata:
 
 ## 结果与验收
 
-按当前合同的 `delivery` 交件：业务值写入 `outputs`，把工具实际返回、可独立读回的原件相对路径放入 `handoff`，按本轮或对象标识和证据用途归组。较大的媒体交带原件摘要的回执，由原媒体读回工具复核。旧文中的证据要求由这些实际引用满足。
+业务交付的一级键为`outputs.Device`（对象）、`outputs.Run`（对象）。逐项按合同字段交值，证据另放 handoff。
 
-宿主按冻结的 `delivery.report` 归档本轮适用的原始回执供 Checker 一次读取。交付中保留原路径，不补造未发生分支的原件。
-
-交付本次 Activity 的实际 `task_id/run_id/activity_ref`、`status`、`stop_reason`、输入对象身份、逐项结果、实际新增/历史/重复/未决计数、持久读回和证据位置、工具/模型实际调用与未知项、资源交接及副作用。工具或模型回执缺失写 unknown，不填 0；明确未调用才填 0。
-
-执行提案中的 `success` 必须有本Activity合同要求的真实产物证据，仍须独立通用Checker验收；已提交部分成果但未达目标记 `partial`；缺授权、来源或工具记 `blocked`；实际调用失败记 `failed`；真实无输入记 `skipped/empty`。业务上的真实拒绝、无语音、捕获失败、空队列分别记录。Agent文字、脚本退出0、收尾成功都不能替代业务验收，不能据此替下一个 Activity 报成功。
+按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
 
 ## 宿主恢复能力声明
 
