@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.9
+  version: 0.10.10
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
-  activity_version: 2.8.8
+  activity_version: 2.8.9
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出持久化且身份可验证的评论
 
-仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.8`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
+仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.9`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -49,7 +49,14 @@ metadata:
 
 comment_commit 只引用本轮评论面板、该人原生主页链接、同一视频真实链接及返回原评论的原件。动作名来自工具回执，完整正文和昵称必须能逐项对照；不能自行声明稳定 UID/URL 或复制另一人的证据。
 
-`comment_commit` 的单个 JSON 参数只含 `panel_action, profile_action, profile_link, reopen_action, reopened_profile_action, returned_action, video_link, nickname, body`。profile_link 与 video_link 分开取证；前者 detail 是显示该评论者 UID 和分享名片按钮的菜单，share 为该主页分享名片。以 `args=[profile_link.result]` 调用 `phone_open_pasted_profile`；它只使用本 Activity 粘贴后 phone_tree 原件中聚焦输入框的唯一官方链接。记录该重开动作名 reopen_action，再读取一份新鲜树，记为 reopened_profile_action；用该原件重新核同一真实 UID 和昵称。若 vision_only 无法取得写库要求的控件树原证则保留未决，不提交该行。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
+先读取上一个 qualification Activity 交付的同一 `Video` 与资格原件，再在当前设备核画面、有效租约及连续性。若上游缺少可读的资格或视频身份，记录具体缺口。
+
+`comment_commit` 单个 JSON 参数包含 `panel_action, profile_action, profile_link, reopen_action, reopened_profile_action, returned_action, video_link, nickname, body`。tree_first 用当前实际树原件；`phone_open_pasted_profile` 的 args 为 `[profile_link.result]`，随后读取新树核账号。同一链接组内的 `before,detail,share,panel,copy,field,paste,result` 分别引用基线、详情、打开分享、分享面板、复制、受控输入框、粘贴及其结果的真实动作名。
+
+vision_only 全程使用新鲜 PNG。顶层另传 `observations`，映射每个截图动作名到其独立 `visual_observe` 动作名。每个 `profile_link`、`video_link` 各有自己的 `observations`。在新图定位评论入口 `comments_bounds`，滚动位置用 `comment_scroll_bounds`；选择评论和回到该评论时分别读 `nickname,body,comment_author,comment_row_bounds,comment_avatar_bounds`。归属须为 commenter。存在多行时可给独立读图工具行内像素 `row_point:[x,y]`。只点本行头像。地区与时间只有可见才交 `comment_region,comment_time`。
+
+在原生资料页独立核 `profile_nickname,personal_profile,douyin_id,profile_more_bounds`；`personal_profile` 必须为 personal，资料 IP 可按 `profile_ip` 原样保留。在名片菜单核该人的 `profile_share_bounds,profile_nickname,douyin_id`，分享面板核 `copy_bounds`，用 `search_value` 读回受控输入框的唯一官方链接。用 `phone_open_pasted_profile` 传 `[profile_link.result,profile_link.observations[profile_link.result]]`，打开刚粘贴的真实链接。以新截图再次核相同完整账号、昵称和个人主页，记 `reopen_action,reopened_profile_action`。原路返回核同一行，再回原视频核真实 VID。两种链接组可复用 `profile_link.result` 为 `video_link.before`。提交后读回实际评论 ID 及原公司签署的图像证据，向 103 交付 `committed_partial_ids` 和原采集 run。103 从原公司运行快照验签、核原件，无需操作手机。无法核任何强制原件时该行保持未决。
+
 
 ## 成功条件
 

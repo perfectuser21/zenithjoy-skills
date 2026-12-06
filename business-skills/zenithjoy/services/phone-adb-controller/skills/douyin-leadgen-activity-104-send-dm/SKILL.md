@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.4
+  version: 1.4.5
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.1.4
+  activity_version: 6.1.5
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出一次可核验的批准私信发送结果
 
-仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.4`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.5`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -52,12 +52,13 @@ metadata:
 
 按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 outward_send_once 接受并消费相同 prepared 动作时才允许单次发送。工具回执未知保留原订单保护。
 
-受控手机能力名为 `outward_send_once`。先调用 order_read，再在合法原单取得 order_claim、order_prepare。二者成功后，按当前 phase 选择受控动作，观察手机时用单独命名的 phone_tree 或 phone_screenshot。受控动作只返回阶段或终态原件摘要。
+受控手机能力名为 `outward_send_once`。先用 order_read 核原单。tree_first 的 order_claim 用空 args。vision_only 在本 send_dm Activity 重新用 `phone_screenshot` 取得当前本人页的原图，调用 `visual_observe`，参数为一个 JSON 字符串 `{image_action,fields:["dm_page","douyin_id"]}`。本页须明确为 self，并能读清冻结的发送号。order_claim 的唯一 JSON 参数为 `{sender_observation:"该次独立观察的动作名"}`；无法核对时保持原单未认领。order_prepare 仍用空 args，只处理该原单。
 
-- `observe`、`open_target` 使用空 args。对同一原单的 open_target 导航完毕后，观察原生页面。
-- `open_native`、`open_menu`、`enter_chat`、`type_message` 的 args 各含一个 JSON 字符串，对象只含 `bounds`。使用当前对应原生节点的完整边界，按可见页面选下一步；正文由宿主从 prepared 原件读取。
-- `send_once` 的单个 JSON 参数只含 `avatar_bounds, send_bounds`。用当前会话的对方头像和发送按钮的精确边界。宿主从该头像独立核目标抖音号，返回会话复核正文并消费本单发送额度，才可能真正点击。不能改传目标、话术或自行指定的文件路径。
-- 若实屏不能给出可由当前原生节点独立匹配的精确边界，或 vision_only 所需身份证据不足，阻塞并保留 prepared。不能估坐标发送或为取得边界改读控件树。未知发送结果只读同动作原件；由独立 Checker 取 outward_send_evidence。
+- `observe`、`open_target` 用空 args。受管工具核对本人号并打开该单的目标主页。按实际页面选择下一动作；能从原生页继续时直接打开菜单。
+- `open_native`、`open_menu`、`enter_chat`、`type_message` 的 args 各含一个 JSON 字符串，仅含 `bounds`。tree_first 用实时节点的完整边界；vision_only 看本机原图选择唯一对应的可见控件。受管工具独立观察同帧位置、核对前台及现场画面，正文取自已准备的原单。
+- `send_once` 的单个 JSON 参数仅含 `avatar_bounds,send_bounds`。取当前相同私聊的对方头像和发送按钮。受管工具通过头像核对个人主页的完整抖音号，再回到相同标题及逐字正确的原输入框。无法读清页面、账号、准确正文或控件时保留原件。视觉独立读取只接收同轮原图，不传入期待答案。
+- 宿主只可消费本单唯一发送额度一次，最终点击前复核原画面；发送证据分别检查点击前后原图、同会话新增的本人发出气泡、风险提示及实际单次动作账本。超时或结果未知时仅凭 `outward_send_evidence` 恢复，保留原单和动作保护。只有真实发送得到确认才交付 sent。
+
 
 ## 成功条件
 

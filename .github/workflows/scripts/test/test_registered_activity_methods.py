@@ -42,6 +42,18 @@ class RegisteredActivityMethods(unittest.TestCase):
         for token in ("phone_open_self", "phone_tree", "vision_only", "本人主页"):
             self.assertIn(token, method)
 
+    def test_visual_comment_and_outreach_use_registered_evidence(self):
+        fields = {
+            "102-dedup": ("business.producer_key", "scope.upstream", "UUID"),
+            "102-collection": ("comment_row_bounds", "personal_profile", "row_point", "comment_avatar_bounds", "observations"),
+            "104-preflight": ("dm_self_tab_bounds", "image_action", "visual_observe", "phone_open_self"),
+            "104-send-dm": ("sender_observation", "dm_page", "douyin_id", "vision_only", "outward_send_evidence"),
+        }
+        for suffix, keys in fields.items():
+            for key in keys:
+                with self.subTest(suffix=suffix, key=key):
+                    self.assertIn(key, self.method(suffix))
+
     def test_workflows_resolve_independent_agent_methods(self):
         seen = {}
         count = 0
