@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.7.3
+  version: 0.7.4
   activity_ref: douyin_lead_outreach.cleanup
-  activity_version: 3.5.3
+  activity_version: 3.5.4
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 归位触达现场并保留未决发送
 
-仅执行 `douyin_lead_outreach.cleanup`，业务合同版本 `3.5.3`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.cleanup`，业务合同版本 `3.5.4`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -63,11 +63,15 @@ metadata:
 
 可能关闭本次应用、回安全桌面、释放本人安全可释放的claim/设备锁/中央租约；不解除未决发送保护，不碰其他owner。
 
+本 Activity 已获只读事实能力时，通过本轮注册工具调用 `run_read_fact`，action_name 填本次唯一名。args 每次只含一个已授权的事实名，如 `["run.identity"]`。沿宿主的本轮绑定读取，不传 Task ID、设备号、过滤条件或文件路径。先核回执的 `/response/output/result` 中 status、source 和实际 facts；unavailable 就保留返回的 reason 并报告证据缺口。同一份有效回执可在本 Activity 重用。
+
+先用 `run.identity` 与 `brain.task` 核对原任务和收尾截止。用 `run.progress` 读当前尝试与既有观察，再读 `phone_lease` 的 local_ownership、central_ownership；own/free/foreign/unknown 是各自观察的状态。free 只证明该次读回时这把锁空闲，不能单凭它推断本轮没有在途动作。foreign/unknown 不释放，只有归属和操作结局均可证实才按合同收尾。
+
 ## 结果与验收
 
-业务交付的一级键为`outputs.Device`（对象）、`outputs.Run`（对象）。逐项按合同字段交值，证据另放 handoff。
+正常收尾同时交 `outputs.Device` 和 `outputs.Run`。若没有可交付这两个对象的业务结果，合同允许 `outputs={}`，仍须保留当轮可读证据。引用原单状态和受保护动作的读回、设备前台和本人租约等独立原件。确实未开工且无在途和本人资源须分别有据；一条订单回执或一条前台回执不能证明全部清理完毕。保持 prepared、已发、未知动作的原保护。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
+`evidence` 的两层键分别是合同的作用域与证据角色，每个叶值只填一份允许范围内、可归档原件的相对路径。运行级可用 `evidence.run.resource_identity` 引用输入中的 `resource_identity_ref`，它仅证明派定身份。已确认的终态宿主回执可放在 `evidence.run` 下对应角色，路径取本 Activity 的 `host_receipt_dir` 加斜杠、真实动作名和 `.json`。Checker 打开此文件后在 `/response/output/result` 读业务结果；JSON 指针不拼入文件路径。未知、在途回执及下一步尚未发生的操作不能作为完成证据。失败原因、状态、动作名和哈希都不是文件路径。协议若使用 `handoff` 别名，它也是同一份路径映射；只交一个映射。
 
 ## 宿主恢复能力声明
 

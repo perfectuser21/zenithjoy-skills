@@ -55,6 +55,52 @@ class RegisteredActivityMethods(unittest.TestCase):
                 with self.subTest(suffix=suffix, key=key):
                     self.assertIn(key, self.method(suffix))
 
+    def test_registered_handoff_uses_archivable_scope_role_paths(self):
+        for suffix in ("102-preflight", "102-cleanup", "104-preflight", "104-send-dm", "104-cleanup"):
+            with self.subTest(suffix=suffix):
+                method = self.method(suffix)
+                for key in ("evidence.run", "host_receipt_dir", "resource_identity_ref",
+                            "/response/output/result", "终态", "相对路径"):
+                    self.assertIn(key, method)
+                self.assertNotIn("证据另放 handoff", method)
+
+    def test_outreach_admission_uses_the_assigned_order_and_approved_message(self):
+        method = self.method("104-preflight")
+        for token in ("Task/run", "执行机器", "联系规则", "暂停开关", "每日额度", "绑定当前原单的批准正文", "不领单"):
+            self.assertIn(token, method)
+
+    def test_only_granted_activities_read_scoped_runtime_facts(self):
+        for suffix in ("102-preflight", "102-cleanup", "104-preflight", "104-cleanup"):
+            method = self.method(suffix)
+            for token in ("run_read_fact", '["run.identity"]', "brain.task", "run.progress", "phone_lease",
+                          "local_ownership", "central_ownership", "unavailable"):
+                self.assertIn(token, method)
+        self.assertNotIn("run_read_fact", self.method("104-send-dm"))
+
+    def test_processing_facts_use_the_bound_company_and_real_comment_columns(self):
+        self.assertIn("runtime_config.platform_accounts", self.method("102-dedup"))
+        for token in ("comment_body", "source_video_url", "recipient_evidence"):
+            self.assertIn(token, self.method("102-collection"))
+
+    def test_author_score_and_lead_are_verified_at_their_actual_sources(self):
+        sources = {
+            "101-collect-videos": ("同一 VID", "作者卡片", "没有 author 列"),
+            "103-scoring": ("score_sha256", "model_audit", "不建立 Lead", "没有 promoted 列"),
+            "103-mark-leads": ("lead_id", "process_status", "没有 intent_grade 列", "原评论"),
+            "104-write-back": ("comment.intent_grade", "script_version", "触达时间", "不补评分"),
+        }
+        for key, tokens in sources.items():
+            for token in tokens:
+                with self.subTest(key=key, token=token):
+                    self.assertIn(token, self.method(key))
+
+    def test_empty_outputs_still_require_evidence_of_the_actual_state(self):
+        for suffix in ("102-cleanup", "104-cleanup", "104-send-dm"):
+            with self.subTest(suffix=suffix):
+                self.assertIn("outputs={}", self.method(suffix))
+                self.assertIn("evidence.run", self.method(suffix))
+        self.assertIn("host_tool_response_limit", self.method("102-preflight"))
+
     def test_workflows_resolve_independent_agent_methods(self):
         seen = {}
         count = 0

@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.10
+  version: 0.10.11
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
-  activity_version: 2.8.9
+  activity_version: 2.8.10
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出持久化且身份可验证的评论
 
-仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.9`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
+仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.10`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -68,9 +68,11 @@ vision_only 全程使用新鲜 PNG。顶层另传 `observations`，映射每个�
 
 ## 结果与验收
 
-业务交付的一级键为`outputs.Comment`（数组）、`outputs.Video`（数组）。逐项按合同字段交值，证据另放 handoff。
+业务交付的一级键为`outputs.Comment`（数组）、`outputs.Video`（数组）。只交已核实的字段。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
+交接时以实际 PG 评论 ID 和公司、批次对住本轮 `comment_commit` 读回。独立 Checker 在同一评论行核 `comment_body` 和 `source_video_url`，再从该行受信、可验证的 `recipient_evidence` 核实真实身份及评论来自哪条视频。使用该活动已封存的原生树或签署的图片来源交叉核对。评论操作的入参 `body` 是现场选择的文本；它不能代替持久化的 `comment_body`。字段缺失、原件或归属不匹配时，该条保留未核实，再交付已证实的部分。
+
+`evidence` 按本次合同的作用域和证据角色分组。每个叶值仅填写本 Activity 实际取得、可归档的相对文件路径。已确认终态宿主回执用输入的 `host_receipt_dir`、斜杠、真实动作名和 `.json` 形成该路径；业务读回取原文件的 `/response/output/result`。动作名、账号、正文、错误说明、哈希及 JSON 指针都不能独立作为凭证路径。
 
 ## 宿主恢复能力声明
 
