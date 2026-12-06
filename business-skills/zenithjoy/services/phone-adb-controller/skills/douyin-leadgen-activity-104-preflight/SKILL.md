@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.5
+  version: 1.4.6
   activity_ref: douyin_lead_outreach.preflight
-  activity_version: 5.3.4
+  activity_version: 5.3.5
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 取得已授权触达上下文
 
-仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.4`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.5`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -67,9 +67,11 @@ metadata:
 
 ## 结果与验收
 
-业务交付的一级键为`outputs.Device`（对象）、`outputs.Account`（对象）、`outputs.Run`（对象）。逐项按合同字段交值，证据另放 handoff。
+从派单的 `resource_identity_ref` 与已授予的只读回执核对 Task/run、租户和公司、执行机器、设备/profile 及实际发送账号。在授权变更前逐项核冻结的原单、目标、联系规则、暂停开关、每日额度和批准话术的准确正文及来源。模板库存在一条文案、原单标为待触达或曾按原流程入队，都不能单独证明本次授权。若无绑定当前原单的批准正文、发送授权或目标账号，保留具体缺口且不领单，不替换对象或撰写话术。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
+已执行的结果分别交 `outputs.Device`、`outputs.Account`、`outputs.Run`，只填实际取得的字段。派定的机器和账号只证明预期绑定，在线、当前登录与取得锁须留本轮执行原件；预检尚未获准时不能宣称设备已核验。
+
+`evidence` 的两层键分别是合同的作用域与证据角色，每个叶值只填一份允许范围内、可归档原件的相对路径。运行级可用 `evidence.run.resource_identity` 引用输入中的 `resource_identity_ref`，它仅证明派定身份。已确认的终态宿主回执可放在 `evidence.run` 下对应角色，路径取本 Activity 的 `host_receipt_dir` 加斜杠、真实动作名和 `.json`。Checker 打开此文件后在 `/response/output/result` 读业务结果；JSON 指针不拼入文件路径。未知、在途回执及下一步尚未发生的操作不能作为完成证据。失败原因、状态、动作名和哈希都不是文件路径。协议若使用 `handoff` 别名，它也是同一份路径映射；只交一个映射。
 
 ## 宿主恢复能力声明
 

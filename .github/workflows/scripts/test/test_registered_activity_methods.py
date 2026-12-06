@@ -56,13 +56,18 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn(key, self.method(suffix))
 
     def test_registered_handoff_uses_archivable_scope_role_paths(self):
-        for suffix in ("102-preflight", "102-cleanup", "104-send-dm", "104-cleanup"):
+        for suffix in ("102-preflight", "102-cleanup", "104-preflight", "104-send-dm", "104-cleanup"):
             with self.subTest(suffix=suffix):
                 method = self.method(suffix)
                 for key in ("evidence.run", "host_receipt_dir", "resource_identity_ref",
                             "/response/output/result", "终态", "相对路径"):
                     self.assertIn(key, method)
                 self.assertNotIn("证据另放 handoff", method)
+
+    def test_outreach_admission_uses_the_assigned_order_and_approved_message(self):
+        method = self.method("104-preflight")
+        for token in ("Task/run", "执行机器", "联系规则", "暂停开关", "每日额度", "绑定当前原单的批准正文", "不领单"):
+            self.assertIn(token, method)
 
     def test_empty_outputs_still_require_evidence_of_the_actual_state(self):
         for suffix in ("102-cleanup", "104-cleanup", "104-send-dm"):
