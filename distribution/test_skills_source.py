@@ -723,7 +723,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
         import re
         activity, _, _, _ = self.skills()
-        expected = {'101-collect-videos': '5.6.5', '102-preflight': '2.6.7', '102-dedup': '3.3.6', '102-qualification': '3.6.4', '102-collection': '2.8.8', '102-cleanup': '2.6.5', '103-scoring': '2.10.3', '103-mark-leads': '3.10.3', '104-preflight': '5.3.3', '104-send-dm': '6.1.4', '104-write-back': '4.1.3', '104-cleanup': '3.5.3'}
+        expected = {'101-collect-videos': '5.6.5', '102-preflight': '2.6.7', '102-dedup': '3.3.7', '102-qualification': '3.6.4', '102-collection': '2.8.9', '102-cleanup': '2.6.5', '103-scoring': '2.10.3', '103-mark-leads': '3.10.3', '104-preflight': '5.3.4', '104-send-dm': '6.1.5', '104-write-back': '4.1.3', '104-cleanup': '3.5.3'}
         for path in activity:
             with self.subTest(method=path.parent.name):
                 actual = re.search(r"^  activity_version: (\S+)$", path.read_text(), re.M)[1]
