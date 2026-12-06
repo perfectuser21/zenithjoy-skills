@@ -31,6 +31,12 @@ class RegisteredActivityMethods(unittest.TestCase):
         for token in ("likes_raw", "comment_count_raw"):
             self.assertIn(token, self.method("101-collect-videos"))
 
+    def test_qualification_binds_in_recording_screenshot_and_five_coverage_frames(self):
+        method = self.method("102-qualification")
+        for token in ("phone_record_frame", "coverage", "label, frame_action, observation_action",
+                      "playback_elapsed", "playback_total", "playback_state", "frame_observation"):
+            self.assertIn(token, method)
+
     def test_outreach_preflight_only_opens_the_bound_self_tab(self):
         method = self.method("104-preflight")
         for token in ("phone_open_self", "phone_tree", "vision_only", "本人主页"):

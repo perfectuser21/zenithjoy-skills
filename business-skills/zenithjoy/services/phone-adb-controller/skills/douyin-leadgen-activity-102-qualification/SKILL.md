@@ -56,11 +56,13 @@ metadata:
 
 提交时引用本轮原生视频链接、音频、转写和画面的成功动作名。qualification_commit 若未在本部署提供或缺必要原件，应保留 unknown。截图、输入文件名及 Agent 自述不能代替实际音源和转写。
 
-语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。`qualification_commit` 的单个 JSON 参数只含 `audio_action, transcript_action, video_before, video_after, frame_action, verdict, reason, quote, policy_quote`。转写和画面引用同片成功动作，判断和引文由本 Activity Agent 提供；video_before、video_after 分别证明录制前后视频身份。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
+语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。`qualification_commit` 的单个 JSON 参数只含 `audio_action, transcript_action, video_before, video_after, frame_action, coverage, verdict, reason, quote, policy_quote`。转写和画面引用同片成功动作，判断和引文由本 Activity Agent 提供；video_before、video_after 分别证明录制前后视频身份。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。
 
 纯视觉取链时，每个链接证明对象在原八个动作外增加第九个键 `observations`，值是「本轮手机截图动作名 → 针对该图的 visual_observe 动作名」的映射。对首次粘贴留下的 before 图、复制后确认空输入框的 field 图、最终粘贴的 result 图分别取 search_value；空框须明确为 EMPTY_FIELD。detail 图取 share_bounds，panel 图取 copy_bounds。若需点安全搜索框，用动作前的新截图取 search_bounds。只使用各自原图的像素边界，份数、顺序或前后剪贴板结果不足以证明本次复制时交未决。 录制前后各取独立的 video_before、video_after 链接证明，分别内含各自 observations，不在提交顶层混放。frame_action 引用两次取链之间、本轮实际录制期间该视频的画面。
+
+单次 `qualification_commit` 同时交顶层现场 frame_action 与 `coverage`。顶层引用录制期间从手机取得的原截图；coverage 包含依次标记 A、B、C、D、E 的五个对象，每项只用 `label, frame_action, observation_action` 关联本轮覆盖证据。对有画面的视频录制，先读真实 recording 帧数及时间索引，再用 `phone_record_frame` 的三个参数「同轮 start 动作名、stop 动作名、从 0 起实际帧号」取得各帧。逐帧用独立 `visual_observe` 读 playback_elapsed、playback_total、playback_state，B～D 中 1～3 张还读取 frame_observation。单帧动作名与对应观察动作名必须属于这一次录像，不等于顶层现场截图。SDK31 若没有录像画面，只有具备可信时基的同步现场图且当前验核工具支持该形式才可证明覆盖；否则交 unknown，不从总时长或 ASR 伪造完整周期。
 
 ## 成功条件
 
