@@ -82,6 +82,18 @@ class RegisteredActivityMethods(unittest.TestCase):
         for token in ("comment_body", "source_video_url", "recipient_evidence"):
             self.assertIn(token, self.method("102-collection"))
 
+    def test_author_score_and_lead_are_verified_at_their_actual_sources(self):
+        sources = {
+            "101-collect-videos": ("同一 VID", "作者卡片", "没有 author 列"),
+            "103-scoring": ("score_sha256", "model_audit", "不建立 Lead", "没有 promoted 列"),
+            "103-mark-leads": ("lead_id", "process_status", "没有 intent_grade 列", "原评论"),
+            "104-write-back": ("comment.intent_grade", "script_version", "触达时间", "不补评分"),
+        }
+        for key, tokens in sources.items():
+            for token in tokens:
+                with self.subTest(key=key, token=token):
+                    self.assertIn(token, self.method(key))
+
     def test_empty_outputs_still_require_evidence_of_the_actual_state(self):
         for suffix in ("102-cleanup", "104-cleanup", "104-send-dm"):
             with self.subTest(suffix=suffix):

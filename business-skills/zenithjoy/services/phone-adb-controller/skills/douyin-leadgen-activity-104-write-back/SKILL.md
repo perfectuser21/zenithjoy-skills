@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-write-back
 description: 交出原订单状态的独立读回。用于写回真实发送结果或接手已发未回写 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.2.3
+  version: 1.2.4
   activity_ref: douyin_lead_outreach.write_back
-  activity_version: 4.1.3
+  activity_version: 4.1.4
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出原订单状态的独立读回
 
-仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.1.3`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.1.4`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -61,9 +61,11 @@ order_writeback 须绑定原订单及动作。随后用 order_read 或本轮授�
 
 ## 结果与验收
 
-业务交付的一级键为`outputs.OutreachOrder`（对象）、`outputs.Lead`（对象）。逐项按合同字段交值，证据另放 handoff。
+业务交付的一级键为`outputs.OutreachOrder`（对象）、`outputs.Lead`（对象）。逐项按合同字段交真实业务值。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
+用同一原订单的 record_id、原动作标识、正文哈希及受管发送的实际结果核写回；用关联 Lead 的真实 id、状态、send_status、script_version 和触达时间读回。Lead 行没有 intent_grade 列；如合同须核资格，等级应从原 comment.intent_grade 与同一原审批/订单原件核对。写回不发消息，不补评分。仍无可确认发送原件时保持原订单保护和未决状态，不以空时间、旧等级或已有 Lead 推断已发、送达或已读。
+
+`evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。引用终态宿主回执时，以 `host_receipt_dir`、斜杠、实际动作名和 `.json` 拼出路径，实际结果从原文件的 `/response/output/result` 读取。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
 
 ## 宿主恢复能力声明
 
