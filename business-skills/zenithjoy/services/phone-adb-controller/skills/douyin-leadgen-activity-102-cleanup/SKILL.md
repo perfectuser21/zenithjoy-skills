@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.7
+  version: 0.11.8
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.6
@@ -41,6 +41,8 @@ metadata:
 本 Activity 只交本轮收尾阶段状态，以及本run动作、锁和业务租约的可核验证据；`Run.status` 在此表示收尾阶段的交付状态，不是整条 Workflow 已结束。Workflow 真正终态只能在收尾通过后由宿主生成，不要求先读到尚未生成的 Workflow 终态才允许通过本 Activity。已无本轮动作时须引用可核验账本和锁/租约原件，不能只凭自述；未知仍保留本人资源、未决状态及原发送依据，不强清、不重放。
 
 101、102共用本 Activity。输入本run最后已确认状态、成果/异常、实际资源清单及owner、在途原生请求/录制PID、本人视频租约、清理责任分工与截止。输出逐项停止/归位/释放/读回结果、未决资源、当前已知业务结果和恢复条件。
+
+若本 Activity 获授 `record_read` 和 `record_update`，先按本轮已认领的 VID 读回实际持有状态。仅当 process_status 为本 run 的「处理中」且 harvest_batch 等于本 run 时，使用 `record_update` 提交 `key`（仅 video_id）、`expected`（原读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）和空 `changes`。工具按本轮释放规则重置状态；随后同键再读回。更新返回未执行时记录真实归属；第三方或已终结的业务状态不能再次变更。交本轮原更新与读回回执。
 
 从本轮宿主调用及同业务行读回确定认领义务。101 仅发现和只读时，若未发出认领且业务行无本轮租约，按业务认领不适用记录，仍核对设备锁；102 实际认领则逐项处理并读回本轮资源。认领义务未知时保留相应资源，不猜测。
 
