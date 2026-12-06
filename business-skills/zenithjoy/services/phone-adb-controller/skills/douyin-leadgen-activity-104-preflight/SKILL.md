@@ -65,7 +65,7 @@ metadata:
 
 读取公司政策、账号、设备与订单历史；取得本任务设备锁和中央租约。不领单、不准备发送、不发消息。
 
-本 Activity 已获 `run_read_fact` 时，使用 `commander_host_tools.invoke`，kind 填 `run_read_fact`，action_name 填本次唯一名。args 每次只含一个已授权的事实名，如 `["run.identity"]`。沿宿主的本轮绑定读取，不传 Task ID、设备号、过滤条件或文件路径。先核回执的 `/response/output/result` 中 status、source 和实际 facts；unavailable 就保留返回的 reason 并报告证据缺口。同一份有效回执可在本 Activity 重用。
+本 Activity 已获只读事实能力时，通过本轮注册工具调用 `run_read_fact`，action_name 填本次唯一名。args 每次只含一个已授权的事实名，如 `["run.identity"]`。沿宿主的本轮绑定读取，不传 Task ID、设备号、过滤条件或文件路径。先核回执的 `/response/output/result` 中 status、source 和实际 facts；unavailable 就保留返回的 reason 并报告证据缺口。同一份有效回执可在本 Activity 重用。
 
 按开工条件读 `brain.task` 核原派单及租户、`run.identity` 核 task/run、截止与清理截止。需要当前步骤或本轮尝试时读 `run.progress`。需要确认资源时读 `phone_lease` 核 local_ownership、central_ownership；own/free/foreign/unknown 是观察状态。标为 own 时还要对照本任务 owner 和实际设备，foreign 或 unknown 时不能抢占。取得锁与只读核对分别留原件。
 
