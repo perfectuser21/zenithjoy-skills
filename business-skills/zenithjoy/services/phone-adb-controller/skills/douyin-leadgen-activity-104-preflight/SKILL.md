@@ -65,9 +65,13 @@ metadata:
 
 读取公司政策、账号、设备与订单历史；取得本任务设备锁和中央租约。不领单、不准备发送、不发消息。
 
+本 Activity 已获 `run_read_fact` 时，使用 `commander_host_tools.invoke`，kind 填 `run_read_fact`，action_name 填本次唯一名。args 每次只含一个已授权的事实名，如 `["run.identity"]`。沿宿主的本轮绑定读取，不传 Task ID、设备号、过滤条件或文件路径。先核回执的 `/response/output/result` 中 status、source 和实际 facts；unavailable 就保留返回的 reason 并报告证据缺口。同一份有效回执可在本 Activity 重用。
+
+按开工条件读 `brain.task` 核原派单及租户、`run.identity` 核 task/run、截止与清理截止。需要当前步骤或本轮尝试时读 `run.progress`。需要确认资源时读 `phone_lease` 核 local_ownership、central_ownership；own/free/foreign/unknown 是观察状态。标为 own 时还要对照本任务 owner 和实际设备，foreign 或 unknown 时不能抢占。取得锁与只读核对分别留原件。
+
 ## 结果与验收
 
-从派单的 `resource_identity_ref` 与已授予的只读回执核对 Task/run、租户和公司、执行机器、设备/profile 及实际发送账号。在授权变更前逐项核冻结的原单、目标、联系规则、暂停开关、每日额度和批准话术的准确正文及来源。模板库存在一条文案、原单标为待触达或曾按原流程入队，都不能单独证明本次授权。若无绑定当前原单的批准正文、发送授权或目标账号，保留具体缺口且不领单，不替换对象或撰写话术。
+从派单的 `resource_identity_ref` 与已授予的只读回执核对 Task/run、租户和公司、执行机器、设备/profile 及实际发送账号。预检开始时逐项核对冻结的原单、目标、联系规则、暂停开关、每日额度和批准话术的准确正文及来源。模板库存在一条文案、原单标为待触达或曾按原流程入队，都不能单独证明本次授权。若无绑定当前原单的批准正文、发送授权或目标账号，保留具体缺口且不领单，不替换对象或撰写话术。
 
 已执行的结果分别交 `outputs.Device`、`outputs.Account`、`outputs.Run`，只填实际取得的字段。派定的机器和账号只证明预期绑定，在线、当前登录与取得锁须留本轮执行原件；预检尚未获准时不能宣称设备已核验。
 

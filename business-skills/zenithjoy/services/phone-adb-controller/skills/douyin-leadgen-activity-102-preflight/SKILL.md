@@ -64,6 +64,10 @@ metadata:
 
 实际副作用限于获授权的设备/账号页面导航、运行取证工件，以及本次明确由本活动领取的设备租约/本地锁。不开搜索、不改账号、不发布；如定位工具需视觉外发，只有当前任务已批准的既有服务可接收必要画面，不新增接收方。
 
+本 Activity 已获 `run_read_fact` 时，使用 `commander_host_tools.invoke`，kind 填 `run_read_fact`，action_name 填本次唯一名。args 每次只含一个已授权的事实名，如 `["run.identity"]`。沿宿主的本轮绑定读取，不传 Task ID、设备号、过滤条件或文件路径。先核回执的 `/response/output/result` 中 status、source 和实际 facts；unavailable 就保留返回的 reason 并报告证据缺口。同一份有效回执可在本 Activity 重用。
+
+按开工条件读 `brain.task` 核原派单及租户、`run.identity` 核 task/run、截止与清理截止。需要当前步骤或本轮尝试时读 `run.progress`。需要确认资源时读 `phone_lease` 核 local_ownership、central_ownership；own/free/foreign/unknown 是观察状态。标为 own 时还要对照本任务 owner 和实际设备，foreign 或 unknown 时不能抢占。取得锁与只读核对分别留原件。
+
 ## 结果与验收
 
 预检交 `outputs.Device`、`outputs.Account`、`outputs.Run`，只填写已核实的合同字段。预期绑定不能证明手机在线、已登录或已取得锁。用 `company_snapshot` 空 args 读本轮公司、租户、冻结版本和已绑定账号。只有当前预检还需某项政策时，才按已授予的工具说明读取对应字段的页；核对同一版本与该字段完整性。若宿主返回 `host_tool_response_limit` 或未确认结果，保留宿主错误，缺少的设备和账号事实保持未知。

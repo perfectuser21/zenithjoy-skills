@@ -69,6 +69,14 @@ class RegisteredActivityMethods(unittest.TestCase):
         for token in ("Task/run", "执行机器", "联系规则", "暂停开关", "每日额度", "绑定当前原单的批准正文", "不领单"):
             self.assertIn(token, method)
 
+    def test_only_granted_activities_read_scoped_runtime_facts(self):
+        for suffix in ("102-preflight", "102-cleanup", "104-preflight", "104-cleanup"):
+            method = self.method(suffix)
+            for token in ("run_read_fact", '["run.identity"]', "brain.task", "run.progress", "phone_lease",
+                          "local_ownership", "central_ownership", "unavailable"):
+                self.assertIn(token, method)
+        self.assertNotIn("run_read_fact", self.method("104-send-dm"))
+
     def test_empty_outputs_still_require_evidence_of_the_actual_state(self):
         for suffix in ("102-cleanup", "104-cleanup", "104-send-dm"):
             with self.subTest(suffix=suffix):
