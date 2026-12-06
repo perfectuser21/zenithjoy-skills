@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.8
+  version: 0.9.9
   primary_execution: agent-v1
     - codex-cli
   activity_ref: douyin_video_processing.qualification
@@ -56,15 +56,18 @@ metadata:
 
 全片覆盖应能从本轮同一原视频复核归零、开头、中间、末尾、循环回开头或明确播放结束。保留真实解码 PTS、源录像摘要、五帧图及索引；用画面可辨的文字或场景逐项标帧，不能用标题、封面或单帧证明完整播放。已录范围内可以重取原帧，不用再录一遍。保留文件名及工具实际返回的摘要、ASR 和判定回执；媒体与结果交按合同同 VID 的可读回原件。
 
-提交时引用本轮原生视频链接、音频、转写和画面的成功动作名。qualification_commit 若未在本部署提供或缺必要原件，应保留 unknown。截图、输入文件名及 Agent 自述不能代替实际音源和转写。
+提交时引用本轮原生视频链接、音频、转写和画面的成功动作名。缺少本次已获授权的证据或通用记录写入能力时保留 unknown。截图、输入文件名及 Agent 自述不能代替实际音源和转写。
 
-语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。`qualification_commit` 的单个 JSON 参数只含 `audio_action, transcript_action, video_before, video_after, frame_action, coverage, verdict, reason, quote, policy_quote`。转写和画面引用同片成功动作，判断和引文由本 Activity Agent 提供；video_before、video_after 分别证明录制前后视频身份。链接证明对象的键是 `before, detail, share, panel, copy, field, paste, result`。每个值填同一 Activity 中已完成的真实动作名，分别关联开始观察、详情、打开分享、分享面板、复制链接、读回输入框、原生粘贴、读到结果。
+语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。
+提交前用 `record_read` 按交接的 VID 读回原行。仅当当前运行仍持有原认领、资格尚待判定、没有本轮已持久结果时继续。用 `record_update` 提交一个 JSON 字符串。外层包含 `key`（video_id）、`expected`（原行的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status、judgment_config、transcript）、`changes` 和 `receipts`。changes 仅填判断状态、理由与 judgment_config；判断状态限 matched/rejected，技术失败另报 unknown。receipts 提供 `asr` 和 `company` 两个原成功动作名，分别为本轮转写和公司政策回执；工具直接读取它们保存转写、摘要和来源身份。Agent 不能提交自己改写的 transcript。判断的 quote 和 policy_quote 须逐字对应转写及冻结政策。
+
+在 changes.judgment_config 的 registered_proof 放实际录制起止、画面、录制前后链接与 coverage 原件的动作引用；字段为 record_start_action、record_stop_action、frame_action、video_before、video_after、coverage。时间点、帧与媒体关联由独立 Checker 对原件验收。保存原写入回执后用 record_read 再读同一行；遇状态冲突保留本次结果未持久化的事实。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。
 
 纯视觉取链时，每个链接证明对象在原八个动作外增加第九个键 `observations`，值是「本轮手机截图动作名 → 针对该图的 visual_observe 动作名」的映射。对首次粘贴留下的 before 图、复制后确认空输入框的 field 图、最终粘贴的 result 图分别取 search_value；空框须明确为 EMPTY_FIELD。detail 图取 share_bounds，panel 图取 copy_bounds。若需点安全搜索框，用动作前的新截图取 search_bounds。只使用各自原图的像素边界，份数、顺序或前后剪贴板结果不足以证明本次复制时交未决。 录制前后各取独立的 video_before、video_after 链接证明，分别内含各自 observations，不在提交顶层混放。frame_action 引用两次取链之间、本轮实际录制期间该视频的画面。
 
-单次 `qualification_commit` 同时交顶层现场 frame_action 与 `coverage`。顶层引用录制期间从手机取得的原截图；coverage 包含依次标记 A、B、C、D、E 的五个对象，每项只用 `label, frame_action, observation_action` 关联本轮覆盖证据。对有画面的视频录制，先读真实 recording 帧数及时间索引，再用 `phone_record_frame` 的三个参数「同轮 start 动作名、stop 动作名、从 0 起实际帧号」取得各帧。逐帧用独立 `visual_observe` 读 playback_elapsed、playback_total、playback_state，B～D 中 1～3 张还读取 frame_observation。单帧动作名与对应观察动作名必须属于这一次录像，不等于顶层现场截图。SDK31 若没有录像画面，只有具备可信时基的同步现场图且当前验核工具支持该形式才可证明覆盖；否则交 unknown，不从总时长或 ASR 伪造完整周期。
+本次判断的 registered_proof 同时交现场 frame_action 与 `coverage`。frame_action 引用录制期间从手机取得的原截图；coverage 包含依次标记 A、B、C、D、E 的五个对象，每项只用 `label, frame_action, observation_action` 关联本轮覆盖证据。对有画面的视频录制，先读真实 recording 帧数及时间索引，再用 `phone_record_frame` 的三个参数「同轮 start 动作名、stop 动作名、从 0 起实际帧号」取得各帧。逐帧用独立 `visual_observe` 读 playback_elapsed、playback_total、playback_state，B～D 中 1～3 张还读取 frame_observation。单帧动作名与对应观察动作名必须属于这一次录像，不等于顶层现场截图。SDK31 若没有录像画面，只有具备可信时基的同步现场图且当前验核工具支持该形式才可证明覆盖；否则交 unknown，不从总时长或 ASR 伪造完整周期。
 
 动态 101 任务交接可只冻结 VID、全片许可、捕获和 ASR 的上限及各一次额度。此时不要求填预计视频秒数，也不以调用时长上限替作片长。用本人对同一 VID 的实录及五帧 A–E 内原生可见的 `playback_total`、实际完整播放周期、WAV 时长与 ASR 回执相互核对。历史任务可仅在 `scope.qualification_input.coverage.source_duration_display_seconds` 冻结来源时长，也可在顶层 `qualification_coverage_seconds` 给出。对照所有已冻结的秒数与真实资料；两处同时给出须相等。`capture_max_seconds` 仅为捕获上限。时码不可见、同片身份或全程未获证实，或超过本单捕获及 ASR 额度，保持未验证。
 
