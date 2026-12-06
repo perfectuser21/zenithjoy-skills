@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.13
+  version: 0.10.14
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.11
@@ -52,6 +52,8 @@ metadata:
 先从 qualification 的已验收交付核同一 `Video` 与资格，用 `record_read` 按冻结 VID 核实际租约、已入库 matched 和同本轮资格，再在当前设备核画面连续性。使用本轮原始评论面板、用户原生主页、复制后重新打开同一主页、返回同一条评论这四份原件。按实际观察用控件树或 PNG，记录真实动作名和格式。树无法确认单一作者或正文时，在当前原图读相同行与完整身份。
 
 核主页完整抖音号、个人主页类型及昵称；匹配公司已启用抖音账号时排除，不能用昵称去猜抖音号。用该行头像进入主页、读取分享链接、回到同一条评论并逐字核对正文。纯视觉回到该行时重新读取昵称、正文和 comment_author；归属必须为 commenter。有多行时，独立看图按可见行锚核对。同一主页的原生回读通过后才提交，未确认的链接或昵称相似不能当同一身份。
+
+取到个人主页后，从当前本人资料原件核唯一账号和昵称，再选择该主页的分享、复制。沿受控空输入框粘贴并按当前原件确认唯一链接。树可确认时调用 `phone_open_pasted_profile`，args 为 `[粘贴结果树动作名]`，随后读取新树核账号。树无法唯一确认时，抓当前 PNG，经 `visual_observe` 读取 `search_value`，用 `[粘贴结果截图动作名,同图视觉观察动作名]` 打开，随后用新截图再次核相同完整账号、昵称和个人主页。回到同一视频的同一条评论，再核正文。四份原始观测按实际格式交付。
 
 用 `record_insert` 提交一个 JSON 字符串，外层仅含 `record` 和 `artifacts`。record 填 source_video（当前持久行的视频标题）、comment_body、nickname、douyin_id、profile_url、account_type、comment_time、profile_ip、region、recipient_evidence。未知可选字段填 null；recipient_evidence 只填写本次身份判断和真实原件之间的关联说明。租户、视频来源、批次、正文摘要和旧款去重键由工具按冻结定义绑定。artifacts 提供 profile、panel、returned、reopened 四个对象，各含 action（本轮原件动作名）、format（xml 或 png）。
 

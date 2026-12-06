@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.9
+  version: 0.13.10
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.7
@@ -56,6 +56,8 @@ metadata:
 逐 VID 的 `outputs.Video` 行交同一原行的 line_key、video_id、video_url、title、keyword、comment_count、harvest_batch、discovery_metrics 及同 VID 原生证据支持的 author。discovery_metrics 交原完整层级和值，含点赞及评论的 raw/value、分档、观测身份与时间、政策/公司绑定、evidence 类型和摘要。拿不到原值保持未决。用 handoff 按 VID 交原卡片、分享链接、指标原件、写前状态、写入和写后读回；按 run 交搜索页签、筛选、首屏和真实空态。大 XML 引用实际归档，不把摘要当成原件。
 
 按本轮冻结的 delivery.report 保留 video_page_screenshot、cards_screenshot，要求 XML 时保留实际 video_page_xml、cards_xml。两种观察方式均以同一关键词、已选页签和同一首屏为依据。每行原始指标保留 company_binding、source_commit、evidence_id、comment_tier、observed_at 和 digest。持久 inserted 只用原写入回执；judgment_status 属于资格，与本次新增独立。保留写前后原件和取链/详情动作名，不能事后补写前状态。
+
+当前控件树缺少搜索输入框或状态时，先看当步原图，点中唯一的编辑框，再取新截图。用 `phone_text` 传 `[本轮冻结关键词,"vision_only"]`，读取返回的新 PNG 核输入。纯视觉任务可以只传冻结关键词。确认文字后再执行下一步。
 
 在同一次详情页面取得真实标题、作者、点赞与评论显示值。短链用 `link_resolve` 的一个字符串参数解析，参数取同次粘贴回读中的实际 HTTPS 链接。只接受明确的作品链接，Agent 从已确认的跳转路径读取 VID；图文或身份不明单独记账。同轮证据保留详情、打开分享、复制、粘贴前空输入框、粘贴后实际链接和解析回执。链接本身已经是规范长链时保留粘贴回读原件。记录页面指标的原文及等值数值；明确 0 评论时排除，缺失或无法精确换算时保留 null。分档为 zero、1_100、101_500、over_500 或 unknown。
 
