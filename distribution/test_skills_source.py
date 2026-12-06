@@ -536,16 +536,14 @@ class CatalogTests(unittest.TestCase):
 
 
 class CommanderRecoveryContractTests(unittest.TestCase):
-    def test_102_dedup_negotiates_managed_link_without_weakening_identity(self):
-        activity, _, _, _ = self.skills()
-        path = next(p for p in activity if p.parent.name == "douyin-leadgen-activity-102-dedup")
-        text = path.read_text()
-        self.assertIn("`capabilities.open_video_resolve_link`", text)
-        self.assertIn("`open-video VID EID --resolve-link`", text)
-        self.assertIn("`open-video VID EID`", text)
-        self.assertIn("`current-video-link`", text)
-        self.assertIn("截图不能证明视频身份", text)
-        self.assertIn("本VID记 `unknown`，不能认领", text)
+    def test_102_dedup_requires_verified_upstream_or_native_author_before_atomic_claim(self):
+        body = (self.base / "skills/douyin-leadgen-activity-102-dedup/SKILL.md").read_text()
+        for required in (
+            "原生作者抖音号", "实际 VID", "抖音号",
+            "昵称", "未映射的 sec_uid", "身份不足保留 unknown，不认领",
+            "缺原件并保持未认领",
+        ):
+            self.assertIn(required, body)
 
     root = Path(__file__).resolve().parents[1]
     base = root / "business-skills/zenithjoy/services/phone-adb-controller"
@@ -635,7 +633,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for role in ("identity.frozen", "identity.company", "handoff.account", "handoff.local_acquire", "handoff.central_acquire"):
             self.assertIn(f"`{role}`", body)
-        self.assertIn("执行 Agent 的 Brain 工具用于设备租约", body)
+        self.assertIn("phone_preflight", body)
         self.assertIn("Checker 独立读回本轮 Brain Task", body)
 
     def test_cleanup_output_is_activity_stage_not_future_workflow_terminal(self):
@@ -654,70 +652,78 @@ class CommanderRecoveryContractTests(unittest.TestCase):
 
     def test_shared_preflight_hands_off_original_tool_and_lock_readback_evidence(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
-        for text in ("保留宿主返回的本地与中央取得回执", "中央租约版本和独立状态读回", "不把它拼接成运行目录下的附件"):
-            self.assertIn(text, body)
+        for required in (
+            "本地与中央取得回执", "中央租约版本和独立状态读回", "不把手机网关原路径拼为本地附件",
+        ):
+            self.assertIn(required, body)
 
     def test_shared_preflight_acquires_both_leases_before_native_phone_access(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
-        operation = body.split("## 操作\n", 1)[1].split("## 成功条件", 1)[0]
-        self.assertLess(operation.index("中央租约"), operation.index("`lock-acquire-new`"))
-        self.assertLess(operation.index("`lock-acquire-new`"), operation.index("用受管设备通道核验"))
-        self.assertIn("`device_name` 取冻结硬件 serial", operation)
-        self.assertIn("`locked_by` 取本轮中央 owner", operation)
-        self.assertIn("中央 owner 是当前 Brain Task 的 UUID", operation)
-        self.assertIn("`task_id` 不能替代 `locked_by`", operation)
+        for required in (
+            "先中央租约、后本地锁、再受管原生检查", "本轮 owner", "冻结 serial",
+            "他人持有", "同一轮有效锁时沿用",
+        ):
+            self.assertIn(required, body)
 
     def test_shared_cleanup_covers_only_real_resources_and_current_receipts(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-cleanup/SKILL.md").read_text()
-        for text in ("不要求另有收尾成功回执", "未发出认领且业务行无本轮租约", "实际传输回执和可读工件", "旧 finalize 自检"):
-            self.assertIn(text, body)
+        for required in (
+            "独立证明本run没有动作、在途请求、锁或租约", "不重复业务动作", "归属不明或在途未知",
+            "分别读回", "请求不能当成锁已释放", "101 纯发现没有视频认领须有账本及原行依据",
+        ):
+            self.assertIn(required, body)
 
     def test_101_delivery_keeps_full_rows_and_per_video_receipt_index(self):
         body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
-        for text in ("逐VID交付", "`comment_count`", "完整 `discovery_metrics`", "inserted", "judgment_status", "include_handoff:true", "include_discovery_protection:true", "只在本run冻结工具明确支持该参数时调用", "不支持则报告缺口", "只读回执固定的 `inserted:false`", "证据索引", "实际扫描范围", "停止原因"):
-            self.assertIn(text, body)
-        self.assertIn("不能将页面 `comment_total` 填入", body)
-        self.assertIn("不重放 discover", body)
+        for required in (
+            "outputs.Video", "comment_count", "discovery_metrics",
+            "inserted", "judgment_status", "写前状态",
+            "写后读回", "PG 已采评论数分别保存", "实际停止原因",
+        ):
+            self.assertIn(required, body)
 
     def test_101_final_video_rows_are_inline_with_original_evidence(self):
         body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
-        for text in ("`outputs.Video`", "每行对象自身", "`video_url`", "唯一允许省略", "`discovery_metrics.evidence.xml`", "`proposal.evidence`", "不自行在 `receipts/` 写摘要", "`metrics_evidence_id`", "逐字沿用", "ENOENT", "同一原件", "不重做手机取链或 discover"):
-            self.assertIn(text, body)
-        for field in ("company_binding", "source_commit", "evidence_id", "comment_tier", "observed_at", "digest"):
-            self.assertIn(field, body)
-
-    def test_101_link_evidence_name_matches_metrics_input(self):
-        body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
-        for text in (
-            'ui-evidence <run>-candidate1-link-t1-share',
-            '<run>-candidate1-link-t1',
-            'metrics_evidence_id',
-            '分享链接',
-            '链接已复制',
-            'open-video VIDEO_ID EID',
+        for required in (
+            "每一行 outputs.Video 都交完整业务字段", "video_url", "大 XML 引用实际归档",
+            "不能事后补写前状态", "company_binding", "source_commit",
+            "evidence_id", "comment_tier", "observed_at",
+            "digest",
         ):
-            self.assertIn(text, body)
+            self.assertIn(required, body)
 
-    def test_102_agent_qualification_uses_two_scoped_tools_and_original_evidence(self):
+    def test_101_links_and_metrics_derive_from_the_same_observation(self):
+        body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
+        for required in (
+            "本轮真实详情及链接动作原件", "精度不足或缺失", "选择「复制链接」",
+            "完整链接", "同一次详情原件关联 VID", "不按标题猜 VID",
+        ):
+            self.assertIn(required, body)
+
+    def test_102_agent_qualification_commits_verified_original_evidence(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
-        for value in ("qualify-prepare", "qualify-submit", "dossier_sha256", "transcript_quote",
-                      "frame_labels", "同一动作、同一次尝试", "原事务读回", "judge-response.json"):
-            self.assertIn(value, body)
+        for required in (
+            "同一原视频", "音频、转写和画面的成功动作名", "qualification_commit",
+            "逐字引文、帧标签", "唯一判定", "独立读取",
+            "缺必要原件", "保留 unknown",
+        ):
+            self.assertIn(required, body)
 
     def test_103_readback_uses_outbox_ids_and_preserves_single_score(self):
-        mark = (self.base / "skills/douyin-leadgen-activity-103-mark-leads/SKILL.md").read_text()
-        self.assertIn("bridge_readback", mark)
-        self.assertIn("outbox", mark)
-        self.assertIn("`ids`", mark)
-        self.assertIn("不重新", mark)
-        score = (self.base / "skills/douyin-leadgen-activity-103-scoring/SKILL.md").read_text()
-        self.assertIn("转写", score)
-        self.assertIn("单次评分", score)
+        body = (self.base / "skills/douyin-leadgen-activity-103-mark-leads/SKILL.md").read_text()
+        for required in (
+            "lead_dispatch", "outbox", "record_id",
+            "不由新模型再评", "不重复创建",
+        ):
+            self.assertIn(required, body)
+        scoring = (self.base / "skills/douyin-leadgen-activity-103-scoring/SKILL.md").read_text()
+        for required in ("转写", "单次评分", "不再次评分", "input_sha256"):
+            self.assertIn(required, scoring)
 
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
         import re
         activity, _, _, _ = self.skills()
-        expected = {'101-collect-videos': '5.6.4', '102-preflight': '2.6.6', '102-dedup': '3.3.5', '102-qualification': '3.6.3', '102-collection': '2.8.7', '102-cleanup': '2.6.4', '103-scoring': '2.10.2', '103-mark-leads': '3.10.2', '104-preflight': '5.3.2', '104-send-dm': '6.1.3', '104-write-back': '4.1.2', '104-cleanup': '3.5.2'}
+        expected = {'101-collect-videos': '5.6.5', '102-preflight': '2.6.7', '102-dedup': '3.3.6', '102-qualification': '3.6.4', '102-collection': '2.8.8', '102-cleanup': '2.6.5', '103-scoring': '2.10.3', '103-mark-leads': '3.10.3', '104-preflight': '5.3.3', '104-send-dm': '6.1.4', '104-write-back': '4.1.3', '104-cleanup': '3.5.3'}
         for path in activity:
             with self.subTest(method=path.parent.name):
                 actual = re.search(r"^  activity_version: (\S+)$", path.read_text(), re.M)[1]
@@ -728,74 +734,52 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         body = path.read_text()
         for required in ("飞书 record_id", "comment_id", "公司", "来源", "不领取旁单", "未匹配则拒发"):
             self.assertIn(required, body)
-        for required in ("company_queue", "exact", "LEADGEN_OUTREACH_MODE", "LEADGEN_OUTREACH_SCOPE_FILE"):
+        for required in ("company_queue", "exact", "冻结的唯一原飞书 record_id 与原 comment_id", "独占执行权", "通用坐标点击或文本输入不能承担发送动作"):
             self.assertIn(required, body)
 
-    def test_collection_card_link_crosses_comment_panel_in_the_right_order(self):
-        path = self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md"
-        body = path.read_text()
-        start = body.index("取链前退出评论面板")
-        call = body.index("commenter-profile-card-link VID UID NICKNAME_B64 BODY_SHA EID", start)
-        finish = body.index("取链后再次退出评论面板", call)
-        after = body.index("current-video-link", finish)
-        self.assertIn("back-evidence", body[start:call])
-        self.assertIn("back-evidence", body[finish:after])
-        self.assertIn("同一视频详情", body[start:call])
-        self.assertIn("同一视频详情", body[finish:after])
+    def test_collection_binds_panel_profile_return_and_same_video(self):
+        body = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
+        for required in (
+            "当前详情或评论面板", "沿其头像进入原生主页", "返回同一视频的同一条评论",
+            "保存前后配对原件", "完整正文和昵称", "视频真实链接",
+            "不能自行声明稳定 UID/URL",
+        ):
+            self.assertIn(required, body)
+        start = body.index("逐屏按配额读取")
+        profile = body.index("沿其头像进入原生主页", start)
+        self.assertGreater(body.index("返回同一视频的同一条评论", profile), profile)
 
     def test_discovery_screenshot_path_uses_observation_and_one_tap(self):
-        path = self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md"
-        body = path.read_text()
-        for field in ("video_page_screenshot", "cards_screenshot", "video_page_xml", "cards_xml"):
-            self.assertIn(field, body)
-        self.assertIn("若「视频」已选中就直接继续", body)
-        self.assertIn("不根据控件树缺失推断还在综合页", body)
-        self.assertIn("截图交付路径不调用 `search-video-tab`", body)
-        self.assertIn("保留它们的原槽位，不补位或重新编号", body)
-        self.assertIn("截图交付路径不调用会自行切换页签的 `search-video-cards`", body)
+        body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
+        for required in (
+            "video_page_screenshot", "cards_screenshot", "video_page_xml",
+            "cards_xml", "已选项不再点击", "按原首屏顺序记录槽位",
+            "逐 VID", "图片必须实际可见", "路径、摘要或文字描述时不能据此点击",
+        ):
+            self.assertIn(required, body)
 
     def test_shared_preflight_visual_fallback_preserves_native_account_proof(self):
-        path = self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md"
-        body = path.read_text()
-        fallback = body.index("调用已结束并明确返回 `visual_required`")
-        capture = body.index("用 `snapshot-evidence` 保存", fallback)
-        tap = body.index("调用一次 `account-visual-tap", capture)
-        verify = body.index("`account-current EID --verify-own-profile`", tap)
-        self.assertIn("终态未知、缺权限", body[fallback:capture])
-        self.assertIn("打不开原图", body[capture:tap])
-        self.assertIn("不重复点击", body[tap:verify])
-        self.assertIn("账号比对以原生本人页的控件树为准", body[verify:])
+        body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
+        for required in (
+            "默认读取当前控件树", "纯视觉模式直接观察当前原截图", "必须实际可见",
+            "本人主页标识", "看清标签及完整值", "账号不符时停止",
+        ):
+            self.assertIn(required, body)
 
-    def test_shared_preflight_recovers_only_a_verified_detail_start_before_account_read(self):
-        path = self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md"
-        operation = path.read_text().split("## 操作\n", 1)[1].split("## 成功条件", 1)[0]
-        self.assertIn("详情起点恢复", operation, "详情起点没有受管恢复路径，首次账号读回缺少本人入口")
-        restore = operation.index("详情起点恢复")
-        close = operation.index("调用一次 `close-app`", restore)
-        reopen = operation.index("调用一次 `open-app`", close)
-        normal = operation.index("调用 `account-current`", reopen)
-        capture = operation.index("用 `snapshot-evidence` 保存", normal)
-        entry = operation[restore:close]
-        for fact in ("com.ss.android.ugc.aweme/.detail.ui.DetailActivity", "双锁", "同轮动作回执",
-                     "无在途或未知动作", "native_process_count", "live_pids", "录制", "schema", "剩余业务时间"):
-            self.assertIn(fact, entry)
-        desktop = operation[close:reopen]
-        self.assertIn("终态成功", desktop)
-        self.assertIn("`foreground=`", desktop)
-        self.assertIn("设备桌面", desktop)
-        self.assertIn("停止", desktop)
-        self.assertIn("仍在详情", operation[reopen:normal])
-        self.assertIn("停止", operation[reopen:normal])
-        self.assertEqual(operation.count("调用一次 `close-app`"), 1)
-        self.assertIn("已开始账号读取或固定视图取证后，不进入恢复分支", operation[restore:capture])
-        self.assertNotIn("`close-app`", operation[capture:])
+    def test_shared_preflight_resolves_detail_start_without_restarting_or_switching_devices(self):
+        body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
+        for required in (
+            "详情页起始", "按现场已授权的返回", "已有在途请求、录制归属不明",
+            "登录挑战或账号不符时停止", "双层锁", "不在每个 ADB 动作前重复执行本预检",
+        ):
+            self.assertIn(required, body)
 
     def test_method_versions_and_all_workflow_dependency_rows_are_upgraded_together(self):
         import re
         activity, workflows, wrappers, commander = self.skills()
         def version(path):
             return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.5', 'douyin-leadgen-activity-102-cleanup': '0.11.4', 'douyin-leadgen-activity-102-collection': '0.10.8', 'douyin-leadgen-activity-102-dedup': '0.8.8', 'douyin-leadgen-activity-102-preflight': '0.12.1', 'douyin-leadgen-activity-102-qualification': '0.9.4', 'douyin-leadgen-activity-103-mark-leads': '0.19.2', 'douyin-leadgen-activity-103-scoring': '0.19.2', 'douyin-leadgen-activity-104-cleanup': '0.7.2', 'douyin-leadgen-activity-104-preflight': '1.4.2', 'douyin-leadgen-activity-104-send-dm': '1.4.3', 'douyin-leadgen-activity-104-write-back': '1.2.2', 'douyin-leadgen-101': '0.12.22', 'wf-douyin_video_discovery': '0.12.22', 'douyin-leadgen-102': '0.13.34', 'wf-douyin_video_processing': '0.12.34', 'douyin-leadgen-103': '0.22.2', 'wf-douyin_comment_scoring': '0.20.2', 'douyin-leadgen-104': '0.9.5', 'wf-douyin_lead_outreach': '0.9.5'}
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.6', 'douyin-leadgen-activity-102-cleanup': '0.11.5', 'douyin-leadgen-activity-102-collection': '0.10.9', 'douyin-leadgen-activity-102-dedup': '0.8.9', 'douyin-leadgen-activity-102-preflight': '0.12.2', 'douyin-leadgen-activity-102-qualification': '0.9.5', 'douyin-leadgen-activity-103-mark-leads': '0.19.3', 'douyin-leadgen-activity-103-scoring': '0.19.3', 'douyin-leadgen-activity-104-cleanup': '0.7.3', 'douyin-leadgen-activity-104-preflight': '1.4.3', 'douyin-leadgen-activity-104-send-dm': '1.4.4', 'douyin-leadgen-activity-104-write-back': '1.2.3', 'douyin-leadgen-101': '0.12.23', 'wf-douyin_video_discovery': '0.12.23', 'douyin-leadgen-102': '0.13.35', 'wf-douyin_video_processing': '0.12.35', 'douyin-leadgen-103': '0.22.3', 'wf-douyin_comment_scoring': '0.20.3', 'douyin-leadgen-104': '0.9.6', 'wf-douyin_lead_outreach': '0.9.6'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")

@@ -1,0 +1,53 @@
+"""Verify the distributed Activity methods as installed by a workflow consumer."""
+import hashlib
+import json
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+PROFILE = json.loads((ROOT / "distribution/catalog.json").read_text())["profiles"]["zenithjoy"]
+FILES = {item["path"]: item for item in PROFILE["files"]}
+CONTROLLER = "services/phone-adb-controller"
+
+
+class RegisteredActivityMethods(unittest.TestCase):
+    def source(self, path):
+        entry = FILES[path]
+        data = (ROOT / entry["source"]).read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
+        return data.decode()
+
+    def test_workflows_resolve_independent_agent_methods(self):
+        seen = {}
+        count = 0
+        for workflow in (101, 102, 103, 104):
+            directory = f"{CONTROLLER}/skills/douyin-leadgen-{workflow}"
+            index = self.source(f"{directory}/SKILL.md")
+            manifest = json.loads(self.source(f"{directory}/references/activity-methods.json"))
+            for binding in manifest["activities"]:
+                with self.subTest(workflow=workflow, method=binding["skill_name"]):
+                    method = self.source(binding["skill_path"])
+                    metadata = method.split("---", 2)[1]
+                    for key, expected in (("version", binding["skill_version"]),
+                                          ("activity_ref", binding["activity_ref"]),
+                                          ("primary_execution", "agent-v1")):
+                        self.assertRegex(metadata, rf"(?m)^  {key}: {re.escape(expected)}$")
+                    self.assertIn(f'[{binding["skill_name"]}]', index)
+                    self.assertNotIn("official-child-v1", metadata)
+                    self.assertNotIn("raw-model-v1", metadata)
+                    self.assertIn("## 现场执行", method)
+                    if workflow != 103 and not binding["activity_ref"].endswith(".write_back"):
+                        self.assertIn("business.observation_mode", method)
+                        self.assertIn("tree_first", method)
+                        self.assertIn("vision_only", method)
+                        self.assertIn("不调用控件树", method)
+                    self.assertNotRegex(method, r"commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
+                    name = binding["skill_name"]
+                    self.assertEqual(seen.setdefault(name, binding), binding)
+                count += 1
+        self.assertEqual((count, len(seen)), (14, 12))
+
+
+if __name__ == "__main__":
+    unittest.main()
