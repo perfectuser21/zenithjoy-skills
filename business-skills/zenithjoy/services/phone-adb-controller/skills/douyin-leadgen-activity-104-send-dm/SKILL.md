@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.7
+  version: 1.4.8
   activity_ref: douyin_lead_outreach.send_dm
   activity_version: 6.1.6
   validation: awaiting-real-run
@@ -52,14 +52,12 @@ metadata:
 3. 从订单提供的身份和导航原件确认原生目标。发送前必须由受控持久状态机原子确认同订单、同账号、同正文摘要与唯一 action 的 prepared、独占执行权和唯一发送额度。必须由能消费该持久 action 的受控发送能力执行一次；通用坐标点击或文本输入不能承担发送动作。任一必需能力缺失时报告具体缺口，零发送。
 4. 保存同一目标会话发送前后原件。核准确正文、新气泡增量、发送账号和平台提示；区分 sent、restricted、rate_limited、unknown。退出、超时或写回缺失时按原订单和会话读回，不换 action、不重复点击。发出、送达、已读分别按原件交付。
 
-按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 outward_send_once 接受并消费相同 prepared 动作时才允许单次发送。工具回执未知保留原订单保护。
+按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 phone_guarded_send 接受并消耗相同原单的 prepared 额度时，才允许一次最终点击。工具回执未知保留原订单保护。
 
-受控手机能力名为 `outward_send_once`。先用 order_read 核原单。tree_first 的 order_claim 用空 args。vision_only 在本 send_dm Activity 重新用 `phone_screenshot` 取得当前本人页的原图，调用 `visual_observe`，参数为一个 JSON 字符串 `{image_action,fields:["dm_page","douyin_id"]}`。本页须明确为 self，并能读清冻结的发送号。order_claim 的唯一 JSON 参数为 `{sender_observation:"该次独立观察的动作名"}`；无法核对时保持原单未认领。order_prepare 仍用空 args，只处理该原单。
+先用 order_read 核原单。正常树路径的 order_claim 用空参数。本人页的树无法确认发送账号时，读取当前原图并用 visual_observe 核 `dm_page` 与 `douyin_id`；必须显示 self 且完整账号相符，再传 `{"sender_observation":"该次独立读图动作名"}` 认领。无法核对时保持原单待处理。order_prepare 使用原单并保留其批准额度。
 
-- `observe`、`open_target` 用空 args。受管工具核对本人号并打开该单的目标主页。按实际页面选择下一动作；能从原生页继续时直接打开菜单。
-- `open_native`、`open_menu`、`enter_chat`、`type_message` 的 args 各含一个 JSON 字符串，仅含 `bounds`。tree_first 用实时节点的完整边界；vision_only 看本机原图选择唯一对应的可见控件。受管工具独立观察同帧位置、核对前台及现场画面，正文取自已准备的原单。
-- `send_once` 的单个 JSON 参数仅含 `avatar_bounds,send_bounds`。取当前相同私聊的对方头像和发送按钮。受管工具通过头像核对个人主页的完整抖音号，再回到相同标题及逐字正确的原输入框。无法读清页面、账号、准确正文或控件时保留原件。视觉独立读取只接收同轮原图，不传入期待答案。
-- 宿主只可消费本单唯一发送额度一次，最终点击前复核原画面；发送证据分别检查点击前后原图、同会话新增的本人发出气泡、风险提示及实际单次动作账本。超时或结果未知时仅凭 `outward_send_evidence` 恢复，保留原单和动作保护。只有真实发送得到确认才交付 sent。
+- 打开目标主页、进入原生入口或菜单、打开私聊和填入正文均从实际页面选择。用 `phone_guarded_navigate` 的动作名 `observe`、`open_target`、`open_native`、`open_menu`、`enter_chat` 或 `type_message`。`observe` 与 `open_target` 无需坐标。其他动作填写从当前原件核出的 `bounds`，先尝试控件树，节点缺失或不唯一时改看当前截图并填写 `evidence_mode:"vision_only"`。编辑正文只来自已批准的原订单。
+- 临发送前先核真实聊天、对方头像与发送按钮，再调用 `phone_guarded_send` 的动作名 `send_once`，参数为 `avatar_bounds,send_bounds`，视觉回退时另填 `evidence_mode:"vision_only"`。从树切到视觉时，使用填入正文前已归档的空输入框原图作基线；现场仍要回开对方原生主页核完整抖音号，再回到同一私聊核批准正文。缺基线、原图不清、发送账号或收件人不符均保留原件、停止触机。
 
 
 ## 成功条件
