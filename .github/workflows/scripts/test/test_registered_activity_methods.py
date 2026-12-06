@@ -22,14 +22,15 @@ class RegisteredActivityMethods(unittest.TestCase):
         return self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md")
 
     def test_visual_proofs_belong_to_their_original_screenshot(self):
-        for suffix in ("101-collect-videos", "102-qualification"):
-            with self.subTest(suffix=suffix):
-                method = self.method(suffix)
-                for token in ("visual_observe", "image_action", "observations", "share_bounds",
-                              "copy_bounds", "search_value", "EMPTY_FIELD", "search_bounds"):
-                    self.assertIn(token, method)
-        for token in ("likes_raw", "comment_count_raw"):
-            self.assertIn(token, self.method("101-collect-videos"))
+        discovery = self.method("101-collect-videos")
+        for token in ("visual_observe", "当步原图", "原图与该次观测分别归档",
+                      "粘贴前空输入框", "粘贴后实际链接", "share_screenshot",
+                      "likes、comment_total", "页面指标的原文"):
+            self.assertIn(token, discovery)
+        qualification = self.method("102-qualification")
+        for token in ("visual_observe", "image_action", "observations", "share_bounds",
+                      "copy_bounds", "search_value", "EMPTY_FIELD", "search_bounds"):
+            self.assertIn(token, qualification)
 
     def test_qualification_binds_in_recording_screenshot_and_five_coverage_frames(self):
         method = self.method("102-qualification")
@@ -46,9 +47,9 @@ class RegisteredActivityMethods(unittest.TestCase):
         fields = {
             "102-qualification": ("playback_total", "qualification_coverage_seconds", "scope.qualification_input.coverage.source_duration_display_seconds", "capture_max_seconds", "完整播放周期", "时码不可见"),
             "102-dedup": ("business.producer_key", "scope.upstream", "UUID"),
-            "102-collection": ("comment_row_bounds", "personal_profile", "row_point", "comment_avatar_bounds", "observations"),
+            "102-collection": ("record_insert", "profile、panel、returned、reopened", "原件动作名", "当前原图", "同一条评论", "个人主页类型"),
             "104-preflight": ("dm_self_tab_bounds", "image_action", "visual_observe", "phone_open_self"),
-            "104-send-dm": ("sender_observation", "dm_page", "douyin_id", "vision_only", "outward_send_evidence"),
+            "104-send-dm": ("sender_observation", "dm_page", "douyin_id", "vision_only", "phone_guarded_navigate", "phone_guarded_send", "发前发后原件"),
         }
         for suffix, keys in fields.items():
             for key in keys:
@@ -124,7 +125,8 @@ class RegisteredActivityMethods(unittest.TestCase):
                         self.assertIn("business.observation_mode", method)
                         self.assertIn("tree_first", method)
                         self.assertIn("vision_only", method)
-                        self.assertIn("不调用控件树", method)
+                        self.assertRegex(method, r"`vision_only` 直接看每一步的当前原图|不调用控件树")
+                        self.assertLess(method.index("phone_tree"), method.index("phone_screenshot"))
                     self.assertNotRegex(method, r"commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
                     name = binding["skill_name"]
                     self.assertEqual(seen.setdefault(name, binding), binding)

@@ -541,7 +541,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         for required in (
             "原生作者抖音号", "实际 VID", "抖音号",
             "昵称", "未映射的 sec_uid", "身份不足保留 unknown，不认领",
-            "缺原件并保持未认领",
+            "缺原件或跨公司时保持未认领",
         ):
             self.assertIn(required, body)
 
@@ -695,7 +695,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_101_links_and_metrics_derive_from_the_same_observation(self):
         body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
         for required in (
-            "本轮真实详情及链接动作原件", "精度不足或缺失", "选择「复制链接」",
+            "同轮证据保留详情、打开分享、复制、粘贴前空输入框、粘贴后实际链接和解析回执", "精度不足或缺失", "选择「复制链接」",
             "完整链接", "同一次详情原件关联 VID", "不按标题猜 VID",
         ):
             self.assertIn(required, body)
@@ -703,21 +703,21 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_102_agent_qualification_commits_verified_original_evidence(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
         for required in (
-            "同一原视频", "音频、转写和画面的成功动作名", "qualification_commit",
+            "同一原视频", "音频、转写和画面的成功动作名", "record_update",
             "逐字引文、帧标签", "唯一判定", "独立读取",
-            "缺必要原件", "保留 unknown",
+            "缺少本次已获授权的证据", "保留 unknown",
         ):
             self.assertIn(required, body)
 
     def test_103_readback_uses_outbox_ids_and_preserves_single_score(self):
         body = (self.base / "skills/douyin-leadgen-activity-103-mark-leads/SKILL.md").read_text()
         for required in (
-            "lead_dispatch", "outbox", "record_id",
-            "不由新模型再评", "不重复创建",
+            "outbox_deliver", "outbox", "feishu_record_id",
+            "不由新模型再评", "未知", "确认外部原单后才把评论收尾",
         ):
             self.assertIn(required, body)
         scoring = (self.base / "skills/douyin-leadgen-activity-103-scoring/SKILL.md").read_text()
-        for required in ("转写", "单次评分", "不再次评分", "input_sha256"):
+        for required in ("转写", "单次评分", "不再次评分", "receipts.material", "receipts.company", "独立读回同一评论、政策、原视频、原输入和已存评分"):
             self.assertIn(required, scoring)
 
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
@@ -741,8 +741,8 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         body = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
         for required in (
             "当前详情或评论面板", "沿其头像进入原生主页", "返回同一视频的同一条评论",
-            "保存前后配对原件", "完整正文和昵称", "视频真实链接",
-            "不能自行声明稳定 UID/URL",
+            "保存前后配对原件", "完整正文和昵称", "同一主页的原生回读通过后才提交",
+            "未确认的链接或昵称相似不能当同一身份",
         ):
             self.assertIn(required, body)
         start = body.index("逐屏按配额读取")
@@ -753,15 +753,15 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
         for required in (
             "video_page_screenshot", "cards_screenshot", "video_page_xml",
-            "cards_xml", "已选项不再点击", "按原首屏顺序记录槽位",
-            "逐 VID", "图片必须实际可见", "路径、摘要或文字描述时不能据此点击",
+            "cards_xml", "按原首屏顺序记录槽位",
+            "逐 VID", "截图路径和摘要不能代替实际画面", "已选项不再点击",
         ):
             self.assertIn(required, body)
 
     def test_shared_preflight_visual_fallback_preserves_native_account_proof(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for required in (
-            "默认读取当前控件树", "纯视觉模式直接观察当前原截图", "必须实际可见",
+            "默认 `tree_first`", "每次页面变化后先调用 `phone_tree`", "`vision_only` 直接看每一步的当前原图",
             "本人主页标识", "看清标签及完整值", "账号不符时停止",
         ):
             self.assertIn(required, body)
@@ -779,7 +779,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         activity, workflows, wrappers, commander = self.skills()
         def version(path):
             return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.8', 'douyin-leadgen-activity-102-cleanup': '0.11.6', 'douyin-leadgen-activity-102-collection': '0.10.11', 'douyin-leadgen-activity-102-dedup': '0.8.12', 'douyin-leadgen-activity-102-preflight': '0.12.4', 'douyin-leadgen-activity-102-qualification': '0.9.7', 'douyin-leadgen-activity-103-mark-leads': '0.19.4', 'douyin-leadgen-activity-103-scoring': '0.19.4', 'douyin-leadgen-activity-104-cleanup': '0.7.4', 'douyin-leadgen-activity-104-preflight': '1.4.6', 'douyin-leadgen-activity-104-send-dm': '1.4.6', 'douyin-leadgen-activity-104-write-back': '1.2.4', 'douyin-leadgen-101': '0.12.25', 'wf-douyin_video_discovery': '0.12.25', 'douyin-leadgen-102': '0.13.38', 'wf-douyin_video_processing': '0.12.38', 'douyin-leadgen-103': '0.22.4', 'wf-douyin_comment_scoring': '0.20.4', 'douyin-leadgen-104': '0.9.9', 'wf-douyin_lead_outreach': '0.9.9'}
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.9', 'douyin-leadgen-activity-102-cleanup': '0.11.8', 'douyin-leadgen-activity-102-collection': '0.10.13', 'douyin-leadgen-activity-102-dedup': '0.8.14', 'douyin-leadgen-activity-102-preflight': '0.12.5', 'douyin-leadgen-activity-102-qualification': '0.9.9', 'douyin-leadgen-activity-103-mark-leads': '0.19.5', 'douyin-leadgen-activity-103-scoring': '0.19.5', 'douyin-leadgen-activity-104-cleanup': '0.7.5', 'douyin-leadgen-activity-104-preflight': '1.4.7', 'douyin-leadgen-activity-104-send-dm': '1.4.8', 'douyin-leadgen-activity-104-write-back': '1.2.4', 'douyin-leadgen-101': '0.12.25', 'wf-douyin_video_discovery': '0.12.25', 'douyin-leadgen-102': '0.13.38', 'wf-douyin_video_processing': '0.12.38', 'douyin-leadgen-103': '0.22.4', 'wf-douyin_comment_scoring': '0.20.4', 'douyin-leadgen-104': '0.9.9', 'wf-douyin_lead_outreach': '0.9.9'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")
