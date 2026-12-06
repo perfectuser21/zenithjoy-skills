@@ -37,6 +37,11 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertNotIn("official-child-v1", metadata)
                     self.assertNotIn("raw-model-v1", metadata)
                     self.assertIn("## 现场执行", method)
+                    if workflow != 103 and not binding["activity_ref"].endswith(".write_back"):
+                        self.assertIn("business.observation_mode", method)
+                        self.assertIn("tree_first", method)
+                        self.assertIn("vision_only", method)
+                        self.assertIn("不调用控件树", method)
                     self.assertNotRegex(method, r"commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
                     name = binding["skill_name"]
                     self.assertEqual(seen.setdefault(name, binding), binding)
