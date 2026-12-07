@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验101来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.16
+  version: 0.8.17
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
-  activity_version: 3.3.11
+  activity_version: 3.3.12
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出本轮可处理的视频集合
 
-仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.11`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
+仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.12`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
 
 ## 合同、执行提案与独立验收
 
@@ -48,10 +48,10 @@ metadata:
 
 1. 对每个授权 VID 读回已批准的 101 来源。核本公司、line、原批次、精确链接、同 VID 的展示作者和持久状态。排除合法完成、同政策已确认不合格、已隔离或其他 owner 的有效租约，技术失败保留未知。
 2. 读取该 VID 真实页面评论总量。同一冻结队列规则下，普通采集 ≤500，深采 >500。已采评论数、缺值或默认 0 不可替代。范围、原来源或作者不明时，只对仍在范围内的该 VID 补取现场原件。
-3. 若 101 原件已能核验该 VID 的原生作者抖音号，直接复用；否则沿原视频链接核对实际 VID，从这条视频的作者入口进入主页，读取明确标作「抖音号」的完整字段，保存详情、导航、主页证据。按本公司启用并已验证的 douyin_id 精确排除自家号。昵称、评论者、未映射的 sec_uid 不能用于该比较。身份不足保留 unknown，不认领。
+3. 若 101 原件已能核验该 VID 的原生作者抖音号，直接复用；否则沿原视频链接核对实际 VID，从这条视频的作者入口进入主页，读取明确标作「抖音号」的完整字段，保存详情、导航、主页证据。以同轮原生分享链接核对实际 VID。打开工具若只返回截断 URI，先保留打开视频和从详情进入作者主页的原件，再从页内回到同一详情确认连续性。按当前控件树或原图找该视频的分享与复制。归档分享面板 `share_panel`、同轮原生复制成功确认 `copy_confirmed`、明确为空且已聚焦的搜索输入框 `paste_before`。用 `phone_paste` 粘贴且不提交搜索，把新树或有 `search_value` 的原图归到 `paste_after`，采用视觉时交同图观察回执。规范链接含 VID 时直接核该 ID。短链而且当前获授 `link_resolve` 时，以原件中的完整 HTTPS URL 为唯一参数，核解析后规范路径的数字 VID 并把解析回执归到 `link`。只有短链且没有可验证的解析结果时保留未决。在详情与作者主页之间保留当前链接、作者入口和导航动作，确保原生账号来自同一视频。之后按本公司启用并已验证的 douyin_id 精确排除自家号。昵称、评论者、未映射的 sec_uid 不能用于该比较。身份不足保留 unknown，不认领。
 4. 只用本轮获准的原子认领工具提交已核可认领的精确 VID；普通队列沿原事务规则，只有冻结输入明确提供受信的上游描述才走对应来源分支。不发空认领，不竞争旁单。按写回行核本轮 owner、line、批次、同 VID 租约；使用事务返回的原已采 comment_count，包括真实 0。认领回复未知只读原行。逐 VID 交 received/eligible/claimed/skipped 和理由，保留来源及 owner 到期依据，空集合附筛选事实。
 
-使用获授的 `record_read`，唯一参数为含 `video_id` 的 JSON 字符串。它核本轮授权对象、已验收来源、持久行和租户；来源不足时保持未认领。确认符合本 Skill 的原生作者与业务条件后，通过 `record_update` 认领。参数含 `key`（仅 video_id）、`expected`（逐字抄本次读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）、`changes`（空对象）。工具从本轮身份设置租约持有人。只有更新回执 `updated=true` 且行指向本 run 才交 claimed；否则读回现状，不认领别人的租约。保留认领前读回、终态 update 及认领后同 VID 读回。认领后再次 `record_read` 的终态回执路径写入 `evidence.<VID>.claim_readback`。独立验收以冻结精确 VID、原 101 持久来源、事务结果和同一行读回共同核验；不要用已不适用的旧工具参数补证明。交付使用同一行的实际 keyword、comment_count 和 updated_at。
+使用获授的 `record_read`，唯一参数为含 `video_id` 的 JSON 字符串。它在返回行前核本轮授权对象、已验收来源、持久行和租户。若终态成功且同 VID 持久行的来源 run、公司、租户、业务线与冻结输入一致，立即把这份原始宿主回执归到 `evidence.<VID>.upstream`，它就是本活动取得的来源证据。独立 Checker 用冻结输入、精确回执及持久行交叉核对。当前 Activity 不额外请求一份 101 任务文件。读回失败、缺行或归属不符时保持未认领。确认符合本 Skill 的原生作者与业务条件后，通过 `record_update` 认领。参数含 `key`（仅 video_id）、`expected`（逐字抄本次读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）、`changes`（空对象）。工具从本轮身份设置租约持有人。只有更新回执 `updated=true` 且行指向本 run 才交 claimed；否则读回现状，不认领别人的租约。保留认领前读回、终态 update 及认领后同 VID 读回。认领后再次 `record_read` 的终态回执路径写入 `evidence.<VID>.claim_readback`。独立验收以冻结精确 VID、原 101 持久来源、事务结果和同一行读回共同核验；不要用已不适用的旧工具参数补证明。交付使用同一行的实际 keyword、comment_count 和 updated_at。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 复用合格的上游 VID/原生作者身份原件；需要补证时分别读原图中完整 douyin_id 或 comment_count_raw。截图中的昵称、封面或计数不能单独建立视频与作者关系。无可独立验证的来源及关联时继续保持未认领。
 
