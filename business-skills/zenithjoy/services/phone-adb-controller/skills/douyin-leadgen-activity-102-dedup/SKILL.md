@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验101来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.14
+  version: 0.8.15
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
-  activity_version: 3.3.9
+  activity_version: 3.3.10
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出本轮可处理的视频集合
 
-仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.9`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
+仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.10`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
 
 ## 合同、执行提案与独立验收
 
@@ -43,6 +43,8 @@ metadata:
 正式 Video.author 取经原生证据核实的同 VID 的 101 展示作者；Video.comment_count 取同一行认领事务返回的持久已采数，包括真实 0。页面显示的评论总数只用于策略。
 
 ## 操作
+
+先用本 Activity 获授的 `company_snapshot` 读取本轮公司账号。按工具 schema 传入 `{"path":["runtime_config","platform_accounts"]}`，核对返回的 run、公司、租户和政策版本与冻结输入一致。沿 `view.next_offset` 分页，结束后拼接 `view.text` 再解析账号数组，留下实际回执。只用同公司已启用且已核验的抖音号比对作者。缺页、工具未获授或身份不一致时保留未决，避免把空名单当作完成核验。
 
 1. 对每个授权 VID 读回已批准的 101 来源。核本公司、line、原批次、精确链接、同 VID 的展示作者和持久状态。排除合法完成、同政策已确认不合格、已隔离或其他 owner 的有效租约，技术失败保留未知。
 2. 读取该 VID 真实页面评论总量。同一冻结队列规则下，普通采集 ≤500，深采 >500。已采评论数、缺值或默认 0 不可替代。范围、原来源或作者不明时，只对仍在范围内的该 VID 补取现场原件。

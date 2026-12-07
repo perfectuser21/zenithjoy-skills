@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.41
+version: 0.12.42
 changelog:
+  - "0.12.42: 同步判重 Activity 的本轮公司账号快照读取。"
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.12.19: 同步采集入口的视频身份交接版本"
   - "0.12.18: 同步视听证据在单次主判前固定"
