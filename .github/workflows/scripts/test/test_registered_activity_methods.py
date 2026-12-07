@@ -28,6 +28,24 @@ class RegisteredActivityMethods(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, method)
 
+    def test_preflight_forwards_actual_image_blocks_and_limits_return_navigation(self):
+        method = self.method("102-preflight")
+        for token in ("`functions.exec`", "image(block)", "不要把整个 MCP 返回交给 `text(...)`",
+                      "本 Activity 当前动作", "来自其它 Run", "没有收到实际图像块",
+                      "视频详情页", "页内唯一返回", "`phone_tap` 一次", "重新观察",
+                      "前一动作结果未知", "本人主页原件"):
+            with self.subTest(token=token):
+                self.assertIn(token, method)
+
+    def test_cleanup_uses_only_actor_facts_and_single_video_key(self):
+        method = self.method("102-cleanup")
+        for token in ('args: [JSON.stringify({video_id: vid})]', '当前任务已知 VID',
+                      '`brain.device_lock`', '`host.receipts` 和 `pg.rows` 只供独立 Checker',
+                      '`run.progress` 不是动作账本', '没有可读取的前驱终态回执', '保留未知',
+                      '已验证未认领'):
+            with self.subTest(token=token):
+                self.assertIn(token, method)
+
     def test_visual_proofs_belong_to_their_original_screenshot(self):
         discovery = self.method("101-collect-videos")
         for token in ("visual_observe", "当步原图", "原图与该次观测分别归档",
