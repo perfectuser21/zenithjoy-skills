@@ -743,7 +743,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_104_final_click_is_distinct_from_agent_navigation(self):
         method = self.base / "skills/douyin-leadgen-activity-104-send-dm/SKILL.md"
         body = method.read_text()
-        for op in ("dm_phone_step", "dm_commit_once", "check_recipient", "return_to_chat", "focus_editor", "type_message", "send_bounds"):
+        for op in ("dm_phone_step", "dm_commit_once", '"op":"tap"', '"op":"back"', '"op":"input"', "avatar", "editor", "send_bounds"):
             self.assertIn(op, body)
         self.assertNotIn("phone_guarded_navigate", body)
         self.assertNotIn("phone_guarded_send", body)
