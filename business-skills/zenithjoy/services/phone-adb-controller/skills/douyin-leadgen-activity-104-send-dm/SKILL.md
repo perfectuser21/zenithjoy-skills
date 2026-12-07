@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.8
+  version: 1.5.0
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.1.7
+  activity_version: 6.1.8
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出一次可核验的批准私信发送结果
 
-仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.7`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.8`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -52,13 +52,16 @@ metadata:
 3. 从订单提供的身份和导航原件确认原生目标。发送前必须由受控持久状态机原子确认同订单、同账号、同正文摘要与唯一 action 的 prepared、独占执行权和唯一发送额度。必须由能消费该持久 action 的受控发送能力执行一次；通用坐标点击或文本输入不能承担发送动作。任一必需能力缺失时报告具体缺口，零发送。
 4. 保存同一目标会话发送前后原件。核准确正文、新气泡增量、发送账号和平台提示；区分 sent、restricted、rate_limited、unknown。退出、超时或写回缺失时按原订单和会话读回，不换 action、不重复点击。发出、送达、已读分别按原件交付。
 
-按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 phone_guarded_send 接受并消耗相同原单的 prepared 额度时，才允许一次最终点击。工具回执未知保留原订单保护。
+按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 dm_commit_once 接受并消耗相同原单的 prepared 额度时，才允许一次最终点击。工具回执未知保留原订单保护。
 
 先用 order_read 核原单。正常树路径的 order_claim 用空参数。本人页的树无法确认发送账号时，读取当前原图并用 visual_observe 核 `dm_page` 与 `douyin_id`；必须显示 self 且完整账号相符，再传 `{"sender_observation":"该次独立读图动作名"}` 认领。无法核对时保持原单待处理。order_prepare 使用原单并保留其批准额度。
 
-- 打开目标主页、进入原生入口或菜单、打开私聊和填入正文均从实际页面选择。用 `phone_guarded_navigate` 的动作名 `observe`、`open_target`、`open_native`、`open_menu`、`enter_chat` 或 `type_message`。`observe` 与 `open_target` 无需坐标。其他动作填写从当前原件核出的 `bounds`，先尝试控件树，节点缺失或不唯一时改看当前截图并填写 `evidence_mode:"vision_only"`。编辑正文只来自已批准的原订单。
-- 临发送前先核真实聊天、对方头像与发送按钮，再调用 `phone_guarded_send` 的动作名 `send_once`，参数为 `avatar_bounds,send_bounds`，视觉回退时另填 `evidence_mode:"vision_only"`。从树切到视觉时，使用填入正文前已归档的空输入框原图作基线；现场仍要回开对方原生主页核完整抖音号，再回到同一私聊核批准正文。缺基线、原图不清、发送账号或收件人不符均保留原件、停止触机。
+先读当前树或原图，由本 Activity 的 Agent 决定下一项操作。每个请求给一个新的动作名和一份 JSON 参数。
 
+- 用 `dm_phone_step`，参数 `{"op":"open_target"}` 打开 prepared 绑定的目标链接。现场出现网页中转才选 `open_native`，有直接私信入口可选 `enter_chat`，入口藏在菜单才选 `open_menu`。这三个操作均传本次观测的唯一控件 `bounds`。每次只调用一步，回读新页面。
+- 经已核对账号的主页或菜单进入私聊，可直接选择空编辑框。目标链接如果直接打开现有会话，先选 `check_recipient` 加头像 `bounds` 打开主页，读完整抖音号。与原订单一致后单独请求 `return_to_chat` 返回。选 `focus_editor` 加实际编辑框 `bounds` 聚焦，再以 `{"op":"type_message"}` 一次填入原订单批准正文。正文由宿主从 prepared 取。
+- 草稿出现后重新读树或截图，核对正文，再选头像 `check_recipient`，读到准确账号后单独 `return_to_chat`。回到同一聊天，确认准确草稿与发送控件，调用 `dm_commit_once`，仅传 `{"send_bounds":"本次发送键边界"}`。宿主复核原单和风控，永久消费一次发送机会，执行一次最终点击。
+- 使用视觉回退的步骤另传 `evidence_mode:"vision_only"`。树路径填稿后可凭留存的空编辑框截图切到视觉核对头像、身份和发送键。要求的身份或控件读不清时停在当前页面，留存原件。遇到动作结果未知，保留同一订单的占位，从已有证据读回。
 
 ## 成功条件
 
