@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.18
+  version: 0.8.19
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
-  activity_version: 3.3.12
+  activity_version: 3.3.13
   validation: awaiting-real-run
   support_files: []
 

@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.5.0
+  version: 1.5.1
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.1.8
+  activity_version: 6.1.9
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
