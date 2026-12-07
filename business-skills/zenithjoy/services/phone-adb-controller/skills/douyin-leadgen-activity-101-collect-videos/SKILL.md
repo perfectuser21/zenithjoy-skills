@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.11
+  version: 0.13.12
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.7
@@ -59,7 +59,7 @@ metadata:
 
 当前控件树缺少搜索输入框或状态时，先看当步原图，点中唯一的编辑框，再取新截图。用 `phone_text` 传 `[本轮冻结关键词,"vision_only"]`，读取返回的新 PNG 核输入。纯视觉任务可以只传冻结关键词。确认文字后再执行下一步。
 
-### 原生分享面板取链
+**原生分享面板取链**
 
 1. 保存这一条详情的原始标题、作者、点赞与评论，打开分享后按冻结模式看本轮当前面板。`tree_first` 先读现场 `phone_tree`，树缺失或不足时用新一次 `phone_screenshot`；`vision_only` 直接取当前图。用 `functions.exec` 接截图时遍历 MCP `content`，对图像块调用 `image(block)`，文字只交简短的同轮动作和归档回执。模型实际看不到本轮图时，不从路径、Base64 或旧坐标推断目标。
 2. 面板只允许选择唯一自复制入口，标签可为「复制链接」或「分享链接」。用已授予的 `phone_tap` 点击一次，紧接着取新原生状态。微信、QQ、联系人、发送和其它平台入口均不可点。当前页面是外发界面、存在多个候选控件、来源归属不明、原期限到达或前一动作结果未知时，保留未决。不换动作名重试未知的复制。
