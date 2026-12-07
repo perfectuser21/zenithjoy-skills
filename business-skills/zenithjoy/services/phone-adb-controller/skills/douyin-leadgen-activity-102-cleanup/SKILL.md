@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.8
+  version: 0.11.9
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.7
@@ -34,6 +34,8 @@ metadata:
 
 判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
 
+经 `functions.exec` 调用截图时逐项处理 MCP `content`，图像块用 `image(block)`，文字只留简短回执。核对本 Activity 当前动作、同一 Task/Run 和绑定设备；没有实际收到图像时保留观测缺口。
+
 记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
 
 ## 输入与交付
@@ -42,9 +44,9 @@ metadata:
 
 101、102共用本 Activity。输入本run最后已确认状态、成果/异常、实际资源清单及owner、在途原生请求/录制PID、本人视频租约、清理责任分工与截止。输出逐项停止/归位/释放/读回结果、未决资源、当前已知业务结果和恢复条件。
 
-若本 Activity 获授 `record_read` 和 `record_update`，先按本轮已认领的 VID 读回实际持有状态。仅当 process_status 为本 run 的「处理中」且 harvest_batch 等于本 run 时，使用 `record_update` 提交 `key`（仅 video_id）、`expected`（原读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）和空 `changes`。工具按本轮释放规则重置状态；随后同键再读回。更新返回未执行时记录真实归属；第三方或已终结的业务状态不能再次变更。交本轮原更新与读回回执。
+若本 Activity 获授 `record_read`，只取冻结输入或本轮已核实交接中的当前任务已知 VID。调用用 `args: [JSON.stringify({video_id: vid})]`，其中 `vid` 是该 VID。这个单一 JSON 字符串只含 `video_id`，不用裸 VID、另加 `key` 或自设查询条件。以终态回执读出原业务行和真实持有状态。仅在同时获授 `record_update`、有证据证明是本 Run 认领且 process_status 为本 run 的「处理中」、harvest_batch 等于本 run 时，使用 `record_update` 提交 `key`（仅 video_id）、`expected`（原读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）和空 `changes`。工具按本轮释放规则重置状态；随后同键再读回。更新返回未执行时记录真实归属；第三方或已终结的业务状态不能再次变更。交本轮原更新与读回回执。
 
-从本轮宿主调用及同业务行读回确定认领义务。101 仅发现和只读时，若未发出认领且业务行无本轮租约，按业务认领不适用记录，仍核对设备锁；102 实际认领则逐项处理并读回本轮资源。认领义务未知时保留相应资源，不猜测。
+从本轮已获授权、可读取的前驱交接或宿主终态回执，以及同业务行读回确定认领义务。前驱证据明确没有发起认领、对应业务行也没有本轮租约时，记录「已验证未认领」，仍核对设备双锁。101 仅发现和只读时按合同记录认领不适用。102 实际认领则逐项处理并读回本人资源。没有可读取的前驱终态回执或业务行未证时保留未知，不把当前未持有、没有 VID 或没有回执写成未曾认领，也不清理前任或其它 Run 的工作。
 
 收尾开始只需本run冻结身份、原截止和可读取的执行/资源事实入口；不能以尚未生成的锁回执阻止开始收尾核对。若尚未开工，且通过运行账本、动作记录及资源当前读回独立证明本run没有动作、在途请求、锁或租约，则交付无本run资源的证据，不操作手机、不关闭应用、不领取或释放资源，也不触碰其他 owner。缺回执不等于没有动作；不能证明上述事实或存在未知时，未知保留，不重放、不强清。以下停止、归位和释放步骤仅适用于已确认的本人资源。
 
@@ -67,7 +69,7 @@ metadata:
 
 本 Activity 已获只读事实能力时，通过本轮注册工具调用 `run_read_fact`，action_name 填本次唯一名。args 每次只含一个已授权的事实名，如 `["run.identity"]`。沿宿主的本轮绑定读取，不传 Task ID、设备号、过滤条件或文件路径。先核回执的 `/response/output/result` 中 status、source 和实际 facts；unavailable 就保留返回的 reason 并报告证据缺口。同一份有效回执可在本 Activity 重用。
 
-先用 `run.identity` 与 `brain.task` 核对原任务和收尾截止。用 `run.progress` 读当前尝试与既有观察，再读 `phone_lease` 的 local_ownership、central_ownership；own/free/foreign/unknown 是各自观察的状态。free 只证明该次读回时这把锁空闲，不能单凭它推断本轮没有在途动作。foreign/unknown 不释放，只有归属和操作结局均可证实才按合同收尾。
+Actor 仅调用本 Activity 实际授予的五种事实。用 `run.identity` 与 `brain.task` 核对原 Task/Run、设备绑定和收尾截止；用 `run.progress` 核当前尝试与既有观察；用 `phone_lease` 读 local_ownership、central_ownership，并用 `brain.device_lock` 对照同一硬件的中央 owner、租约版本和有效期。own/free/foreign/unknown 分别记录，free 只证明当次状态。`run.progress` 不是动作账本，不能据它证明前驱每一次宿主动作的终态；`host.receipts` 和 `pg.rows` 只供独立 Checker，Actor 不请求它们。Actor 用已经交付、自己有权读且同 Task/Run 的终态回执；不能查清前驱动作、认领或在途状态时保留未知。foreign/unknown 不释放，只有原资源归属和动作结局均可核实才按合同收尾。
 
 ## 结果与验收
 
