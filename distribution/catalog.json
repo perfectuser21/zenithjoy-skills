@@ -697,7 +697,7 @@
         {
           "path": "services/phone-adb-controller/commander/skills/wf-douyin_video_processing/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/commander/skills/wf-douyin_video_processing/SKILL.md",
-          "sha256": "5e3265a1bfa2986fdbecb22a8b2d28927345c6e16c0adf5897cd9e73aec6e989",
+          "sha256": "344f74219ec4d09bc1709cd6d1b5dc7761f9d7e081f9b2debe31593c4cfcdb69",
           "mode": "100644"
         },
         {
@@ -733,13 +733,13 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-102/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-102/SKILL.md",
-          "sha256": "8161b62aa50ab63e4a286a276dabad5ee4aa949cee839742a0ffeaff7e6781b4",
+          "sha256": "b32baf407aeac86a2274ba571be73d05c0ea990e8c0ebee6f953975b108f8a26",
           "mode": "100644"
         },
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json",
-          "sha256": "c025c2f1a61781bddf2991f59cf2f07c476d08cae5bf8cd29753da6298aa74c1",
+          "sha256": "5b43d442a9ab51fad5ef7264ad224fad0e312b91cf8a2a4d510b3a08b1eeaa1c",
           "mode": "100644"
         },
         {
@@ -805,7 +805,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-dedup/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-102-dedup/SKILL.md",
-          "sha256": "28ed3d99437300d074107e85c0f8da2ee85b051891693f4f385c26a315cc3771",
+          "sha256": "0bcc078c50b1504a2446bf8f31b9d92bf5eb871ccc2652060614725fc36c4a6d",
           "mode": "100644"
         },
         {
