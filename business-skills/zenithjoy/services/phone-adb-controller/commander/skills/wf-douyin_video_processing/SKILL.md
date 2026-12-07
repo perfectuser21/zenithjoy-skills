@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.45
+version: 0.12.46
 changelog:
   - "0.12.42: 同步判重 Activity 的本轮公司账号快照读取。"
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
@@ -31,7 +31,7 @@ description: "抖音视频处理 wf_run 陪跑说明：显式加载本次冻结�
 
 本次只组织冻结Workflow及其明确Activity；执行者使用当前提供的独立Activity Skill和获授权工具，不要求先制造Code失败或调用旧handler。接手不能重跑整流程、伪造旧broker请求、并发接管活run或绕过源/身份/资源权限；失败与未知保留原件。
 
-只处理102资格与评论采集。来源必须是本次冻结并合法验证的101 source_run；保持实际VID、音频、评论者身份、正文和返回面板守卫。首轮5评论与后续分档按授权及业务Skill支持情况执行，未实施分档不能冒称自动支持。
+只处理102资格与评论采集。按冻结任务的来源模式核验同租户持久视频或已验收的上游 source_run；保持实际VID、音频、评论者身份、正文和返回面板守卫。首轮5评论与后续分档按授权及业务Skill支持情况执行，未实施分档不能冒称自动支持。
 
 交接须保留本轮 qualification 主 span 的逐 VID 身份、旧判断 run 与 collection 主 span 的精确评论 ID；旧 PG 判断 run 不重写。交接只报告实际运行、逐活动/Step核验、清理及业务读回；代码退出0、合同可加载或 planned登记均不等于业务PASS。未知外部副作用先取合法读回，不能补造证据或重放动作。
 
