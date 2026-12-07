@@ -695,8 +695,9 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_101_links_and_metrics_derive_from_the_same_observation(self):
         body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
         for required in (
-            "同轮证据保留详情、打开分享、复制、粘贴前空输入框、粘贴后实际链接和解析回执", "精度不足或缺失", "选择「复制链接」",
-            "完整链接", "同一次详情原件关联 VID", "不按标题猜 VID",
+            "同轮证据保留详情、打开分享、复制、粘贴前空输入框、粘贴后实际链接和解析回执",
+            "精度不足或缺失", "唯一自复制入口", "「复制链接」或「分享链接」", "链接已复制成功",
+            "完整作品链接", "同一次详情原件关联 VID", "不按标题猜 VID",
         ):
             self.assertIn(required, body)
 
