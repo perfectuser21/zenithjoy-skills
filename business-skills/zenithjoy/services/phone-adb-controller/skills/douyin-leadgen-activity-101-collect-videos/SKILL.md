@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.12
+  version: 0.13.13
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.7
@@ -57,7 +57,7 @@ metadata:
 
 按本轮冻结的 delivery.report 保留 video_page_screenshot、cards_screenshot，要求 XML 时保留实际 video_page_xml、cards_xml。两种观察方式均以同一关键词、已选页签和同一首屏为依据。每行原始指标保留 company_binding、source_commit、evidence_id、comment_tier、observed_at 和 digest。持久 inserted 只用原写入回执；judgment_status 属于资格，与本次新增独立。保留写前后原件和取链/详情动作名，不能事后补写前状态。
 
-当前控件树缺少搜索输入框或状态时，先看当步原图，点中唯一的编辑框，再取新截图。用 `phone_text` 传 `[本轮冻结关键词,"vision_only"]`，读取返回的新 PNG 核输入。纯视觉任务可以只传冻结关键词。确认文字后再执行下一步。
+先按当前观测方式找到唯一的搜索编辑框，由 Agent 选择并点中，再确认它处于编辑状态。用 `phone_text` 传 `[本轮冻结关键词]`，仅向当前编辑框输入一次。随后另取当前控件树核对文字；文字不可读时另取原图核对，纯视觉模式直接另取原图。Agent 确认实际文字一致后再选择下一步。
 
 **原生分享面板取链**
 

@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.8
+  version: 1.4.9
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.5
   validation: awaiting-real-run
@@ -56,7 +56,7 @@ metadata:
 
 若有 `resource_identity_ref`，据其核对本任务冻结的公司、账号、设备和 owner 作用域。它只给出预期绑定；当前账号、设备状态和锁须用本轮独立原件读回。 核对账号后保留当前本人主页交给发送 Activity。open_target 会从此页只读复核发件号，再打开原单链接。
 
-当需要打开本人主页时，仅调用已授予的 `phone_open_self`。tree_first 用 `args=[刚返回的 phone_tree 动作名]`，随后用新树核本人页的完整抖音号。控件树读不到唯一本人入口时，以及 vision_only 模式下，先用 `phone_screenshot` 看见唯一底部「我」，以 `visual_observe` 读取 `{image_action,fields:["dm_self_tab_bounds"]}`，再传 `args=[同一截图动作名,同一独立观察动作名]` 给 phone_open_self。宿主在设备锁内核原图及当前画面，归属或位置不明确时不点击。已在本人页时直接取新图，独立观察 `dm_page=self` 与 `douyin_id`，和实际派定号逐字相符后保持此页，交付绑定及原件。
+当需要打开本人主页时，仅调用已授予的 `phone_open_self`。tree_first 由 Agent 从当前树选定唯一底部「我」，传 `args=[刚返回的 phone_tree 动作名,所选节点的原始 bounds 字符串]`。随后用新树核本人页的完整抖音号。控件树读不到唯一本人入口时，以及 vision_only 模式下，先用 `phone_screenshot` 看见唯一底部「我」，以 `visual_observe` 读取 `{image_action,fields:["dm_self_tab_bounds"]}`，再传 `args=[同一截图动作名,同一独立观察动作名]` 给 phone_open_self。宿主在设备锁内核原图及当前画面，归属或位置不明确时不点击。已在本人页时直接取新图，独立观察 `dm_page=self` 与 `douyin_id`，和实际派定号逐字相符后保持此页，交付绑定及原件。
 
 
 ## 成功条件

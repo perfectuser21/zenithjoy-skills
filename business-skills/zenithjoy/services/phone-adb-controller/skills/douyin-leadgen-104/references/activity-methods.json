@@ -4,7 +4,7 @@
     {
       "activity_ref": "douyin_lead_outreach.preflight",
       "skill_name": "douyin-leadgen-activity-104-preflight",
-      "skill_version": "1.4.8",
+      "skill_version": "1.4.9",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-104-preflight/SKILL.md"
     },
     {

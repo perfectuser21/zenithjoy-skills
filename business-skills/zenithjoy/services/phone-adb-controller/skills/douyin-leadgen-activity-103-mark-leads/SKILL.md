@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.5
+  version: 0.19.6
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
   activity_version: 3.10.5
@@ -49,7 +49,9 @@ metadata:
 3. 用 `record_read` 读取 `{"store":"comment","id":"本轮评论ID"}`。核同一已验收来源、当前运行的评分与未分拣状态。无关评论只提交 `record_update` 的 comment 存储，将本次处理收尾；资格不明确则保留待确认。
 4. 对独立确认合格、相关的同一行，用 `record_insert` 的 lead 存储登记线索。参数为 store=lead、nickname、douyin_id、profile_url、comment_body、source_video、ai_judgment_reason。使用实际返回的 Lead ID；复用既有行须核同公司的完整抖音号，昵称相撞或未知身份就停止。
 5. 用 `record_insert` 的 outbox 存储准备本评论唯一配送单。参数为 store=outbox、lead_id、payload；payload 放本次真实 target_douyin_id、nickname、profile_url、comment_body、source_video、source_video_url 及可见的地区/时间。工具由原评论核正文、主页、ID 和原视频，由原线索核抖音号，并写入公司、任务与原单范围。
-6. 用 `outbox_fields` 读取获授权的外部列类型；用 `outbox_deliver` 传一个 JSON 字符串，外层只含 fields。补齐适用的标记说明、原采集时间及来源视频字段；正文、收件人身份、原链接、默认状态和唯一标记按已登记原单由工具绑定。确认外部原单后才把评论收尾。protected 原样报告既有记录；unknown 保持已尝试状态，下一次只按原标记读回。该活动不操作手机或发私信。
+6. 由本 Activity 根据第 2 步的原评分、公司政策和身份原件决定每行配送资格，保留理由和引用。excluded 或 unknown 停在本活动，只读回已有记录。只有明确 passed 才选本次评论对应的 outbox。核对第 5 步持久回执中 row.comment_id、row.id、row.payload_sha256、row.payload 和 qualification_status；缺原件或与原评论不一致就停。不要用最新一行或其他 run 替代。
+   用 `outbox_fields` 读当前获授权的外部列名称和类型。按本行持久 payload 逐项填 fields：抖音获客-线索表、抖音昵称填 nickname，抖音号填 target_douyin_id，主页链接填 profile_url，原始评论填 comment_body，评论作品视频链接填 source_video_url。新单状态填「待触达」，发送状态填「未发送」，搜索账号填「池转入(自动判定)」。其他获准列仅在本行原件有值且符合列类型时填写，例如 IP属地取原评论的真实地区。缺任一必填列、确证值或字段来源时保留受阻。
+   将一个 JSON 对象序列化为 `outbox_deliver` 唯一参数。对象含 `key: {comment_id}`、`outbox_id`（row.id）、`payload_sha256`（row.payload_sha256）、`qualification_status: "passed"` 和完整的 `fields`。宿主核对字段与原件并追加持久唯一标记，Agent 不填写「合规核验状态」。确认外部原单后才把评论收尾。protected 原样报告既有记录；unknown 保持已尝试状态，按原对象和原字段只读回，不能换单或再次外发。该活动不操作手机或发私信。
 7. 收尾用 `record_update`。无关评论用 store=comment；相关评论用 store=finalize。key 只填 id，changes 是空对象。expected 逐字填原读回的 harvest_batch、dedup_key、douyin_id、profile_url、comment_body、source_video_url、recipient_evidence、relevance、judgment_config、process_status。保留评论、线索、配送意图、外部读回和最终更新的原回执。只有已确认且独立验收的外部原单才交给 104。
 
 ## 成功条件
