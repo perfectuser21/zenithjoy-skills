@@ -50,6 +50,11 @@ class RegisteredActivityMethods(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, method)
 
+    def test_discovery_procedure_keeps_release_admission_section_structure(self):
+        method = self.method("101-collect-videos")
+        self.assertNotRegex(method, r"(?m)^#{3,6} ")
+        self.assertIn("**原生分享面板取链**", method)
+
     def test_qualification_binds_in_recording_screenshot_and_five_coverage_frames(self):
         method = self.method("102-qualification")
         for token in ("phone_record_frame", "coverage", "label, frame_action, observation_action",
