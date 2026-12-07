@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.8
+  version: 0.11.9
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
-  activity_version: 2.6.7
+  activity_version: 2.6.8
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 归位采集现场并释放本人资源
 
-仅执行 `douyin_video_processing.cleanup`，使用业务合同版本 `2.6.7`。方法版本变化不修改Activity身份或公司业务政策。本版为说明重写，离线校验不等于实机验收。
+仅执行 `douyin_video_processing.cleanup`，使用业务合同版本 `2.6.8`。方法版本变化不修改Activity身份或公司业务政策。本版为说明重写，离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -42,7 +42,7 @@ metadata:
 
 101、102共用本 Activity。输入本run最后已确认状态、成果/异常、实际资源清单及owner、在途原生请求/录制PID、本人视频租约、清理责任分工与截止。输出逐项停止/归位/释放/读回结果、未决资源、当前已知业务结果和恢复条件。
 
-若本 Activity 获授 `record_read` 和 `record_update`，先按本轮已认领的 VID 读回实际持有状态。仅当 process_status 为本 run 的「处理中」且 harvest_batch 等于本 run 时，使用 `record_update` 提交 `key`（仅 video_id）、`expected`（原读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）和空 `changes`。工具按本轮释放规则重置状态；随后同键再读回。更新返回未执行时记录真实归属；第三方或已终结的业务状态不能再次变更。交本轮原更新与读回回执。
+若本 Activity 获授 `record_read` 和 `record_update`，先以一个 JSON 字符串调用 `record_read`，仅包含 `{"video_id":"本轮已认领的 VID"}`，填入实际 VID。释放后用同一参数读回。仅当 process_status 为本 run 的「处理中」且 harvest_batch 等于本 run 时，使用 `record_update` 提交 `key`（仅 video_id）、`expected`（原读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）和空 `changes`。工具按本轮释放规则重置状态；随后同键再读回。更新返回未执行时记录真实归属；第三方或已终结的业务状态不能再次变更。交本轮原更新与读回回执。
 
 从本轮宿主调用及同业务行读回确定认领义务。101 仅发现和只读时，若未发出认领且业务行无本轮租约，按业务认领不适用记录，仍核对设备锁；102 实际认领则逐项处理并读回本轮资源。认领义务未知时保留相应资源，不猜测。
 
@@ -52,7 +52,7 @@ metadata:
 
 1. 先核本 run 动作账本、真实成功/失败业务、设备双锁和视频租约。独立证明确实未开工且无本人资源时交无操作回执。缺回执不能证明无资源。
 2. 确认本人已开始的原生操作、录制和业务写入的实际终态，只对本轮归属明确且获授权的对象收尾。归属不明或在途未知时保留并交接，不重复业务动作。
-3. 按合同要求，用授予的设备工具退回安全桌面；核新鲜窗口与原件，不能用名称猜 launcher。按本轮归属和原租约版本释放本人的视频租约、设备双锁，并分别读回；生成了释放请求不能当成锁已释放。归位或释放缺工具时保留实际状态和责任人。101 纯发现没有视频认领须有账本及原行依据。
+3. 按合同要求退回安全桌面。当前获授这两个工具且已核实本人资源时，依次调用无参数的 `phone_close_app`、`phone_return_safe_desktop`，保留终态回执为 `close_control`、`desktop_control`。之后调用 `phone_foreground` 独立读回前台包作为 `foreground_readback`，与设备实际解析的默认 launcher 比对。没有明确的读回或包名不一致时保留未决。仅获授其他归位工具时按冻结合同使用已有工具和原件。按本轮归属和原租约版本释放本人的视频租约、设备双锁，并分别读回；生成了释放请求不能当成锁已释放。归位或释放缺工具时保留实际状态和责任人。101 纯发现没有视频认领须有账本及原行依据。
 4. 本 Activity 只交收尾结果及未决责任，不因清场成功改写前置业务失败。
 
 ## 成功条件

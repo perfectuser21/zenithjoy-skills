@@ -2,11 +2,11 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.9
+  version: 0.9.10
   primary_execution: agent-v1
     - codex-cli
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.6
+  activity_version: 3.6.7
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-102-qualification/references/sdk31-capture.md
@@ -59,7 +59,7 @@ metadata:
 提交时引用本轮原生视频链接、音频、转写和画面的成功动作名。缺少本次已获授权的证据或通用记录写入能力时保留 unknown。截图、输入文件名及 Agent 自述不能代替实际音源和转写。
 
 语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。
-提交前用 `record_read` 按交接的 VID 读回原行。仅当当前运行仍持有原认领、资格尚待判定、没有本轮已持久结果时继续。用 `record_update` 提交一个 JSON 字符串。外层包含 `key`（video_id）、`expected`（原行的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status、judgment_config、transcript）、`changes` 和 `receipts`。changes 仅填判断状态、理由与 judgment_config；判断状态限 matched/rejected，技术失败另报 unknown。receipts 提供 `asr` 和 `company` 两个原成功动作名，分别为本轮转写和公司政策回执；工具直接读取它们保存转写、摘要和来源身份。Agent 不能提交自己改写的 transcript。判断的 quote 和 policy_quote 须逐字对应转写及冻结政策。
+提交前用 `record_read` 按交接的 VID 读回原行。资格交付的标题用该行持久 `title` 原值，页面显示的标题只作为现场观察。仅当当前运行仍持有原认领、资格尚待判定、没有本轮已持久结果时继续。用 `record_update` 提交一个 JSON 字符串。外层包含 `key`（video_id）、`expected`（原行的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status、judgment_config、transcript）、`changes` 和 `receipts`。changes 仅填判断状态、理由与 judgment_config；判断状态限 matched/rejected，技术失败另报 unknown。receipts 提供 `asr` 和 `company` 两个原成功动作名，分别为本轮转写和公司政策回执；工具直接读取它们保存转写、摘要和来源身份。Agent 不能提交自己改写的 transcript。判断的 quote 和 policy_quote 须逐字对应转写及冻结政策。
 
 在 changes.judgment_config 的 registered_proof 放实际录制起止、画面、录制前后链接与 coverage 原件的动作引用；字段为 record_start_action、record_stop_action、frame_action、video_before、video_after、coverage。时间点、帧与媒体关联由独立 Checker 对原件验收。保存原写入回执后用 record_read 再读同一行；遇状态冲突保留本次结果未持久化的事实。
 

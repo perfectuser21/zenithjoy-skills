@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.14
+  version: 0.10.15
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
-  activity_version: 2.8.11
+  activity_version: 2.8.12
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出持久化且身份可验证的评论
 
-仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.11`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
+仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.12`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -55,7 +55,7 @@ metadata:
 
 取到个人主页后，从当前本人资料原件核唯一账号和昵称，再选择该主页的分享、复制。沿受控空输入框粘贴并按当前原件确认唯一链接。树可确认时调用 `phone_open_pasted_profile`，args 为 `[粘贴结果树动作名]`，随后读取新树核账号。树无法唯一确认时，抓当前 PNG，经 `visual_observe` 读取 `search_value`，用 `[粘贴结果截图动作名,同图视觉观察动作名]` 打开，随后用新截图再次核相同完整账号、昵称和个人主页。回到同一视频的同一条评论，再核正文。四份原始观测按实际格式交付。
 
-用 `record_insert` 提交一个 JSON 字符串，外层仅含 `record` 和 `artifacts`。record 填 source_video（当前持久行的视频标题）、comment_body、nickname、douyin_id、profile_url、account_type、comment_time、profile_ip、region、recipient_evidence。未知可选字段填 null；recipient_evidence 只填写本次身份判断和真实原件之间的关联说明。租户、视频来源、批次、正文摘要和旧款去重键由工具按冻结定义绑定。artifacts 提供 profile、panel、returned、reopened 四个对象，各含 action（本轮原件动作名）、format（xml 或 png）。
+用 `record_insert` 提交一个 JSON 字符串，外层仅含 `record` 和 `artifacts`。record 填 source_video（同一 VID 的 `record_read` 回执中持久 `title` 原值）、comment_body、nickname、douyin_id、profile_url、account_type、comment_time、profile_ip、region、recipient_evidence。未知可选字段填 null；recipient_evidence 只填写本次身份判断和真实原件之间的关联说明。租户、视频来源、批次、正文摘要和旧款去重键由工具按冻结定义绑定。artifacts 提供 profile、panel、returned、reopened 四个对象，各含 action（本轮原件动作名）、format（xml 或 png）。
 
 原写入回执中的 row 提供真实评论 ID、批次与原始证据引用。只有本轮新增、字段与当前所选评论一致，才计入提交。去重命中保留原行并记历史；缺转入资格、超过配额或原件不足时按实际缺项交付。向 103 交付独立验收的 ID 与原采集任务、运行身份。103 按同一冻结来源验证身份和业务行。
 
