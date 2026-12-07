@@ -21,6 +21,13 @@ class RegisteredActivityMethods(unittest.TestCase):
     def method(self, suffix):
         return self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md")
 
+    def test_preflight_keeps_navigating_from_the_observed_search_page(self):
+        method = self.method("102-preflight")
+        for token in ("只收起键盘", "页内唯一返回控件", "phone_tap", "一次点击",
+                      "新页面", "原绝对截止", "完整抖音号"):
+            with self.subTest(token=token):
+                self.assertIn(token, method)
+
     def test_visual_proofs_belong_to_their_original_screenshot(self):
         discovery = self.method("101-collect-videos")
         for token in ("visual_observe", "当步原图", "原图与该次观测分别归档",

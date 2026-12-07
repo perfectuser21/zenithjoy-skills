@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.5
+  version: 0.12.6
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.8
@@ -50,6 +50,8 @@ metadata:
 
 1. 用本轮公司配置核租户、line、设备类型、宿主、profile、serial 和唯一启用的目标账号。调用已授予的设备预检。核对真实硬件、在线与通话状态、中央租约及本地 owner。已有同一轮有效锁时沿用；他人持有、设备不符或部分取得时把已获资源准确交给清场。
 2. 观察当前前台。已有本轮本人主页账号原件时读取原件，否则从当前画面逐步进入抖音「我」。用带本人主页标识的原件核对完整抖音号和昵称。纯视觉时须实际看清标签及完整值。详情页起始可按现场已授权的返回、桌面及应用入口导航；已有在途请求、录制归属不明、登录挑战或账号不符时停止。
+
+   若当前是搜索编辑页，已确认成功的 `phone_back` 可能只收起键盘。按本步观察方式重新读取同一设备的页面。搜索框仍在、键盘已隐藏且原件能明确页内唯一返回控件时，在原绝对截止和授权内，按该控件当前边界或截图位置，用已授予的 `phone_tap` 以新的动作名作一次点击。随即观察新页面，按现场可见入口继续到「我」，取得本人主页后再核对完整抖音号。每次只选择当前原件支持的动作；看不清目标或已到截止时，交回已取得的证据和缺口。动作结果未知时先读回原动作，不重放、连按或沿用旧坐标。
 3. 交付账号原件、设备状态、双层锁的实际取得或读回凭据、租约版本和唯一清场责任人。交给后的 Activity 继续用同一会话，不在每个 ADB 动作前重复执行本预检。
 
 使用 phone_preflight 前核冻结 serial 和本轮 owner，不把手机网关原路径拼为本地附件。资源取得遵守先中央租约、后本地锁、再受管原生检查。保存本地与中央取得回执、中央租约版本和独立状态读回。按当前 delivery.report 交 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire` 的原件。
