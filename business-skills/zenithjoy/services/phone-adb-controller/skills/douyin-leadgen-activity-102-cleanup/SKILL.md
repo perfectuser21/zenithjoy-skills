@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.10
+  version: 0.11.11
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.9
@@ -52,7 +52,7 @@ metadata:
 
 1. 先核本 run 动作账本、真实成功/失败业务、设备双锁和视频租约。Agent 如获授 `run_read_fact`，每次 args 只能是一个事实名的字符串数组。用 `["run.progress"]` 读前序状态、`["phone_lease"]` 读双锁、`["brain.device_lock"]` 读中央锁，按需用 `["run.identity"]` 或 `["brain.task"]`。原生操作回执由 Checker 通过其事实入口核对。不要把 Checker 的 `host.receipts`、`pg.rows` 等工具名交给 Agent 的 `run_read_fact`。独立证明确实未开工且无本人资源时交无操作回执。缺回执不能证明无资源。
 2. 确认本人已开始的原生操作、录制和业务写入的实际终态。已验前序进度、实际本人双锁及新鲜前台足以厘清本轮现场且没有在途或未知动作时，直接进入已授权的归位与释放。归属不明或在途未知时保留并交接，不重复业务动作。
-3. 按合同要求退回安全桌面。当前获授这两个工具且已核实本人资源时，依次调用无参数的 `phone_close_app`、`phone_return_safe_desktop`，保留终态回执为 `close_control`、`desktop_control`。之后调用 `phone_foreground` 独立读回前台包作为 `foreground_readback`，与设备实际解析的默认 launcher 比对。初始前台只能作为操作前状态。没有明确的读回或包名不一致时保留未决。仅获授其他归位工具时按冻结合同使用已有工具和原件。按本轮归属和原租约版本释放本人的视频租约、设备双锁，并分别读回；生成了释放请求不能当成锁已释放。获授 `phone_release` 时先交这次工具的终态，再用相应锁事实读回实际已空闲；旧回执不充当释放后读回。归位或释放缺工具时保留实际状态和责任人。101 纯发现没有视频认领须有账本及原行依据。
+3. 按合同要求退回安全桌面。当前获授这两个工具且已核实本人资源时，先调用无参数的 `phone_close_app` 并保存终态 `close_control`。每次 `phone_return_safe_desktop` 只发送一次 Home。Agent 读实际前台与默认 launcher，按当前状态决定是否再按一次，本轮最多三次。保留最终成功回执为 `desktop_control`；再调用 `phone_foreground` 独立读回实际前台包为 `foreground_readback`，与默认 launcher 比对。初始前台只能作为操作前状态。没有明确的读回或包名不一致时保留未决。仅获授其他归位工具时按冻结合同使用已有工具和原件。按本轮归属和原租约版本释放本人的视频租约、设备双锁，并分别读回；生成了释放请求不能当成锁已释放。获授 `phone_release` 时先交这次工具的终态，再用相应锁事实读回实际已空闲；旧回执不充当释放后读回。归位或释放缺工具时保留实际状态和责任人。101 纯发现没有视频认领须有账本及原行依据。
 4. 本 Activity 只交收尾结果及未决责任，不因清场成功改写前置业务失败。
 
 ## 成功条件
