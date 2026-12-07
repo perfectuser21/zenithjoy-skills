@@ -39,6 +39,17 @@ class RegisteredActivityMethods(unittest.TestCase):
                       "copy_bounds", "search_value", "EMPTY_FIELD", "search_bounds"):
             self.assertIn(token, qualification)
 
+    def test_discovery_accepts_only_current_native_self_copy_and_keeps_proof_chain(self):
+        method = self.method("101-collect-videos")
+        for token in ("「复制链接」或「分享链接」", "唯一自复制入口", "image(block)",
+                      "链接已复制成功", "复制成功的原始截图", "缺少明确复制确认",
+                      "多个候选控件", "前一动作结果未知", "微信、QQ、联系人",
+                      "粘贴前空输入框", "同一未提交的聚焦输入框",
+                      "www.iesdouyin.com/share/video/<VID>/", "https://www.douyin.com/video/<VID>",
+                      "同一 VID 重新打开"):
+            with self.subTest(token=token):
+                self.assertIn(token, method)
+
     def test_qualification_binds_in_recording_screenshot_and_five_coverage_frames(self):
         method = self.method("102-qualification")
         for token in ("phone_record_frame", "coverage", "label, frame_action, observation_action",
