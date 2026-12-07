@@ -55,7 +55,7 @@ metadata:
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 复用合格的上游 VID/原生作者身份原件；需要补证时分别读原图中完整 douyin_id 或 comment_count_raw。截图中的昵称、封面或计数不能单独建立视频与作者关系。无可独立验证的来源及关联时继续保持未认领。
 
-独立输入的 `business.source_mode` 为 `tenant_record`，用 `scope.video_ids` 和 `scope.video_url` 选择本租户已登记的精确视频。持久行必须与输入链接和本轮公司归属吻合。交付来源输入用 `business.producer_key` 填写已验收的 101 任务 UUID 或本公司已登记的别名，并用 `scope.upstream[VID].run` 选择该原始运行。两种入口都只认可实际读回的同 VID 证据，跨公司或来源不明时保持未认领。
+独立输入的 `business.source_mode` 为 `tenant_record`，用 `scope.video_ids` 和 `scope.video_url` 选择本租户已登记的精确视频。持久行必须与输入链接和本轮公司归属吻合。交付来源输入用 `business.producer_key` 填写已验收的 101 任务 UUID 或本公司已登记的别名，并用 `scope.upstream[VID].run` 选择该原始运行。两种入口都只认可实际读回的同 VID 证据，缺原件或跨公司时保持未认领。
 
 ## 成功条件
 
