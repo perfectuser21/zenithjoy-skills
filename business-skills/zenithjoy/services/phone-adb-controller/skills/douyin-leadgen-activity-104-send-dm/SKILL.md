@@ -59,7 +59,7 @@ metadata:
 每次页面变化都由 Agent 读当前树或原图，再取一个新动作名、发一份 JSON 请求。宿主只对选中的控件和授权作核验。现场页面决定是否需要网页入口、菜单或返回。
 
 - 用 `dm_phone_step` 和 `{"op":"open_target","observation_action":"当前读树动作名"}` 打开原单目标。本屏需要点击时，传 `{"op":"tap","control":"chat_entry","bounds":"[左,上][右,下]","observation_action":"当前读树动作名"}`。安全控件为网页原生跳转 `native_link`、目标主页菜单 `menu`、私信入口 `chat_entry`、收件人头像 `avatar` 和空编辑框 `editor`。由 Agent 依当前观测挑一个目标，每次只点一次。
-- 已核对目标主页或从核对过的菜单进入私聊后，才点空编辑框。若链接直接打开已有会话，先点头像，实读主页完整抖音号，再用 `{"op":"back","observation_action":"当前读树动作名"}` 返回。输入时依当前回执分别用 `input_focus` 读焦点、`input_ime` 读原输入法、`input_enable` 启用、`input_switch` 切换、重新独立读输入法和焦点、`input_insert` 填入批准话术、`input_restore` 恢复原输入法，再用 `input_ime` 读回是否恢复。每步都通过 `dm_phone_step` 单独执行，请求填写 `op` 和该步最新 `observation_action`；使用原图时加 `evidence_mode:"vision_only"`。输入会话和获批正文沿同一原单由宿主绑定，Agent 无需传正文或更换会话。输入结果未知，只读草稿并按原会话恢复，不再次输入。
+- 已核对目标主页或从核对过的菜单进入私聊后，才点空编辑框。若链接直接打开已有会话，先点头像，实读主页完整抖音号，再用 `{"op":"back","observation_action":"当前读树动作名"}` 返回。输入时先用 `input_focus` 读焦点、`input_ime` 读原输入法。需要改输入法时，用 `input_enable` 启用、用 `input_switch` 切换；另取 `input_ime` 和 `input_focus` 核当前输入法与同一焦点，再用 `input_insert` 填入批准话术。已切换输入法时，以 `input_restore` 恢复原值，再用 `input_ime` 读回。原输入法就是批准键盘时，读回原值即可确认归还。每步都通过 `dm_phone_step` 单独执行，请求填写 `op` 和该步最新 `observation_action`；使用原图时加 `evidence_mode:"vision_only"`。输入会话和获批正文沿同一原单由宿主绑定，Agent 无需传正文或更换会话。输入结果未知时，只读取草稿和恢复原输入法，保留原单及执行回执。本轮停止发送，看到同文草稿也不能提交发送。
 - 看到准确草稿后点对方头像，读到原单稳定号后单独返回。同一会话仍显示批准的准确草稿和唯一发送控件时，用 `dm_commit_once`，仅传 `{"send_bounds":"本次发送键边界"}`。宿主复核原单、账号、风控和现场证据，消费一次权利并只点击一次发送。
 - 用当步原图核验时另传 `evidence_mode:"vision_only"`。树路径填稿后可用留存的空编辑框截图接着核头像、账号和发送键。收件人、边界或草稿无法证明时留存原件。发送回执未知，沿原订单与原生账本读回，保持原占位。
 
