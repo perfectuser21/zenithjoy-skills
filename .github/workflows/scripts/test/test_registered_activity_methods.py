@@ -50,6 +50,21 @@ class RegisteredActivityMethods(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, method)
 
+    def test_dedup_preserves_copy_and_proves_the_editor_after_scan_interruptions(self):
+        method = self.method("102-dedup")
+        steps = method.split("**粘贴取证的搜索编辑框**", 1)
+        self.assertEqual(len(steps), 2)
+        instructions = steps[1].split("\n\n", 1)[1].split("\n\n", 1)[0]
+        for token in ("扫码入口不能当作清除控件", "不授予扫码或相机权限",
+                      "关闭后重新观察", "归属该编辑框的清除控件",
+                      "没有明确的清除控件", "不重复打开分享面板",
+                      "同一编辑框为空且聚焦", "`paste_before`",
+                      "`phone_paste` 一次", "同一编辑框", "不提交搜索"):
+            with self.subTest(token=token):
+                self.assertIn(token, instructions)
+        self.assertLess(instructions.index("`paste_before`"), instructions.index("`phone_paste`"))
+        self.assertLess(instructions.index("`phone_paste`"), instructions.index("`paste_after`"))
+
     def test_discovery_procedure_keeps_release_admission_section_structure(self):
         method = self.method("101-collect-videos")
         self.assertNotRegex(method, r"(?m)^#{3,6} ")
