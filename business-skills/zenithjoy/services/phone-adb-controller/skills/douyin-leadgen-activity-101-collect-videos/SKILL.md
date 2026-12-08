@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.14
+  version: 0.13.15
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.8
@@ -60,7 +60,7 @@ metadata:
 `tree_first` 先从当前树确认唯一搜索编辑框，树看不清就读取原图。`vision_only` 直接读当前原图。由 Agent 点中它，再取一份新观测确认焦点。输入使用以下独立调用，由 Agent 根据每个回执决定是否继续。
 
 1. 用 `phone_input_focus []` 读取当前焦点，取成功回执的 `input_session`。用 `phone_input_ime [input_session]` 单独读取并记录原输入法。
-2. 需要启用输入法时用 `phone_input_enable [input_session]`。根据当前输入法和回执决定是否用 `phone_input_switch [input_session]` 切换。切换后另用 `phone_input_ime [input_session]` 读回，并用 `phone_input_focus [input_session]` 确认仍是同一个编辑器。焦点变化时停止输入，按已建立的会话恢复原输入法。
+2. 如果首读不是批准的 AdbIME，先用 `phone_input_enable [input_session]` 启用，再用 `phone_input_switch [input_session]` 切换。首读已经是批准的 AdbIME 时直接进入下一步。无论是否切换输入法，都必须在首读或切换回执之后再调用一次 `phone_input_ime [input_session]` 确认批准的 AdbIME，并再调用一次 `phone_input_focus [input_session]` 确认仍是同一编辑器。两条新回执均成功后才能输入。焦点变化时停止输入，按已建立的会话恢复原输入法。
 3. 只调用一次 `phone_input_insert [input_session,本轮冻结关键词]`。`tree_first` 另读控件树验证编辑框内准确文字，树缺项时用原图核对。`vision_only` 直接用新的原图核对。结果未知先读现场，不能再次输入，也不能提交搜索。
 4. 只在本轮切换过输入法时，用 `phone_input_restore [input_session]` 归还原输入法。另用 `phone_input_ime [input_session]` 核对当前输入法与首读一致；发生过切换时还须确认恢复状态。确认文字完整、输入法已归还后，用新鲜控件树或截图决定下一步。无法恢复时保留会话、原回执和设备锁，交本轮收尾复核。
 
