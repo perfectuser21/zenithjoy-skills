@@ -65,6 +65,19 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertLess(instructions.index("`paste_before`"), instructions.index("`phone_paste`"))
         self.assertLess(instructions.index("`phone_paste`"), instructions.index("`paste_after`"))
 
+    def test_dedup_reads_a_fresh_frame_when_the_focused_tree_cannot_distinguish_a_hint(self):
+        method = self.method("102-dedup")
+        instructions = method.split("**粘贴取证的搜索编辑框**", 1)[1]
+        instructions = instructions.split("\n\n使用获授的 `record_read`", 1)[0]
+        ordered = ("EditText.text", "聚焦后的当前", "`phone_screenshot`", "`visual_observe`",
+                   '`["search_value","search_bounds"]`', "`EMPTY_FIELD`",
+                   "`paste_visual`", "`phone_paste` 一次", "`paste_after`")
+        missing = [token for token in ordered if token not in instructions]
+        self.assertEqual(missing, [])
+        indices = [instructions.index(token) for token in ordered]
+        self.assertEqual(indices, sorted(indices))
+        self.assertIn("聚焦前的截图不能替代", instructions)
+
     def test_discovery_procedure_keeps_release_admission_section_structure(self):
         method = self.method("101-collect-videos")
         self.assertNotRegex(method, r"(?m)^#{3,6} ")
