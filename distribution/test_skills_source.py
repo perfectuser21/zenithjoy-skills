@@ -726,7 +726,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
         import re
         activity, _, _, _ = self.skills()
-        expected = {'101-collect-videos': '5.6.7', '102-preflight': '2.6.8', '102-dedup': '3.3.13', '102-qualification': '3.6.7', '102-collection': '2.8.12', '102-cleanup': '2.6.9', '103-scoring': '2.10.5', '103-mark-leads': '3.10.5', '104-preflight': '5.3.5', '104-send-dm': '6.1.9', '104-write-back': '4.1.4', '104-cleanup': '3.5.4'}
+        expected = {'101-collect-videos': '5.6.8', '102-preflight': '2.6.8', '102-dedup': '3.3.13', '102-qualification': '3.6.7', '102-collection': '2.8.12', '102-cleanup': '2.6.10', '103-scoring': '2.10.5', '103-mark-leads': '3.10.5', '104-preflight': '5.3.5', '104-send-dm': '6.1.10', '104-write-back': '4.1.4', '104-cleanup': '3.5.5'}
         for path in activity:
             with self.subTest(method=path.parent.name):
                 actual = re.search(r"^  activity_version: (\S+)$", path.read_text(), re.M)[1]
@@ -743,10 +743,11 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_104_final_click_is_distinct_from_agent_navigation(self):
         method = self.base / "skills/douyin-leadgen-activity-104-send-dm/SKILL.md"
         body = method.read_text()
-        for op in ("dm_phone_step", "dm_commit_once", '"op":"tap"', '"op":"back"', '"op":"input"', "avatar", "editor", "send_bounds"):
+        for op in ("dm_phone_step", "dm_commit_once", '"op":"tap"', '"op":"back"', "observation_action", "input_focus", "input_ime", "input_enable", "input_switch", "input_insert", "input_restore", "avatar", "editor", "send_bounds"):
             self.assertIn(op, body)
         self.assertNotIn("phone_guarded_navigate", body)
         self.assertNotIn("phone_guarded_send", body)
+        self.assertNotIn('"op":"input"', body)
 
     def test_collection_binds_panel_profile_return_and_same_video(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
@@ -790,7 +791,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         activity, workflows, wrappers, commander = self.skills()
         def version(path):
             return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.13', 'douyin-leadgen-activity-102-cleanup': '0.11.11', 'douyin-leadgen-activity-102-collection': '0.10.15', 'douyin-leadgen-activity-102-dedup': '0.8.19', 'douyin-leadgen-activity-102-preflight': '0.12.6', 'douyin-leadgen-activity-102-qualification': '0.9.11', 'douyin-leadgen-activity-103-mark-leads': '0.19.6', 'douyin-leadgen-activity-103-scoring': '0.19.5', 'douyin-leadgen-activity-104-cleanup': '0.7.5', 'douyin-leadgen-activity-104-preflight': '1.4.9', 'douyin-leadgen-activity-104-send-dm': '1.5.1', 'douyin-leadgen-activity-104-write-back': '1.2.4', 'douyin-leadgen-101': '0.12.33', 'wf-douyin_video_discovery': '0.12.33', 'douyin-leadgen-102': '0.13.48', 'wf-douyin_video_processing': '0.12.48', 'douyin-leadgen-103': '0.22.6', 'wf-douyin_comment_scoring': '0.20.6', 'douyin-leadgen-104': '0.9.14', 'wf-douyin_lead_outreach': '0.9.14'}
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.14', 'douyin-leadgen-activity-102-cleanup': '0.11.12', 'douyin-leadgen-activity-102-collection': '0.10.16', 'douyin-leadgen-activity-102-dedup': '0.8.19', 'douyin-leadgen-activity-102-preflight': '0.12.6', 'douyin-leadgen-activity-102-qualification': '0.9.12', 'douyin-leadgen-activity-103-mark-leads': '0.19.7', 'douyin-leadgen-activity-103-scoring': '0.19.6', 'douyin-leadgen-activity-104-cleanup': '0.7.6', 'douyin-leadgen-activity-104-preflight': '1.4.9', 'douyin-leadgen-activity-104-send-dm': '1.5.2', 'douyin-leadgen-activity-104-write-back': '1.2.4', 'douyin-leadgen-101': '0.12.34', 'wf-douyin_video_discovery': '0.12.33', 'douyin-leadgen-102': '0.13.49', 'wf-douyin_video_processing': '0.12.48', 'douyin-leadgen-103': '0.22.7', 'wf-douyin_comment_scoring': '0.20.6', 'douyin-leadgen-104': '0.9.15', 'wf-douyin_lead_outreach': '0.9.14'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")
