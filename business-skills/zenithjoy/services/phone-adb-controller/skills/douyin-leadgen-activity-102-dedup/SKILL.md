@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.20
+  version: 0.8.21
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.13
@@ -53,11 +53,13 @@ metadata:
 
 **粘贴取证的搜索编辑框**
 
-复制确认后，从当前控件树或原图找到唯一可编辑的搜索框。搜索栏外壳、搜索提交按钮和扫码入口不能当作清除控件。出现扫码页或相机权限弹窗时，不授予扫码或相机权限，沿已授予的返回操作或当前可见的唯一关闭入口退出，关闭后重新观察。确认编辑框已聚焦且为当前唯一目标后，若框内仍有文字，只能点当前观察确认归属该编辑框的清除控件，再重新观察。没有明确的清除控件、框内是真实文字还是提示无法判断，或本轮无法确认同一编辑框为空且聚焦时，保留证据并将该 VID 留作未决。有有效复制确认且剪贴板来源未变时，不重复打开分享面板。把空且聚焦的同一编辑框的新原件归为 `paste_before`，随后用 `phone_paste` 一次，不提交搜索。再读同一编辑框的新树或取得可读出 `search_value` 的当前原图，归为 `paste_after`。使用视觉观察时交同图回执。
+复制确认后，从当前控件树或原图找到唯一可编辑的搜索框。搜索栏外壳、搜索提交按钮和扫码入口不能当作清除控件。出现扫码页或相机权限弹窗时，不授予扫码或相机权限，沿已授予的返回操作或当前可见的唯一关闭入口退出，关闭后重新观察。
+若当前树已证明同一搜索编辑框聚焦，但 `EditText.text` 有值且无法确认是输入还是提示，立刻取聚焦后的当前原图 `phone_screenshot`。聚焦前的截图不能替代该步原图。对这张 PNG 调 `visual_observe`，把真实原图动作名传给 `image_action`，`fields` 只请求 `["search_value","search_bounds"]`。核回执与当前 Task、run、Activity、设备和 PNG 摘要一致。只有回执的 `search_value` 为 `EMPTY_FIELD`，且 `search_bounds` 指向树已证明聚焦的同一编辑框，才能把该 PNG 归为 `paste_before`，把同次终态视觉回执归为 `paste_visual`。占位提示不算已有文字。真实文字只能用当前观察确认归属该编辑框的清除控件清除，再重新观察。已经明确有真实文字却没有明确的清除控件、回执为 null 或仍无法确认同一编辑框为空且聚焦时，保留证据并将该 VID 留作未决。
+树本身能证明同一编辑框为空且聚焦时，归档当前树为 `paste_before`。有有效复制确认且剪贴板来源未变时，不重复打开分享面板。空框取证完成后用 `phone_paste` 一次，不提交搜索。再读同一编辑框的新树，归为 `paste_after`。树不能辨认链接时，从粘贴后的当前原图和同图视觉回执读出 `search_value`，把该 PNG 归为 `paste_after`。保留粘贴后视觉终态回执，让 Checker 从本次动作账按图摘要一并核对。
 
 使用获授的 `record_read`，唯一参数为含 `video_id` 的 JSON 字符串。它在返回行前核本轮授权对象、已验收来源、持久行和租户。若终态成功且同 VID 持久行的来源 run、公司、租户、业务线与冻结输入一致，立即把这份原始宿主回执归到 `evidence.<VID>.upstream`，它就是本活动取得的来源证据。独立 Checker 用冻结输入、精确回执及持久行交叉核对。当前 Activity 不额外请求一份 101 任务文件。读回失败、缺行或归属不符时保持未认领。确认符合本 Skill 的原生作者与业务条件后，通过 `record_update` 认领。参数含 `key`（仅 video_id）、`expected`（逐字抄本次读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）、`changes`（空对象）。工具从本轮身份设置租约持有人。只有更新回执 `updated=true` 且行指向本 run 才交 claimed；否则读回现状，不认领别人的租约。保留认领前读回、终态 update 及认领后同 VID 读回。认领后再次 `record_read` 的终态回执路径写入 `evidence.<VID>.claim_readback`。独立验收以冻结精确 VID、已核实持久来源、事务结果和同一行读回共同核验；不要用已不适用的旧工具参数补证明。交付使用同一行的实际 keyword、comment_count 和 updated_at。
 
-纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 复用合格的上游 VID/原生作者身份原件；需要补证时分别读原图中完整 douyin_id 或 comment_count_raw。截图中的昵称、封面或计数不能单独建立视频与作者关系。无可独立验证的来源及关联时继续保持未认领。
+纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的已注册可见字段。视频详情的可见评论总数用 `comment_count_raw`，实际作者身份从同视频的作者主页原件核实。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 复用合格的上游 VID/原生作者身份原件；需要补证时分别读原图中完整 douyin_id 或 comment_count_raw。截图中的昵称、封面或计数不能单独建立视频与作者关系。无可独立验证的来源及关联时继续保持未认领。
 
 独立输入的 `business.source_mode` 为 `tenant_record`，用 `scope.video_ids` 和 `scope.video_url` 选择本租户已登记的精确视频。持久行必须与输入链接和本轮公司归属吻合。交付来源输入用 `business.producer_key` 填写已验收的 101 任务 UUID 或本公司已登记的别名，并用 `scope.upstream[VID].run` 选择该原始运行。两种入口都只认可实际读回的同 VID 证据，缺原件或跨公司时保持未认领。
 
