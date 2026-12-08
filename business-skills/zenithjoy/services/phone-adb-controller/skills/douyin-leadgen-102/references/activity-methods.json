@@ -16,19 +16,19 @@
     {
       "activity_ref": "douyin_video_processing.qualification",
       "skill_name": "douyin-leadgen-activity-102-qualification",
-      "skill_version": "0.9.11",
+      "skill_version": "0.9.12",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-qualification/SKILL.md"
     },
     {
       "activity_ref": "douyin_video_processing.collection",
       "skill_name": "douyin-leadgen-activity-102-collection",
-      "skill_version": "0.10.15",
+      "skill_version": "0.10.16",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-collection/SKILL.md"
     },
     {
       "activity_ref": "douyin_video_processing.cleanup",
       "skill_name": "douyin-leadgen-activity-102-cleanup",
-      "skill_version": "0.11.11",
+      "skill_version": "0.11.12",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-cleanup/SKILL.md"
     }
   ]

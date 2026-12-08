@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.12.33
+version: 0.12.34
 changelog:
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.9.0: 同步共享预检与清场的正式预算合同及方法依赖，原总额与授权不变"

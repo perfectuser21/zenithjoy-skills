@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.5.1
+  version: 1.5.2
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.1.9
+  activity_version: 6.1.10
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出一次可核验的批准私信发送结果
 
-仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.8`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.10`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -58,8 +58,8 @@ metadata:
 
 每次页面变化都由 Agent 读当前树或原图，再取一个新动作名、发一份 JSON 请求。宿主只对选中的控件和授权作核验。现场页面决定是否需要网页入口、菜单或返回。
 
-- 用 `dm_phone_step` 和 `{"op":"open_target"}` 打开原单目标。本屏需要点击时，用 `{"op":"tap","control":"chat_entry","bounds":"[左,上][右,下]"}` 这样的结构。可点的安全控件分别是网页原生跳转 `native_link`、目标主页菜单 `menu`、私信入口 `chat_entry`、收件人头像 `avatar` 与空编辑框 `editor`。传当前实屏的唯一边界。若原生主页上已有私信入口，可直接点击它。
-- 已从核对过的主页或菜单进入私聊时可直接点空编辑框。如果目标链接直接进入已有会话，先点头像，实读主页完整抖音号，相符后用 `{"op":"back"}` 返回。点击编辑框后，独立调用 `{"op":"input"}` 填入原单批准正文。每一步只做所选的一个动作。
+- 用 `dm_phone_step` 和 `{"op":"open_target","observation_action":"当前读树动作名"}` 打开原单目标。本屏需要点击时，传 `{"op":"tap","control":"chat_entry","bounds":"[左,上][右,下]","observation_action":"当前读树动作名"}`。安全控件为网页原生跳转 `native_link`、目标主页菜单 `menu`、私信入口 `chat_entry`、收件人头像 `avatar` 和空编辑框 `editor`。由 Agent 依当前观测挑一个目标，每次只点一次。
+- 已核对目标主页或从核对过的菜单进入私聊后，才点空编辑框。若链接直接打开已有会话，先点头像，实读主页完整抖音号，再用 `{"op":"back","observation_action":"当前读树动作名"}` 返回。输入时先用 `input_focus` 读焦点、`input_ime` 读原输入法。需要改输入法时，用 `input_enable` 启用、用 `input_switch` 切换；另取 `input_ime` 和 `input_focus` 核当前输入法与同一焦点，再用 `input_insert` 填入批准话术。已切换输入法时，以 `input_restore` 恢复原值，再用 `input_ime` 读回。原输入法就是批准键盘时，读回原值即可确认归还。每步都通过 `dm_phone_step` 单独执行，请求填写 `op` 和该步最新 `observation_action`；使用原图时加 `evidence_mode:"vision_only"`。输入会话和获批正文沿同一原单由宿主绑定，Agent 无需传正文或更换会话。输入结果未知时，只读取草稿和恢复原输入法，保留原单及执行回执。本轮停止发送，看到同文草稿也不能提交发送。
 - 看到准确草稿后点对方头像，读到原单稳定号后单独返回。同一会话仍显示批准的准确草稿和唯一发送控件时，用 `dm_commit_once`，仅传 `{"send_bounds":"本次发送键边界"}`。宿主复核原单、账号、风控和现场证据，消费一次权利并只点击一次发送。
 - 用当步原图核验时另传 `evidence_mode:"vision_only"`。树路径填稿后可用留存的空编辑框截图接着核头像、账号和发送键。收件人、边界或草稿无法证明时留存原件。发送回执未知，沿原订单与原生账本读回，保持原占位。
 

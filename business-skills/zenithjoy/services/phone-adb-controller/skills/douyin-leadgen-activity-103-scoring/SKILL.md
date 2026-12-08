@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.5
+  version: 0.19.6
   primary_execution: agent-v1
     - codex-cli
   activity_ref: douyin_comment_scoring.scoring
@@ -34,6 +34,8 @@ metadata:
 读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。现场只调用本 Activity 工具清单中的能力，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。不调用旧脚本、整段 Activity 处理器、裸 ADB 或 SQL。未知副作用按原动作读回，不换动作重试。
 
 ## 现场执行
+
+由当前 Agent 读取一条评论和关联的原始材料，判断该条评分，提交后读回，再决定下一条。公司快照、查询和更新工具提供事实及持久化回执，评分决定由当前 Agent 交付。
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
