@@ -94,7 +94,8 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_qualification_binds_in_recording_screenshot_and_five_coverage_frames(self):
         method = self.method("102-qualification")
         for token in ("phone_record_frame", "coverage", "label, frame_action, observation_action",
-                      "playback_elapsed", "playback_total", "playback_state", "frame_observation"):
+                      "原生总时长", "真实解码 PTS", "五个有序原帧", "独立观察逐张认出播放状态和画面",
+                      "缺失的时码保留 null", "不得用录像 PTS 充当屏幕数字"):
             self.assertIn(token, method)
 
     def test_outreach_preflight_only_opens_the_bound_self_tab(self):
@@ -104,7 +105,7 @@ class RegisteredActivityMethods(unittest.TestCase):
 
     def test_visual_comment_and_outreach_use_registered_evidence(self):
         fields = {
-            "102-qualification": ("playback_total", "qualification_coverage_seconds", "scope.qualification_input.coverage.source_duration_display_seconds", "capture_max_seconds", "完整播放周期", "时码不可见"),
+            "102-qualification": ("registered_proof.duration_anchor", "image_action", "observation_action", "qualification_coverage_seconds", "scope.qualification_input.coverage.source_duration_display_seconds", "capture_max_seconds", "循环边界或明确播放结束", "发生跳转、暂停、换片", "交 unknown"),
             "102-dedup": ("business.producer_key", "scope.upstream", "UUID"),
             "102-collection": ("record_insert", "profile、panel、returned、reopened", "原件动作名", "当前原图", "同一条评论", "个人主页类型"),
             "104-preflight": ("dm_self_tab_bounds", "image_action", "visual_observe", "phone_open_self"),
@@ -176,6 +177,7 @@ class RegisteredActivityMethods(unittest.TestCase):
                                           ("activity_ref", binding["activity_ref"]),
                                           ("primary_execution", "agent-v1")):
                         self.assertRegex(metadata, rf"(?m)^  {key}: {re.escape(expected)}$")
+                    self.assertNotRegex(metadata, r"(?m)^  primary_execution:[^\n]*\n +-[ ]")
                     self.assertIn(f'[{binding["skill_name"]}]', index)
                     self.assertNotIn("official-child-v1", metadata)
                     self.assertNotIn("raw-model-v1", metadata)

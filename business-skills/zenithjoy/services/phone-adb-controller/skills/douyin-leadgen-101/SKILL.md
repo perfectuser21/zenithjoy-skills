@@ -3,7 +3,7 @@ name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
   change_summary: "0.10.0: 仅保留Workflow编排目录，Activity方法各自完整，退役旧手册执行引用"
-  version: 0.12.36
+  version: 0.12.45
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -15,6 +15,22 @@ metadata:
 # Workflow 101 · 视频发现
 
 `douyin_video_discovery` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。按公司关键词与真实筛选发现视频；输入数量是上限，不能保证搜到。
+
+## 通用底座 1.0
+
+由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表为每个 Activity 启动子 Agent，给它该 Activity 的 Skill 绝对路径、本次输入、设备绑定和需要的上一步回执。实际操作由子 Agent 现场决定。涉及手机时，先读本次指定设备的控件树，读不到当前动作所需信息再看截图。根据真实读回和公司政策决定下一步；缺所需设备、账号或业务接口时，保留已完成结果并报告缺口。
+
+通用底座提供 `resources.registered_activity.allowed_tools` 时，主 Agent 把本步名单及资源交给对应子 Agent。子 Agent 只调用本步所需的已登记能力。使用 `callStandaloneSkillTool(connection_file, 'invoke', {activity_key, kind, action_name, args})`，其中 `args` 是该能力需要的字符串数组，`action_name` 在本 Activity 内对应一次已定义操作。读取 `result.state`、`result.exit_code` 和 `result.output.result`，保留返回的实际 `evidence_ref`。未知请求保留原动作回执，禁止更换动作名补发。
+
+正式派单把本单设备资源交在冻结输入的 `resources.registered_activity`。主 Agent 把其中的 `client`、`connection_file`、本次 `task_id`、`run_id` 和该步 `activity_key` 交给对应子 Agent。子 Agent 可从该 `client` 导入 `callStandaloneSkillTool`，按 `callStandaloneSkillTool(connection_file, operation, {activity_key})` 单步租用资源，读取 `result`。预检使用 `lease_acquire`，设备观察或控制的 Activity 在操作前使用 `open_adb`。清理子 Agent 核实本单动作和归位状态后使用 `lease_release`。设备连接只在当前 Activity 内用，下一个 Activity 以自己的键申请。资源缺失、锁申请失败或动作仍未确认，保留现有证据与对应状态。
+
+拿到 `open_adb` 返回的 `adb_server_socket` 和 `serial` 后，用标准 ADB，设置 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 指定本单设备。设备串号须与任务中已指定的 `device_binding.adb_serial` 一致。每遇新页面先用 `shell -T uiautomator dump /sdcard/window.xml`，成功后用 `shell -T cat /sdcard/window.xml` 读取本次完整 XML。树失败、空白或缺当前步骤所需信息时，用 `shell -T screencap -p` 保存并查看当前原图。子 Agent 看结果决定一个动作，操作后重新观察。每条命令沿用本单连接，禁止另开 TCP 连接。
+
+读回本次发现的视频记录及来源；实测单须核实至少一条已落库的视频，空结果按任务约定处理。业务结果由主 Agent 在全部必要 Activity 和收尾完成后提交。在当前可写工作目录创建 `workflow-result.json`，字段为原输入文件中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`。状态取 `completed`、`failed` 或 `needs_review`。已完成须有读回的业务产物引用，写入 `evidence` 里的 `{"ref":"原业务记录引用"}` 对象。取不到证据时按实际状态提交；Activity 返回文字和进程退出都不能当业务产物。
+
+本单有可供后续 Workflow 消费的已确认产物时，把它们加入回执的 `deliveries` 数组。每个 Activity 只交一项，字段为 `activity_key` 和 `outputs`；本流程的共享交件来自 `collect_videos`，按其 Activity Skill 交 `Video`。保留后续比对所需的真实业务字段、记录 ID 和证据摘要。下游仍从本公司业务库读回相同记录并核原运行，缺失或不一致时保持受阻。不要把截图原件、大段原始页面或凭据放入交件。
+
+以下冻结宿主的验收约定供该入口的既有运行使用。两种入口都保留本次公司政策、业务证据和副作用边界。
 
 ## 合同、执行提案与独立验收
 
@@ -30,9 +46,9 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.6` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.16` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.12` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.9` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.21` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.14` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 

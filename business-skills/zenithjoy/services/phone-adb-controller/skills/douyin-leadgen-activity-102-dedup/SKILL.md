@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.21
+  version: 0.8.24
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
-  activity_version: 3.3.13
+  activity_version: 3.3.14
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出本轮可处理的视频集合
 
-仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.13`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
+仅执行 `douyin_video_processing.dedup`，使用业务合同版本 `3.3.14`。方法版本变化不修改Activity身份或公司业务政策。实机验收以真实取链和后续业务回执为准。
 
 ## 合同、执行提案与独立验收
 
@@ -28,7 +28,13 @@ metadata:
 
 ## 执行上下文与工具边界
 
-读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。现场只调用本 Activity 工具清单中的能力，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。不调用旧脚本、整段 Activity 处理器、裸 ADB 或 SQL。未知副作用按原动作读回，不换动作重试。
+读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。受管工具入口按本 Activity 工具清单调用，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。受管工具入口不直接使用 ADB；两种入口均禁止旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
+
+## 通用底座 1.0 直连设备
+
+正式派单使用主 Agent 交来的本次任务身份及 `resources.registered_activity`。沿用 Workflow Skill 交接的资源操作和自己的 `activity_key`。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。
+
+视频来源及认领仍按下文的业务接口核对。需要补核当前视频或作者原件时，按当前观察决定单步进入作者主页、必要时滚动可见资料，然后回到同一视频。取数本身不代表已认领。
 
 ## 现场执行
 

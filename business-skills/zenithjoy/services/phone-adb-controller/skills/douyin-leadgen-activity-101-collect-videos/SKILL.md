@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.16
+  version: 0.13.21
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.9
@@ -28,7 +28,15 @@ metadata:
 
 ## 执行上下文与工具边界
 
-读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。现场只调用本 Activity 工具清单中的能力，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。不调用旧脚本、整段 Activity 处理器、裸 ADB 或 SQL。未知副作用按原动作读回，不换动作重试。
+读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。受管工具入口按本 Activity 工具清单调用，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。受管工具入口不直接使用 ADB；两种入口均禁止旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
+
+## 通用底座 1.0 直连设备
+
+正式派单使用主 Agent 交来的本次任务身份及 `resources.registered_activity`。沿用 Workflow Skill 交接的资源操作和自己的 `activity_key`。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。
+
+本次 `open_adb` 返回 `native_paste=true` 时，从本轮已授权复制页面看到成功提示后，现场确认未提交的抖音搜索编辑框已经获得焦点，再用同一连接的 `adb shell -T input keyevent 279` 粘贴一次。保留 `control_receipt` 原件并立刻读当前树，核完整链接与同次复制的对象。键事件的成功回执只证明按键送达，字段没有变化或链接旧了就保留未决。确认链接后清理本轮草稿，不提交包含链接的搜索。后文的 `phone_paste` 在这条原生路径由这一步完成。
+
+搜索、打开当前结果、读指标和取分享链接按下文业务条件执行。每步从当场读取的节点或原图决定；以实际入库并读回的视频作交件。
 
 ## 现场执行
 
@@ -66,6 +74,8 @@ metadata:
 3. 只调用一次 `phone_input_insert [input_session,本轮冻结关键词]`。`tree_first` 另读控件树验证编辑框内准确文字，树缺项时用原图核对。`vision_only` 直接用新的原图核对。结果未知先读现场，不能再次输入，也不能提交搜索。
 4. 只在本轮切换过输入法时，用 `phone_input_restore [input_session]` 归还原输入法。另用 `phone_input_ime [input_session]` 核对当前输入法与首读一致；发生过切换时还须确认恢复状态。确认文字完整、输入法已归还后，用新鲜控件树或截图决定下一步。无法恢复时保留会话、原回执和设备锁，交本轮收尾复核。
 
+通用底座执行时，关键词从冻结输入取得。上面各个 IME 操作分别用本单资源的 `invoke` 提交，每次先读回再决定。点击和控件树仍用原生 ADB。输入后发现错误草稿时停止输入，不提交搜索，保留原输入法状态和现场证据。
+
 **原生分享面板取链**
 
 1. 保存这一条详情的原始标题、作者、点赞与评论，打开分享后按冻结模式看本轮当前面板。`tree_first` 先读现场 `phone_tree`，树缺失或不足时用新一次 `phone_screenshot`；`vision_only` 直接取当前图。用 `functions.exec` 接截图时遍历 MCP `content`，对图像块调用 `image(block)`，文字只交简短的同轮动作和归档回执。模型实际看不到本轮图时，不从路径、Base64 或旧坐标推断目标。
@@ -76,6 +86,8 @@ metadata:
 6. 为交同一 VID 重新打开的原件，不提交含短链的搜索。沿当前可见入口退出编辑框，复核原关键词、筛选及首屏原槽位，使用获授的 `phone_tap` 重开同一张卡。交实际点击回执和重新进入后的原始详情；仅有标题相同或点击成功不能证明同一 VID。若详情原件不能独立证明 VID，只有在前次动作已确认、原期限与权限允许时，才为本次重开用新的动作名重新取链并比对 VID。找不回原卡或无法证明同一 VID 时列为未决，不写入该条。同轮证据保留详情、打开分享、复制、粘贴前空输入框、粘贴后实际链接和解析回执。
 
 记录同一详情页面指标的原文及等值数值，包括点赞和评论。明确 0 评论时排除，缺失或无法精确换算时保留 null。分档为 zero、1_100、101_500、over_500 或 unknown。
+
+通用底座执行时，`link_resolve`、`record_read`、`record_insert`、`record_update` 逐项交本单 `invoke`。详情页读取控件树或截图后，立即读取 `open_adb` 返回的 `observation_receipt` 并保留这份 JSON 原件。提交 `evidence` 时取这份同 VID 详情原件的 `action_name` 和 `format`，后续页面的最新回执不能替代。`link_resolve` 使用一个 HTTPS 字符串参数，记录能力使用一个 JSON 字符串参数。独立写后读回必须取得本次实际记录及其原件引用。
 
 `record_read` 的一个 JSON 字符串参数为 `{"video_id":"本轮已核VID"}`。返回对象是持久行，返回 null 表示该范围内无行。新行用 `record_insert`，参数为 `{"record":{"video_id":"…","video_url":"…","title":"…","discovery_metrics":{…}},"evidence":{"action":"详情原件动作名","format":"xml或png"}}`。discovery_metrics 填同一详情的 version、video_id、video_url、evidence_id、likes、comment_total 和 comment_tier；run、来源、公司、证据摘要由工具从当前执行与原件生成。record_read 回执分别作为写前和写后证据。
 

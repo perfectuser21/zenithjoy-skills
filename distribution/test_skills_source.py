@@ -737,7 +737,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
         import re
         activity, _, _, _ = self.skills()
-        expected = {'101-collect-videos': '5.6.9', '102-preflight': '2.6.8', '102-dedup': '3.3.13', '102-qualification': '3.6.7', '102-collection': '2.8.12', '102-cleanup': '2.6.10', '103-scoring': '2.10.5', '103-mark-leads': '3.10.5', '104-preflight': '5.3.5', '104-send-dm': '6.1.10', '104-write-back': '4.1.4', '104-cleanup': '3.5.5'}
+        expected = {'101-collect-videos': '5.6.9', '102-preflight': '2.6.8', '102-dedup': '3.3.14', '102-qualification': '3.6.9', '102-collection': '2.8.12', '102-cleanup': '2.6.10', '103-scoring': '2.10.5', '103-mark-leads': '3.10.5', '104-preflight': '5.3.5', '104-send-dm': '6.1.10', '104-write-back': '4.1.4', '104-cleanup': '3.5.5'}
         for path in activity:
             with self.subTest(method=path.parent.name):
                 actual = re.search(r"^  activity_version: (\S+)$", path.read_text(), re.M)[1]
@@ -759,6 +759,12 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertNotIn("phone_guarded_navigate", body)
         self.assertNotIn("phone_guarded_send", body)
         self.assertNotIn('"op":"input"', body)
+
+    def test_qualification_allows_continuous_playback_when_native_clock_hides(self):
+        body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
+        for required in ("duration_anchor", "同一连续原件", "缺失的时码保留 null", "开头、末尾和循环边界"):
+            self.assertIn(required, body)
+        self.assertNotIn("五帧 A–E 内原生可见的", body)
 
     def test_collection_binds_panel_profile_return_and_same_video(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
@@ -802,7 +808,10 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         activity, workflows, wrappers, commander = self.skills()
         def version(path):
             return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.16', 'douyin-leadgen-activity-102-cleanup': '0.11.12', 'douyin-leadgen-activity-102-collection': '0.10.18', 'douyin-leadgen-activity-102-dedup': '0.8.21', 'douyin-leadgen-activity-102-preflight': '0.12.6', 'douyin-leadgen-activity-102-qualification': '0.9.12', 'douyin-leadgen-activity-103-mark-leads': '0.19.7', 'douyin-leadgen-activity-103-scoring': '0.19.6', 'douyin-leadgen-activity-104-cleanup': '0.7.6', 'douyin-leadgen-activity-104-preflight': '1.4.9', 'douyin-leadgen-activity-104-send-dm': '1.5.2', 'douyin-leadgen-activity-104-write-back': '1.2.4', 'douyin-leadgen-101': '0.12.36', 'wf-douyin_video_discovery': '0.12.36', 'douyin-leadgen-102': '0.13.51', 'wf-douyin_video_processing': '0.12.51', 'douyin-leadgen-103': '0.22.7', 'wf-douyin_comment_scoring': '0.20.7', 'douyin-leadgen-104': '0.9.15', 'wf-douyin_lead_outreach': '0.9.15'}
+        send_method = (self.base / "skills/douyin-leadgen-activity-104-send-dm/SKILL.md").read_text()
+        self.assertIn("页面导航由 Agent 根据刚取得的控件树或截图选择", send_method)
+        self.assertNotIn("现场观察、页面导航和正文核对", send_method)
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.21', 'douyin-leadgen-activity-102-cleanup': '0.11.14', 'douyin-leadgen-activity-102-collection': '0.10.21', 'douyin-leadgen-activity-102-dedup': '0.8.24', 'douyin-leadgen-activity-102-preflight': '0.12.9', 'douyin-leadgen-activity-102-qualification': '0.9.18', 'douyin-leadgen-activity-103-mark-leads': '0.19.7', 'douyin-leadgen-activity-103-scoring': '0.19.7', 'douyin-leadgen-activity-104-cleanup': '0.7.8', 'douyin-leadgen-activity-104-preflight': '1.4.11', 'douyin-leadgen-activity-104-send-dm': '1.5.5', 'douyin-leadgen-activity-104-write-back': '1.2.4', 'douyin-leadgen-101': '0.12.45', 'wf-douyin_video_discovery': '0.12.40', 'douyin-leadgen-102': '0.13.62', 'wf-douyin_video_processing': '0.12.58', 'douyin-leadgen-103': '0.22.10', 'wf-douyin_comment_scoring': '0.20.8', 'douyin-leadgen-104': '0.9.22', 'wf-douyin_lead_outreach': '0.9.18'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")
