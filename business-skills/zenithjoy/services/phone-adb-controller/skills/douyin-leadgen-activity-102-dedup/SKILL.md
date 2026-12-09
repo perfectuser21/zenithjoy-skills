@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.21
+  version: 0.8.22
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.13
@@ -28,7 +28,13 @@ metadata:
 
 ## 执行上下文与工具边界
 
-读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。现场只调用本 Activity 工具清单中的能力，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。不调用旧脚本、整段 Activity 处理器、裸 ADB 或 SQL。未知副作用按原动作读回，不换动作重试。
+读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。受管工具入口按本 Activity 工具清单调用，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。受管工具入口不直接使用 ADB；两种入口均禁止旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
+
+## 通用底座 1.0 直连设备
+
+主 Agent 从本次冻结任务交来 `device_binding` 和同一任务、运行编号时，手机观察与本 Activity 明确允许的页面动作可现场使用 `adb -H 127.0.0.1 -P <adb_port> -s <adb_serial>`。只使用交来的已登记设备和本轮设备租约；主 Agent 须把这份交接传给本 Activity。保留原方法的业务条件，先读当前控件树，树不可用或定位不明确再取当前原图，执行一个动作后重新观察。旧工具名在此模式用于说明动作的含义。公司、业务记录、转写或授权等接口仍需有该任务的实际访问权。
+
+视频来源及认领仍按下文的业务接口核对。仅在需要核当前视频原件时直接观察手机；取数本身不代表已认领。
 
 ## 现场执行
 
