@@ -26,7 +26,7 @@ metadata:
 
 ## 执行上下文与工具边界
 
-主 Agent 交接本单身份、Workflow 的公共工具连接和原订单。通过 `open_adb` 取得本单的 socket 与 serial，每次按当前页面选一个动作。用 `ADB_SERVER_SOCKET` 和 `adb -s` 读原生控件树、点选或返回。遇到缺字段、树为空或控件不唯一，立即看当前截图。保留每次实际用到的观察回执，下一页重新观察。
+主 Agent 交接本单身份、Workflow 的公共工具连接和原订单。通过 `open_adb` 取得本单的 socket 与 serial，页面导航由 Agent 根据刚取得的控件树或截图选择。用 `ADB_SERVER_SOCKET` 和 `adb -s` 读原生控件树、点选或返回。读取树用 `shell -T uiautomator dump /sdcard/window.xml` 和 `shell -T cat /sdcard/window.xml`。遇到缺字段、树为空或控件不唯一，用 `shell -T screencap -p` 读取当前原图。保留每次实际用到的观察回执，下一页重新观察。
 
 ## 现场执行
 
