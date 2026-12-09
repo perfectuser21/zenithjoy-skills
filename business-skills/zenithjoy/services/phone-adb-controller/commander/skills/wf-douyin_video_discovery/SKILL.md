@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.12.36
+version: 0.12.37
 changelog:
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.9.0: 同步共享预检与清场的正式预算合同及方法依赖，原总额与授权不变"
@@ -30,6 +30,8 @@ description: "抖音视频发现 wf_run 陪跑说明：显式加载本次冻结�
 陪跑者只根据真实事件提供指导或停止建议，不代替执行者操作、不批准发送、不改状态。执行权限、截止、停止事实由原运行机制管理；验收交给独立通用Checker，指导或abort请求本身不是已停止证明。
 
 ## 方法升级
+
+通用底座 1.0 的无头入口由主 Codex 加载 101 的 Workflow Skill，并按其中的冻结索引委派各项 Activity Skill。本陪跑 Skill 只供声明使用 Commander 接手的运行。
 
 本流程依赖的Activity方法版本由业务Skill的 `references/activity-methods.json` 精确登记。方法变化要同步本陪跑Skill版本与合同 `commander_skill.version`；Commander只使用本run冻结组合。代码内部兼容评估、Skill实机验收和自动handoff能力分别记证据，不从文件存在推定已能接手。
 
