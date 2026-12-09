@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.17
+  version: 0.13.18
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.9
@@ -71,6 +71,8 @@ metadata:
 2. 如果首读不是批准的 AdbIME，先用 `phone_input_enable [input_session]` 启用，再用 `phone_input_switch [input_session]` 切换。首读已经是批准的 AdbIME 时直接进入下一步。无论是否切换输入法，都必须在首读或切换回执之后再调用一次 `phone_input_ime [input_session]` 确认批准的 AdbIME，并再调用一次 `phone_input_focus [input_session]` 确认仍是同一编辑器。两条新回执均成功后才能输入。焦点变化时停止输入，按已建立的会话恢复原输入法。
 3. 只调用一次 `phone_input_insert [input_session,本轮冻结关键词]`。`tree_first` 另读控件树验证编辑框内准确文字，树缺项时用原图核对。`vision_only` 直接用新的原图核对。结果未知先读现场，不能再次输入，也不能提交搜索。
 4. 只在本轮切换过输入法时，用 `phone_input_restore [input_session]` 归还原输入法。另用 `phone_input_ime [input_session]` 核对当前输入法与首读一致；发生过切换时还须确认恢复状态。确认文字完整、输入法已归还后，用新鲜控件树或截图决定下一步。无法恢复时保留会话、原回执和设备锁，交本轮收尾复核。
+
+通用底座直连时，从冻结任务文件读取原关键词，再由本机标准 Base64 工具编码它的 UTF-8 字节。广播前解码校验和冻结词完全一致，编码字符串由命令直接交给设备，勿手写或重抄 Base64。只在确认本设备现有的批准 AdbIME 与正确搜索框焦点时广播一次。以设备回读的原文字判断能否提交；发现错误草稿时这一运行不再补输，也不提交搜索，保留原输入法状态和现场证据。新运行确认同一编辑框后，才按实际清空入口处理已标记的错误草稿。
 
 **原生分享面板取链**
 
