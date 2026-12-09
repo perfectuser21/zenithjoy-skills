@@ -2,9 +2,8 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.13
+  version: 0.9.14
   primary_execution: agent-v1
-    - codex-cli
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.7
   validation: awaiting-real-run
@@ -37,6 +36,8 @@ metadata:
 主 Agent 从本次冻结任务交来 `device_binding` 和同一任务、运行编号时，手机观察与本 Activity 明确允许的页面动作可现场使用 `adb -H 127.0.0.1 -P <adb_port> -s <adb_serial>`。只使用交来的已登记设备和本轮设备租约；主 Agent 须把这份交接传给本 Activity。保留原方法的业务条件，先读当前控件树，树不可用或定位不明确再取当前原图，执行一个动作后重新观察。旧工具名在此模式用于说明动作的含义。公司、业务记录、转写或授权等接口仍需有该任务的实际访问权。
 
 先在同一视频上核对标题、时长与画面。录音、转写和资格读回按本次声明的接口做，不能拿另一条视频或文字猜测补齐。
+
+公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。可在已确认且未提交的抖音搜索输入框粘贴，把实际文本从本次控件树读回，若控件树缺该字段则保存原图。短链只能用本轮已批准的解析接口。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
 
 ## 现场执行
 

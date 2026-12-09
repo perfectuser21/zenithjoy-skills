@@ -176,6 +176,7 @@ class RegisteredActivityMethods(unittest.TestCase):
                                           ("activity_ref", binding["activity_ref"]),
                                           ("primary_execution", "agent-v1")):
                         self.assertRegex(metadata, rf"(?m)^  {key}: {re.escape(expected)}$")
+                    self.assertNotRegex(metadata, r"(?m)^  primary_execution:[^\n]*\n +-[ ]")
                     self.assertIn(f'[{binding["skill_name"]}]', index)
                     self.assertNotIn("official-child-v1", metadata)
                     self.assertNotIn("raw-model-v1", metadata)
