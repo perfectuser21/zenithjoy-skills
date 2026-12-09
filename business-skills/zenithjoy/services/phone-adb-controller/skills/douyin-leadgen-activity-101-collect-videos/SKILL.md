@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.21
+  version: 0.13.22
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.9
@@ -104,6 +104,8 @@ metadata:
 实际副作用包括搜索/筛选/详情导航、工具取链带来的剪贴板变化、截图/XML工件，以及经授权的视频/指标持久化。关键词、卡片/链接可交本次批准的解析/定位工具；不发送评论、点赞、关注、私信或作品，不调ASR/评分。
 
 ## 结果与验收
+
+现场完成筛选操作后，在下一次控制操作前读取本次连接返回的 `control_receipt`。确认 `state=terminal`、退出码为零、`action_name` 和操作内容对应刚才的筛选动作，记下这条回执内的相对 `path`。交接 `run.filters_receipt` 时填写这个终态文件的路径。另交筛选后页面的实际观察证据。若这次筛选的终态凭证缺失，保留已有页面证据并说明缺项。
 
 业务交付的一级键为`outputs.Video`（数组）、`outputs.Run`（对象）。逐项按合同字段交真实业务值。
 

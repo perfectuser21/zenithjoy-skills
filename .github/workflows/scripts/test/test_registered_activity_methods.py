@@ -18,6 +18,11 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
         return data.decode()
 
+    def test_discovery_filter_receipt_uses_terminal_path(self):
+        body = self.method("101-collect-videos")
+        for field in ("filters_receipt", "control_receipt", "state=terminal", "action_name", "path"):
+            self.assertIn(field, body)
+
     def method(self, suffix):
         return self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md")
 
