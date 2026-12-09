@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.12.39
+version: 0.12.40
 changelog:
+  - "同步本单原生粘贴和实际读回方法。"
   - "同步本轮已登记工具接口和独立 Activity 方法。"
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.9.0: 同步共享预检与清场的正式预算合同及方法依赖，原总额与授权不变"
