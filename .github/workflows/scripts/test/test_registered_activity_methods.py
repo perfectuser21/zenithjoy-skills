@@ -109,7 +109,7 @@ class RegisteredActivityMethods(unittest.TestCase):
             "102-dedup": ("business.producer_key", "scope.upstream", "UUID"),
             "102-collection": ("record_insert", "profile、panel、returned、reopened", "原件动作名", "当前原图", "同一条评论", "个人主页类型"),
             "104-preflight": ("dm_self_tab_bounds", "image_action", "visual_observe", "phone_open_self"),
-            "104-send-dm": ("sender_observation", "dm_page", "douyin_id", "vision_only", "dm_phone_step", "dm_commit_once", "chat_entry", "send_bounds", "发前发后原件"),
+            "104-send-dm": ("sender_observation", "dm_page", "douyin_id", "vision_only", "observations", "dm_commit_once", "recipient", "send_bounds", "发前发后原件"),
         }
         for suffix, keys in fields.items():
             for key in keys:

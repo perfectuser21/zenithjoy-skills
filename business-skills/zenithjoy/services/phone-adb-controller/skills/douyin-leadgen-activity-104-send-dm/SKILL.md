@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.5.5
+  version: 1.6.0
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.1.10
+  activity_version: 6.2.0
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出一次可核验的批准私信发送结果
 
-仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.1.10`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.2.0`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -26,13 +26,7 @@ metadata:
 
 ## 执行上下文与工具边界
 
-读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。受管工具入口按本 Activity 工具清单调用，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。受管工具入口不直接使用 ADB；两种入口均禁止旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
-
-## 通用底座 1.0 直连设备
-
-正式派单使用主 Agent 交来的本次任务身份及 `resources.registered_activity`。沿用 Workflow Skill 交接的资源操作和自己的 `activity_key`。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。 本活动的原生 ADB 用于观察，真实发送遵守原单的单次授权与结果读回。
-
-直接 ADB 用于观察本次原单的当前页面和核对正文。页面导航由 Agent 根据刚取得的控件树或截图选择，使用 dm_phone_step 每次执行一个动作，页面变化后重新观察。最终发送仍须有同一原单的一次授权和消费回执；缺授权、未知或已消费时不点击发送。
+主 Agent 交接本单身份、Workflow 的公共工具连接和原订单。通过 `open_adb` 取得本单的 socket 与 serial，页面导航由 Agent 根据刚取得的控件树或截图选择。用 `ADB_SERVER_SOCKET` 和 `adb -s` 读原生控件树、点选或返回。读取树用 `shell -T uiautomator dump /sdcard/window.xml` 和 `shell -T cat /sdcard/window.xml`。遇到缺字段、树为空或控件不唯一，用 `shell -T screencap -p` 读取当前原图。保留每次实际用到的观察回执，下一页重新观察。
 
 ## 现场执行
 
@@ -60,14 +54,13 @@ metadata:
 
 按冻结签名，用 order_read 核原订单及动作，order_claim 与 order_prepare 只能处理原订单。未匹配则拒发，不领取旁单。只有 dm_commit_once 接受并消耗相同原单的 prepared 额度时，才允许一次最终点击。工具回执未知保留原订单保护。
 
-先用 order_read 核原单。正常树路径的 order_claim 用空参数。本人页的树无法确认发送账号时，读取当前原图并用 visual_observe 核 `dm_page` 与 `douyin_id`；必须显示 self 且完整账号相符，再传 `{"sender_observation":"该次独立读图动作名"}` 认领。无法核对时保持原单待处理。order_prepare 使用原单并保留其批准额度。
+在本人主页核发送账号，保存原始截图，用 `visual_observe` 独立核出 `dm_page=self` 和完整 `douyin_id`，记下该独立读图动作名作为 `sender`。核对批准的原订单，按本单模式完成认领和准备。认领要求独立身份观察时传 `{"sender_observation":"本次 sender 动作名"}`。
 
-每次页面变化都由 Agent 读当前树或原图，再取一个新动作名、发一份 JSON 请求。宿主只对选中的控件和授权作核验。现场页面决定是否需要网页入口、菜单或返回。
-
-- 用 `dm_phone_step` 和 `{"op":"open_target","observation_action":"当前读树动作名"}` 打开原单目标。本屏需要点击时，传 `{"op":"tap","control":"chat_entry","bounds":"[左,上][右,下]","observation_action":"当前读树动作名"}`。安全控件为网页原生跳转 `native_link`、目标主页菜单 `menu`、私信入口 `chat_entry`、收件人头像 `avatar` 和空编辑框 `editor`。由 Agent 依当前观测挑一个目标，每次只点一次。
-- 已核对目标主页或从核对过的菜单进入私聊后，才点空编辑框。若链接直接打开已有会话，先点头像，实读主页完整抖音号，再用 `{"op":"back","observation_action":"当前读树动作名"}` 返回。输入时先用 `input_focus` 读焦点、`input_ime` 读原输入法。需要改输入法时，用 `input_enable` 启用、用 `input_switch` 切换；另取 `input_ime` 和 `input_focus` 核当前输入法与同一焦点，再用 `input_insert` 填入批准话术。已切换输入法时，以 `input_restore` 恢复原值，再用 `input_ime` 读回。原输入法就是批准键盘时，读回原值即可确认归还。每步都通过 `dm_phone_step` 单独执行，请求填写 `op` 和该步最新 `observation_action`；使用原图时加 `evidence_mode:"vision_only"`。输入会话和获批正文沿同一原单由宿主绑定，Agent 无需传正文或更换会话。输入结果未知时，只读取草稿和恢复原输入法，保留原单及执行回执。本轮停止发送，看到同文草稿也不能提交发送。
-- 看到准确草稿后点对方头像，读到原单稳定号后单独返回。同一会话仍显示批准的准确草稿和唯一发送控件时，用 `dm_commit_once`，仅传 `{"send_bounds":"本次发送键边界"}`。宿主复核原单、账号、风控和现场证据，消费一次权利并只点击一次发送。
-- 用当步原图核验时另传 `evidence_mode:"vision_only"`。树路径填稿后可用留存的空编辑框截图接着核头像、账号和发送键。收件人、边界或草稿无法证明时留存原件。发送回执未知，沿原订单与原生账本读回，保持原占位。
+1. 通过当前控件树或截图找到订单目标，现场进入私聊。若当前已经在聊天页，先由顶部头像查看对方原生主页，核实完整抖音号，返回该会话。
+2. 保留空编辑框的原件作为 `baseline`。核对空草稿、当前会话及历史气泡，使用公共输入工具填写原单批准正文，核对输入法恢复。准确草稿所在的会话原件记作 `draft`。
+3. 从 draft 的当前画面找出对方头像，直接用 ADB 点击一次。留存含稳定抖音号的主页原件 `recipient`。以 ADB 返回一次，重新观察同一会话、准确草稿和唯一发送键，保存 `returned`。这段核对若被其他页面动作打断，重新观察本次草稿和对方，保留新的回执。
+4. 每个页面可以分别选证。树原件可传本机观察动作名或 `{"tree":"动作名"}`，独立图证传 `{"image":"读图动作名"}`。例如只有收件人主页读不到树，就只对 recipient 提交图证。空编辑框首次核验时同时保留树和截图，草稿和返回帧用到两种模式时，baseline 同时交 tree 和 image。用截图取证时，在相应页面保留原图，让 `visual_observe` 核验。空框与草稿图核会话标题、编辑框值、已发气泡、风险提示、头像及发送按钮边界；主页图核页面种类与完整抖音号。返回帧使用图证时另传 `evidence_mode="vision_only"`。树转截图时可用此前留存的相应原图。
+5. 最终发送仅用 `dm_commit_once`，参数为一个 JSON 对象，含 `send_bounds` 和 `observations`。后者包含本单的 `sender`、`baseline`、`draft`、`recipient`、`returned`。最后的确认点击由此调用消费原单额度并留取回执。结果未知时读回同一原单，保留已占用额度。
 
 ## 成功条件
 
