@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.57
+version: 0.12.58
 changelog:
   - "同步本单原生粘贴和实际读回方法。"
   - "同步本轮已登记工具接口和独立 Activity 方法。"
