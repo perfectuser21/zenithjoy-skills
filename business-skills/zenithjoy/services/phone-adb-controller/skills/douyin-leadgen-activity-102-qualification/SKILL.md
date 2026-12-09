@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.16
+  version: 0.9.17
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.7
+  activity_version: 3.6.8
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-102-qualification/references/sdk31-capture.md
@@ -37,7 +37,7 @@ metadata:
 
 先在同一视频上核对标题、时长与画面。录音、转写和资格读回按本次声明的接口做，不能拿另一条视频或文字猜测补齐。
 
-公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。可在已确认且未提交的抖音搜索输入框粘贴，把实际文本从本次控件树读回，若控件树缺该字段则保存原图。短链只能用本轮已批准的解析接口。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
+公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。可在已确认且未提交的抖音搜索输入框粘贴，把实际文本从本次控件树读回，若控件树缺该字段则保存原图。拿到本次复制的短链后，调用资格判定 Activity 已获授权的 `link_resolve`，核对实际跳转结果。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
 
 ## 现场执行
 
