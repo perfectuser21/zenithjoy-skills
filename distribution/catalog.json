@@ -243,7 +243,7 @@
           "name": "douyin-leadgen-103",
           "execution_directory": "services/phone-adb-controller/skills/douyin-leadgen-103",
           "status": "business-compatibility",
-          "sha256": "d7c25ace6b09a394ebfed6b901fa54dc5d8b417fab993e419269e85574164d29"
+          "sha256": "1bc7c91ae8b6e2531a90687ec23001a5c05a920ae63709768c22e3b74e70b50e"
         },
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-104/SKILL.md",
@@ -715,7 +715,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-101/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-101/SKILL.md",
-          "sha256": "b223a11ecad667aef32d8f0a891b8c61f8faec1d16e2526af864ba97d34a2a73",
+          "sha256": "91cca07fed6cfacbbe5ddc1551d80e8b9654c60a894f6fd10117ded734d0658e",
           "mode": "100644"
         },
         {
@@ -733,7 +733,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-102/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-102/SKILL.md",
-          "sha256": "6ffac6f663e064a975dd808eb2400f771c218d9c8dfd40debd6ae485739a7860",
+          "sha256": "4c1a84078bf97c7b3ebcbb99a9c694417737a6409d886465c4aa296741d4b61e",
           "mode": "100644"
         },
         {
@@ -751,7 +751,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-103/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-103/SKILL.md",
-          "sha256": "d7c25ace6b09a394ebfed6b901fa54dc5d8b417fab993e419269e85574164d29",
+          "sha256": "1bc7c91ae8b6e2531a90687ec23001a5c05a920ae63709768c22e3b74e70b50e",
           "mode": "100644"
         },
         {
@@ -769,7 +769,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-104/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-104/SKILL.md",
-          "sha256": "36077655c42c883dd65bf134ef88d05b0a55a15a74eb475bc4e42af882fa991a",
+          "sha256": "737cdfaacf190dba14a596b3b4ae551b28618aa745d94ad8ac0d18c4f58eda96",
           "mode": "100644"
         },
         {
