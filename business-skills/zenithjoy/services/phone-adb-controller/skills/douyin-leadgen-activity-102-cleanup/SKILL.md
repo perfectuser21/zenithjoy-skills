@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.13
+  version: 0.11.14
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.10
@@ -32,7 +32,7 @@ metadata:
 
 ## 通用底座 1.0 直连设备
 
-主 Agent 从本次冻结任务交来 `device_binding` 和同一任务、运行编号时，手机观察与本 Activity 明确允许的页面动作可现场使用 `adb -H 127.0.0.1 -P <adb_port> -s <adb_serial>`。只使用交来的已登记设备和本轮设备租约；主 Agent 须把这份交接传给本 Activity。保留原方法的业务条件，先读当前控件树，树不可用或定位不明确再取当前原图，执行一个动作后重新观察。旧工具名在此模式用于说明动作的含义。公司、业务记录、转写或授权等接口仍需有该任务的实际访问权。
+正式派单使用主 Agent 交来的本次任务身份及 `resources.registered_activity`。沿用 Workflow Skill 交接的资源操作和自己的 `activity_key`。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。 按本 Activity 方法完成清理后使用 `lease_release`；动作未确认时保留锁及原回执。
 
 只归位本次预检交过来的设备，按原租约身份核实并释放本轮实际取得的资源。已失去所有权或状态不明时停止操作，交回具体证据。
 

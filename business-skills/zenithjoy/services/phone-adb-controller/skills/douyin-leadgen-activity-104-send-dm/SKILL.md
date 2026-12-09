@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.5.3
+  version: 1.5.4
   activity_ref: douyin_lead_outreach.send_dm
   activity_version: 6.1.10
   validation: awaiting-real-run
@@ -30,7 +30,7 @@ metadata:
 
 ## 通用底座 1.0 直连设备
 
-主 Agent 从本次冻结任务交来 `device_binding` 和同一任务、运行编号时，手机观察与本 Activity 明确允许的页面动作可现场使用 `adb -H 127.0.0.1 -P <adb_port> -s <adb_serial>`。只使用交来的已登记设备和本轮设备租约；主 Agent 须把这份交接传给本 Activity。保留原方法的业务条件，先读当前控件树，树不可用或定位不明确再取当前原图，执行一个动作后重新观察。旧工具名在此模式用于说明动作的含义。公司、业务记录、转写或授权等接口仍需有该任务的实际访问权。
+正式派单使用主 Agent 交来的本次任务身份及 `resources.registered_activity`。沿用 Workflow Skill 交接的资源操作和自己的 `activity_key`。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。 本活动的原生 ADB 用于观察，真实发送遵守原单的单次授权与结果读回。
 
 直接 ADB 只用于本次已批准原单的现场观察、页面导航和正文核对。最终发送仍须有同一原单的一次授权和消费回执；缺授权、未知或已消费时不点击发送。
 
