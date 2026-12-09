@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.17
+  version: 0.9.18
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.8
+  activity_version: 3.6.9
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-102-qualification/references/sdk31-capture.md
@@ -72,15 +72,17 @@ metadata:
 语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。
 提交前用 `record_read` 按交接的 VID 读回原行。资格交付的标题用该行持久 `title` 原值，页面显示的标题只作为现场观察。仅当当前运行仍持有原认领、资格尚待判定、没有本轮已持久结果时继续。用 `record_update` 提交一个 JSON 字符串。外层包含 `key`（video_id）、`expected`（原行的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status、judgment_config、transcript）、`changes` 和 `receipts`。changes 仅填判断状态、理由与 judgment_config；判断状态限 matched/rejected，技术失败另报 unknown。receipts 提供 `asr` 和 `company` 两个原成功动作名，分别为本轮转写和公司政策回执；工具直接读取它们保存转写、摘要和来源身份。Agent 不能提交自己改写的 transcript。判断的 quote 和 policy_quote 须逐字对应转写及冻结政策。
 
-在 changes.judgment_config 的 registered_proof 放实际录制起止、画面、录制前后链接与 coverage 原件的动作引用；字段为 record_start_action、record_stop_action、frame_action、video_before、video_after、coverage。时间点、帧与媒体关联由独立 Checker 对原件验收。保存原写入回执后用 record_read 再读同一行；遇状态冲突保留本次结果未持久化的事实。
+在 changes.judgment_config 的 registered_proof 放实际录制起止、画面、录制前后链接与 coverage 原件的动作引用；字段为 record_start_action、record_stop_action、frame_action、video_before、video_after、coverage；播放器正常播放隐藏数字时码时同时提供 duration_anchor。时间点、帧与媒体关联由独立 Checker 对原件验收。保存原写入回执后用 record_read 再读同一行；遇状态冲突保留本次结果未持久化的事实。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。
 
 纯视觉取链时，每个链接证明对象在原八个动作外增加第九个键 `observations`，值是「本轮手机截图动作名 → 针对该图的 visual_observe 动作名」的映射。对首次粘贴留下的 before 图、复制后确认空输入框的 field 图、最终粘贴的 result 图分别取 search_value；空框须明确为 EMPTY_FIELD。detail 图取 share_bounds，panel 图取 copy_bounds。若需点安全搜索框，用动作前的新截图取 search_bounds。只使用各自原图的像素边界，份数、顺序或前后剪贴板结果不足以证明本次复制时交未决。 录制前后各取独立的 video_before、video_after 链接证明，分别内含各自 observations，不在提交顶层混放。frame_action 引用两次取链之间、本轮实际录制期间该视频的画面。
 
-本次判断的 registered_proof 同时交现场 frame_action 与 `coverage`。frame_action 引用录制期间从手机取得的原截图；coverage 包含依次标记 A、B、C、D、E 的五个对象，每项只用 `label, frame_action, observation_action` 关联本轮覆盖证据。对有画面的视频录制，先读真实 recording 帧数及时间索引，再用 `phone_record_frame` 的三个参数「同轮 start 动作名、stop 动作名、从 0 起实际帧号」取得各帧。逐帧用独立 `visual_observe` 读 playback_elapsed、playback_total、playback_state，B～D 中 1～3 张还读取 frame_observation。单帧动作名与对应观察动作名必须属于这一次录像，不等于顶层现场截图。SDK31 若没有录像画面，只有具备可信时基的同步现场图且当前验核工具支持该形式才可证明覆盖；否则交 unknown，不从总时长或 ASR 伪造完整周期。
+本次判断的 registered_proof 同时交现场 frame_action 与 `coverage`。frame_action 引用录制期间的现场原截图；coverage 为 A、B、C、D、E 五个对象，每项用 `label, frame_action, observation_action` 关联原帧。读取实际录像帧数和时间索引，用 `phone_record_frame` 取同一连续原件中的帧。由独立观察逐张认出播放状态和画面，B～D 中 1～3 张保留可核实的画面要点。数字时码出现时按原文读回，缺失的时码保留 null。录像原件、帧的实际 PTS 和画面均须可读回。SDK31 无录像画面时仍按本轮支持的可信同步原件验收，缺原件保持 unknown。
 
-动态 101 任务交接可只冻结 VID、全片许可、捕获和 ASR 的上限及各一次额度。此时不要求填预计视频秒数，也不以调用时长上限替作片长。用本人对同一 VID 的实录及五帧 A–E 内原生可见的 `playback_total`、实际完整播放周期、WAV 时长与 ASR 回执相互核对。历史任务可仅在 `scope.qualification_input.coverage.source_duration_display_seconds` 冻结来源时长，也可在顶层 `qualification_coverage_seconds` 给出。对照所有已冻结的秒数与真实资料；两处同时给出须相等。`capture_max_seconds` 仅为捕获上限。时码不可见、同片身份或全程未获证实，或超过本单捕获及 ASR 额度，保持未验证。
+正常播放隐藏数字时码时，在 `registered_proof.duration_anchor` 保存 `image_action`、`observation_action`，分别引用本轮核实为同一视频、显示原生总时长的现场原图和它的独立判读。可以从同一详情的进度浮层取时长。随后用同一连续原件中的五个有序原帧和邻近画面，核实开头、末尾和循环边界或明确播放结束。若录制从播放中段开始，选随后被完整覆盖的一轮。逐帧 PTS 用于核对录像内的先后和连续性。发生跳转、暂停、换片，或仅有重复单帧、片长、音频总时长时，交 unknown。不得给隐藏的播放时码补值，也不得用录像 PTS 充当屏幕数字。
+
+动态 101 交接可只冻结 VID、全片许可、捕获和 ASR 上限及各一次额度。原生总时长与本轮完整覆盖、WAV 时长和 ASR 回执相互核对。历史任务可在 `scope.qualification_input.coverage.source_duration_display_seconds` 或顶层 `qualification_coverage_seconds` 冻结来源时长。两处同时给出须相等。`capture_max_seconds` 是捕获上限。原生总时长无法核实、同片身份或完整覆盖未获证实、超捕获或 ASR 额度时，保留 unknown。
 
 ## 成功条件
 
