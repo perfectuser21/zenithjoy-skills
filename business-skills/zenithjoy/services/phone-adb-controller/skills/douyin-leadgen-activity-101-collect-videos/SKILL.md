@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.15
+  version: 0.13.16
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
-  activity_version: 5.6.8
+  activity_version: 5.6.9
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 按关键词交出筛选后的视频链接
 
-仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.6.8`。方法版本变化不修改Activity身份或公司业务政策。本版为说明重写，离线校验不等于实机验收。
+仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.6.9`。方法版本变化不修改Activity身份或公司业务政策。本版明确同一冻结输入在当前和旧入口的配额含义。
 
 ## 合同、执行提案与独立验收
 
@@ -49,7 +49,9 @@ metadata:
 3. 用同一次详情原件关联 VID、原生作者、页面点赞/评论原文、观测时间。精度不足或缺失的数值保留 null，记录原显示值；按冻结业务契约交分档和公司绑定。页面评论数与 PG 已采评论数分别保存。回不到同一首屏和筛选时交部分结果。
 4. 按 VID 先读取持久现状，通过本活动获准的原子视频写入提交完整观测，再读回保持了旧行资格、转写、归属和已采数的同 VID 真行。写入未知只读回。无持久化能力可保留原生发现与缺口，不能计为已保存。每一行 outputs.Video 都交完整业务字段；新增、已存在、重复尝试、未决、搜索上限和实际停止原因分别报告。
 
-保留当前正式 `Run.discovery_input`：schema1 的 `max_candidates` 限首屏卡片数，超额零候选动作；schema2 的 `max_attempts` 限实际尝试，只试前N个原槽位。两模式互斥、唯一关键词、单首屏，不翻屏、不恢复视口、不用重入重置额度。重复、缺身份、失败均耗尝试；失败或未知按原安全规则停止，不为凑N补槽。`target_count` 是独立成功唯一VID上限。schema2已知无失败且达到尝试N时，可完成有界采样，但必须 `all_results_scanned=false`，不能声称新增N条或搜尽。
+先按冻结 Activity Contract 读取本轮派单参数。当前注册入口从 `context.business` 读取配额：`max_candidates` 对应首屏卡片上限，超额零候选动作；`max_attempts` 对应实际尝试上限，首屏卡片多于 N 时仍只尝试前 N 个原槽位，成功的唯一 VID 也不得超过 N。使用旧合同的运行继续从 `Run.discovery_input` 读取原 schema1 或 schema2，保留其配额与独立 `target_count`。本轮冻结输入冲突或混用两种模式时，在打开候选前停止。
+
+两模式互斥、唯一关键词、单首屏，不翻屏、不恢复视口、不用重入重置额度。重复、缺身份、失败均耗尝试；失败或未知按原安全规则停止，不为凑N补槽。`target_count` 是独立成功唯一VID上限。schema2已知无失败且达到尝试N时，可完成有界采样，但必须 `all_results_scanned=false`，不能声称新增N条或搜尽。
 
 真实 `no_cards` 只在同一搜索范围内明确的原生空结果证据符合当前合同的empty条件时交付empty，并停止依赖视频产物的后续业务，不凑造视频。
 

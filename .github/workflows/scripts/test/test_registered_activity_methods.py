@@ -21,6 +21,14 @@ class RegisteredActivityMethods(unittest.TestCase):
     def method(self, suffix):
         return self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md")
 
+    def test_discovery_uses_the_same_frozen_attempt_limit_from_registered_inputs(self):
+        method = self.method("101-collect-videos")
+        self.assertIn("当前注册入口从 `context.business` 读取配额", method)
+        self.assertIn("首屏卡片多于 N 时仍只尝试前 N 个原槽位", method)
+        self.assertIn("超额零候选动作", method)
+        self.assertIn("旧合同的运行继续从 `Run.discovery_input` 读取原 schema1 或 schema2", method)
+        self.assertIn("混用两种模式时，在打开候选前停止", method)
+
     def test_preflight_keeps_navigating_from_the_observed_search_page(self):
         method = self.method("102-preflight")
         for token in ("只收起键盘", "页内唯一返回控件", "phone_tap", "一次点击",
