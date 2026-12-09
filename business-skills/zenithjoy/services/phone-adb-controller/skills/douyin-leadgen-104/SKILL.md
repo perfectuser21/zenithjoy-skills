@@ -3,7 +3,7 @@ name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
   change_summary: "0.9.3: 说明104对原订单两种评分存档的读回"
-  version: 0.9.20
+  version: 0.9.21
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -19,6 +19,8 @@ metadata:
 ## 通用底座 1.0
 
 由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表为每个 Activity 启动子 Agent，给它该 Activity 的 Skill 绝对路径、本次输入、设备绑定和需要的上一步回执。实际操作由子 Agent 现场决定。涉及手机时，先读本次指定设备的控件树，读不到当前动作所需信息再看截图。根据真实读回和公司政策决定下一步；缺所需设备、账号或业务接口时，保留已完成结果并报告缺口。
+
+通用底座提供 `resources.registered_activity.allowed_tools` 时，主 Agent 把本步名单及资源交给对应子 Agent。子 Agent 只调用本步所需的已登记能力。使用 `callStandaloneSkillTool(connection_file, 'invoke', {activity_key, kind, action_name, args})`，其中 `args` 是该能力需要的字符串数组，`action_name` 在本 Activity 内对应一次已定义操作。读取 `result.state`、`result.exit_code` 和 `result.output.result`，保留返回的实际 `evidence_ref`。未知请求保留原动作回执，禁止更换动作名补发。
 
 正式派单把本单设备资源交在冻结输入的 `resources.registered_activity`。主 Agent 把其中的 `client`、`connection_file`、本次 `task_id`、`run_id` 和该步 `activity_key` 交给对应子 Agent。子 Agent 可从该 `client` 导入 `callStandaloneSkillTool`，按 `callStandaloneSkillTool(connection_file, operation, {activity_key})` 单步租用资源，读取 `result`。预检使用 `lease_acquire`，设备观察或控制的 Activity 在操作前使用 `open_adb`。清理子 Agent 核实本单动作和归位状态后使用 `lease_release`。设备连接只在当前 Activity 内用，下一个 Activity 以自己的键申请。资源缺失、锁申请失败或动作仍未确认，保留现有证据与对应状态。
 

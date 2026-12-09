@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.19
+  version: 0.13.20
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.9
@@ -72,7 +72,7 @@ metadata:
 3. 只调用一次 `phone_input_insert [input_session,本轮冻结关键词]`。`tree_first` 另读控件树验证编辑框内准确文字，树缺项时用原图核对。`vision_only` 直接用新的原图核对。结果未知先读现场，不能再次输入，也不能提交搜索。
 4. 只在本轮切换过输入法时，用 `phone_input_restore [input_session]` 归还原输入法。另用 `phone_input_ime [input_session]` 核对当前输入法与首读一致；发生过切换时还须确认恢复状态。确认文字完整、输入法已归还后，用新鲜控件树或截图决定下一步。无法恢复时保留会话、原回执和设备锁，交本轮收尾复核。
 
-通用底座直连时，从冻结任务文件读取原关键词，再由本机标准 Base64 工具编码它的 UTF-8 字节。广播前解码校验和冻结词完全一致，编码字符串由命令直接交给设备，勿手写或重抄 Base64。只在确认本设备现有的批准 AdbIME 与正确搜索框焦点时广播一次。以设备回读的原文字判断能否提交；发现错误草稿时这一运行不再补输，也不提交搜索，保留原输入法状态和现场证据。新运行确认同一编辑框后，才按实际清空入口处理已标记的错误草稿。
+通用底座执行时，关键词从冻结输入取得。上面各个 IME 操作分别用本单资源的 `invoke` 提交，每次先读回再决定。点击和控件树仍用原生 ADB。输入后发现错误草稿时停止输入，不提交搜索，保留原输入法状态和现场证据。
 
 **原生分享面板取链**
 
@@ -84,6 +84,8 @@ metadata:
 6. 为交同一 VID 重新打开的原件，不提交含短链的搜索。沿当前可见入口退出编辑框，复核原关键词、筛选及首屏原槽位，使用获授的 `phone_tap` 重开同一张卡。交实际点击回执和重新进入后的原始详情；仅有标题相同或点击成功不能证明同一 VID。若详情原件不能独立证明 VID，只有在前次动作已确认、原期限与权限允许时，才为本次重开用新的动作名重新取链并比对 VID。找不回原卡或无法证明同一 VID 时列为未决，不写入该条。同轮证据保留详情、打开分享、复制、粘贴前空输入框、粘贴后实际链接和解析回执。
 
 记录同一详情页面指标的原文及等值数值，包括点赞和评论。明确 0 评论时排除，缺失或无法精确换算时保留 null。分档为 zero、1_100、101_500、over_500 或 unknown。
+
+通用底座执行时，`link_resolve`、`record_read`、`record_insert`、`record_update` 逐项交本单 `invoke`。详情页读取控件树或截图后，立即读取 `open_adb` 返回的 `observation_receipt` 并保留这份 JSON 原件。提交 `evidence` 时取这份同 VID 详情原件的 `action_name` 和 `format`，后续页面的最新回执不能替代。`link_resolve` 使用一个 HTTPS 字符串参数，记录能力使用一个 JSON 字符串参数。独立写后读回必须取得本次实际记录及其原件引用。
 
 `record_read` 的一个 JSON 字符串参数为 `{"video_id":"本轮已核VID"}`。返回对象是持久行，返回 null 表示该范围内无行。新行用 `record_insert`，参数为 `{"record":{"video_id":"…","video_url":"…","title":"…","discovery_metrics":{…}},"evidence":{"action":"详情原件动作名","format":"xml或png"}}`。discovery_metrics 填同一详情的 version、video_id、video_url、evidence_id、likes、comment_total 和 comment_tier；run、来源、公司、证据摘要由工具从当前执行与原件生成。record_read 回执分别作为写前和写后证据。
 

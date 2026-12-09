@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.53
+version: 0.12.54
 changelog:
+  - "同步本轮已登记工具接口和独立 Activity 方法。"
   - "0.12.42: 同步判重 Activity 的本轮公司账号快照读取。"
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.12.19: 同步采集入口的视频身份交接版本"
