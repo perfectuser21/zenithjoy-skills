@@ -191,10 +191,36 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     signed={'__typename':'StatusContext','context':'poteto/independent-e2e-v1','state':'SUCCESS'}
                     pr['statusCheckRollup']=[signed]
                     pull['commits']['nodes'][0]['commit']['statusCheckRollup']={'contexts':{'totalCount':1,'nodes':[signed]}}
+                if '-actions-' in mode:
+                    from test_watchdog_action_checks import ActionFixture
+                    from test_watchdog_empty_checks import HEAD, BASE, REPO
+                    action=ActionFixture(pr['state'])
+                    def materialize(value):
+                        return json.loads(json.dumps(value).replace(REPO,repo_slug).replace(HEAD,head)
+                            .replace(BASE,base).replace('release%2Fone',default).replace('release/one',default).replace('cp-owner',BRANCH))
+                    if mode.endswith('missing'):
+                        action.job['name']='optional'
+                    (fixtures/'restricted').touch()
+                    del pr['statusCheckRollup']
+                    pull['commits']['nodes'][0]['commit']['statusCheckRollup']=action.rollup
+                    def write_response(label,value):
+                        (fixtures/(label+'.json')).write_text(json.dumps(materialize(value)))
+                    write_response('classic', action.classic)
+                    write_response('workflow',action.workflow_source)
+                    write_response('app',{'id':15368,'slug':'github-actions','owner':{'login':'github'}})
+                    write_response('blob',{'type':'file','path':action.workflow['path'],'sha':action.source_tree})
+                    write_response('pulls',action.pulls)
+                    write_response('runs',[{'total_count':1,'workflow_runs':action.runs}])
+                    write_response('jobs',[{'total_count':1,'jobs':action.jobs}])
+                    write_response('statuses',[{'sha':head,'total_count':0,'statuses':[]}])
                 (fixtures/'graph.json').write_text(json.dumps([{'data':{'repository':{
                     'nameWithOwner':repo_slug,'pullRequest':pull}}}]))
                 (fixtures/'branch.json').write_text(json.dumps({'name':default,'commit':{'sha':base if pr['state']=='OPEN' else merge},'protected':False,
                     'protection':{'enabled':False,'required_status_checks':{'enforcement_level':'off','checks':[],'contexts':[]}}}))
+                if '-actions-' in mode:
+                    branch=json.loads((fixtures/'branch.json').read_text())
+                    branch.update(protected=True,protection=materialize(action.branch['protection']))
+                    (fixtures/'branch.json').write_text(json.dumps(branch))
                 if mode.endswith('unsigned'):del task['result']['registered_coding_qa_verified']
             (fixtures / 'pr.json').write_text(json.dumps(pr))
             (fixtures / 'merge.json').write_text(json.dumps(
@@ -202,6 +228,17 @@ class ManagedCloneCleanupTest(unittest.TestCase):
             gh = fixtures / 'gh'
             gh.write_text(
                 '#!/bin/bash\n'
+                'if [[ -f "$FIXTURE_DIR/restricted" ]]; then\n'
+                '  if [[ "$1 $2" == "pr view" && "$*" == *statusCheckRollup* ]]; then exit 1; fi\n'
+                '  case "${!#}" in\n'
+                '    */check-runs[?]*) printf "HTTP/2.0 403 Forbidden\\nX-Accepted-Github-Permissions: checks=read\\n\\n"; '
+                'echo \'{"message":"Resource not accessible by personal access token"}\'; exit 1;;\n'
+                '    apps/github-actions) data=app;; */actions/workflows/*) data=workflow;; */contents/*) data=blob;;\n'
+                '    */pulls[?]*) data=pulls;; */actions/runs[?]*) data=runs;; */attempts/*/jobs[?]*) data=jobs;;\n'
+                '    */status[?]*) data=statuses;; */branches/*/protection) data=classic;;\n'
+                '  esac\n'
+                '  if [[ -n "$data" ]]; then cat "$FIXTURE_DIR/$data.json"; exit; fi\n'
+                'fi\n'
                 'if [[ "$1 $2" == "pr view" && "$3" == 7 && "$4" == "--repo" && "$5" == "$FIXTURE_REPO" ]]; then\n'
                 '  cat "$FIXTURE_DIR/pr.json"\n'
                 'elif [[ "${!#}" == "repos/$FIXTURE_REPO/rulesets?includes_parents=true" ]]; then echo "[[]]"\n'
@@ -236,7 +273,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     env['BRAIN_URL']=brain
                     result=subprocess.run(['bash',str(ROOT/'scripts/ci-poll.sh'),'7',repo_slug,str(marker),'check','babysit',head],
                                           cwd=fixtures,env=env,text=True,capture_output=True,timeout=8)
-                    expected=(14,'PENDING') if mode.endswith('unsigned') else (13,'MERGE_READY')
+                    expected=(14,'PENDING') if mode.endswith(('unsigned','missing')) else (13,'MERGE_READY')
                     self.assertEqual((result.returncode,json.loads(result.stdout)['status']),expected,result.stderr)
                     self.assertEqual(task['status'],'in_progress')
                     return
@@ -247,7 +284,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                             env=env, text=True, capture_output=True, timeout=8)
             self.assertEqual(result.returncode, 0, result.stderr)
-            waiting = mode in ('no-checks-unsigned', 'pending', 'registered-missing-signature',
+            waiting = mode in ('no-checks-actions-missing', 'no-checks-unsigned', 'pending', 'registered-missing-signature',
                                'registered-unapproved', 'registered-ci-failed', 'wrong-baseline')
             self.assertEqual(task['status'], 'in_progress' if waiting else 'completed')
             if mode == 'linked':
@@ -258,7 +295,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
             self.assertEqual(git(repository, 'show-ref', '--verify', f'refs/heads/{default}').returncode, 0)
             candidate_present = git(repository, 'show-ref', '--verify', f'refs/heads/{BRANCH}',
                                     check=False).returncode == 0
-            self.assertEqual(candidate_present, mode not in ('no-checks-ready', 'clean', 'repeat'), result.stdout + result.stderr)
+            self.assertEqual(candidate_present, mode not in ('no-checks-actions-ready', 'no-checks-ready', 'clean', 'repeat'), result.stdout + result.stderr)
             if mode == 'symbolic-branch':
                 self.assertEqual(git(repository, 'rev-parse', 'cp-keep-user-branch').stdout.strip(), head)
 
@@ -287,6 +324,12 @@ class ManagedCloneCleanupTest(unittest.TestCase):
         self.run_step('no-checks-unsigned',product='registered')
         for mode in ('no-checks-open-ready','no-checks-open-unsigned','no-checks-open-signed-only'):
             with self.subTest(mode=mode):self.run_step(mode,product='registered')
+
+    def test_restricted_checks_run_through_babysit_and_shipping(self):
+        for mode in ('no-checks-actions-ready', 'no-checks-actions-missing', 'no-checks-open-actions-ready',
+                     'no-checks-open-actions-unsigned', 'no-checks-open-actions-missing'):
+            with self.subTest(mode=mode):
+                self.run_step(mode,product='registered')
 
     def test_registered_checkout_keeps_unverified_or_unrelated_branches(self):
         for mode in ('registered-missing-signature', 'registered-unapproved', 'registered-ci-failed',
