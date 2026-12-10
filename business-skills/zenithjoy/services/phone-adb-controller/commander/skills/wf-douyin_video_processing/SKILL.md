@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.61
+version: 0.12.62
 changelog:
   - "同步 102 Workflow 原生子 Agent 交接版本，保持旧冻结入口兼容。"
   - "同步共用预检与收尾的冻结方法版本，保持旧运行调用方式。"
