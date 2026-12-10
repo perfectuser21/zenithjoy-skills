@@ -97,6 +97,11 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 git(source, 'add', 'README.md')
             git(source, 'commit', '-m', 'Squash accepted changes')
             merge = git(source, 'rev-parse', 'HEAD').stdout.strip()
+            if mode == 'remote-default-advanced':
+                git(source,'commit','--allow-empty','-m','Next change on default')
+            if mode == 'remote-default-rewritten':
+                git(source,'reset','--hard',base)
+            default_tip=git(source,'rev-parse','HEAD').stdout.strip()
             repository = managed / 'repository'
             if mode == 'linked':
                 git(source, 'remote', 'add', 'origin', f'https://github.com/{repo_slug}.git')
@@ -228,6 +233,13 @@ class ManagedCloneCleanupTest(unittest.TestCase):
             gh = fixtures / 'gh'
             gh.write_text(
                 '#!/bin/bash\n'
+                'case "${!#}" in\n'
+                '  "repos/$FIXTURE_REPO/compare/$FIXTURE_MERGE...$FIXTURE_TIP") cat "$FIXTURE_DIR/compare.json"; exit;;\n'
+                '  "repos/$FIXTURE_REPO/branches/$FIXTURE_BRANCH") cat "$FIXTURE_DIR/candidate-branch.json"; exit;;\n'
+                '  "repos/$FIXTURE_REPO/rules/branches/$FIXTURE_BRANCH") [[ "$FIXTURE_MODE" == remote-rules ]] && echo "[[{}]]" || echo "[[]]"; exit;;\n'
+                '  "repos/$FIXTURE_REPO/pulls?state=open&head="*) [[ "$FIXTURE_MODE" == remote-shared-head ]] && echo "[[{}]]" || echo "[[]]"; exit;;\n'
+                '  "repos/$FIXTURE_REPO/pulls?state=open&base="*) [[ "$FIXTURE_MODE" == remote-unknown ]] && exit 1; [[ "$FIXTURE_MODE" == remote-shared-base ]] && echo "[[{}]]" || echo "[[]]"; exit;;\n'
+                'esac\n'
                 'if [[ -f "$FIXTURE_DIR/restricted" ]]; then\n'
                 '  if [[ "$1 $2" == "pr view" && "$*" == *statusCheckRollup* ]]; then exit 1; fi\n'
                 '  case "${!#}" in\n'
@@ -259,6 +271,51 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     f'if [[ "$3" == update-ref ]]; then {actual_git} "$1" "$2" -c core.hooksPath=/dev/null switch {BRANCH} >&2; fi\n'
                     f'exec {actual_git} "$@"\n')
                 wrapper.chmod(0o755)
+            if product == 'registered':
+                remote = fixtures / 'remote.git'
+                git(source, 'clone', '--bare', '--no-local', '.', str(remote))
+                if mode in ('remote-moved', 'remote-absent'):
+                    if mode == 'remote-moved':
+                        git(remote, 'update-ref', f'refs/heads/{BRANCH}', merge)
+                    else:
+                        git(remote, 'update-ref', '-d', f'refs/heads/{BRANCH}', head)
+                if mode == 'remote-pushurl':
+                    git(repository, 'config', 'remote.origin.pushurl', 'https://github.com/other/example.git')
+                if mode == 'remote-rewrite':
+                    git(repository, 'config', 'url.https://github.com/other/example.git.pushInsteadOf',
+                        f'https://github.com/{repo_slug}.git')
+                # 将已验证的 GitHub 传输边界接到本地 bare 仓；实际 ref 通告、push CAS 与读回均由 Git 执行。
+                wrapper = fixtures / 'git'
+                actual = shutil.which('git')
+                wrapper.write_text("""#!/usr/bin/env python3
+import os, subprocess, sys
+from pathlib import Path
+args=sys.argv[1:]
+real=os.environ['FIXTURE_GIT']
+root=Path(os.environ['FIXTURE_DIR'])
+mode=os.environ['FIXTURE_MODE']
+if 'ls-remote' in args or 'push' in args:
+    if 'origin' not in args: sys.exit(77)
+    args[args.index('origin')]=str(root/'remote.git')
+    if 'push' in args:
+        (root/'pushes').open('a').write('push\\n')
+        if mode=='remote-race':
+            subprocess.run([real,'-C',str(root/'remote.git'),'update-ref','refs/heads/'+os.environ['FIXTURE_BRANCH'],os.environ['FIXTURE_MERGE']],check=True)
+        if mode=='remote-failure':sys.exit(75)
+        if mode=='remote-ack-lost':
+            subprocess.run([real,*args],check=True)
+            sys.exit(75)
+    elif mode=='remote-readback' and (root/'pushes').exists() and not (root/'readback-failed').exists():
+        (root/'readback-failed').touch()
+        sys.exit(75)
+os.execv(real,[real,*args])
+""")
+                wrapper.chmod(0o755)
+                metadata = {'name':BRANCH,'commit':{'sha':head},'protected':mode=='remote-protected'}
+                (fixtures/'candidate-branch.json').write_text(json.dumps(metadata))
+                included=git(source,'merge-base','--is-ancestor',merge,default_tip,check=False).returncode==0
+                (fixtures/'compare.json').write_text(json.dumps({'status':'ahead' if included else 'behind',
+                    'merge_base_commit':{'sha':git(source,'merge-base',merge,default_tip).stdout.strip()}}))
             shell = SKILL.read_text().split('## Step 5:', 1)[1].split('```bash\n', 1)[1].split('```', 1)[0]
             with serve_task(task) as brain:
                 fields = {'WORKTREE_PATH': repository, 'DEV_MODE_FILE': marker, 'LOADED_SKILL_MD': SKILL,
@@ -267,8 +324,9 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 env = {**os.environ, 'PATH': f'{fixtures}{os.pathsep}{os.environ["PATH"]}',
                        'FIXTURE_DIR': str(fixtures), 'FIXTURE_REPO': repo_slug, 'FIXTURE_MERGE': merge,
                        'FIXTURE_DEFAULT': 'develop' if mode == 'wrong-default' else default,
-                       'WORKTREE_BASE': str(managed_root if product == 'registered' else managed),
-                       'WATCHDOG_FACTS_FILE': ''}
+                       'WORKTREE_BASE':str(managed_root if mode=='registered-aggregate' else fixtures if mode=='registered-wrong-root' else managed),
+                       'FIXTURE_BRANCH':BRANCH,'FIXTURE_TIP':default_tip,'FIXTURE_MODE':mode,'FIXTURE_GIT':shutil.which('git'),
+                       'GIT_ALLOW_PROTOCOL':'file','WATCHDOG_FACTS_FILE': ''}
                 if mode.startswith('no-checks-open'):
                     env['BRAIN_URL']=brain
                     result=subprocess.run(['bash',str(ROOT/'scripts/ci-poll.sh'),'7',repo_slug,str(marker),'check','babysit',head],
@@ -279,14 +337,33 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     return
                 result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                         env=env, text=True, capture_output=True, timeout=8)
-                if mode == 'repeat':
-                    self.assertEqual(result.returncode, 0, result.stderr)
+                if mode in ('remote-readback','remote-ack-lost'):
+                    self.assertEqual(result.returncode,12,result.stderr)
+                    self.assertEqual(task['status'],'in_progress')
+                    self.assertNotIn('handoff',task['result'])
+                    self.assertTrue(task['result']['ship_terminal']['pending_criteria'])
+                    self.assertEqual(git(repository,'rev-parse',f'refs/heads/{BRANCH}').stdout.strip(),head)
+                if mode in ('repeat','remote-readback','remote-ack-lost'):
+                    if mode == 'repeat': self.assertEqual(result.returncode, 0, result.stderr)
                     result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                             env=env, text=True, capture_output=True, timeout=8)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            retained = mode in ('remote-moved','remote-race','remote-protected','remote-rules','remote-shared-head',
+                                'remote-shared-base','remote-failure','remote-unknown','remote-pushurl','remote-rewrite','remote-default-rewritten')
+            retained = retained or (product == 'registered' and mode in ('wrong-repo','wrong-default','wrong-task-branch','wrong-run','registered-wrong-root'))
+            self.assertEqual(result.returncode,12 if retained else 0,result.stderr)
+            if product == 'registered':
+                retired = mode in ('no-checks-actions-ready','no-checks-ready','clean','repeat','remote-absent','remote-readback','remote-ack-lost','remote-default-advanced','registered-aggregate')
+                seen = git(remote,'show-ref','--verify',f'refs/heads/{BRANCH}',check=False)
+                self.assertEqual(seen.returncode != 0, retired, result.stderr)
+                if not retired:
+                    self.assertEqual(seen.stdout.split()[0],merge if mode in ('remote-race','remote-moved') else head)
+                self.assertEqual(git(remote,'rev-parse',f'refs/heads/{default}').stdout.strip(),default_tip)
+                pushes=fixtures/'pushes'
+                self.assertEqual(len(pushes.read_text().splitlines()) if pushes.exists() else 0,
+                                 int((retired and mode!='remote-absent') or mode in ('remote-failure','remote-race')))
             waiting = mode in ('no-checks-actions-missing', 'no-checks-unsigned', 'pending', 'registered-missing-signature',
                                'registered-unapproved', 'registered-ci-failed', 'wrong-baseline')
-            self.assertEqual(task['status'], 'in_progress' if waiting else 'completed')
+            self.assertEqual(task['status'], 'in_progress' if waiting or retained else 'completed')
             if mode == 'linked':
                 self.assertFalse(repository.exists())
                 return
@@ -295,7 +372,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
             self.assertEqual(git(repository, 'show-ref', '--verify', f'refs/heads/{default}').returncode, 0)
             candidate_present = git(repository, 'show-ref', '--verify', f'refs/heads/{BRANCH}',
                                     check=False).returncode == 0
-            self.assertEqual(candidate_present, mode not in ('no-checks-actions-ready', 'no-checks-ready', 'clean', 'repeat'), result.stdout + result.stderr)
+            self.assertEqual(candidate_present, mode not in ('no-checks-actions-ready', 'no-checks-ready', 'clean', 'repeat','remote-absent','remote-readback','remote-ack-lost','remote-default-advanced','registered-aggregate'), result.stdout + result.stderr)
             if mode == 'symbolic-branch':
                 self.assertEqual(git(repository, 'rev-parse', 'cp-keep-user-branch').stdout.strip(), head)
 
@@ -303,6 +380,13 @@ class ManagedCloneCleanupTest(unittest.TestCase):
         for product in ('workspace', 'toonflow', 'registered'):
             with self.subTest(product=product):
                 self.run_step('clean', product=product)
+
+    def test_registered_remote_is_retired_idempotently_and_uncertainty_is_recoverable(self):
+        for mode in ('registered-aggregate','registered-wrong-root','repeat','remote-absent','remote-moved','remote-race','remote-protected','remote-rules',
+                     'remote-shared-head','remote-shared-base','remote-pushurl','remote-rewrite','remote-failure',
+                     'remote-unknown','remote-readback','remote-ack-lost','remote-default-advanced','remote-default-rewritten'):
+            with self.subTest(mode=mode):
+                self.run_step(mode,product='registered')
 
     def test_replaying_cleanup_keeps_the_verified_checkout(self):
         self.run_step('repeat')

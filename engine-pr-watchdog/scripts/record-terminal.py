@@ -13,7 +13,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '4.0.4'
+SKILL_VERSION = '4.0.5'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
@@ -302,7 +302,7 @@ def managed_clone_root(repo, task, task_id, directory):
         parts = repo.split('/')
         valid = (is_registered_coding(task) and len(parts) == 2
                  and is_uuid(run_id)
-                 and root.resolve() == directory.parents[4]
+                 and len(directory.parents) > 4 and root.resolve() in (directory.parent, directory.parents[4])
                  and directory.parent.name == run_id and directory.parents[1].name == task_id
                  and directory.parents[2].name == parts[1] and directory.parents[3].name == parts[0]
                  and directory.parents[4].name == 'registered-products')
@@ -316,58 +316,6 @@ def github_default_branch(ship, repo):
     if not isinstance(branch, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}', branch):
         raise Unknown('GitHub 默认分支无法确认')
     return branch
-
-
-def retire_managed_branch(ship, task, snapshot, pr, directory, default_branch):
-    repo = snapshot['repo']
-    payload = task.get('payload') or {}
-    branch = payload.get('branch')
-    if (task.get('task_type') != 'codex_dev' or payload.get('work_kind') != 'coding_mutation'
-            or payload.get('base_repo', payload.get('repo')) not in (repo, repo.split('/')[1], f'https://github.com/{repo}')
-            or not isinstance(branch, str) or not re.fullmatch(r'cp-[A-Za-z0-9_-]{1,120}', branch)
-            or pr.get('headRefName') != branch or pr.get('baseRefName') != default_branch
-            or pr.get('isCrossRepository') is not False or pr.get('isDraft') is not False):
-        return False
-
-    git = ['git', '-C', str(directory)]
-    origin = ship.command(git + ['config', '--local', '--get-all', 'remote.origin.url'])
-    checkouts = [line for line in ship.command(git + ['worktree', 'list', '--porcelain']).splitlines()
-                 if line.startswith('worktree ')]
-    if (origin not in (f'https://github.com/{repo}', f'https://github.com/{repo}.git', f'git@github.com:{repo}.git')
-            or ship.command(git + ['rev-parse', '--show-toplevel']) != str(directory)
-            or ship.command(git + ['rev-parse', '--path-format=absolute', '--git-common-dir']) != str(directory / '.git')
-            or checkouts != [f'worktree {directory}']
-            or ship.command(git + ['status', '--porcelain', '--untracked-files=all'])):
-        return False
-
-    head = snapshot['head_sha']
-    merge = snapshot['merge_sha']
-    ref = f'refs/heads/{branch}'
-    current = ship.command(git + ['branch', '--show-current'])
-    ref_value = ship.command(git + ['for-each-ref', '--format=%(objectname) %(symref)', ref])
-    if not current and not ref_value:
-        return True
-    if current not in ('', branch) or ref_value != head:
-        return False
-    git_dir = directory / '.git'
-    if any((git_dir / state).exists() for state in ('rebase-apply', 'rebase-merge', 'sequencer',
-                                                   'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_START')):
-        return False
-
-    commit = json.loads(ship.command(['gh', 'api', f'repos/{repo}/git/commits/{merge}']))
-    tree = ship.command(git + ['rev-parse', f'{head}^{{tree}}'])
-    if commit.get('sha') != merge or (commit.get('tree') or {}).get('sha') != tree:
-        return False
-    if current:
-        subprocess.run(git + ['-c', 'core.hooksPath=/dev/null', 'switch', '--detach', head],
-                       check=True, capture_output=True, timeout=10)
-    if (ship.command(git + ['branch', '--show-current'])
-            or ship.command(git + ['rev-parse', 'HEAD']) != head):
-        return False
-    transaction = f'option no-deref\nverify HEAD {head}\noption no-deref\ndelete {ref} {head}\n'
-    subprocess.run(git + ['update-ref', '--stdin'], input=transaction, text=True,
-                   check=True, capture_output=True, timeout=10)
-    return not ship.command(git + ['for-each-ref', '--format=%(objectname)', ref])
 
 
 def record_terminal(args, ship):
@@ -413,6 +361,30 @@ def record_terminal(args, ship):
 
     snapshot = {**identity, 'schema_version': 1, 'task_id': task_id, 'actor': candidate['actor'],
                 'pr_state': state, 'merge_sha': merge_sha, 'pending_criteria': pending}
+    cleanup_pending = False
+    registered_area = (directory.name == 'repository' and len(directory.parents) > 4
+                       and directory.parents[4].name == 'registered-products')
+    if complete and registered and registered_area:
+        # 先核对原单仍接受这份已验收的终态，再操作远端；本地分支在 completed 读回后回收。
+        terminal_patch(task, result, snapshot, 'completed')
+        latest, latest_result, saved, _ = read_candidate(ship, request, task_id, identity, terminal_status='completed')
+        if (latest.get('status') != task.get('status') or saved != candidate or latest.get('payload') != task.get('payload')
+                or any(latest_result.get(k) != result.get(k) for k in (ship.SELECTION_KEY, ship.STAGE_KEY, ship.FULL_KEY,
+                       'ship_terminal','handoff','independent_e2e','registered_coding_qa_verified'))
+                or not registered_seal_matches(ship,latest,identity)):
+            raise Unknown('原任务归属或签名在收尾前变化')
+        from managed_branch import retire_managed_branch
+        try:
+            cleanup_pending = (not managed_clone_root(args.repo, latest, task_id, directory)
+                or not retire_managed_branch(ship, latest, snapshot, pr, directory,
+                                             github_default_branch(ship,args.repo), remote_only=True))
+        except (ship.Unknown, OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            cleanup_pending = True
+        if cleanup_pending:
+            if latest['status'] == 'completed':
+                raise Unknown('已结单的登记仓远端收尾仍待复核')
+            complete = False
+            snapshot['pending_criteria'] = ['登记仓任务分支的远端回收仍待读回，保留原工作树']
     target_status = 'completed' if complete else 'failed' if state == 'CLOSED' else 'in_progress'
     outcome = {'completed': 'MERGED_COMPLETED', 'failed': 'CLOSED_FAILED',
                'in_progress': 'MERGED_PENDING'}[target_status]
@@ -427,6 +399,9 @@ def record_terminal(args, ship):
                 or any(readback.get(key) != value for key, value in result_patch.items())
                 or any(readback.get(key) != result.get(key) for key in unchanged_fields if key not in result_patch)):
             raise Unknown('PR终态回执读回不一致')
+    if cleanup_pending:
+        print('登记仓远端分支回收待复核；原单仍在进行中，保留现场，可重跑 Step 5', file=sys.stderr)
+        raise Unknown('登记仓远端分支回收待复核')
     if target_status != 'in_progress' and (
             marker(args.worktree, args.dev_mode) != (task_id, directory)
             or ship.command(['git', '-C', str(directory), 'rev-parse', 'HEAD']) != identity['head_sha']):
@@ -435,10 +410,14 @@ def record_terminal(args, ship):
         try:
             if managed_clone_root(args.repo, task, task_id, directory):
                 default_branch = github_default_branch(ship, args.repo)
+                from managed_branch import retire_managed_branch
                 retired = retire_managed_branch(ship, task, snapshot, pr, directory, default_branch)
                 print('受管本地开发分支已回收，保留验收副本' if retired else '受管本地分支回收条件未满足，保留现场',
                       file=sys.stderr)
         except (ship.Unknown, OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            if registered:
+                print('登记仓分支回收未确认；保留现场，核对原候选后可重跑 Step 5', file=sys.stderr)
+                raise Unknown('登记仓分支回收待复核') from None
             print('受管本地分支回收未确认，保留验收副本', file=sys.stderr)
     return outcome
 
