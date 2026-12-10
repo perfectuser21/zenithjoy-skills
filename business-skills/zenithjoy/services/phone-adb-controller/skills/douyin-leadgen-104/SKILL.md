@@ -49,7 +49,7 @@ metadata:
 
 - 调用者提供真实Task/run、公司/租户/line、公司政策与批准话术、实际发送账号/profile/serial、目标范围、数量、截止及各Activity已授权工具。沿用会话已有授权，不自行扩大目标、内容或次数。
 - 104异步消费合格订单，按原订单核验历史 provider 或受权 Agent 的评分存档。本次触达另核正文、权限与额度。来源、资格、配送、发送分别记账；空队列记skipped，未决不记成功。
-- send_dm保持原canonical claim→prepared→一次发送协议；同一目标、账号和批准正文绑定同一持久动作。未知结果只读回，不换run/ID重复发送；已发未写回只补write_back。
+- send_dm保持原canonical claim→prepared→一次发送协议；同一目标、账号和批准正文绑定同一持久动作。由子 Agent 现场核对象和正文，选择实际唯一发送位置，单次服务只核验并执行这一击、记账和防重。未知结果只读回，不换run/ID重复发送；已发未写回只补write_back。
 - 每个Activity交出原订单身份、真实结果、证据与持久读回。cleanup保留prepared/已发/unknown保护，不能把归位完成当发送完成。
 
 ## 实现与状态

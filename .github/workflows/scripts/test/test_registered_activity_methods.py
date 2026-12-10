@@ -253,7 +253,8 @@ class RegisteredActivityMethods(unittest.TestCase):
                         self.assertIn(token, native)
                 if suffix == "104-send-dm":
                     for token in ("`sender`、`baseline`、`draft`、`recipient`、`returned`",
-                                  "零认领、零准备、零发送", "ADB 不点击发送", "原订单", "原 action"):
+                                  "零认领、零准备、零发送", "唯一 `send_bounds`", "执行 Agent 已选的这一击",
+                                  "原订单", "原 action"):
                         self.assertIn(token, native)
 
     def test_native_102_reads_immutable_inputs_without_parent_rollout(self):
