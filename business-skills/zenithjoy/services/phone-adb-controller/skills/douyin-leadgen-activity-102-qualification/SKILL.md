@@ -45,6 +45,8 @@ metadata:
 
 五帧、帧图及索引放同一受管目录的 `receipts/`。覆盖索引保存 `recording.sha256`、`sheet_sha256`、五个 `panels`，每帧交 `label`、实际 `pts_seconds`、`frame` 和文件 `sha256`。根据实际看过的帧交 `visual_observations`，至少一项、最多三项不同 `label` 与该帧简洁所见 `text`。素材、字幕、时间和回执只从本轮实际原件产生。
 
+后续原帧没有数字时码而进度条仍清楚时，可提交同一来源的 `duration_anchor`。A 帧必须真实显示从 `0:00` 开始和该视频总时长。锚点填写 `video_id`、当前原录像的 `recording_sha256`、A 原帧的 `frame_sha256`，以及 A 帧中真实进度线的 `rail`（图像像素 `x`、`y`、`w`）。服务用该段原录像重验连续播放轨迹、五帧和完整播放边界。进度条也不可见、时长无法确认或连续性不成立时，保留未知。
+
 原件齐全后，以同一 VID 调 `qualification_prepare`，保留当前实际政策、宿主转写、覆盖与 `original_sha256`。Agent 根据本轮原图和转写、逐字引述原文及原政策作判断。用 `qualification_submit` 交 `video_id`、准备回执的 `original_sha256`，以及 `proposal` 的 `verdict`、`reason`、`quote`、`policy_quote`。提交后以 `qualification_readback` 独立核同 VID、结果和决策 run。准备、提交和读回按各自真实回执记录。缺音轨、覆盖、来源或受信转写时保留 unknown。
 
 公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。可在已确认且未提交的抖音搜索输入框粘贴，把实际文本从本次控件树读回，若控件树缺该字段则保存原图。从本轮实际复制的受信抖音 HTTPS 链接出发，用通用 HTTPS HEAD 逐跳读回跳转，先核每一跳仍为抖音正式域名，再访问下一跳，最多两跳。保留实际响应。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
