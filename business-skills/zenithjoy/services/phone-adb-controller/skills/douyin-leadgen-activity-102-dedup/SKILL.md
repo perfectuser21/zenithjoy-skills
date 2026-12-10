@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.24
+  version: 0.8.25
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.14
@@ -20,11 +20,11 @@ metadata:
 
 ## 合同、执行提案与独立验收
 
-读取本run冻结的完整当前Activity Contract，核对来源、Activity身份、版本与摘要；输入输出、前后条件、DoD及已选公司政策以该合同为准，不从旧specific检查列表另立标准。执行者交付的是执行提案和原始证据，不是验收结论；独立通用Checker读取同一合同并用只读工具核实事实。模型自述、工具verified摘要或退出0不能代替原件，也不能替下一Activity判通过。
+按本单冻结的 Activity 合同、公司政策和交件要求执行。子 Agent 直接读回关键业务结果，把原始回执与未确认项交给主 Agent。主 Agent 据此判断后续步骤，最终交付可从业务系统独立读回的记录。
 
 预算只引用冻结Activity Contract的 `budget` 与本run原绝对截止：业务受 `run.deadline_ms` 约束，收尾受 `run.cleanup_deadline_ms` 约束，实际可用时间取适用Activity预算和相应绝对截止的更早者。换Activity、恢复或新工具调用不重置剩余时间；不得挪用收尾窗口新增业务。
 
-`agent_recovery` 仅声明方法可选能力，不是本次重试额度。只有本run实际冻结的 `runtime.checker_repair` 明确授权、剩余额度与原截止仍有效时，才按失败原因和证据进行允许的返工；没有该设置不自行增回合。保留原Task/run、动作身份和已成功成果；未知副作用先读回，未知不重做，不能换nonce或generation重放。返工不增加本次批次、评分、录制或发送授权，不重复已成功业务动作。Checker不执行业务写入，也不授予发送权。
+恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
 ## 执行上下文与工具边界
 
@@ -61,9 +61,9 @@ metadata:
 
 复制确认后，从当前控件树或原图找到唯一可编辑的搜索框。搜索栏外壳、搜索提交按钮和扫码入口不能当作清除控件。出现扫码页或相机权限弹窗时，不授予扫码或相机权限，沿已授予的返回操作或当前可见的唯一关闭入口退出，关闭后重新观察。
 若当前树已证明同一搜索编辑框聚焦，但 `EditText.text` 有值且无法确认是输入还是提示，立刻取聚焦后的当前原图 `phone_screenshot`。聚焦前的截图不能替代该步原图。对这张 PNG 调 `visual_observe`，把真实原图动作名传给 `image_action`，`fields` 只请求 `["search_value","search_bounds"]`。核回执与当前 Task、run、Activity、设备和 PNG 摘要一致。只有回执的 `search_value` 为 `EMPTY_FIELD`，且 `search_bounds` 指向树已证明聚焦的同一编辑框，才能把该 PNG 归为 `paste_before`，把同次终态视觉回执归为 `paste_visual`。占位提示不算已有文字。真实文字只能用当前观察确认归属该编辑框的清除控件清除，再重新观察。已经明确有真实文字却没有明确的清除控件、回执为 null 或仍无法确认同一编辑框为空且聚焦时，保留证据并将该 VID 留作未决。
-树本身能证明同一编辑框为空且聚焦时，归档当前树为 `paste_before`。有有效复制确认且剪贴板来源未变时，不重复打开分享面板。空框取证完成后用 `phone_paste` 一次，不提交搜索。再读同一编辑框的新树，归为 `paste_after`。树不能辨认链接时，从粘贴后的当前原图和同图视觉回执读出 `search_value`，把该 PNG 归为 `paste_after`。保留粘贴后视觉终态回执，让 Checker 从本次动作账按图摘要一并核对。
+树本身能证明同一编辑框为空且聚焦时，归档当前树为 `paste_before`。有有效复制确认且剪贴板来源未变时，不重复打开分享面板。空框取证完成后用 `phone_paste` 一次，不提交搜索。再读同一编辑框的新树，归为 `paste_after`。树不能辨认链接时，从粘贴后的当前原图和同图视觉回执读出 `search_value`，把该 PNG 归为 `paste_after`。保留粘贴后视觉终态回执，供主 Agent 从本次动作账按图摘要一并核对。
 
-使用获授的 `record_read`，唯一参数为含 `video_id` 的 JSON 字符串。它在返回行前核本轮授权对象、已验收来源、持久行和租户。若终态成功且同 VID 持久行的来源 run、公司、租户、业务线与冻结输入一致，立即把这份原始宿主回执归到 `evidence.<VID>.upstream`，它就是本活动取得的来源证据。独立 Checker 用冻结输入、精确回执及持久行交叉核对。当前 Activity 不额外请求一份 101 任务文件。读回失败、缺行或归属不符时保持未认领。确认符合本 Skill 的原生作者与业务条件后，通过 `record_update` 认领。参数含 `key`（仅 video_id）、`expected`（逐字抄本次读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）、`changes`（空对象）。工具从本轮身份设置租约持有人。只有更新回执 `updated=true` 且行指向本 run 才交 claimed；否则读回现状，不认领别人的租约。保留认领前读回、终态 update 及认领后同 VID 读回。认领后再次 `record_read` 的终态回执路径写入 `evidence.<VID>.claim_readback`。独立验收以冻结精确 VID、已核实持久来源、事务结果和同一行读回共同核验；不要用已不适用的旧工具参数补证明。交付使用同一行的实际 keyword、comment_count 和 updated_at。
+使用获授的 `record_read`，唯一参数为含 `video_id` 的 JSON 字符串。它在返回行前核本轮授权对象、已验收来源、持久行和租户。若终态成功且同 VID 持久行的来源 run、公司、租户、业务线与冻结输入一致，立即把这份原始宿主回执归到 `evidence.<VID>.upstream`，它就是本活动取得的来源证据。主 Agent 交接时用冻结输入、精确回执及持久行交叉核对。当前 Activity 不额外请求一份 101 任务文件。读回失败、缺行或归属不符时保持未认领。确认符合本 Skill 的原生作者与业务条件后，通过 `record_update` 认领。参数含 `key`（仅 video_id）、`expected`（逐字抄本次读回的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status）、`changes`（空对象）。工具从本轮身份设置租约持有人。只有更新回执 `updated=true` 且行指向本 run 才交 claimed；否则读回现状，不认领别人的租约。保留认领前读回、终态 update 及认领后同 VID 读回。认领后再次 `record_read` 的终态回执路径写入 `evidence.<VID>.claim_readback`。独立验收以冻结精确 VID、已核实持久来源、事务结果和同一行读回共同核验；不要用已不适用的旧工具参数补证明。交付使用同一行的实际 keyword、comment_count 和 updated_at。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的已注册可见字段。视频详情的可见评论总数用 `comment_count_raw`，实际作者身份从同视频的作者主页原件核实。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 复用合格的上游 VID/原生作者身份原件；需要补证时分别读原图中完整 douyin_id 或 comment_count_raw。截图中的昵称、封面或计数不能单独建立视频与作者关系。无可独立验证的来源及关联时继续保持未认领。
 
@@ -81,13 +81,13 @@ metadata:
 
 业务交付的一级键为`outputs.Video`（数组）。只交已核实的字段。
 
-按当前 Task、公司、租户和已冻结的公司版本核实际平台账号。独立 Checker 的公司只读事实从该公司行的 `runtime_config.platform_accounts` 核匹配账号，与本轮预检账号、来源和实际视频作者交叉核对。Actor 用当前已获的视频读取及领取工具，提交真实作者原件和领取回执；冻结派定号或不同来源的昵称不能单独证明同一作者。
+按当前 Task、公司、租户和已冻结的公司版本核实际平台账号。交接时的公司只读事实从该公司行的 `runtime_config.platform_accounts` 核匹配账号，与本轮预检账号、来源和实际视频作者交叉核对。Actor 用当前已获的视频读取及领取工具，提交真实作者原件和领取回执；冻结派定号或不同来源的昵称不能单独证明同一作者。
 
 `evidence` 按本次合同的作用域和证据角色分组。每个叶值仅填写本 Activity 实际取得、可归档的相对文件路径。已确认终态宿主回执用输入的 `host_receipt_dir`、斜杠、真实动作名和 `.json` 形成该路径；业务读回取原文件的 `/response/output/result`。动作名、账号、正文、错误说明、哈希及 JSON 指针都不能独立作为凭证路径。
 
 ## 宿主恢复能力声明
 
-以下 `agent_recovery` 只描述可选能力，不能被解释为本次已选额度。实际是否允许返工及其次数只读本run冻结的 `runtime.checker_repair`；原授权、动作累计次数、未知不重做和绝对截止仍约束所有回合。
+恢复次数、授权范围和截止以本单为准。已确认成功的动作不重复执行。
 
 <!-- agent-recovery-policy -->
 ```json

@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.18
+  version: 0.9.19
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.9
@@ -21,11 +21,11 @@ metadata:
 
 ## 合同、执行提案与独立验收
 
-读取本run冻结的完整当前Activity Contract，核对来源、Activity身份、版本与摘要；输入输出、前后条件、DoD及已选公司政策以该合同为准，不从旧specific检查列表另立标准。执行者交付的是执行提案和原始证据，不是验收结论；独立通用Checker读取同一合同并用只读工具核实事实。模型自述、工具verified摘要或退出0不能代替原件，也不能替下一Activity判通过。
+按本单冻结的 Activity 合同、公司政策和交件要求执行。子 Agent 直接读回关键业务结果，把原始回执与未确认项交给主 Agent。主 Agent 据此判断后续步骤，最终交付可从业务系统独立读回的记录。
 
 预算只引用冻结Activity Contract的 `budget` 与本run原绝对截止：业务受 `run.deadline_ms` 约束，收尾受 `run.cleanup_deadline_ms` 约束，实际可用时间取适用Activity预算和相应绝对截止的更早者。换Activity、恢复或新工具调用不重置剩余时间；不得挪用收尾窗口新增业务。
 
-`agent_recovery` 仅声明方法可选能力，不是本次重试额度。只有本run实际冻结的 `runtime.checker_repair` 明确授权、剩余额度与原截止仍有效时，才按失败原因和证据进行允许的返工；没有该设置不自行增回合。保留原Task/run、动作身份和已成功成果；未知副作用先读回，未知不重做，不能换nonce或generation重放。返工不增加本次批次、评分、录制或发送授权，不重复已成功业务动作。Checker不执行业务写入，也不授予发送权。
+恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
 ## 执行上下文与工具边界
 
@@ -72,7 +72,7 @@ metadata:
 语音转写 `asr_transcribe` 的单个 JSON 参数只含 `audio_action`，引用本次成功的 phone_record_audio 动作。
 提交前用 `record_read` 按交接的 VID 读回原行。资格交付的标题用该行持久 `title` 原值，页面显示的标题只作为现场观察。仅当当前运行仍持有原认领、资格尚待判定、没有本轮已持久结果时继续。用 `record_update` 提交一个 JSON 字符串。外层包含 `key`（video_id）、`expected`（原行的 video_url、discovery_metrics、process_status、harvest_batch、judgment_status、judgment_config、transcript）、`changes` 和 `receipts`。changes 仅填判断状态、理由与 judgment_config；判断状态限 matched/rejected，技术失败另报 unknown。receipts 提供 `asr` 和 `company` 两个原成功动作名，分别为本轮转写和公司政策回执；工具直接读取它们保存转写、摘要和来源身份。Agent 不能提交自己改写的 transcript。判断的 quote 和 policy_quote 须逐字对应转写及冻结政策。
 
-在 changes.judgment_config 的 registered_proof 放实际录制起止、画面、录制前后链接与 coverage 原件的动作引用；字段为 record_start_action、record_stop_action、frame_action、video_before、video_after、coverage；播放器正常播放隐藏数字时码时同时提供 duration_anchor。时间点、帧与媒体关联由独立 Checker 对原件验收。保存原写入回执后用 record_read 再读同一行；遇状态冲突保留本次结果未持久化的事实。
+在 changes.judgment_config 的 registered_proof 放实际录制起止、画面、录制前后链接与 coverage 原件的动作引用；字段为 record_start_action、record_stop_action、frame_action、video_before、video_after、coverage；播放器正常播放隐藏数字时码时同时提供 duration_anchor。时间点、帧与媒体关联以本次原件核对。保存原写入回执后用 record_read 再读同一行；遇状态冲突保留本次结果未持久化的事实。
 
 纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。
 
@@ -86,7 +86,7 @@ metadata:
 
 ## 成功条件
 
-本次所有目标VID都有可验证的真实资格结果。保留逐VID的真实判断、持久读回和原始证据。如果所有已认领目标均由原政策真实判为 rejected，提交完整执行提案并注明「无合格视频」，由独立 Checker 验完所有条款后给出 empty，流程进 cleanup。只为独立验收通过的 matched 视频提供采集资格。存在捕获、ASR、身份或工具未知则相应VID为unknown并交partial/blocked，不能按无合格视频收尾。不打开评论采集、不评分、不替后续活动报完成。
+本次所有目标VID都有可验证的真实资格结果。保留逐VID的真实判断、持久读回和原始证据。如果所有已认领目标均由原政策真实判为 rejected，提交完整执行提案并注明「无合格视频」，由主 Agent 按原始证据判为 empty，流程进 cleanup。只为独立验收通过的 matched 视频提供采集资格。存在捕获、ASR、身份或工具未知则相应VID为unknown并交partial/blocked，不能按无合格视频收尾。不打开评论采集、不评分、不替后续活动报完成。
 
 ## 副作用
 
@@ -96,11 +96,11 @@ metadata:
 
 业务交付的一级键为`outputs.Video`（数组）。逐项按合同字段交值，证据另放 handoff。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。独立 Checker 核验签名、原件和持久结果。
+按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。最终读回核验签名、原件和持久结果。
 
 ## 宿主恢复能力声明
 
-以下 `agent_recovery` 只描述可选能力，不能被解释为本次已选额度。实际是否允许返工及其次数只读本run冻结的 `runtime.checker_repair`；原授权、动作累计次数、未知不重做和绝对截止仍约束所有回合。
+恢复次数、授权范围和截止以本单为准。已确认成功的动作不重复执行。
 
 <!-- agent-recovery-policy -->
 ```json

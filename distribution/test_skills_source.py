@@ -580,13 +580,20 @@ class CommanderRecoveryContractTests(unittest.TestCase):
                 self.assertEqual(policy, {"agent_recovery": {"max_additional_turns": 1}})
                 self.assertIs(type(policy["agent_recovery"]["max_additional_turns"]), int)
 
-    def test_leadgen_execution_proposals_use_contract_checker_and_shared_deadlines(self):
+    def test_leadgen_native_handoffs_keep_evidence_and_shared_deadlines(self):
         activity, workflows, wrappers, _ = self.skills()
         for path in activity + workflows + wrappers:
             with self.subTest(path=path.relative_to(self.root)):
                 body = path.read_text()
                 # Capability documentation must not become selected retry authority.
-                for required in ("checker_repair", "agent_recovery", "独立通用Checker", "执行提案", "deadline_ms", "cleanup_deadline_ms"):
+                required_fields = ("deadline_ms", "cleanup_deadline_ms")
+                if path in wrappers:
+                    required_fields += ("checker_repair", "agent_recovery", "独立通用Checker", "执行提案")
+                else:
+                    for legacy in ("checker_repair", "check_start", "check_end", "allowed_tools"):
+                        self.assertNotIn(legacy, body)
+                    required_fields += ("主 Agent", "证据", "读回")
+                for required in required_fields:
                     self.assertIn(required, body)
                 for obsolete in ("raw 回合原冻结上限仍为 1～64", "旧controller可能需要300000ms",
                                  "当前合同Activity预算上限600秒", "当前合同Activity预算上限300秒",
@@ -635,7 +642,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         for number in (102, 104):
             body = (self.base / f"skills/douyin-leadgen-activity-{number}-preflight/SKILL.md").read_text()
             with self.subTest(number=number):
-                for text in ("宿主已正式分配并持久化的同一 Run", "Checker 独立读回本轮 Brain Task" if number == 102 else "独立 Brain 只读核对", "不另创建运行账本", "同一 run_tag 读回不是重复创建", "保留实际 acquire receipt", "身份冲突则停止"):
+                for text in ("宿主已正式分配并持久化的同一 Run", "主 Agent 按原单读回本轮 Brain Task" if number == 102 else "独立 Brain 只读核对", "不另创建运行账本", "同一 run_tag 读回不是重复创建", "保留实际 acquire receipt", "身份冲突则停止"):
                     self.assertIn(text, body)
 
     def test_shared_preflight_hands_over_report_source_roles(self):
@@ -643,7 +650,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         for role in ("identity.frozen", "identity.company", "handoff.account", "handoff.local_acquire", "handoff.central_acquire"):
             self.assertIn(f"`{role}`", body)
         self.assertIn("phone_preflight", body)
-        self.assertIn("Checker 独立读回本轮 Brain Task", body)
+        self.assertIn("主 Agent 按原单读回本轮 Brain Task", body)
 
     def test_cleanup_output_is_activity_stage_not_future_workflow_terminal(self):
         for number in (102, 104):
@@ -820,7 +827,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         send_method = (self.base / "skills/douyin-leadgen-activity-104-send-dm/SKILL.md").read_text()
         self.assertIn("页面导航由 Agent 根据刚取得的控件树或截图选择", send_method)
         self.assertNotIn("现场观察、页面导航和正文核对", send_method)
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.22', 'douyin-leadgen-activity-102-cleanup': '0.11.14', 'douyin-leadgen-activity-102-collection': '0.10.21', 'douyin-leadgen-activity-102-dedup': '0.8.24', 'douyin-leadgen-activity-102-preflight': '0.12.9', 'douyin-leadgen-activity-102-qualification': '0.9.18', 'douyin-leadgen-activity-103-mark-leads': '0.19.7', 'douyin-leadgen-activity-103-scoring': '0.19.7', 'douyin-leadgen-activity-104-cleanup': '0.7.8', 'douyin-leadgen-activity-104-preflight': '1.4.11', 'douyin-leadgen-activity-104-send-dm': '1.6.0', 'douyin-leadgen-activity-104-write-back': '1.2.4', 'douyin-leadgen-101': '0.12.46', 'wf-douyin_video_discovery': '0.12.41', 'douyin-leadgen-102': '0.13.62', 'wf-douyin_video_processing': '0.12.58', 'douyin-leadgen-103': '0.22.10', 'wf-douyin_comment_scoring': '0.20.8', 'douyin-leadgen-104': '0.9.23', 'wf-douyin_lead_outreach': '0.9.19'}
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.23', 'douyin-leadgen-activity-102-cleanup': '0.11.15', 'douyin-leadgen-activity-102-collection': '0.10.22', 'douyin-leadgen-activity-102-dedup': '0.8.25', 'douyin-leadgen-activity-102-preflight': '0.12.10', 'douyin-leadgen-activity-102-qualification': '0.9.19', 'douyin-leadgen-activity-103-mark-leads': '0.19.8', 'douyin-leadgen-activity-103-scoring': '0.19.8', 'douyin-leadgen-activity-104-cleanup': '0.7.9', 'douyin-leadgen-activity-104-preflight': '1.4.12', 'douyin-leadgen-activity-104-send-dm': '1.6.1', 'douyin-leadgen-activity-104-write-back': '1.2.5', 'douyin-leadgen-101': '0.12.47', 'wf-douyin_video_discovery': '0.12.41', 'douyin-leadgen-102': '0.13.63', 'wf-douyin_video_processing': '0.12.58', 'douyin-leadgen-103': '0.22.11', 'wf-douyin_comment_scoring': '0.20.8', 'douyin-leadgen-104': '0.9.24', 'wf-douyin_lead_outreach': '0.9.19'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")
