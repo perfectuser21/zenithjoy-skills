@@ -473,7 +473,7 @@ sys.exit(0)
                 self.assertIn('dispatches', calls)
                 result, trace, state, calls = self.run_entry('poteto-wake-retry', repo=repo, retry=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'] * 2)
+                self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET', 'GET', 'GET'])
                 first, second = [json.loads(line) for line in calls.splitlines() if line.startswith('{')]
                 self.assertEqual(first, second)
                 self.assertIn('step_4_ship: done', state['_owned_marker'])

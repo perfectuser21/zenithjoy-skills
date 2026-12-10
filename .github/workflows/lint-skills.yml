@@ -49,8 +49,7 @@ jobs:
 
       - name: Regression — engine-ship candidate Task receipt
         run: |
-          python3 engine-ship/tests/test_candidate_receipt.py
-          python3 engine-ship/tests/test_legacy_executor_selection.py
+          python3 -m unittest discover -s engine-ship/tests -p 'test_*.py'
 
       - name: Regression — ci-poll 与 watchdog 状态未知拒绝合并
         run: |
