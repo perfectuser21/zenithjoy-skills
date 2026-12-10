@@ -218,7 +218,15 @@ while true; do
   # 同一次 PR 查询取得当前 head 的检查和合并状态；API 失败不能当空检查。
   if ! SNAPSHOT=$(gh pr view "$PR_NUMBER" --repo "$REPO" \
     --json "$CHECK_FIELDS" 2>/dev/null); then
-    unknown '无法读取 PR 检查状态'
+    if [[ -z "$WATCHDOG_MODE" || "$WATCHDOG_PHASE" != babysit || ! -f "$DEV_MODE_FILE" ||
+          "$REPO" == "$TOONFLOW_REPO" || "$REPO" == perfectuser21/zenithjoy-workspace ]]; then
+      unknown '无法读取 PR 检查状态'
+    fi
+    helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/../engine-pr-watchdog" && pwd)"
+    SNAPSHOT=$(python3 "$helper/scripts/record-terminal.py" --observe-registered-actions \
+      --loaded-skill "$helper/SKILL.md" --repo "$REPO" --pr "$PR_NUMBER" --expected-head "$EXPECTED_HEAD" \
+      --worktree "$(dirname "$DEV_MODE_FILE")" --dev-mode "$DEV_MODE_FILE" \
+      --brain-url "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}") || unknown '无法核实登记仓原生检查状态'
   fi
   if [[ -n "$WATCHDOG_MODE" ]]; then
     PR_STATE=$(printf '%s' "$SNAPSHOT" | read_scope) || unknown 'PR 状态或原候选身份不匹配'
@@ -286,6 +294,8 @@ def classify(data):
     merge = data.get("mergeStateStatus")
     if merge not in {"CLEAN", "UNSTABLE", "HAS_HOOKS", "BLOCKED", "DRAFT", "BEHIND"}:
         return "UNKNOWN"
+    if sys.argv[1] == "registered_probe" and data.get("_registered_checks_restricted") is True:
+        return "GREEN" if data.get("_registered_actions_verified") is True else "PENDING"
     checks = data.get("statusCheckRollup")
     if checks == [] and sys.argv[1] == "registered_probe":
         return "EMPTY"

@@ -12,16 +12,16 @@ import sys
 import urllib.error
 import uuid
 
+from registered_check_policy import is_registered_coding, is_uuid, only_qa_context, registered_pr_ready, registered_seal_matches
 
-SKILL_VERSION = '4.0.3'
+
+SKILL_VERSION = '4.0.4'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
     'perfectuser21/zenithjoy-toonflow': ('toonflow-managed', 'master'),
 }
 PR_DETAILS = 'isCrossRepository,isDraft,headRefName,baseRefName,baseRefOid,reviewDecision,statusCheckRollup'
-TOONFLOW_DETAILS = 'autoMergeRequest'
-TOONFLOW_SCOPE = 'toonflow_managed_coding'
 INDEPENDENT_CONTEXT = 'poteto/independent-e2e-v1'
 # The ordinary legacy handoff types below are non-coding in Brain's task-type
 # registry. Unrecognized types still require explicit completion evidence.
@@ -83,13 +83,25 @@ def marker(worktree, dev_mode):
     return rows[0], directory
 
 
-def verify_pr(ship, args, directory, *, allow_open=False):
+def verify_pr(ship, args, directory, *, allow_open=False, registered=False):
     if not ship.REPO.fullmatch(args.repo) or not ship.PR_NUMBER.fullmatch(args.pr):
         raise Unknown('需要明确仓库和PR号')
     fields = 'number,url,headRefOid,state,mergeCommit,' + PR_DETAILS
     if args.repo == ship.TOONFLOW_REPO:
-        fields += ',' + TOONFLOW_DETAILS
-    pr = json.loads(ship.command(['gh', 'pr', 'view', args.pr, '--repo', args.repo, '--json', fields]))
+        fields += ',autoMergeRequest'
+    command=['gh','pr','view',args.pr,'--repo',args.repo,'--json']
+    if registered:
+        fields+=',mergeable,mergeStateStatus,autoMergeRequest'
+    try:
+        pr=json.loads(ship.command([*command,fields]))
+    except ship.Unknown:
+        if not registered:
+            raise
+        from registered_action_checks import checks_access_denied
+        pr=json.loads(ship.command([*command,fields.replace(',statusCheckRollup','')]))
+        if not checks_access_denied(args.repo,pr['headRefOid']):
+            raise Unknown('Checks 明细的权限状态无法确认')
+        pr['_registered_checks_restricted']=True
     url = f'https://github.com/{args.repo}/pull/{args.pr}'
     states = ('OPEN', 'MERGED', 'CLOSED') if allow_open else ('MERGED', 'CLOSED')
     if (not isinstance(pr, dict) or type(pr.get('number')) is not int or pr['number'] != int(args.pr)
@@ -128,7 +140,7 @@ def read_candidate(ship, request, task_id, identity, *, terminal_status, task=No
 
 def is_managed_toonflow(task):
     scope = (task.get('payload') or {}).get('map_scope')
-    return task.get('task_type') == 'codex_dev' or (isinstance(scope, list) and TOONFLOW_SCOPE in scope)
+    return task.get('task_type') == 'codex_dev' or (isinstance(scope, list) and 'toonflow_managed_coding' in scope)
 
 
 def toonflow_checks(pr):
@@ -154,64 +166,6 @@ def toonflow_seal_matches(ship, task, identity):
     expected = {'task_id': task['id'], 'repo': identity['repo'], 'pr_url': identity['pr_url'],
                 'base': payload['base_sha'], 'head': identity['head_sha'], 'run_id': run_id, 'signature': signature}
     return isinstance(seal, dict) and all(seal.get(key) == value for key, value in expected.items())
-
-
-def is_registered_coding(task):
-    return (task.get('task_type') == 'codex_dev'
-            and (task.get('payload') or {}).get('registered_coding') is True)
-
-
-def is_uuid(value):
-    try:
-        return isinstance(value, str) and str(uuid.UUID(value)) == value
-    except (AttributeError, TypeError, ValueError):
-        return False
-
-
-def registered_seal_matches(ship, task, identity):
-    result = task.get('result') or {}
-    payload = task.get('payload') or {}
-    seal, proof = result.get('registered_coding_qa_verified'), result.get('independent_e2e')
-    signature = proof.get('signature') if isinstance(proof, dict) else None
-    run_id = payload.get('current_run_id')
-    if not ship.has_text(signature) or not is_uuid(run_id):
-        return False
-    expected = {'task_id': task['id'], 'repo': identity['repo'], 'pr_url': identity['pr_url'],
-                'base': payload.get('base_sha'), 'head': identity['head_sha'],
-                'run_id': run_id, 'signature': signature}
-    return isinstance(seal, dict) and all(seal.get(key) == value for key, value in expected.items())
-
-
-def registered_pr_ready(ship, task, identity, pr):
-    checks = pr.get('statusCheckRollup')
-    if (pr.get('baseRefOid') != (task.get('payload') or {}).get('base_sha')
-            or pr.get('reviewDecision') not in (None, '', 'APPROVED')
-            or not isinstance(checks, list)):
-        return False
-    from registered_check_policy import no_required_checks, only_qa_context
-    if only_qa_context(checks):
-        payload=task['payload']
-        if (not is_registered_coding(task) or not registered_seal_matches(ship,task,identity)
-                or payload.get('base_repo')!=identity['repo'] or payload.get('base_ref')!='refs/heads/'+pr['baseRefName']
-                or payload.get('branch')!=pr['headRefName']):
-            return False
-        try:
-            return no_required_checks(ship.command,identity['repo'],pr)
-        except ship.Unknown:
-            return False
-    for check in checks:
-        if not isinstance(check, dict):
-            return False
-        if check.get('__typename') == 'CheckRun':
-            if (check.get('status') != 'COMPLETED'
-                    or check.get('conclusion') not in ('SUCCESS', 'NEUTRAL', 'SKIPPED')):
-                return False
-        elif check.get('__typename') == 'StatusContext':
-            if check.get('state') != 'SUCCESS':
-                return False
-        else:
-            return False
-    return True
 
 
 def assert_toonflow_pr(ship, task, pr):
@@ -419,19 +373,19 @@ def retire_managed_branch(ship, task, snapshot, pr, directory, default_branch):
 
 def record_terminal(args, ship):
     task_id, directory = marker(args.worktree, args.dev_mode)
-    identity, state, merge_sha, pr = verify_pr(ship, args, directory)
     request = ship.brain_client(args.brain_url)
+    task=request(task_id)
+    identity, state, merge_sha, pr = verify_pr(ship,args,directory,registered=is_registered_coding(task))
     terminal_status = 'completed' if state == 'MERGED' else 'failed'
     task, result, candidate, selection = read_candidate(ship, request, task_id, identity,
-                                                       terminal_status=terminal_status)
+                                                       terminal_status=terminal_status,task=task)
     managed_toonflow = args.repo == ship.TOONFLOW_REPO and is_managed_toonflow(task)
     registered = is_registered_coding(task)
     if managed_toonflow:
         assert_toonflow_pr(ship, task, pr)
         if state == 'MERGED':
             assert_toonflow_merge(ship, task, identity, pr)
-    complete = False
-    pending = []
+    complete, pending = False, []
     if state == 'MERGED' and selection is not None:
         stored_stage = result.get(ship.STAGE_KEY)
         stage_evidence = ship.receipt_evidence(task_id, selection, candidate, stored_stage, staged=True)
@@ -489,19 +443,26 @@ def record_terminal(args, ship):
     return outcome
 
 
-def observe_empty(args,ship):
-    task_id,directory=marker(args.worktree,args.dev_mode)
-    request=ship.brain_client(args.brain_url)
-    task=request(task_id)
+def observe_registered(args, ship):
+    actions = args.observe_registered_actions
+    task_id, directory = marker(args.worktree, args.dev_mode)
+    request = ship.brain_client(args.brain_url)
+    task = request(task_id)
     if not is_registered_coding(task):
+        if actions:
+            raise Unknown('当前认领任务未取得登记仓交付授权')
         return 'LEGACY'
-    from registered_check_policy import only_qa_context
-    identity,state,_,pr=verify_pr(ship,args,directory,allow_open=True)
-    if (state!='OPEN' or task['status']!='in_progress' or identity['head_sha']!=args.expected_head
-            or not only_qa_context(pr.get('statusCheckRollup'))):
+    identity, state, _, pr = verify_pr(ship, args, directory, allow_open=True, registered=actions)
+    if task['status'] != 'in_progress' or identity['head_sha'] != args.expected_head:
+        raise Unknown('登记仓候选或任务状态已变化')
+    read_candidate(ship, request, task_id, identity, terminal_status=None, task=task)
+    if actions:
+        if state == 'OPEN' and pr.get('_registered_checks_restricted'):
+            pr['_registered_actions_verified'] = registered_pr_ready(ship, task, identity, pr)
+        return json.dumps(pr)
+    if state != 'OPEN' or not only_qa_context(pr.get('statusCheckRollup')):
         return 'WAIT'
-    read_candidate(ship,request,task_id,identity,terminal_status=None,task=task)
-    return 'READY' if registered_pr_ready(ship,task,identity,pr) else 'WAIT'
+    return 'READY' if registered_pr_ready(ship, task, identity, pr) else 'WAIT'
 
 
 def main():
@@ -510,15 +471,15 @@ def main():
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--brain-url', default='http://localhost:5221')
     parser.add_argument('--facts-file')
-    parser.add_argument('--observe-toonflow', action='store_true')
-    parser.add_argument('--observe-registered-empty', action='store_true')
+    for name in ('observe-toonflow', 'observe-registered-empty', 'observe-registered-actions'):
+        parser.add_argument('--' + name, action='store_true')
     parser.add_argument('--expected-head')
     args = parser.parse_args()
     ship, ship_skill = same_release(args.loaded_skill)
     try:
         ship.loaded_source(str(ship_skill))
-        if args.observe_registered_empty:
-            print(observe_empty(args,ship))
+        if args.observe_registered_actions or args.observe_registered_empty:
+            print(observe_registered(args, ship))
         else:
             print(observe_toonflow(args, ship) if args.observe_toonflow else record_terminal(args, ship))
     except ship.Unknown as error:
