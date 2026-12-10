@@ -1119,6 +1119,20 @@
           "status": "business-compatibility"
         },
         {
+          "path": ".claude/skills/foundation-hash-challenge-digest/SKILL.md",
+          "source": "foundation-hash-challenge-digest/SKILL.md",
+          "name": "foundation-hash-challenge-digest",
+          "execution_directory": ".claude/skills/foundation-hash-challenge-digest",
+          "status": "business-compatibility"
+        },
+        {
+          "path": ".claude/skills/foundation-hash-challenge/SKILL.md",
+          "source": "foundation-hash-challenge/SKILL.md",
+          "name": "foundation-hash-challenge",
+          "execution_directory": ".claude/skills/foundation-hash-challenge",
+          "status": "business-compatibility"
+        },
+        {
           "path": "packages/workflows/agents/autumnrice/SKILL.md",
           "source": "business-skills/cecelia/packages/workflows/agents/autumnrice/SKILL.md",
           "name": "autumnrice",
@@ -1419,6 +1433,18 @@
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
           "sha256": "075e1c3107a3a22b03db9746ea936a0d8c83e58110d6d8ff838547a9c2638a5f",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/foundation-hash-challenge-digest/SKILL.md",
+          "source": "foundation-hash-challenge-digest/SKILL.md",
+          "sha256": "15998aea2e7604047f23c77fc50b22fc2347952d2c37f556798240ae195c0b06",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/foundation-hash-challenge/SKILL.md",
+          "source": "foundation-hash-challenge/SKILL.md",
+          "sha256": "0e5508f014a7ce6cf9269a86acadfaec9f50e4b30c889ca5db9145f4cf0c1344",
           "mode": "100644"
         },
         {
