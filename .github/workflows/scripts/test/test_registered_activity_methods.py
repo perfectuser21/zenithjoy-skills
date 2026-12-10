@@ -36,10 +36,31 @@ class RegisteredActivityMethods(unittest.TestCase):
 
     def test_preflight_keeps_navigating_from_the_observed_search_page(self):
         method = self.method("102-preflight")
-        for token in ("只收起键盘", "页内唯一返回控件", "phone_tap", "一次点击",
+        for token in ("只收起键盘", "页内唯一返回控件", "input tap", "一次点击",
                       "新页面", "原绝对截止", "完整抖音号"):
             with self.subTest(token=token):
                 self.assertIn(token, method)
+
+    def test_native_preflight_uses_the_frozen_assignment_and_shared_lease(self):
+        method = self.method("102-preflight")
+        for token in ("workflow-run-input.json", "managed-device-assignment/v1", "source_sha256",
+                      "task_id", "run_id", "tenant_id", "company_id", "binding_key", "adb_serial",
+                      "/api/brain/device-locks/acquire", "lease_version", "expected_lease_version",
+                      "lock-status", "lock-acquire-new", "lock-release-exact", "registered-<run_id>",
+                      "uiautomator dump", "screencap -p", "input tap", "新页面",
+                      "evidence.run", "相对路径", "唯一清理责任人", "handoff.local_acquire",
+                      "handoff.central_acquire", "不能降级为只凭 owner 释放"):
+            with self.subTest(token=token):
+                self.assertIn(token, method)
+        for first, second in (("device-locks/acquire", "lock-acquire-new"),
+                              ("lock-acquire-new", "get-state"),
+                              ("uiautomator dump", "screencap -p"),
+                              ("screencap -p", "input tap")):
+            self.assertLess(method.index(first), method.index(second))
+        for retired in ("本 Activity 工具清单", "run_read_fact", "host_receipt_dir",
+                        "phone_preflight", "phone_tree", "phone_screenshot", "visual_observe"):
+            with self.subTest(retired=retired):
+                self.assertNotIn(retired, method)
 
     def test_visual_proofs_belong_to_their_original_screenshot(self):
         discovery = self.method("101-collect-videos")
@@ -122,7 +143,7 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn(key, self.method(suffix))
 
     def test_registered_handoff_uses_archivable_scope_role_paths(self):
-        for suffix in ("102-preflight", "102-cleanup", "104-preflight", "104-send-dm", "104-cleanup"):
+        for suffix in ("102-cleanup", "104-preflight", "104-send-dm", "104-cleanup"):
             with self.subTest(suffix=suffix):
                 method = self.method(suffix)
                 for key in ("evidence.run", "host_receipt_dir", "resource_identity_ref",
@@ -136,7 +157,7 @@ class RegisteredActivityMethods(unittest.TestCase):
             self.assertIn(token, method)
 
     def test_only_granted_activities_read_scoped_runtime_facts(self):
-        for suffix in ("102-preflight", "102-cleanup", "104-preflight", "104-cleanup"):
+        for suffix in ("102-cleanup", "104-preflight", "104-cleanup"):
             method = self.method(suffix)
             for token in ("run_read_fact", '["run.identity"]', "brain.task", "run.progress", "phone_lease",
                           "local_ownership", "central_ownership", "unavailable"):
@@ -165,7 +186,9 @@ class RegisteredActivityMethods(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 self.assertIn("outputs={}", self.method(suffix))
                 self.assertIn("evidence.run", self.method(suffix))
-        self.assertIn("host_tool_response_limit", self.method("102-preflight"))
+        preflight = self.method("102-preflight")
+        self.assertIn("blocked/tool_unavailable", preflight)
+        self.assertIn("未知、在途或尚未发生的动作不算完成证据", preflight)
 
     def test_workflows_resolve_independent_agent_methods(self):
         seen = {}
@@ -192,7 +215,8 @@ class RegisteredActivityMethods(unittest.TestCase):
                         self.assertIn("tree_first", method)
                         self.assertIn("vision_only", method)
                         self.assertRegex(method, r"`vision_only` 直接看每一步的当前原图|不调用控件树")
-                        self.assertLess(method.index("phone_tree"), method.index("phone_screenshot"))
+                        if binding["activity_ref"] != "douyin_video_processing.preflight":
+                            self.assertLess(method.index("phone_tree"), method.index("phone_screenshot"))
                     self.assertNotRegex(method, r"commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
                     name = binding["skill_name"]
                     self.assertEqual(seen.setdefault(name, binding), binding)

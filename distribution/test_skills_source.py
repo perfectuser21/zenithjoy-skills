@@ -642,14 +642,22 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         for number in (102, 104):
             body = (self.base / f"skills/douyin-leadgen-activity-{number}-preflight/SKILL.md").read_text()
             with self.subTest(number=number):
-                for text in ("宿主已正式分配并持久化的同一 Run", "主 Agent 按原单读回本轮 Brain Task" if number == 102 else "独立 Brain 只读核对", "不另创建运行账本", "同一 run_tag 读回不是重复创建", "保留实际 acquire receipt", "身份冲突则停止"):
+                if number == 102:
+                    expected = ("Worker 生成的 `workflow-run-input.json`", "主 Agent 按原单读回本轮 Brain Task",
+                                "不另建 Run", "已有同一轮 owner 则读回后沿用原回执", "身份冲突则停止")
+                else:
+                    expected = ("宿主已正式分配并持久化的同一 Run", "独立 Brain 只读核对",
+                                "不另创建运行账本", "同一 run_tag 读回不是重复创建",
+                                "保留实际 acquire receipt", "身份冲突则停止")
+                for text in expected:
                     self.assertIn(text, body)
 
     def test_shared_preflight_hands_over_report_source_roles(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for role in ("identity.frozen", "identity.company", "handoff.account", "handoff.local_acquire", "handoff.central_acquire"):
             self.assertIn(f"`{role}`", body)
-        self.assertIn("phone_preflight", body)
+        self.assertIn("managed-device-assignment/v1", body)
+        self.assertNotIn("phone_preflight", body)
         self.assertIn("主 Agent 按原单读回本轮 Brain Task", body)
 
     def test_cleanup_output_is_activity_stage_not_future_workflow_terminal(self):
@@ -669,15 +677,15 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_shared_preflight_hands_off_original_tool_and_lock_readback_evidence(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for required in (
-            "本地与中央取得回执", "中央租约版本和独立状态读回", "不把手机网关原路径拼为本地附件",
+            "中央租约取得与状态读回", "本地锁取得与状态读回", "运行目录内相对路径",
         ):
             self.assertIn(required, body)
 
     def test_shared_preflight_acquires_both_leases_before_native_phone_access(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for required in (
-            "先中央租约、后本地锁、再受管原生检查", "本轮 owner", "冻结 serial",
-            "他人持有", "同一轮有效锁时沿用",
+            "中央租约确认后", "双锁确认后", "device_binding.adb_serial",
+            "他人持有", "已持锁只沿用本轮可证明的版本",
         ):
             self.assertIn(required, body)
 
@@ -806,16 +814,16 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_shared_preflight_visual_fallback_preserves_native_account_proof(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for required in (
-            "默认 `tree_first`", "每次页面变化后先调用 `phone_tree`", "`vision_only` 直接看每一步的当前原图",
-            "本人主页标识", "看清标签及完整值", "账号不符时停止",
+            "business.observation_mode=tree_first", "uiautomator dump", "screencap -p", "不调用控件树",
+            "本人主页标识", "完整抖音号和昵称", "登录挑战、身份不符",
         ):
             self.assertIn(required, body)
 
     def test_shared_preflight_resolves_detail_start_without_restarting_or_switching_devices(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for required in (
-            "详情页起始", "按现场已授权的返回", "已有在途请求、录制归属不明",
-            "登录挑战或账号不符时停止", "双层锁", "不在每个 ADB 动作前重复执行本预检",
+            "详情页起始", "现场确认的返回", "在途或尚未发生的动作不算完成证据",
+            "登录挑战、身份不符", "双锁", "不在每个 ADB 动作前重复执行本预检",
         ):
             self.assertIn(required, body)
 
@@ -827,7 +835,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         send_method = (self.base / "skills/douyin-leadgen-activity-104-send-dm/SKILL.md").read_text()
         self.assertIn("页面导航由 Agent 根据刚取得的控件树或截图选择", send_method)
         self.assertNotIn("现场观察、页面导航和正文核对", send_method)
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.24', 'douyin-leadgen-activity-102-cleanup': '0.11.16', 'douyin-leadgen-activity-102-collection': '0.10.23', 'douyin-leadgen-activity-102-dedup': '0.8.26', 'douyin-leadgen-activity-102-preflight': '0.12.11', 'douyin-leadgen-activity-102-qualification': '0.9.20', 'douyin-leadgen-activity-103-mark-leads': '0.19.8', 'douyin-leadgen-activity-103-scoring': '0.19.8', 'douyin-leadgen-activity-104-cleanup': '0.7.10', 'douyin-leadgen-activity-104-preflight': '1.4.13', 'douyin-leadgen-activity-104-send-dm': '1.6.1', 'douyin-leadgen-activity-104-write-back': '1.2.5', 'douyin-leadgen-101': '0.12.48', 'wf-douyin_video_discovery': '0.12.41', 'douyin-leadgen-102': '0.13.64', 'wf-douyin_video_processing': '0.12.59', 'douyin-leadgen-103': '0.22.11', 'wf-douyin_comment_scoring': '0.20.9', 'douyin-leadgen-104': '0.9.25', 'wf-douyin_lead_outreach': '0.9.19'}
+        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.24', 'douyin-leadgen-activity-102-cleanup': '0.11.16', 'douyin-leadgen-activity-102-collection': '0.10.23', 'douyin-leadgen-activity-102-dedup': '0.8.26', 'douyin-leadgen-activity-102-preflight': '0.12.12', 'douyin-leadgen-activity-102-qualification': '0.9.20', 'douyin-leadgen-activity-103-mark-leads': '0.19.8', 'douyin-leadgen-activity-103-scoring': '0.19.8', 'douyin-leadgen-activity-104-cleanup': '0.7.10', 'douyin-leadgen-activity-104-preflight': '1.4.13', 'douyin-leadgen-activity-104-send-dm': '1.6.1', 'douyin-leadgen-activity-104-write-back': '1.2.5', 'douyin-leadgen-101': '0.12.49', 'wf-douyin_video_discovery': '0.12.41', 'douyin-leadgen-102': '0.13.65', 'wf-douyin_video_processing': '0.12.59', 'douyin-leadgen-103': '0.22.11', 'wf-douyin_comment_scoring': '0.20.9', 'douyin-leadgen-104': '0.9.25', 'wf-douyin_lead_outreach': '0.9.19'}
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")
