@@ -6,8 +6,9 @@ import tempfile
 import unittest
 
 READER = Path(__file__).resolve().parents[1] / "scripts/read-poteto-play.sh"
+REVISION = "2f87c854fe3e2fcda44ca86b46ede35aad3c46b7"
 ROOT = ("https://raw.githubusercontent.com/cursor/plugins/"
-        "2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills")
+        f"{REVISION}/pstack/skills")
 
 
 class PotetoSourceTest(unittest.TestCase):
@@ -17,7 +18,8 @@ class PotetoSourceTest(unittest.TestCase):
             curl.write_text('#!/bin/bash\nprintf "%s\\n" "${@: -1}"\n')
             curl.chmod(0o700)
             return subprocess.run(["bash", str(READER), *args], capture_output=True, text=True,
-                                  env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
+                                  env={**os.environ, "HOME": directory,
+                                       "PATH": directory + os.pathsep + os.environ["PATH"]})
 
     def test_all_inputs_use_the_same_immutable_revision(self):
         routes = {
@@ -40,6 +42,35 @@ class PotetoSourceTest(unittest.TestCase):
                 result = self.read(*args)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), ROOT + path)
+
+    def test_offline_reader_uses_exact_blob_instead_of_worktree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            cache = home / ".local/share/pstack-upstream-20261108"
+            cache.mkdir(parents=True)
+            (cache / ".git").mkdir()
+            # Model the signed-off local object without keeping an upstream Git pack in this repo.
+            target = f"{REVISION}:pstack/skills/poteto-mode/playbooks/bug-fix.md"
+            git = home / "git"
+            git.write_text(
+                '#!/bin/sh\n'
+                '[ "$GIT_NO_LAZY_FETCH" = 1 ] && [ "$GIT_ALLOW_PROTOCOL" = file ] && '
+                '[ "$GIT_NO_REPLACE_OBJECTS" = 1 ] || exit 1\n'
+                f'[ "$1" = -C ] && [ "$2" = "{cache}" ] && '
+                f'[ "$3" = cat-file ] && [ "$5" = "{target}" ] || exit 1\n'
+                'case "$4" in -t) echo blob;; blob) printf "fixed bytes\\n\\n";; *) exit 1;; esac\n'
+            )
+            git.chmod(0o700)
+            curl = home / "curl"
+            curl.write_text("#!/bin/sh\nexit 6\n")
+            curl.chmod(0o700)
+            env = {**os.environ, "HOME": directory, "PATH": directory + os.pathsep + os.environ["PATH"]}
+            result = subprocess.run(["bash", str(READER), "bug-fix"], env=env, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, b"fixed bytes\n\n")
+            missing = subprocess.run(["bash", str(READER), "nonexistent"], env=env, capture_output=True)
+            self.assertEqual(missing.returncode, 3)
+            self.assertEqual(missing.stdout, b"")
 
     def test_paths_and_unused_arguments_are_rejected_before_fetch(self):
         invalid = [
