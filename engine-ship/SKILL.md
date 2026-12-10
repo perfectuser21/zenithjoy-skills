@@ -1,10 +1,11 @@
 ---
 name: engine-ship
-version: 17.4.2
-updated: 2026-12-10
+version: 17.4.3
+updated: 2026-12-11
 description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
 trigger: 按中央 /dev 的 P-Stack 流程创建 PR 后进入
 changelog:
+  - "17.4.3: 同一候选重复交付时复用原冻结时间，并重新核对验收证据与通知结果。"
   - "17.4.2: 原有头会话把精确租约回执接给 Babysit。"
   - "17.4.1: 对齐指定候选看护和原任务受保护交付。"
   - "17.4.0: Toonflow 原任务阶段或完整凭证读回后通知可信工作流重新验核。"
@@ -71,7 +72,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.4.2']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.4.3']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -97,6 +98,8 @@ python3 "$SHIP_HELPER" \
 
 helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态和进行中的原 Task 身份，
 已认领 Task 的 actor 必须等于其当前执行者归属。
+同一任务和 PR 重试时，完整提交、负责人、事实、证据和验收绑定均一致才复用原冻结时间。
+重试仍核实当前 GitHub 与 Brain 状态，按既有流程补发待确认的候选通知。
 写入 `result.ship_candidate` 和已验证的 Poteto 凭证，随后 GET 精确读回。不会发送 Task status、generator_done、
 终态 verdict 或 merged=true；因此不会把 PR 尚未合并写成 completed/PASS。
 

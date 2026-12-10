@@ -4,8 +4,7 @@ import argparse
 import datetime
 import hashlib
 import json
-import os
-import tempfile
+import runpy
 from pathlib import Path
 import re
 import subprocess
@@ -16,7 +15,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.4.2'
+SKILL_VERSION = '17.4.3'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 CANDIDATE_DISPATCH = {
     'perfectuser21/zenithjoy-workspace': ('Workspace', 'poteto-workspace-candidate-ready-v1'),
@@ -357,7 +356,7 @@ def wake_product_candidate(candidate, product, event_type):
         raise CandidateWakeUnknown(product)
 
 
-def main():
+def main(retry):
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('loaded-skill', 'task-id', 'repo', 'pr', 'head', 'actor', 'facts-file', 'dev-mode'):
         parser.add_argument('--' + field, required=True)
@@ -425,17 +424,22 @@ def main():
         if (known is None and isinstance(old_stage, dict) and old_stage.get('head_sha') == args.head
                 and old_stage.get('pr_url') == url):
             raise Unknown('已有阶段凭证与同HEAD候选不符')
+        full = receipt_evidence(args.task_id, selection, candidate, previous.get(FULL_KEY))
+        supplied = {item['criterion']: item for item in additions}
+        if any(item['criterion'] in supplied and supplied[item['criterion']] != item
+               for item in (known or []) + (full or [])):
+            raise Unknown('同一候选的已验收判据与本次绑定冲突')
         evidence = merge_bindings(criteria, known or [], additions)
         stage = verification_receipt(args.task_id, selection, candidate, evidence)
         # A complete receipt can accompany the existing stage without rewriting
         # its pending items. Partial updates may add bindings to the same stage.
         result_patch[STAGE_KEY] = old_stage if known is not None and not stage['pending_criteria'] else stage
-        if not stage['pending_criteria'] and receipt_evidence(
-                args.task_id, selection, candidate, previous.get(FULL_KEY)) is None:
+        if not stage['pending_criteria'] and full is None:
             result_patch[FULL_KEY] = coding_verification(stage)
     elif 'dod_evidence' in report:
         raise Unknown('验收证据缺少原任务的 Poteto PLAY')
-    request(args.task_id, {'result': result_patch})
+    if not retry['reuse_candidate'](previous, result_patch):
+        request(args.task_id, {'result': result_patch})
     after = request(args.task_id)
     task_context(after, args.task_id, args.repo, args.actor)
     if (after.get('status') != 'in_progress'
@@ -461,27 +465,18 @@ def main():
             )
             if refresh.returncode:
                 raise Unknown('Poteto 合并核验触发未得到 GitHub 确认')
-    if mode.read_bytes() != mode_bytes:
-        raise Unknown('dev-mode并发改变，未标候选done')
-    updated = re.sub(r'^step_4_ship:\s*pending[ \t]*$', 'step_4_ship: done', mode_text, flags=re.M)
-    if updated != mode_text:
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=mode.parent,
-                    prefix='.ship-candidate-', delete=False) as stream:
-                temporary = Path(stream.name)
-                stream.write(updated)
-            os.chmod(temporary, mode.stat().st_mode & 0o777)
-            os.replace(temporary, mode)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
+    retry['complete_marker'](mode, mode_bytes, mode_text)
     print('CANDIDATE_RECORDED: Task事实与证据已读回；尚未合并，继续watchdog')
 
 
 if __name__ == '__main__':
     try:
-        main()
+        helper = Path(__file__).resolve(strict=True).with_name('candidate_retry.py')
+        if helper.resolve(strict=True) != helper:
+            raise Unknown('候选依赖须来自同一物理发行')
+        retry = runpy.run_path(str(helper))
+        with retry['worktree_lock']():
+            main(retry)
     except CandidateWakeUnknown as error:
         print(f'SHIP_UNKNOWN: {error} 候选通知未确认。已保留候选回执，可按同一 PR 和 HEAD 重新交付。', file=sys.stderr)
         sys.exit(12)
