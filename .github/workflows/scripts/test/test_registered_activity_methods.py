@@ -215,6 +215,39 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertIn("blocked/tool_unavailable", preflight)
         self.assertIn("未知、在途或尚未发生的动作不算完成证据", preflight)
 
+    def test_native_102_reads_immutable_inputs_without_parent_rollout(self):
+        index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
+        native = index.split("## 通用底座 1.0", 1)[1].split("\n## ", 1)[0]
+        for token in ("fork_turns=none", "Skill 绝对路径", "workflow-run-input.json",
+                      "前序真实交件", "run.deadline_ms", "run.cleanup_deadline_ms",
+                      "device_binding.adb_port", "device_binding.adb_serial"):
+            self.assertIn(token, native)
+        self.assertNotIn("open_adb", native)
+
+    def test_native_102_uses_own_scope_and_independent_business_readback(self):
+        expected = {
+            "102-dedup": ("inspect_videos", "claim_videos", "excluded_douyin_ids",
+                          "认领结果未知时只读原行"),
+            "102-qualification": ("qualification_readback", "qualification_prepare",
+                                  "qualification_submit", "original_sha256", "policy_quote"),
+            "102-collection": ("collect_partial", "certify_collected_comment_readback",
+                               "分享名片", "返回同一评论", "comment_ids"),
+        }
+        for method, tokens in expected.items():
+            source = self.method(method)
+            native = source.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
+            for token in tokens:
+                with self.subTest(method=method, token=token):
+                    self.assertIn(token, native)
+            if method == "102-collection":
+                self.assertIn("已授权且支持原生粘贴", native)
+                self.assertIn("旧注册运行沿 `open_adb` 原回执", native)
+            else:
+                self.assertNotIn("open_adb", native)
+        cleanup = self.method("102-cleanup")
+        for token in ("release_video", "video_readback", "lock-release-exact", "expected_lease_version"):
+            self.assertIn(token, cleanup)
+
     def test_workflows_resolve_independent_agent_methods(self):
         seen = {}
         count = 0
