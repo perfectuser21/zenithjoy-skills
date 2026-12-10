@@ -169,7 +169,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
             pr = {'number': 7, 'url': url, 'state': 'MERGED', 'headRefOid': head, 'mergeCommit': {'oid': merge},
                   'headRefName': BRANCH, 'baseRefName': default, 'baseRefOid': base,
                   'isCrossRepository': mode == 'cross-repo', 'isDraft': False, 'autoMergeRequest': None,
-                  'reviewDecision': None if product == 'registered' else 'APPROVED',
+                  'reviewDecision': '' if product == 'registered' else 'APPROVED',
                   'statusCheckRollup': checks}
             if mode == 'registered-unapproved':
                 pr['reviewDecision'] = 'REVIEW_REQUIRED'
