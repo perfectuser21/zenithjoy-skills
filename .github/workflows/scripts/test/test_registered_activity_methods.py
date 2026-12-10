@@ -231,6 +231,31 @@ class RegisteredActivityMethods(unittest.TestCase):
                     for required in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>", "uiautomator dump", "screencap -p"):
                         self.assertIn(required, native)
 
+    def test_discovery_native_owns_the_observation_and_requires_readback(self):
+        method = self.method("101-collect-videos")
+        native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
+        for token in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>",
+                      "uiautomator dump", "screencap -p", "已授权且支持原生粘贴",
+                      "原子保存接口", "持久库独立读回同一 VID"):
+            self.assertIn(token, native)
+        for token in ("open_adb", "invoke", "observation_receipt"):
+            self.assertNotIn(token, native)
+
+    def test_outreach_native_keeps_the_original_order_and_once_only_authority(self):
+        for suffix in ("104-preflight", "104-send-dm", "104-write-back", "104-cleanup"):
+            source = self.method(suffix)
+            native = source.split("## 原生执行", 1)[1].split("## 已注册旧版", 1)[0]
+            with self.subTest(method=suffix):
+                for obsolete in ("open_adb", "invoke", "host_checker", "dm_commit_once"):
+                    self.assertNotIn(obsolete, native)
+                if suffix != "104-write-back":
+                    for token in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>"):
+                        self.assertIn(token, native)
+                if suffix == "104-send-dm":
+                    for token in ("`sender`、`baseline`、`draft`、`recipient`、`returned`",
+                                  "零认领、零准备、零发送", "ADB 不点击发送", "原订单", "原 action"):
+                        self.assertIn(token, native)
+
     def test_native_102_reads_immutable_inputs_without_parent_rollout(self):
         index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
         native = index.split("## 通用底座 1.0", 1)[1].split("\n## ", 1)[0]

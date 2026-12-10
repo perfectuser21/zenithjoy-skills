@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.8
+  version: 0.19.9
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.5
@@ -38,6 +38,8 @@ metadata:
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
+正式原生运行使用当前 Task/run 冻结的业务事实与业务服务，保存其原始响应和相对路径。遇到旧版才使用下述注册接口名及宿主回执目录；缺少正式原生业务接口或独立读回时，交现有证据与精确缺口。
+
 ## 输入与交付
 
 输入真实Task/run、公司/租户/line、当前冻结政策、处理数量/截止、已提交评论与关联视频原文、稳定身份、资格/采样来源证明和当前授权评分/提交/读回工具。`source_run`、评论ID清单或sources映射只有调用方明确给出才限批；不从前一个102、环境残留或本地文件名自动继承。
@@ -49,6 +51,8 @@ metadata:
 评分前读取合同要求的视频标题和转写原文，保留各自来源；工具缺失已承诺的转写输入时如实报告缺口，不以标题冒充转写，也不因工具遗漏删除合同要求。
 
 ## 操作
+
+从本单的业务服务取得同租户原评论、原视频和转写、原身份凭证及冻结公司政策。子 Agent 按原文逐条给出一次评分，使用业务服务现有原子接口提交并单独读回持久行、公司、政策和提交归属。按下列准入、分级和幂等条件判断；以下具体接口名和 JSON 仅适用于旧注册执行。
 
 1. 从冻结公司快照核政策与处理量；默认只消费公司合法待评分且其视频“评论已采”的队列。调用方提供 committed_partial_ids 时只读 1～50 条、source_run=null 及精确 ID→原 102 批次映射。用已提交的原生用户身份、同 VID 和正文原件、102 账号及双方政策匹配核准入。仅正式采样分支核 102 原 run、同源码、逐 VID 资格与采集通过及配额回执。维护任务明示时才读[历史接纳范围](references/maintenance-scopes.md)。
 2. 通过 record_read 取得已确认的评论行和同一视频的标题、原转写；公司政策跟随本次 company_snapshot 的原回执。每条评分只由本 Activity Agent 做一次，按该公司冻结规则使用原文；不相关和技术失败分别处理。保留真实 grade、audience_id、matched_rule、comment_signal、video_signal、exclusion_rule 与 reason；引用须能回到原文。材料不足记 blocked。
@@ -73,7 +77,7 @@ metadata:
 
 评分以已核实的同公司原评论为对象。主 Agent 从评论行的 `relevance`、`intent_grade` 及 `judgment_config` 中的 `run_id`、`score_sha256`、`model_audit` 核实际评分来源。逐项核所属 run，不把已有历史评分算成本轮新增。历史分已存在时按原合同只读恢复/排除，不再调用评分写入。comments 表没有 promoted 列；评分 Activity 不建立 Lead，也不把评分结果当成晋级或配送证明。
 
-`evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。引用终态宿主回执时，以 `host_receipt_dir`、斜杠、实际动作名和 `.json` 拼出路径，实际结果从原文件的 `/response/output/result` 读取。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
+`evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。仅引用已经注册旧版的终态宿主回执时，以 `host_receipt_dir`、斜杠、实际动作名和 `.json` 拼出路径，实际结果从原文件的 `/response/output/result` 读取。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
 
 ## 宿主恢复能力声明
 

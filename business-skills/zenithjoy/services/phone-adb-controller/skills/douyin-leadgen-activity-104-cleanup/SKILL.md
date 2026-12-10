@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.7.10
+  version: 0.7.11
   activity_ref: douyin_lead_outreach.cleanup
   activity_version: 3.5.5
   validation: awaiting-real-run
@@ -24,17 +24,37 @@ metadata:
 
 恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
-## 执行上下文与工具边界
+## 原生执行
+
+本轮主 Agent 明确交接原生模式时，读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。只有明确冻结为已注册旧版的任务才读后文旧版分支。
+
+先读本轮原订单、动作账本和预检交件。核本轮是否拥有原订单认领、本地共享锁和中央租约，分别使用本机 `lock-status` 与 Brain `GET /api/brain/device-locks` 读回。只有独立确认尚未开工且没有本轮在途动作、锁或业务租约时，才交无本人资源证据。缺回执或某把锁当前空闲不能单独证明本轮无动作。有人接管、归属不明或相关动作仍在途时保留原证据和对应保护。
+
+通过实际授权的订单服务读回同一原订单和同一 action。只释放本轮真实持有、尚未 prepared 且原状态机允许安全回队列的订单认领，释放后独立读回。`prepared`、`sent`、`unknown` 的保护和证据均保留，无权威终态不补发、不重领。订单状态未决与手机是否已停稳分别核对。
+
+使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。默认 `tree_first`，先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `shell -T screencap -p` 查看当前原图。冻结输入明确选 `vision_only` 时，每一步直接看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
+
+只有本人双锁已确认且有关动作已停稳时才操作曾使用的手机。若本轮实际改变输入法，按原会话记录和当前系统实际状态恢复一次并独立读回。无相关记录或原状态未知时保留缺口，不强清。按当前画面归位到合同规定的安全位置，读回实际前台；未操作手机的本轮不做归位动作。仅发送结果未知但设备已独立核实停稳时，可以归还本人设备锁，继续保留原订单保护。
+
+确认符合释放条件时，按原顺序用本机同一锁入口对原 `profile` 执行 `lock-release-exact`，只传原 `registered-<run_id>` owner，保存终态并再次读回。本机结果未知时先查原结果，保留中央租约。确认本机已释放或独立证明本轮从未取得本地锁且无设备动作后，沿正式 Brain 释放入口提交原物理 `device_name`、原任务 owner 与 `expected_lease_version`，独立读回。版本或 owner 有冲突就保留证据，不仅凭 owner 释放，不接管新锁。
+
+按冻结合同交实际 `outputs.Device` 与本次收尾的 `outputs.Run`；没有可交对象或本人资源时可交 `outputs={}`，仍须交当轮证据。按实际合同角色引用原订单、设备和本人租约的原件相对路径，业务结果与收尾状态分开报告。
+
+## 已注册旧版
+
+以下内容只适用于明确冻结为已注册旧版的原任务，调用该任务已经冻结的能力。
+
+### 执行上下文与工具边界
 
 读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。受管工具入口按本 Activity 工具清单调用，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。受管工具入口不直接使用 ADB；两种入口均禁止旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
 
-## 通用底座 1.0 直连设备
+### 已注册旧版设备入口
 
 正式派单时使用主 Agent 交来的本次任务身份、设备分配和租约。通过当前环境的通用设备能力读回本单归属，沿用本单已分配的连接。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。 按本 Activity 方法完成清理后使用 `lease_release`；动作未确认时保留锁及原回执。
 
 只归位本轮设备并释放本轮实际持有的租约。已发送或状态未知时先保护原订单回执，不重发、不重新认领。
 
-## 现场执行
+### 现场执行
 
 在调用设备释放前，用 `phone_input_ime []` 查同一任务的输入会话账本，这一步不操作设备。收到 `restore_required` 或 `restore_attempted` 时，先用 `phone_input_ime [input_session]` 独立读回当前输入法。若已确认 `restored`，保留这次读回即可。需要恢复且原会话从未尝试恢复时，才调用一次 `phone_input_restore [input_session]`，之后再独立读回。恢复已尝试且无法核清时保留原回执。交同一任务和输入会话的初始输入法及独立匹配的归还读回原件。设备拒绝恢复、输入动作仍在途或读回无法确认时，保留设备锁和未决回执。收尾不重新输入。
 
@@ -42,7 +62,7 @@ metadata:
 
 记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
 
-## 输入与交付
+### 输入与交付
 
 本 Activity 只交本轮收尾阶段状态，以及本run动作、锁和业务租约的可核验证据；`Run.status` 在此表示收尾阶段的交付状态，不是整条 Workflow 已结束。Workflow 真正终态只能在收尾通过后由宿主生成，不要求先读到尚未生成的 Workflow 终态才允许通过本 Activity。已无本轮动作时须引用可核验账本和锁/租约原件，不能只凭自述；原生在途或资源归属未知时，保留对应本人资源，不强清、不重放；发送结果未知时，保留原发送依据及必要的订单保护，不补发。已独立证明原生停稳且归属明确的设备锁仍按原合同安全归还，不因仅发送结果未知而保留全部设备资源。
 
@@ -55,7 +75,7 @@ metadata:
 
 公司、task/run、截止、源码及执行权从本次已授权任务上下文读取；正式宿主同时核对原冻结绑定。缺字段保持缺失并报告，不从示例或其他租户补。
 
-## 操作
+### 操作
 
 1. 根据本轮动作账本和原单读回区分未认领、claimed、prepared、sent 和 unknown。仅释放本轮已确认归属、尚未 prepared、状态机允许安全回队列的认领。保留 prepared/sent/unknown 的原订单保护。
 2. 核本人在途操作已停止，再通过本活动授权能力归位并释放本人设备锁，读回实际 owner 和释放状态。若仅发送结果未知但手机已确认停稳，按原合同归还设备，继续保护订单。未开工须有无本人资源的独立原件；不能凭缺回执猜空。
@@ -63,13 +83,13 @@ metadata:
 
 仅用 order_release 释放状态机允许释放的本人原认领；手机已确认停稳时按当前合同用 phone_release 精确归还。缺少工具保持原保护和读回事实。
 
-## 成功条件
+### 成功条件
 
 未开工且已独立证明无本run动作、在途请求、锁或租约时，以该无资源证明交付收尾结果，不要求产生手机归位或释放回执；其余分支按实际本人资源核验如下条件。
 
 只清理本任务现场，未prepared的本人claim按原状态机释放，prepared/已发/unknown保护保留；设备和租约归位读回，业务未决独立列出。
 
-## 副作用
+### 副作用
 
 可能关闭本次应用、回安全桌面、释放本人安全可释放的claim/设备锁/中央租约；不解除未决发送保护，不碰其他owner。
 
@@ -77,7 +97,7 @@ metadata:
 
 先用 `run.identity` 与 `brain.task` 核对原任务和收尾截止。用 `run.progress` 读当前尝试与既有观察，再读 `phone_lease` 的 local_ownership、central_ownership；own/free/foreign/unknown 是各自观察的状态。free 只证明该次读回时这把锁空闲，不能单凭它推断本轮没有在途动作。foreign/unknown 不释放，只有归属和操作结局均可证实才按合同收尾。
 
-## 结果与验收
+### 结果与验收
 
 正常收尾同时交 `outputs.Device` 和 `outputs.Run`。若没有可交付这两个对象的业务结果，合同允许 `outputs={}`，仍须保留当轮可读证据。引用原单状态和受保护动作的读回、设备前台和本人租约等独立原件。确实未开工且无在途和本人资源须分别有据；一条订单回执或一条前台回执不能证明全部清理完毕。保持 prepared、已发、未知动作的原保护。
 

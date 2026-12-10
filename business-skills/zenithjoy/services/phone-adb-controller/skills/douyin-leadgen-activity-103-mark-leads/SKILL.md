@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.8
+  version: 0.19.9
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
   activity_version: 3.10.5
@@ -38,6 +38,8 @@ metadata:
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
+正式原生运行使用当前 Task/run 冻结的业务事实与业务服务，保存其原始响应和相对路径。遇到旧版才使用下述注册接口名及宿主回执目录；缺少正式原生业务接口或独立读回时，交现有证据与精确缺口。
+
 ## 输入与交付
 
 输入本公司已评分、待分拣的精确评论与原来源、原评分run/冻结政策/评分结果与原文依据、原生身份与视频资格证明、授权线索/outbox/桥接工具、处理量和截止。后端接口可独立消费已有评分，不要求必须由同一个103 run刚刚评分；当前native Workflow宿主仍只授予本轮scoring→mark交接ID，不能据此自行扩大到历史全队列。实际范围取本次合法工具与授权，每行原评分身份须可回验。
@@ -45,6 +47,8 @@ metadata:
 输出comment→lead关联、created/repeats、等级和证据，`RecipientQualification`的passed/excluded/unknown、公司版本/原生主页摘要/理由，以及outbox动作身份、payload/fields摘要、真实feishu_record_id和confirmed/held/unknown。PG创建不等于外部配送确认。
 
 ## 操作
+
+从本单的业务服务取得有原评分证明和稳定身份的原评论，子 Agent 依据原评分和冻结政策判断资格。合法写入通过现有线索及配送事务，分别读回真实 Lead、持久 outbox 或外部单，不把内部入库当配送确认。按下列资格与交接条件判断；以下具体接口名和 JSON 仅适用于旧注册执行。
 
 1. 只读同公司已完成唯一评分、原文证据齐全且状态可分拣的原评论。原状态已排除的行即便有历史 A 分也不入线索。保持同一轮评分输入的普通队列、正式采样或精确 committed_partial_ids 作用域和 ID→批次映射；维护任务才可用[历史接纳范围](references/maintenance-scopes.md)。
 2. 对照原视频、原评论、稳定原生抖音号、主页/返回评论证据、原评分所属公司政策及资格依据，取得 passed/excluded/unknown。按冻结公司政策复用评分决定保留或排除，不由新模型再评、升降等级或猜身份。unknown 不向下游放行。
@@ -70,7 +74,7 @@ metadata:
 
 先核同一评论原评分的 `judgment_config.run_id`、`score_sha256`、`model_audit` 与原 `relevance`、`intent_grade`。晋级须从匹配原 comment_id 的 outbox 行读出 `lead_id`，对照同 ID 的 Lead，并核该原评论 `process_status`。未提交、排除、有关联、已晋级及已配送须各按实际回执区分。comments 没有 promoted 列，Lead 没有 intent_grade 列。等级从关联的原评论及原审批/订单证据核，Lead 以真实 ID、状态、send_status、script_version 与实际时间核。沿用原评分，仅对可核的持久结果交接。
 
-`evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。引用终态宿主回执时，以 `host_receipt_dir`、斜杠、实际动作名和 `.json` 拼出路径，实际结果从原文件的 `/response/output/result` 读取。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
+`evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。仅引用已经注册旧版的终态宿主回执时，以 `host_receipt_dir`、斜杠、实际动作名和 `.json` 拼出路径，实际结果从原文件的 `/response/output/result` 读取。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
 
 ## 宿主恢复能力声明
 
