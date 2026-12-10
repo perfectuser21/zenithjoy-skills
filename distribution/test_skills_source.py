@@ -745,6 +745,14 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
+    def test_native_recorder_is_agent_controlled(self):
+        body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
+        native = body.split("使用本轮业务服务时，", 1)[1].split("## 现场执行", 1)[0]
+        for token in ("native-scrcpy/v1", "capture.command", "capture.args", "capture.env", "SIGINT", "observations.before", "observations.after"):
+            self.assertIn(token, native)
+        for command in ("record-start", "record-stop", "record-extract-audio", "current-video-link", "douyin-phone-adb"):
+            self.assertNotIn(command, native)
+
     def test_102_agent_qualification_commits_verified_original_evidence(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
         for required in (
