@@ -5,7 +5,7 @@ metadata:
   primary_execution: agent-v1
   version: 1.6.2
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.2.0
+  activity_version: 6.2.1
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出一次可核验的批准私信发送结果
 
-仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.2.0`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.2.1`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -28,7 +28,7 @@ metadata:
 
 原生任务以操作段的原生执行方法为准。下文具体注册工具和回执格式只适用于已冻结旧版。
 
-主 Agent 交接本单身份、Workflow 的公共工具连接和原订单。通过 `open_adb` 取得本单的 socket 与 serial，页面导航由 Agent 根据刚取得的控件树或截图选择。用 `ADB_SERVER_SOCKET` 和 `adb -s` 读原生控件树、点选或返回。读取树用 `shell -T uiautomator dump /sdcard/window.xml` 和 `shell -T cat /sdcard/window.xml`。遇到缺字段、树为空或控件不唯一，用 `shell -T screencap -p` 读取当前原图。保留每次实际用到的观察回执，下一页重新观察。
+已注册旧版由主 Agent 交接本单身份、Workflow 的公共工具连接和原订单。通过 `open_adb` 取得本单的 socket 与 serial，页面导航由 Agent 根据刚取得的控件树或截图选择。用 `ADB_SERVER_SOCKET` 和 `adb -s` 读原生控件树、点选或返回。读取树用 `shell -T uiautomator dump /sdcard/window.xml` 和 `shell -T cat /sdcard/window.xml`。遇到缺字段、树为空或控件不唯一，用 `shell -T screencap -p` 读取当前原图。保留每次实际用到的观察回执，下一页重新观察。
 
 ## 现场执行
 
@@ -53,7 +53,11 @@ metadata:
 
 **原生执行**
 
-开始现场观察前，通过本轮 `POST /business` 依次调用 `claim_outreach_order {}` 与 `prepare_outreach_order {}`，核原单、目标及批准正文摘要。现场确认相应画面后，每次调用一次 `observe_outreach_evidence {role}` 按 `sender,baseline,draft,recipient,returned` 顺序取实际 `{role,reference}`。从最后一次现场观察取唯一发送按钮的 `send_bounds`（`"[x1,y1][x2,y2]"`），只提交一次 `submit_outreach_action {evidence:{sender,baseline,draft,recipient,returned},send_bounds}`，其中五个值是刚取得的引用。结果不明时只读 `inspect_outreach_order {}`，保留原动作保护。
+开始现场观察前，用本轮 `POST /business` 依次调用 `claim_outreach_order {}` 与 `prepare_outreach_order {}`，核原单、目标及批准正文摘要。需要留存一份可验证的现场原件时，由 Agent 在当前界面选择调用公共 `capture_adb_original {format:"xml"}` 或 `capture_adb_original {format:"png"}`。每次仅执行一次本机冻结设备的原始 ADB 读取并返回 `{reference,format,sha256,path,captured_at_ms}`。用返回的 `path` 查看这同一份原件，Agent 据此选择下一次观察或手机动作。
+
+按 `sender,baseline,draft,recipient,returned` 顺序取证。对照现场原件后调用 `observe_outreach_evidence {role,original}`，其中 `original` 是刚读取的该角色 XML 的 reference；`returned` 还要提供同一页面一份 PNG 的 `screenshot` reference。业务服务仅校验已采原件并返回 `{role,reference}`，手机当前导航和下一步始终由 Agent 决定。控件树缺信息时可以看当前截图再继续找入口，未取得可验证的五项原件则保持原单，不提交发送。
+
+从最后一次现场观察取唯一发送按钮的 `send_bounds`（`"[x1,y1][x2,y2]"`），只提交一次 `submit_outreach_action {evidence:{sender,baseline,draft,recipient,returned},send_bounds}`，其中五个值是刚取得的角色引用。结果不明时只读 `inspect_outreach_order {}`，保留原动作保护。
 
 本轮主 Agent 明确交接原生模式时，读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。只有明确冻结为已注册旧版的任务才读后文旧版分支。
 

@@ -5,7 +5,7 @@ metadata:
   version: 0.13.25
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
-  activity_version: 5.6.9
+  activity_version: 5.6.10
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 按关键词交出筛选后的视频链接
 
-仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.6.9`。方法版本变化不修改Activity身份或公司业务政策。本版明确同一冻结输入在当前和旧入口的配额含义。
+仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.6.10`。方法版本变化不修改Activity身份或公司业务政策。本版明确同一冻结输入在当前和旧入口的配额含义。
 
 ## 合同、执行提案与独立验收
 
@@ -28,7 +28,7 @@ metadata:
 
 ## 执行上下文与工具边界
 
-读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。受管工具入口按本 Activity 工具清单调用，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。受管工具入口不直接使用 ADB；两种入口均禁止旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
+读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。已注册旧版才按本 Activity 的冻结工具清单调用，参数取该旧版 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。旧注册入口的受管工具不直接使用 ADB。原生入口沿本次设备分配由 Agent 当场操作，不使用旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
 
 ## 通用底座 1.0 直连设备
 
