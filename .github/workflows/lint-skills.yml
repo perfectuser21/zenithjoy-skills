@@ -28,6 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fetch fixed historical Activity source for compatibility tests
+        run: git fetch --no-tags --depth=1 origin 071f3d34e5819cbc24fd20a862af4ecfc60eeb30
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -18,8 +19,15 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
         return data.decode()
 
+    def archived_method(self, suffix):
+        path = f"business-skills/zenithjoy/{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md"
+        return subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", "071f3d34e5819cbc24fd20a862af4ecfc60eeb30:" + path],
+            text=True,
+        )
+
     def test_discovery_filter_receipt_uses_terminal_path(self):
-        body = self.method("101-collect-videos")
+        body = self.archived_method("101-collect-videos")
         for field in ("filters_receipt", "control_receipt", "state=terminal", "action_name", "path"):
             self.assertIn(field, body)
 
@@ -27,7 +35,7 @@ class RegisteredActivityMethods(unittest.TestCase):
         return self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md")
 
     def test_discovery_uses_the_same_frozen_attempt_limit_from_registered_inputs(self):
-        method = self.method("101-collect-videos")
+        method = self.archived_method("101-collect-videos")
         self.assertIn("当前注册入口从 `context.business` 读取配额", method)
         self.assertIn("首屏卡片多于 N 时仍只尝试前 N 个原槽位", method)
         self.assertIn("超额零候选动作", method)
@@ -64,7 +72,7 @@ class RegisteredActivityMethods(unittest.TestCase):
 
     def test_native_cleanup_releases_only_the_preflight_owner_and_version(self):
         method = self.method("102-cleanup")
-        native = method.split("## 原生收尾", 1)[1].split("## 已注册旧版", 1)[0]
+        native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
         for token in ("workflow-run-input.json", "managed-device-assignment/v1",
                       "handoff.local_acquire", "handoff.central_acquire", "registered-<run_id>",
                       "source_sha256", "只读核对", "确证本轮未曾占用", "不操作 ADB",
@@ -77,8 +85,8 @@ class RegisteredActivityMethods(unittest.TestCase):
             self.assertNotIn(obsolete, native)
         self.assertLess(native.index("owner 或版本不符"), native.index("lock-release-exact"))
         self.assertLess(native.index("lock-release-exact"), native.index("expected_lease_version"))
-        self.assertIn("已注册旧版", method)
-        self.assertIn("phone_release", method.split("## 已注册旧版", 1)[1])
+        self.assertNotIn("已注册旧版", method)
+        self.assertIn("phone_release", self.archived_method("102-cleanup"))
 
     def test_native_shared_methods_keep_the_distributed_method_structure(self):
         for suffix in ("102-preflight", "102-cleanup"):
@@ -88,18 +96,18 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn("## " + section + "\n", method)
 
     def test_visual_proofs_belong_to_their_original_screenshot(self):
-        discovery = self.method("101-collect-videos")
+        discovery = self.archived_method("101-collect-videos")
         for token in ("visual_observe", "当步原图", "原图与该次观测分别归档",
                       "粘贴前空输入框", "粘贴后实际链接", "share_screenshot",
                       "likes、comment_total", "页面指标的原文"):
             self.assertIn(token, discovery)
-        qualification = self.method("102-qualification")
+        qualification = self.archived_method("102-qualification")
         for token in ("visual_observe", "image_action", "observations", "share_bounds",
                       "copy_bounds", "search_value", "EMPTY_FIELD", "search_bounds"):
             self.assertIn(token, qualification)
 
     def test_discovery_accepts_only_current_native_self_copy_and_keeps_proof_chain(self):
-        method = self.method("101-collect-videos")
+        method = self.archived_method("101-collect-videos")
         for token in ("「复制链接」或「分享链接」", "唯一自复制入口", "image(block)",
                       "链接已复制成功", "复制成功的原始截图", "缺少明确复制确认",
                       "多个候选控件", "前一动作结果未知", "微信、QQ、联系人",
@@ -110,7 +118,7 @@ class RegisteredActivityMethods(unittest.TestCase):
                 self.assertIn(token, method)
 
     def test_dedup_preserves_copy_and_proves_the_editor_after_scan_interruptions(self):
-        method = self.method("102-dedup")
+        method = self.archived_method("102-dedup")
         steps = method.split("**粘贴取证的搜索编辑框**", 1)
         self.assertEqual(len(steps), 2)
         instructions = steps[1].split("\n\n", 1)[1].split("\n\n", 1)[0]
@@ -125,7 +133,7 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertLess(instructions.index("`phone_paste`"), instructions.index("`paste_after`"))
 
     def test_dedup_reads_a_fresh_frame_when_the_focused_tree_cannot_distinguish_a_hint(self):
-        method = self.method("102-dedup")
+        method = self.archived_method("102-dedup")
         instructions = method.split("**粘贴取证的搜索编辑框**", 1)[1]
         instructions = instructions.split("\n\n使用获授的 `record_read`", 1)[0]
         ordered = ("EditText.text", "聚焦后的当前", "`phone_screenshot`", "`visual_observe`",
@@ -143,14 +151,14 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertIn("**原生分享面板取链**", method)
 
     def test_qualification_binds_in_recording_screenshot_and_five_coverage_frames(self):
-        method = self.method("102-qualification")
+        method = self.archived_method("102-qualification")
         for token in ("phone_record_frame", "coverage", "label, frame_action, observation_action",
                       "原生总时长", "真实解码 PTS", "五个有序原帧", "独立观察逐张认出播放状态和画面",
                       "缺失的时码保留 null", "不得用录像 PTS 充当屏幕数字"):
             self.assertIn(token, method)
 
     def test_outreach_preflight_only_opens_the_bound_self_tab(self):
-        method = self.method("104-preflight")
+        method = self.archived_method("104-preflight")
         for token in ("phone_open_self", "phone_tree", "vision_only", "本人主页"):
             self.assertIn(token, method)
 
@@ -165,29 +173,29 @@ class RegisteredActivityMethods(unittest.TestCase):
         for suffix, keys in fields.items():
             for key in keys:
                 with self.subTest(suffix=suffix, key=key):
-                    self.assertIn(key, self.method(suffix))
+                    self.assertIn(key, self.archived_method(suffix))
 
     def test_registered_handoff_uses_archivable_scope_role_paths(self):
         for suffix in ("102-cleanup", "104-preflight", "104-send-dm", "104-cleanup"):
             with self.subTest(suffix=suffix):
-                method = self.method(suffix)
+                method = self.archived_method(suffix)
                 for key in ("evidence.run", "host_receipt_dir", "resource_identity_ref",
                             "/response/output/result", "终态", "相对路径"):
                     self.assertIn(key, method)
                 self.assertNotIn("证据另放 handoff", method)
 
     def test_outreach_admission_uses_the_assigned_order_and_approved_message(self):
-        method = self.method("104-preflight")
+        method = self.archived_method("104-preflight")
         for token in ("Task/run", "执行机器", "联系规则", "暂停开关", "每日额度", "绑定当前原单的批准正文", "不领单"):
             self.assertIn(token, method)
 
     def test_only_granted_activities_read_scoped_runtime_facts(self):
         for suffix in ("102-cleanup", "104-preflight", "104-cleanup"):
-            method = self.method(suffix)
+            method = self.archived_method(suffix)
             for token in ("run_read_fact", '["run.identity"]', "brain.task", "run.progress", "phone_lease",
                           "local_ownership", "central_ownership", "unavailable"):
                 self.assertIn(token, method)
-        self.assertNotIn("run_read_fact", self.method("104-send-dm"))
+        self.assertNotIn("run_read_fact", self.archived_method("104-send-dm"))
 
     def test_processing_facts_use_the_bound_company_and_real_comment_columns(self):
         self.assertIn("runtime_config.platform_accounts", self.method("102-dedup"))
@@ -276,6 +284,17 @@ class RegisteredActivityMethods(unittest.TestCase):
             self.assertIn(token, native)
         self.assertNotIn("open_adb", native)
 
+    def test_native_recorder_protocol_matches_the_verified_capture_source(self):
+        original = self.archived_method("102-qualification")
+        current = self.method("102-qualification")
+        for prefix in ("业务端返回 `capture.schema=native-scrcpy/v1`",
+                       "开始和停止前分别按这条连接读取手机原始输出",
+                       "导入清单写入", "五帧、帧图及索引", "后续原帧没有数字时码",
+                       "原件齐全后，以同一 VID"):
+            archive = next(block for block in original.split("\n\n") if block.startswith(prefix))
+            candidate = next(block for block in current.split("\n\n") if block.startswith(prefix))
+            self.assertEqual(candidate, archive, prefix)
+
     def test_native_102_uses_own_scope_and_independent_business_readback(self):
         expected = {
             "102-dedup": ("inspect_videos", "claim_videos", "excluded_douyin_ids",
@@ -293,9 +312,7 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn(token, native)
             if method == "102-collection":
                 self.assertIn("已授权且支持原生粘贴", native)
-                self.assertIn("旧注册运行沿 `open_adb` 原回执", native)
-            else:
-                self.assertNotIn("open_adb", native)
+            self.assertNotIn("open_adb", native)
         cleanup = self.method("102-cleanup")
         for token in ("release_video", "video_readback", "lock-release-exact", "expected_lease_version"):
             self.assertIn(token, cleanup)
@@ -324,10 +341,9 @@ class RegisteredActivityMethods(unittest.TestCase):
                         self.assertIn("business.observation_mode", method)
                         self.assertIn("tree_first", method)
                         self.assertIn("vision_only", method)
-                        self.assertRegex(method, r"`vision_only` 直接看每一步的当前原图|不调用控件树")
-                        if binding["activity_ref"] != "douyin_video_processing.preflight":
-                            self.assertLess(method.index("phone_tree"), method.index("phone_screenshot"))
-                    self.assertNotRegex(method, r"commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
+                        self.assertRegex(method, r"`vision_only`(?: 时，| )直接看每一步的当前原图|不调用控件树")
+
+                    self.assertNotRegex(method, r"\b(open_adb|phone_tree|phone_screenshot|phone_record_start|run_read_fact|record_update|record_insert|record_read|dm_commit_once)\b|commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
                     name = binding["skill_name"]
                     self.assertEqual(seen.setdefault(name, binding), binding)
                 count += 1

@@ -30,7 +30,7 @@ metadata:
 
 ## 执行上下文与工具边界
 
-读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。已注册旧版使用本 Activity 对应的工具清单。原生任务使用本次真实的业务接口，以操作段中的实际调用契约为准。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。不调用旧脚本、整段 Activity 处理器、裸 ADB 或 SQL。未知副作用按原动作读回，不换动作重试。
+按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
 
 ## 现场执行
 
@@ -38,7 +38,7 @@ metadata:
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
-正式原生运行使用当前 Task/run 冻结的业务事实与业务服务，保存其原始响应和相对路径。遇到旧版才使用下述注册接口名及宿主回执目录；缺少正式原生业务接口或独立读回时，交现有证据与精确缺口。
+正式原生运行使用当前 Task/run 冻结的业务事实与业务服务，保存其原始响应和相对路径。缺少正式原生业务接口或独立读回时，交现有证据与精确缺口。
 
 ## 输入与交付
 
@@ -48,19 +48,12 @@ metadata:
 
 ## 操作
 
-从本单的业务服务取得有原评分证明和稳定身份的原评论，子 Agent 依据原评分和冻结政策判断资格。合法写入通过现有线索及配送事务，分别读回真实 Lead、持久 outbox 或外部单，不把内部入库当配送确认。按下列资格与交接条件判断；以下具体接口名和 JSON 仅适用于旧注册执行。
+从本单的业务服务取得有原评分证明和稳定身份的原评论，子 Agent 依据原评分和冻结政策判断资格。合法写入通过现有线索及配送事务，分别读回真实 Lead、持久 outbox 或外部单，不把内部入库当配送确认。按本轮资格与交接条件判断。
 
 同一评论的评分、原生身份和准入条件核对后，通过本轮 `POST /business` 调用 `mark_leads {}`，保留实际标记回执；再用 `bridge_outreach {}` 获取同一来源的原单配送结果。排除项的 `not_applicable` 是零配送终态；配送已确认或已保护须据真实回执及独立原单读回，未知仍按原状态交接。
 
-1. 只读同公司已完成唯一评分、原文证据齐全且状态可分拣的原评论。原状态已排除的行即便有历史 A 分也不入线索。保持同一轮评分输入的普通队列、正式采样或精确 committed_partial_ids 作用域和 ID→批次映射；维护任务才可用[历史接纳范围](references/maintenance-scopes.md)。
-2. 对照原视频、原评论、稳定原生抖音号、主页/返回评论证据、原评分所属公司政策及资格依据，取得 passed/excluded/unknown。按冻结公司政策复用评分决定保留或排除，不由新模型再评、升降等级或猜身份。unknown 不向下游放行。
-3. 用 `record_read` 读取 `{"store":"comment","id":"本轮评论ID"}`。核同一已验收来源、当前运行的评分与未分拣状态。无关评论只提交 `record_update` 的 comment 存储，将本次处理收尾；资格不明确则保留待确认。
-4. 对独立确认合格、相关的同一行，用 `record_insert` 的 lead 存储登记线索。参数为 store=lead、nickname、douyin_id、profile_url、comment_body、source_video、ai_judgment_reason。使用实际返回的 Lead ID；复用既有行须核同公司的完整抖音号，昵称相撞或未知身份就停止。
-5. 用 `record_insert` 的 outbox 存储准备本评论唯一配送单。参数为 store=outbox、lead_id、payload；payload 放本次真实 target_douyin_id、nickname、profile_url、comment_body、source_video、source_video_url 及可见的地区/时间。工具由原评论核正文、主页、ID 和原视频，由原线索核抖音号，并写入公司、任务与原单范围。
-6. 由本 Activity 根据第 2 步的原评分、公司政策和身份原件决定每行配送资格，保留理由和引用。excluded 或 unknown 停在本活动，只读回已有记录。只有明确 passed 才选本次评论对应的 outbox。核对第 5 步持久回执中 row.comment_id、row.id、row.payload_sha256、row.payload 和 qualification_status；缺原件或与原评论不一致就停。不要用最新一行或其他 run 替代。
-   用 `outbox_fields` 读当前获授权的外部列名称和类型。按本行持久 payload 逐项填 fields：抖音获客-线索表、抖音昵称填 nickname，抖音号填 target_douyin_id，主页链接填 profile_url，原始评论填 comment_body，评论作品视频链接填 source_video_url。新单状态填「待触达」，发送状态填「未发送」，搜索账号填「池转入(自动判定)」。其他获准列仅在本行原件有值且符合列类型时填写，例如 IP属地取原评论的真实地区。缺任一必填列、确证值或字段来源时保留受阻。
-   将一个 JSON 对象序列化为 `outbox_deliver` 唯一参数。对象含 `key: {comment_id}`、`outbox_id`（row.id）、`payload_sha256`（row.payload_sha256）、`qualification_status: "passed"` 和完整的 `fields`。宿主核对字段与原件并追加持久唯一标记，Agent 不填写「合规核验状态」。确认外部原单后才把评论收尾。protected 原样报告既有记录；unknown 保持已尝试状态，按原对象和原字段只读回，不能换单或再次外发。该活动不操作手机或发私信。
-7. 收尾用 `record_update`。无关评论用 store=comment；相关评论用 store=finalize。key 只填 id，changes 是空对象。expected 逐字填原读回的 harvest_batch、dedup_key、douyin_id、profile_url、comment_body、source_video_url、recipient_evidence、relevance、judgment_config、process_status。保留评论、线索、配送意图、外部读回和最终更新的原回执。只有已确认且独立验收的外部原单才交给 104。
+
+核对同一原视频、同一原评论、已评分政策、完整原生抖音号、主页和返回评论的现场原件。依据现有评分及公司冻结规则判断资格，结果为 passed、excluded 或 unknown。未确认的资格不进入配送；不由新模型再评、升降等级或猜身份。合法 lead、评论关系和 outbox 沿本次原事务；回读原订单确认状态，protected 报原记录，未知按原对象读回。保留真实评论、lead、outbox、外部原单和最终持久结果。
 
 ## 成功条件
 
@@ -76,7 +69,7 @@ metadata:
 
 先核同一评论原评分的 `judgment_config.run_id`、`score_sha256`、`model_audit` 与原 `relevance`、`intent_grade`。晋级须从匹配原 comment_id 的 outbox 行读出 `lead_id`，对照同 ID 的 Lead，并核该原评论 `process_status`。未提交、排除、有关联、已晋级及已配送须各按实际回执区分。comments 没有 promoted 列，Lead 没有 intent_grade 列。等级从关联的原评论及原审批/订单证据核，Lead 以真实 ID、状态、send_status、script_version 与实际时间核。沿用原评分，仅对可核的持久结果交接。
 
-`evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。仅引用已经注册旧版的终态宿主回执时，以 `host_receipt_dir`、斜杠、实际动作名和 `.json` 拼出路径，实际结果从原文件的 `/response/output/result` 读取。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
+`evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
 
 ## 宿主恢复能力声明
 
