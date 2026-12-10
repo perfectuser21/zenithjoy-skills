@@ -1388,7 +1388,7 @@
         {
           "path": ".claude/skills/dev/scripts/read-poteto-play.sh",
           "source": "dev/scripts/read-poteto-play.sh",
-          "sha256": "313cb2dcc100e70be1ad9addff6f475449db16bdf88876c46ddd3fb03e2d906d",
+          "sha256": "6b7e896ae766ad5af4f91f2466fca09f53ba98c1eaa99d94694eb62fb0c62406",
           "mode": "100644"
         },
         {
@@ -1749,7 +1749,7 @@
         {
           "path": "dev/scripts/read-poteto-play.sh",
           "source": "dev/scripts/read-poteto-play.sh",
-          "sha256": "313cb2dcc100e70be1ad9addff6f475449db16bdf88876c46ddd3fb03e2d906d",
+          "sha256": "6b7e896ae766ad5af4f91f2466fca09f53ba98c1eaa99d94694eb62fb0c62406",
           "mode": "100644"
         },
         {

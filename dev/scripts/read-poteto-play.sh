@@ -38,6 +38,20 @@ case "${1:-}" in
         ;;
 esac
 
+cache="${HOME:-}/.local/share/pstack-upstream-20261108"
+object="$revision:pstack/skills/$target"
+if [[ -n "${HOME:-}" && -d "$cache/.git" ]]; then
+    # Never hydrate a partial clone over the network or follow local replacement refs.
+    read_object() {
+        GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=file GIT_NO_REPLACE_OBJECTS=1 \
+            git -C "$cache" cat-file "$1" "$object"
+    }
+    if [[ "$(read_object -t 2>/dev/null)" == blob ]]; then
+        read_object blob
+        exit 0
+    fi
+fi
+
 if ! curl --fail --silent --show-error --proto '=https' --connect-timeout 5 --max-time 15 "$root/$target"; then
     printf 'Poteto 固定版本读取失败：%s %s\n' "$revision" "$target" >&2
     exit 3
