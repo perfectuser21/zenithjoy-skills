@@ -24,7 +24,34 @@ metadata:
 
 恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
-## 原生执行
+## 执行上下文与工具边界
+
+原生任务以操作段的原生执行方法为准。下文具体注册工具和回执格式只适用于已冻结旧版。
+
+主 Agent 交接本单身份、Workflow 的公共工具连接和原订单。通过 `open_adb` 取得本单的 socket 与 serial，页面导航由 Agent 根据刚取得的控件树或截图选择。用 `ADB_SERVER_SOCKET` 和 `adb -s` 读原生控件树、点选或返回。读取树用 `shell -T uiautomator dump /sdcard/window.xml` 和 `shell -T cat /sdcard/window.xml`。遇到缺字段、树为空或控件不唯一，用 `shell -T screencap -p` 读取当前原图。保留每次实际用到的观察回执，下一页重新观察。
+
+## 现场执行
+
+原生任务以操作段的原生执行方法为准。下文具体注册工具和回执格式只适用于已冻结旧版。
+
+判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
+
+记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。实际发送按本 Activity 的单次发送协议执行。
+
+## 输入与交付
+
+- 输入 `Lead`：`douyin_id`、`profile_url`、`intent_grade`、`repeat_hits`、`status`。
+- 输入 `Account`：`profile`、`sender_id`、`dm_paused`、`daily_cap`。
+- 输入 `Device`：`serial`、`lock_holder`。
+- 输入 `OutreachOrder`：原canonical合格未发送订单、批准话术快照及原资格证据。有界测试另输入 `OutreachScope`：本run冻结的唯一飞书 record_id、原comment_id、公司及来源身份。
+- 输入 `RecipientQualification`：原订单关联的公司资格、103 评分存档与原生身份快照。
+- 更新 `OutreachOrder`：`lead_record_id`、`douyin_id`、`sender_id`、`script_id`、`message`、`result`。
+
+公司、task/run、截止、源码及执行权从本次已授权任务上下文读取；正式宿主同时核对原冻结绑定。缺字段保持缺失并报告，不从示例或其他租户补。
+
+## 操作
+
+**原生执行**
 
 本轮主 Agent 明确交接原生模式时，读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。只有明确冻结为已注册旧版的任务才读后文旧版分支。
 
@@ -40,32 +67,9 @@ metadata:
 
 按原合同交 `outputs.OutreachOrder` 的实际读回结果；缺持久结果可交 `outputs={}`，附本轮归档相对路径。沿用合同中的证据作用域和角色，不把缺失证据填作成功。
 
-## 已注册旧版
+**已注册旧版**
 
-以下内容只适用于明确冻结为已注册旧版的原任务，调用该任务已经冻结的能力。
-
-### 执行上下文与工具边界
-
-主 Agent 交接本单身份、Workflow 的公共工具连接和原订单。通过 `open_adb` 取得本单的 socket 与 serial，页面导航由 Agent 根据刚取得的控件树或截图选择。用 `ADB_SERVER_SOCKET` 和 `adb -s` 读原生控件树、点选或返回。读取树用 `shell -T uiautomator dump /sdcard/window.xml` 和 `shell -T cat /sdcard/window.xml`。遇到缺字段、树为空或控件不唯一，用 `shell -T screencap -p` 读取当前原图。保留每次实际用到的观察回执，下一页重新观察。
-
-### 现场执行
-
-判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
-
-记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。实际发送按本 Activity 的单次发送协议执行。
-
-### 输入与交付
-
-- 输入 `Lead`：`douyin_id`、`profile_url`、`intent_grade`、`repeat_hits`、`status`。
-- 输入 `Account`：`profile`、`sender_id`、`dm_paused`、`daily_cap`。
-- 输入 `Device`：`serial`、`lock_holder`。
-- 输入 `OutreachOrder`：原canonical合格未发送订单、批准话术快照及原资格证据。有界测试另输入 `OutreachScope`：本run冻结的唯一飞书 record_id、原comment_id、公司及来源身份。
-- 输入 `RecipientQualification`：原订单关联的公司资格、103 评分存档与原生身份快照。
-- 更新 `OutreachOrder`：`lead_record_id`、`douyin_id`、`sender_id`、`script_id`、`message`、`result`。
-
-公司、task/run、截止、源码及执行权从本次已授权任务上下文读取；正式宿主同时核对原冻结绑定。缺字段保持缺失并报告，不从示例或其他租户补。
-
-### 操作
+以下只适用于明确冻结为已注册旧版的任务。
 
 1. 沿预检绑定读取同一公司原 canonical 订单、原 comment_id、稳定目标身份、来源、103 资格与原评分、批准话术版本和准确正文。exact 只接受冻结的唯一原飞书 record_id 与原 comment_id；company_queue 遵守本公司原排序、每次最多一单。不得临时选人、按昵称猜人或用另一订单填数。
 2. 先核原订单、发送账号、暂停/额度及发送授权。历史 provider 评分须有原响应标识；Agent 评分须能核 scoring 身份、输入与答案摘要。读原持久动作及同会话证据；已发转写回，prepared/结果未知只核原件，不再发。
@@ -82,15 +86,15 @@ metadata:
 4. 每个页面可以分别选证。树原件可传本机观察动作名或 `{"tree":"动作名"}`，独立图证传 `{"image":"读图动作名"}`。例如只有收件人主页读不到树，就只对 recipient 提交图证。空编辑框首次核验时同时保留树和截图，草稿和返回帧用到两种模式时，baseline 同时交 tree 和 image。用截图取证时，在相应页面保留原图，让 `visual_observe` 核验。空框与草稿图核会话标题、编辑框值、已发气泡、风险提示、头像及发送按钮边界；主页图核页面种类与完整抖音号。返回帧使用图证时另传 `evidence_mode="vision_only"`。树转截图时可用此前留存的相应原图。
 5. 最终发送仅用 `dm_commit_once`，参数为一个 JSON 对象，含 `send_bounds` 和 `observations`。后者包含本单的 `sender`、`baseline`、`draft`、`recipient`、`returned`。最后的确认点击由此调用消费原单额度并留取回执。结果未知时读回同一原单，保留已占用额度。
 
-### 成功条件
+## 成功条件
 
 原订单、公司与来源、批准正文、当前发送账号和原生目标身份一致；prepare明确确认后最多执行一次发送。依据同一会话的新气泡增量及原件区分sent/restricted/rate_limited/unknown；只有满足当前合同成功条件才可提出success，受限不推定已发，unknown不能报发送成功。发出不等于送达或已读。
 
-### 副作用
+## 副作用
 
 按原状态机领取原订单、记录prepared及尝试额度；只向本任务已授权的原生目标发送批准正文一次，并保存原始证据。模型/工具回执未知不重复发送。
 
-### 结果与验收
+## 结果与验收
 
 已核实的订单结果放入 `outputs.OutreachOrder`。缺少可交付订单结果时，合同允许 `outputs={}`，仍须保留本轮可读证据。引用同一订单的读取、prepared、消费及发前发后原件中实际存在的部分。原订单待触达且未发送，仅能证明读取时的状态。发件号、批准正文或发送额度必须来自本次获准的权威输入；证据不足时保留原单和已有保护。未知时只读原动作，不能提交 sent、换订单或重复触发。
 

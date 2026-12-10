@@ -244,7 +244,14 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_outreach_native_keeps_the_original_order_and_once_only_authority(self):
         for suffix in ("104-preflight", "104-send-dm", "104-write-back", "104-cleanup"):
             source = self.method(suffix)
-            native = source.split("## 原生执行", 1)[1].split("## 已注册旧版", 1)[0]
+            sections = ["合同、执行提案与独立验收", "执行上下文与工具边界"]
+            if suffix in ("104-preflight", "104-cleanup"):
+                sections.append("通用底座 1.0 直连设备")
+            sections.extend(("现场执行", "输入与交付", "操作", "成功条件", "副作用", "结果与验收", "宿主恢复能力声明"))
+            self.assertEqual(re.findall(r"(?m)^## (.+)$", source), sections)
+            self.assertNotRegex(source, r"(?m)^#{3,6} ")
+            operation = source.split("## 操作", 1)[1].split("\n## ", 1)[0]
+            native = operation.split("**原生执行**", 1)[1].split("**已注册旧版**", 1)[0]
             with self.subTest(method=suffix):
                 for obsolete in ("open_adb", "invoke", "host_checker", "dm_commit_once"):
                     self.assertNotIn(obsolete, native)
