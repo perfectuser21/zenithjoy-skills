@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "区分默认队列、显式已提交评论交接与正式采样，保留完整身份及单次评分边界"
-  version: 0.13.67
+  change_summary: "主 Agent 启动独立子 Agent 时显式交接本轮 Skill、任务事实及前序原件"
+  version: 0.13.68
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -18,13 +18,15 @@ metadata:
 
 ## 通用底座 1.0
 
-由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表为每个 Activity 启动子 Agent，给它该 Activity 的 Skill 绝对路径、本次输入、设备绑定和需要的上一步回执。实际操作由子 Agent 现场决定。涉及手机时，先读本次指定设备的控件树，读不到当前动作所需信息再看截图。根据真实读回和公司政策决定下一步；缺所需设备、账号或业务接口时，保留已完成结果并报告缺口。
+由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表逐个启动子 Agent，每次明确指定 `fork_turns=none`。启动指令须交代当前 Activity 名称与目标、实际冻结的 Activity Skill 绝对路径、`workflow-run-input.json` 绝对路径、`run.deadline_ms` 与 `run.cleanup_deadline_ms`，以及当前 Activity 所需的前序真实交件原件引用。子 Agent 据此读取自己的方法、冻结输入和实际前序交件，在本轮截止和资源范围内现场执行。主 Agent 核对真实返回后再启动下一项。
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
-正式派单时，主 Agent 从本单的任务输入读取设备、账号和租约信息，并交给对应子 Agent。通过当前环境已有的通用设备接口核对并取得本单租约，使用分配给本单的 ADB 连接。换 Activity 时交接同一租约，清理时只归还本单拥有的资源。设备、账号或租约未确认时，保留已有证据并报告受阻。
+本轮受管业务服务通过 `FOUNDATION_BUSINESS_SOCKET` 提供。子 Agent 用普通 `curl --unix-socket "$FOUNDATION_BUSINESS_SOCKET"` 向 `http://localhost/business` 发送 JSON POST，请求只含 `operation` 与该操作的 `input`。服务从连接归属和冻结原单核身份，不在请求内另填 Task、run、公司、租户或机器。子 Agent 在原截止内保存原始响应；服务受阻或回执无法核实时，记录实际缺口。
 
-拿到 `open_adb` 返回的 `adb_server_socket` 和 `serial` 后，用标准 ADB，设置 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 指定本单设备。设备串号须与任务中已指定的 `device_binding.adb_serial` 一致。每遇新页面先用 `shell -T uiautomator dump /sdcard/window.xml`，成功后用 `shell -T cat /sdcard/window.xml` 读取本次完整 XML。树失败、空白或缺当前步骤所需信息时，用 `shell -T screencap -p` 保存并查看当前原图。子 Agent 看结果决定一个动作，操作后重新观察。每条命令沿用本单连接，禁止另开 TCP 连接。
+正式派单时，从冻结输入的 `resources` 读取受管设备和账号分配，并由预检子 Agent 核对和取得本轮租约。预检返回实际持锁与本人账号证据后，再交给有相应需要的后续子 Agent。换 Activity 时交接同一租约，清理时只归还本单拥有的资源。设备、账号或租约未确认时，保留已有证据并报告受阻。
+
+用标准 `adb -P <adb_port> -s <adb_serial>` 指向本单冻结的 `device_binding.adb_port` 和 `device_binding.adb_serial`。每遇新页面先用 `shell -T uiautomator dump /sdcard/window.xml`，成功后用 `shell -T cat /sdcard/window.xml` 读取当前 XML。树失败、空白或缺当前步骤所需信息时，用 `shell -T screencap -p` 保存并查看当前原图。子 Agent 看结果决定一个动作，操作后重新观察。每条命令沿用本单连接，禁止另开 TCP 连接。
 
 读回本次视频逐项判定、合格视频的评论结果和实际入库记录；部分采集须标明范围和仍欠的证据。业务结果由主 Agent 在全部必要 Activity 和收尾完成后提交。在当前可写工作目录创建 `workflow-result.json`，字段为原输入文件中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`。状态取 `completed`、`failed` 或 `needs_review`。已完成须有读回的业务产物引用，写入 `evidence` 里的 `{"ref":"原业务记录引用"}` 对象。取不到证据时按实际状态提交；Activity 返回文字和进程退出都不能当业务产物。
 
@@ -47,10 +49,10 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.13` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.26` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.20` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.23` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.18` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.27` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.21` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.24` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.19` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 

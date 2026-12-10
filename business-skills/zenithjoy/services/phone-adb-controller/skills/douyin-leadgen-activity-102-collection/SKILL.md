@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.23
+  version: 0.10.24
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.12
@@ -32,11 +32,15 @@ metadata:
 
 ## 通用底座 1.0 直连设备
 
-正式派单时使用主 Agent 交来的本次任务身份、设备分配和租约。通过当前环境的通用设备能力读回本单归属，沿用本单已分配的连接。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。
+正式派单时核主 Agent 交来的本次任务身份、受管分配、预检租约及同 VID 的真实 `matched` 资格回执。用同一设备的 `adb -P <adb_port> -s <adb_serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。
 
-本次 `open_adb` 返回 `native_paste=true` 时，从本轮已授权复制页面看到成功提示后，现场确认未提交的抖音搜索编辑框已经获得焦点，再用同一连接的 `adb shell -T input keyevent 279` 粘贴一次。保留 `control_receipt` 原件并立刻读当前树，核完整链接与同次复制的对象。键事件的成功回执只证明按键送达，字段没有变化或链接旧了就保留未决。确认链接后清理本轮草稿，不提交包含链接的搜索。后文的 `phone_paste` 在这条原生路径由这一步完成。
+从本轮已授权复制页面看到成功提示后，现场确认未提交的抖音搜索编辑框已经获得焦点，再用同一连接的 `adb shell -T input keyevent 279` 粘贴一次。保留 `control_receipt` 原件并立刻读当前树，核完整链接与同次复制的对象。键事件的成功回执只证明按键送达，字段没有变化或链接旧了就保留未决。确认链接后清理本轮草稿，不提交包含链接的搜索。后文的 `phone_paste` 在这条原生路径由这一步完成。
 
 进评论区、到评论者本人主页、分享名片、复制后回评论区各是独立动作。每次页面变化重新读当前树，读不到关键入口或身份再看当前原图。
+
+截图可用于确定当前唯一可操作位置。进入目标页面后重新先读树，以实际取得的主页身份树和返回对应评论之树保留可核验原件。纯截图可指引动作但无法取得正式业务验收支持的身份原件时，保留截图和实际缺口，该条不计为已经入库核验；继续处理本轮范围内的下一条可核评论。
+
+本轮业务服务可用时，先凭 `inspect_videos` 同 VID 的真实读回核归属、URL 和持久标题。按下文完成当前评论、原生主页、分享名片及返回同一评论的配对取证。从本轮实际复制的受信抖音 HTTPS 主页链接出发，用通用 HTTPS HEAD 逐跳读回跳转，先核每一跳仍为抖音正式域名，再访问下一跳，最多两跳；将实际跳转与重新打开后的同一原生主页核对，保留原件。仅在本轮证据实际核实后，用 `collect_partial` 提交同一 `video_id` 与单条 `comment`，由服务根据冻结身份绑定公司和运行。保留本次写入回执，再以同一 VID 调 `certify_collected_comment_readback`，只交实际 `verified=true` 且运行匹配的 `comment_ids`。请求未知时用只读接口确定原结果，勿换评论或重新提交。同批部分入库需按实际覆盖范围交付。
 
 ## 现场执行
 

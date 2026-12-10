@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.26
+  version: 0.8.27
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.14
@@ -32,9 +32,11 @@ metadata:
 
 ## 通用底座 1.0 直连设备
 
-正式派单时使用主 Agent 交来的本次任务身份、设备分配和租约。通过当前环境的通用设备能力读回本单归属，沿用本单已分配的连接。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。
+正式派单时核主 Agent 交来的本次任务身份、受管分配和预检租约。用同一设备的 `adb -P <adb_port> -s <adb_serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。
 
-视频来源及认领仍按下文的业务接口核对。需要补核当前视频或作者原件时，按当前观察决定单步进入作者主页、必要时滚动可见资料，然后回到同一视频。取数本身不代表已认领。
+正式业务服务可用时，逐一从本轮冻结清单选择 VID，使用 `inspect_videos`，输入仅 `{"video_id":"实际 VID"}`。保存实际原始回应，核唯一行的 `source_run`、`video_url`、归属与持久业务状态。沿下文同一业务规则核原生作者与页面评论总量，并将完整作者抖音号与返回的 `excluded_douyin_ids` 精确比对。来源、作者、公司名单或字段无法核实时，保留原因，保持未认领。
+
+对已经核实可处理的 VID，通过该服务的 `claim_videos` 提交同一个 `{"video_id":"实际 VID"}`。只把 `owned=true`、实际 VID 与本次 run 都一致的终态回执记作认领；再用 `inspect_videos` 核同一持久行及本次 owner、批次、当前状态和更新时间。先后原件分别交上游来源、认领和认领读回，按实际返回字段交付。认领结果未知时只读原行确定结果。下文 `record_read`、`record_update` 参数供各自已注册旧版使用。
 
 ## 现场执行
 
