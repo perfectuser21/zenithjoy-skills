@@ -12,8 +12,6 @@ import sys
 import urllib.error
 import uuid
 
-from registered_check_policy import is_registered_coding, is_uuid, only_qa_context, registered_pr_ready, registered_seal_matches
-
 
 SKILL_VERSION = '4.0.4'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
@@ -300,6 +298,7 @@ def managed_clone_root(repo, task, task_id, directory):
                  and directory.parent.parent.name == product[0])
     else:
         run_id = payload.get('current_run_id')
+        from registered_check_policy import is_registered_coding, is_uuid
         parts = repo.split('/')
         valid = (is_registered_coding(task) and len(parts) == 2
                  and is_uuid(run_id)
@@ -372,6 +371,7 @@ def retire_managed_branch(ship, task, snapshot, pr, directory, default_branch):
 
 
 def record_terminal(args, ship):
+    from registered_check_policy import is_registered_coding, registered_pr_ready, registered_seal_matches
     task_id, directory = marker(args.worktree, args.dev_mode)
     request = ship.brain_client(args.brain_url)
     task=request(task_id)
@@ -444,19 +444,19 @@ def record_terminal(args, ship):
 
 
 def observe_registered(args, ship):
-    actions = args.observe_registered_actions
+    from registered_check_policy import is_registered_coding, only_qa_context, registered_pr_ready
     task_id, directory = marker(args.worktree, args.dev_mode)
     request = ship.brain_client(args.brain_url)
     task = request(task_id)
     if not is_registered_coding(task):
-        if actions:
+        if args.observe_registered_actions:
             raise Unknown('当前认领任务未取得登记仓交付授权')
         return 'LEGACY'
-    identity, state, _, pr = verify_pr(ship, args, directory, allow_open=True, registered=actions)
+    identity, state, _, pr = verify_pr(ship, args, directory, allow_open=True, registered=args.observe_registered_actions)
     if task['status'] != 'in_progress' or identity['head_sha'] != args.expected_head:
         raise Unknown('登记仓候选或任务状态已变化')
     read_candidate(ship, request, task_id, identity, terminal_status=None, task=task)
-    if actions:
+    if args.observe_registered_actions:
         if state == 'OPEN' and pr.get('_registered_checks_restricted'):
             pr['_registered_actions_verified'] = registered_pr_ready(ship, task, identity, pr)
         return json.dumps(pr)
