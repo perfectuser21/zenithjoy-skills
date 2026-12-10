@@ -319,7 +319,7 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_native_102_uses_own_scope_and_independent_business_readback(self):
         expected = {
             "102-dedup": ("inspect_videos", "claim_videos", "excluded_douyin_ids",
-                          "认领结果未知时只读原行"),
+                          "未知时只以 `inspect_videos` 独立读回"),
             "102-qualification": ("qualification_readback", "qualification_prepare",
                                   "qualification_submit", "original_sha256", "policy_quote"),
             "102-collection": ("collect_partial", "certify_collected_comment_readback",
