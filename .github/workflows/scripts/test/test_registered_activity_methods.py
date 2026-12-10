@@ -215,6 +215,22 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertIn("blocked/tool_unavailable", preflight)
         self.assertIn("未知、在途或尚未发生的动作不算完成证据", preflight)
 
+    def test_native_workflows_use_independent_activity_skills_and_current_resources(self):
+        for number in (101, 103, 104):
+            with self.subTest(workflow=number):
+                index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{number}/SKILL.md")
+                native = index.split("## 通用底座 1.0", 1)[1].split("\n## ", 1)[0]
+                for required in ("fork_turns=none", "Skill 绝对路径", "workflow-run-input.json", "前序真实交件"):
+                    self.assertIn(required, native)
+                for obsolete in ("open_adb", "resource_provider", "host_checker", "invoke"):
+                    self.assertNotIn(obsolete, native)
+                if number == 103:
+                    self.assertIn("不占手机", native)
+                    self.assertNotIn("uiautomator", native)
+                else:
+                    for required in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>", "uiautomator dump", "screencap -p"):
+                        self.assertIn(required, native)
+
     def test_native_102_reads_immutable_inputs_without_parent_rollout(self):
         index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
         native = index.split("## 通用底座 1.0", 1)[1].split("\n## ", 1)[0]
