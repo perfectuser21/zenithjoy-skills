@@ -32,7 +32,7 @@ metadata:
 
 中央租约确认后，以同一宿主既有本地设备锁的 `lock-status` 读归属。需要领取时用已核来源的同一锁入口，在冻结的 `profile` 上执行 `lock-acquire-new`，owner 为 `registered-<run_id>`，再读回。已有同一轮 owner 则读回后沿用原回执。沿用原设备锁路径；本地共享锁被其他 owner 持有或入口不可核对时，不启动设备操作。保留已确认取得的中央租约并准确交清理。
 
-交接中指定唯一清理责任人和实际取得的资源。清理沿同一 profile 以 `lock-release-exact` 释放对应本地 owner，并以 `POST /api/brain/device-locks/release` 传原物理设备、原 Brain owner 与 `expected_lease_version` 释放原版本中央锁，然后读回。没有取得过的资源不释放。版本变化、owner 变化或结果未知时保留证据并报告，不能降级为只凭 owner 释放。
+交接中指定唯一清理责任人和实际取得的资源。以运行目录内的原件提供中央物理设备、Task owner 和返回的 `lease_version`，以及本机同一锁路径、`profile`、Run owner 与当前读回。分别标记已取得、明确未取得或未知，交实际参与的动作与未决请求。清理沿同一 profile 以 `lock-release-exact` 释放对应本地 owner，并以 `POST /api/brain/device-locks/release` 传原物理设备、原 Brain owner 与 `expected_lease_version` 释放原版本中央锁，然后读回。没有取得过的资源不释放。版本变化、owner 变化或结果未知时保留证据并报告，不能降级为只凭 owner 释放。
 
 ## 现场执行
 

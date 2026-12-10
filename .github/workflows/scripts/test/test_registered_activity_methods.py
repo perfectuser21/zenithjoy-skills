@@ -62,6 +62,24 @@ class RegisteredActivityMethods(unittest.TestCase):
             with self.subTest(retired=retired):
                 self.assertNotIn(retired, method)
 
+    def test_native_cleanup_releases_only_the_preflight_owner_and_version(self):
+        method = self.method("102-cleanup")
+        native = method.split("## 原生收尾", 1)[1].split("## 已注册旧版", 1)[0]
+        for token in ("workflow-run-input.json", "managed-device-assignment/v1",
+                      "handoff.local_acquire", "handoff.central_acquire", "registered-<run_id>",
+                      "source_sha256", "只读核对", "确证本轮未曾占用", "不操作 ADB",
+                      "owner 或版本不符", "在途或结果未知", "lock-status", "lock-release-exact",
+                      "expected_lease_version", "版本不匹配（409）", "原始释放回执",
+                      "video_release", "video_readback", "不降级为只凭 owner 释放"):
+            with self.subTest(token=token):
+                self.assertIn(token, native)
+        for obsolete in ("run_read_fact", "phone_release", "host_receipt_dir", "lease_release"):
+            self.assertNotIn(obsolete, native)
+        self.assertLess(native.index("owner 或版本不符"), native.index("lock-release-exact"))
+        self.assertLess(native.index("lock-release-exact"), native.index("expected_lease_version"))
+        self.assertIn("已注册旧版", method)
+        self.assertIn("phone_release", method.split("## 已注册旧版", 1)[1])
+
     def test_visual_proofs_belong_to_their_original_screenshot(self):
         discovery = self.method("101-collect-videos")
         for token in ("visual_observe", "当步原图", "原图与该次观测分别归档",
