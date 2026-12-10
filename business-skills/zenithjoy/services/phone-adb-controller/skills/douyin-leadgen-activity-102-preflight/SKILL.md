@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.11
+  version: 0.12.12
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.8
@@ -16,77 +16,41 @@ metadata:
 
 # 取得采集设备与账号执行上下文
 
-仅执行调用方指定的 101 或 102 预检 Activity，使用本轮冻结的业务合同。
+执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
 
-## 合同、执行提案与独立验收
+## 核对任务和设备分配
 
-按本单冻结的 Activity 合同、公司政策和交件要求执行。子 Agent 直接读回关键业务结果，把原始回执与未确认项交给主 Agent。主 Agent 据此判断后续步骤，最终交付可从业务系统独立读回的记录。
+开始条件只核配置、冻结身份与截止。登录态和取得锁的回执是执行后产物，不把尚未生成的产物当作开始输入。
 
-预算只引用冻结Activity Contract的 `budget` 与本run原绝对截止：业务受 `run.deadline_ms` 约束，收尾受 `run.cleanup_deadline_ms` 约束，实际可用时间取适用Activity预算和相应绝对截止的更早者。换Activity、恢复或新工具调用不重置剩余时间；不得挪用收尾窗口新增业务。
+读取本次运行目录中 Worker 生成的 `workflow-run-input.json`。从冻结文件的 `resources` 读取 `managed-device-assignment/v1`，核对其 `task_id`、`run_id` 与本轮身份一致，`binding_key` 与派单输入一致，`tenant_id`、`company_id` 与可信原单和当前合同一致，`machine_id`、`host` 与当前执行机相符。保留原件与 `source_sha256`。主 Agent 按原单读回本轮 Brain Task。仅有哈希或订单正文里的自述字段不足以证明受管设备归属；身份冲突则停止。
 
-恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
+用本机已安装且来源已核对的设备配置确认 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial` 和本机端口 `device_binding.adb_port` 指向同一台设备。若原单指定设备，验证分配一致。以冻结的 `account` 查当前公司唯一已绑定、启用的目标账号；名称或代号必须能读回对应的完整原生抖音号。公司、设备或目标账号不明时交 `blocked/tool_unavailable` 和原件。不要代选其他设备或账号。
 
-## 执行上下文与工具边界
+## 取得共享设备使用权
 
-读取当前 Activity 的冻结合同、方法绑定及已授予的工具。沿用 Task/run、公司/租户/line、政策版本、对象范围、动作身份和绝对截止。受管工具入口按本 Activity 工具清单调用，参数取实际 schema。需要的能力未提供时交付已取得的原件及缺口，标记 `blocked/tool_unavailable`。受管工具入口不直接使用 ADB；两种入口均禁止旧脚本、整段 Activity 处理器或未授权 SQL。未知副作用按原动作读回，不换动作重试。
+先读 Brain 的 `GET /api/brain/device-locks`，核对应 `device_name` 的当前持有者和有效期。空闲时调用 `POST /api/brain/device-locks/acquire`，用受管分配的物理 `device_name`、本任务 UUID 作为 `locked_by`，并附本轮 `task_id`、`run_id` 与 `host` 留审计。租约必须覆盖本轮操作和清理且不得超过正式允许的持有范围。调用方填写的字段只用于审计，授权依据是已核对的冻结分配。确认取得并读回同一设备、owner、有效期与中央 `lease_version`；已持锁只沿用本轮可证明的版本。遇到他人持有、取得未知或只读事实缺失时停止在该步。
 
-## 通用底座 1.0 直连设备
+中央租约确认后，以同一宿主既有本地设备锁的 `lock-status` 读归属。需要领取时用已核来源的同一锁入口，在冻结的 `profile` 上执行 `lock-acquire-new`，owner 为 `registered-<run_id>`，再读回。已有同一轮 owner 则读回后沿用原回执。沿用原设备锁路径；本地共享锁被其他 owner 持有或入口不可核对时，不启动设备操作。保留已确认取得的中央租约并准确交清理。
 
-正式派单时使用主 Agent 交来的本次任务身份、设备分配和租约。通过当前环境的通用设备能力读回本单归属，沿用本单已分配的连接。拿到本 Activity 的 `adb_server_socket` 与 `serial` 时，设 `ADB_SERVER_SOCKET` 并用 `adb -s <serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。只执行本 Activity 已获授权的动作。公司、业务记录、转写或发送接口仍须有本单的实际授权。 先以本 Activity 的键申请 `lease_acquire`，确认获锁后按本步权限使用 `open_adb`。
-
-从主 Agent 的原任务确认本次公司和预期账号。先确认同一设备的中央租约、本机归属和在线状态，再读取当前页面核账号。已持同一运行的锁时只读回一次；仅占到部分资源时交给本轮清场。
+交接中指定唯一清理责任人和实际取得的资源。以运行目录内的原件提供中央物理设备、Task owner 和返回的 `lease_version`，以及本机同一锁路径、`profile`、Run owner 与当前读回。分别标记已取得、明确未取得或未知，交实际参与的动作与未决请求。清理沿同一 profile 以 `lock-release-exact` 释放对应本地 owner，并以 `POST /api/brain/device-locks/release` 传原物理设备、原 Brain owner 与 `expected_lease_version` 释放原版本中央锁，然后读回。没有取得过的资源不释放。版本变化、owner 变化或结果未知时保留证据并报告，不能降级为只凭 owner 释放。
 
 ## 现场执行
 
-判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
+双锁确认后，使用冻结的本机 ADB 端口和 `adb_serial`。通过 `adb -P <adb_port> -s <adb_serial> get-state` 核设备在线。从同一设备只读确认通话与录制状态；读不到可信实际状态时按未知处理。继续的 Activity 沿用这次受管设备和有效锁；发生断线重连、锁归属变化或现场冲突时才重新核对，不在每个 ADB 动作前重复执行本预检。
 
-记录本步实际使用的观测方式和原件。截图可以支持其可见事实；提交身份、数值或发送证据时，还需满足冻结合同。工具若只接受树证据，保留截图并把该项标为证据不足；不得将截图当作树或推断缺失字段。沿用预检的设备绑定和有效租约，出现重新连接、owner 变化或现场冲突才重新核对。
+默认 `business.observation_mode=tree_first`。每一步用当前设备执行 `shell -T uiautomator dump /sdcard/window.xml`；成功后再读 `shell -T cat /sdcard/window.xml`。树读取失败、空白、过期或当前步缺少必要字段或唯一控件时，直接用 `shell -T screencap -p` 看当步原图。截图文件路径不能代替看图。只按当前树或当前原图操作一次，再观察新页面；下一步重新先读树。冻结合同明确选择 `vision_only` 时，直接看每一步的当前原图，不调用控件树。
 
-## 输入与交付
+从当前页面现场导航至抖音「我」。详情页起始可用现场确认的返回或本人入口。只有看到本人主页标识、完整抖音号和昵称，且账号与已核目标账号一致，才确认登录。本轮已经取得本人主页原件时可读该原件。登录挑战、身份不符、通话非空闲或录制归属不明，停止继续操作。
 
-本预检只交宿主已正式分配并持久化的同一 Run 的 `run_tag/profile/serial`。正式派单和 Run 身份由宿主核对，主 Agent 按原单读回本轮 Brain Task，不另创建运行账本；同一 run_tag 读回不是重复创建，不因它已存在而拒绝。核对 Task/run、公司、设备、账号和 owner 的完整绑定，身份冲突则停止，不借其他 Run 或换身份补齐。已持锁时只读回同一身份的既有锁，保留实际 acquire receipt，不重复发起领取或释放副作用；尚未取得资源仍按原授权与原精确协议执行，不以本说明新增权限。
+若搜索编辑页的一次返回只收起键盘，重读当前页面。搜索框还在、键盘已隐藏且看到页内唯一返回控件时，在原绝对截止内按当前控件边界或截图位置使用 `input tap` 作一次点击，随后重新观察新页面。看不清目标就交证据和缺口，不能照旧坐标连按。
 
-开始条件只核配置、冻结身份与截止：确认本任务的公司/租户、设备与目标账号绑定、工具授权、资源 owner 计划和原绝对截止。登录态和取得锁的回执是执行后产物，不把尚未生成的产物当作开始输入；已有资源则核其真实归属，不接管其他 owner。实际登录、设备状态与本人锁/租约仍须在执行中核实，并以本轮原件交主 Agent 归档并读回。
+## 交付
 
-输入调用者指定的设备类型（实体/云）、`host/profile/serial`、平台、目标原生账号、已启用公司配置及唯一 verified/enabled 账号绑定；还要有设备租约、本地锁和清理责任的实际工具与 owner 信息。101、102共享本方法，不为101复制一份预检。
+按冻结的输出 schema 交 `outputs.Device` 的 `online/call_state/lock_holder`、`outputs.Account` 的 `logged_in/actual_id`、`outputs.Run` 的 `run_tag/profile/serial`。Run 身份沿用正式派单的 `run_tag` 和冻结 Task/run，不另建 Run。只填真实读回的状态；预期绑定不证明设备在线、账号登录或锁已取得。
 
-交付 `Device.online/call_state/lock_holder`、`Account.logged_in/actual_id`、`Run.run_tag/profile/serial`，以及公司绑定、原生账号证据、锁读回、后续工具范围和唯一清理责任人。每个 true 都须有本轮原件。
+留存身份原件、公司/目标账号的只读事实、账号现场原图或控件树、中央租约取得与状态读回、本地锁取得与状态读回，以及唯一清理责任人。按冻结的角色交 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire`。合同使用 `evidence.run` 等作用域时，每个角色只引用原件的运行目录内相对路径。未知、在途或尚未发生的动作不算完成证据。
 
-## 操作
-
-1. 用本轮公司配置核租户、line、设备类型、宿主、profile、serial 和唯一启用的目标账号。调用已授予的设备预检。核对真实硬件、在线与通话状态、中央租约及本地 owner。已有同一轮有效锁时沿用；他人持有、设备不符或部分取得时把已获资源准确交给清场。
-2. 观察当前前台。已有本轮本人主页账号原件时读取原件，否则从当前画面逐步进入抖音「我」。用带本人主页标识的原件核对完整抖音号和昵称。纯视觉时须实际看清标签及完整值。详情页起始可按现场已授权的返回、桌面及应用入口导航；已有在途请求、录制归属不明、登录挑战或账号不符时停止。
-
-   若当前是搜索编辑页，已确认成功的 `phone_back` 可能只收起键盘。按本步观察方式重新读取同一设备的页面。搜索框仍在、键盘已隐藏且原件能明确页内唯一返回控件时，在原绝对截止和授权内，按该控件当前边界或截图位置，用已授予的 `phone_tap` 以新的动作名作一次点击。随即观察新页面，按现场可见入口继续到「我」，取得本人主页后再核对完整抖音号。每次只选择当前原件支持的动作；看不清目标或已到截止时，交回已取得的证据和缺口。动作结果未知时先读回原动作，不重放、连按或沿用旧坐标。
-3. 交付账号原件、设备状态、双层锁的实际取得或读回凭据、租约版本和唯一清场责任人。交给后的 Activity 继续用同一会话，不在每个 ADB 动作前重复执行本预检。
-
-使用 phone_preflight 前核冻结 serial 和本轮 owner，不把手机网关原路径拼为本地附件。资源取得遵守先中央租约、后本地锁、再受管原生检查。保存本地与中央取得回执、中央租约版本和独立状态读回。按当前 delivery.report 交 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire` 的原件。
-
-若有 `resource_identity_ref`，据其核对本任务冻结的公司、账号、设备和 owner 作用域。它只给出预期绑定；当前账号、设备状态和锁须用本轮独立原件读回。
-
-纯视觉需要持久化可见事实时，先从本 Activity 的 phone_screenshot 取得原始 PNG，再调用 `visual_observe`，args 含一个 JSON 字符串，对象只含 `image_action` 与 `fields`。前者取该截图的实际动作名，后者只列本次需要的可见字段。读取返回的 raw_object_fields，并核 task/run、activity、profile、serial、image_action、image_sha256 与独立 verifier 回执。一张图缺字段时保留 null；屏上明确的 0 保留原文。 本人原生主页须能辨认账号标签，按冻结合同观察完整 douyin_id、nickname。沿本人入口导航和相同设备的前后台原件证明归属；静态冻结账号不能证明本机登录。
-
-## 成功条件
-
-设备实际在线、通话空闲、公司绑定唯一有效、实际原生账号匹配、本人资源授权读回成立、后续操作与清理责任明确。这里只交预检上下文，不搜索、不领视频、不录音、不采评论、不改设备台账镜像状态。
-
-## 副作用
-
-实际副作用限于获授权的设备/账号页面导航、运行取证工件，以及本次明确由本活动领取的设备租约/本地锁。不开搜索、不改账号、不发布；如定位工具需视觉外发，只有当前任务已批准的既有服务可接收必要画面，不新增接收方。
-
-本 Activity 已获只读事实能力时，通过本轮注册工具调用 `run_read_fact`，action_name 填本次唯一名。args 每次只含一个已授权的事实名，如 `["run.identity"]`。沿宿主的本轮绑定读取，不传 Task ID、设备号、过滤条件或文件路径。先核回执的 `/response/output/result` 中 status、source 和实际 facts；unavailable 就保留返回的 reason 并报告证据缺口。同一份有效回执可在本 Activity 重用。
-
-按开工条件读 `brain.task` 核原派单及租户、`run.identity` 核 task/run、截止与清理截止。需要当前步骤或本轮尝试时读 `run.progress`。需要确认资源时读 `phone_lease` 核 local_ownership、central_ownership；own/free/foreign/unknown 是观察状态。标为 own 时还要对照本任务 owner 和实际设备，foreign 或 unknown 时不能抢占。取得锁与只读核对分别留原件。
-
-## 结果与验收
-
-预检交 `outputs.Device`、`outputs.Account`、`outputs.Run`，只填写已核实的合同字段。预期绑定不能证明手机在线、已登录或已取得锁。用 `company_snapshot` 空 args 读本轮公司、租户、冻结版本和已绑定账号。只有当前预检还需某项政策时，才按已授予的工具说明读取对应字段的页；核对同一版本与该字段完整性。若宿主返回 `host_tool_response_limit` 或未确认结果，保留宿主错误，缺少的设备和账号事实保持未知。
-
-`evidence` 的两层键分别是合同的作用域与证据角色，每个叶值只填一份允许范围内、可归档原件的相对路径。运行级可用 `evidence.run.resource_identity` 引用输入中的 `resource_identity_ref`，它仅证明派定身份。已确认的终态宿主回执可放在 `evidence.run` 下对应角色，路径取本 Activity 的 `host_receipt_dir` 加斜杠、真实动作名和 `.json`。主 Agent 交接时打开此文件后在 `/response/output/result` 读业务结果；JSON 指针不拼入文件路径。未知、在途回执及下一步尚未发生的操作不能作为完成证据。失败原因、状态、动作名和哈希都不是文件路径。协议若使用 `handoff` 别名，它也是同一份路径映射；只交一个映射。
-
-## 宿主恢复能力声明
-
-恢复次数、授权范围和截止以本单为准。已确认成功的动作不重复执行。
+成功需要本轮确认设备在线、通话空闲、公司和账号绑定、真实本人账号、双锁读回，并交清理归属。只交预检现场，不做搜索、视频认领、录音、评论采集、外发或设备清单变更。
 
 <!-- agent-recovery-policy -->
 ```json
