@@ -1,5 +1,6 @@
 ---
 name: foundation-hash-challenge-digest
+version: 1.0.0
 description: "接收通用底座摘要验收的 Activity，计算随机挑战的 SHA-256 并交回本次运行和子线程回执。"
 ---
 

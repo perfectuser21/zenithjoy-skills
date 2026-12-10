@@ -1438,13 +1438,13 @@
         {
           "path": ".claude/skills/foundation-hash-challenge-digest/SKILL.md",
           "source": "foundation-hash-challenge-digest/SKILL.md",
-          "sha256": "15998aea2e7604047f23c77fc50b22fc2347952d2c37f556798240ae195c0b06",
+          "sha256": "ce2e177a994506534d96b5f7bc6148995abb0cfb8c9e844558d25ed31f4b5484",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/foundation-hash-challenge/SKILL.md",
           "source": "foundation-hash-challenge/SKILL.md",
-          "sha256": "0e5508f014a7ce6cf9269a86acadfaec9f50e4b30c889ca5db9145f4cf0c1344",
+          "sha256": "2ff1dd3fc7fc834655261823a56c9fc88ee7bad227c7605dbc58214f020c34ec",
           "mode": "100644"
         },
         {

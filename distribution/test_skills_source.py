@@ -507,6 +507,14 @@ class PhoneDependencyTests(DistributionTests):
 
 
 class CatalogTests(unittest.TestCase):
+    def test_foundation_challenge_bindings_have_versioned_skill_metadata(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("foundation-hash-challenge", "foundation-hash-challenge-digest"):
+            with self.subTest(skill=name):
+                header = (root / name / "SKILL.md").read_text().split("---", 2)[1]
+                self.assertIn(f"name: {name}", header.splitlines())
+                self.assertRegex(header, r"(?m)^version: [0-9]+\.[0-9]+\.[0-9]+$")
+
     def test_every_distributed_resource_is_present_and_matches_its_digest(self):
         root = Path(__file__).resolve().parents[1]
         catalog = json.loads((root / "distribution/catalog.json").read_text())
