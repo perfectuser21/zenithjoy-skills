@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.21
+  version: 0.9.22
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.9
+  activity_version: 3.6.10
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-activity-102-qualification/references/sdk31-capture.md
@@ -39,9 +39,11 @@ metadata:
 
 使用本轮业务服务时，先以 `{"video_id":"实际 VID"}` 调 `qualification_readback`。只有业务端验证通过并返回同 VID、原判定运行和明确 verdict，才按本轮视频新鲜身份证据复用历史结果。返回 `archive_verification_required` 时保持该历史判定并交未决。返回 `originals_required` 时，在业务端本轮实际给出的原件目录提交该 VID 的真实录像、原生视频身份、画面覆盖和音轨材料，按下文原始证据和播放覆盖规则取证。
 
-如返回受管 `capture`，核它的 `profile` 与冻结分配相同，实际 `command` 文件 SHA-256 与回执一致。仍由 Agent 按新鲜控件树、截图和同一视频播放状态决定何时捕获。共用采集入口只执行单次原语，在相同 `--profile` 下使用 `current-video-link EID`、`record-start EID MAX_SECONDS VID`、`record-stop EID`、`record-extract-audio EID`，保留每步真实回执、会话证据及原媒体。按实际成功的录制 EID 归档文件，从业务端给出的 `original_media_directory` 保存真实原件，使用业务端给出的 `import_manifest` 路径和 schema。
+业务端返回 `capture.schema=native-scrcpy/v1` 后，本 Activity 的 Agent 直接操作已绑定的连接。沿用预检交接和本单锁，从新鲜控件树选择实际目标，树不够时看截图。核对 `capture.command` 文件摘要与 `capture.sha256`。把 `capture.env` 叠加到子进程环境，将 `capture.args` 原样作为参数数组传给该命令，追加 `--record=<本单原件目录>/<EID>.mkv`。需要录制时限时追加 `--time-limit=<本单已批准秒数>`。命令直接启动固定 scrcpy。由 Agent 选择开始时机，保存实际子进程句柄，看到同片完整播放后向自己的录制进程发 SIGINT，并等待正常退出和媒体写完。不要选择其他 ADB 端口、设备或旧录制器。
 
-导入清单写入受管目录的 `native/qualification-proof.json`。顶层放 `schema=activity-evidence/v1`、本轮 `identity`（`workflow` 字符串 `102`、冻结 `task_id`、`run_id` 和 `run_tag`）及 `qualification_evidence`。该对象以实际 VID 索引原件。每项填写 `video_id`、`expected_run`、真实 `evidence_id`、`serial`、`local_owner`、`required_seconds`、从录制回执读取的 `client_sha256` 与 `server_sha256`。用各文件的绝对路径 `path` 及实际 `sha256` 引用 `start`、`stop`、`extraction`、`recording`、`wav`、`video_identity`、`video_after`、`coverage_json`、`coverage_image`，`sidecars` 以录制回执实际返回的文件名为键。四类原生命令回执保留原始 `args` 数组、`exit_code` 与 `stdout`，录制前后视频读回用分开的原件，EID 以本轮 run 开头。
+开始和停止前分别按这条连接读取手机原始输出，存入本次独立文件。每组观测的 `activity` 为 `dumpsys activity top`，`window` 为 `dumpsys window`，`audio` 为 `dumpsys audio`，`sdk` 与 `serial` 分别来自 `getprop ro.build.version.sdk`、`getprop ro.serialno`。先取抖音包 UID，再以该 UID 查 `cmd package list packages -U --uid <实际 UID>`，保存完整输出为 `uid`。核对当前详情页 FeedParam 的 aid 为目标 VID，并且只有该包正在发出未静音的媒体音轨。两组原件分开存。`serial` 观测文件内是物理串号；传给 scrcpy 的 -s 使用已验证的 ADB 连接地址。用 FFmpeg 从实际 MKV 提取 16 kHz、单声道、PCM S16LE 的 WAV。
+
+导入清单写入 `originals_directory` 下的 `native/qualification-proof.json`。顶层填写 `schema=activity-evidence/v1`、本单 `identity`（workflow 字符串 102、task_id、run_id、run_tag）及按实际 VID 索引的 `qualification_evidence`。该 VID 的记录填写 `capture_schema=native-scrcpy/v1`、`video_id`、`expected_run`、以本轮 run 开头的 `evidence_id`、`serial`（连接地址）、`local_owner`、`required_seconds`、从受管回执取得的 `client_sha256`（capture.sha256）、`server_sha256`。用绝对文件路径 path 与实算 sha256 引用 `recording`、`wav`、`coverage_json`、`coverage_image`；`observations.before` 与 `observations.after` 分别以以上六个键引用各自真实文件。保留实际运行日志与退出状态。
 
 五帧、帧图及索引放同一受管目录的 `receipts/`。覆盖索引保存 `recording.sha256`、`sheet_sha256`、五个 `panels`，每帧交 `label`、实际 `pts_seconds`、`frame` 和文件 `sha256`。根据实际看过的帧交 `visual_observations`，至少一项、最多三项不同 `label` 与该帧简洁所见 `text`。素材、字幕、时间和回执只从本轮实际原件产生。
 
@@ -49,9 +51,11 @@ metadata:
 
 原件齐全后，以同一 VID 调 `qualification_prepare`，保留当前实际政策、宿主转写、覆盖与 `original_sha256`。Agent 根据本轮原图和转写、逐字引述原文及原政策作判断。用 `qualification_submit` 交 `video_id`、准备回执的 `original_sha256`，以及 `proposal` 的 `verdict`、`reason`、`quote`、`policy_quote`。提交后以 `qualification_readback` 独立核同 VID、结果和决策 run。准备、提交和读回按各自真实回执记录。缺音轨、覆盖、来源或受信转写时保留 unknown。
 
-公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。已确认当前设备通道允许且支持粘贴时，可从未提交且焦点已核实的搜索输入框读回本轮剪贴板结果。旧注册运行从该份实际复制的短链出发，以其授权的 `link_resolve` 核读跳转。原生运行用本轮业务服务给出的受管 `current-video-link` 原语保存前后终态原件，由宿主按实际返回字段核身份。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
+公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。已确认当前设备通道允许且支持粘贴时，可从未提交且焦点已核实的搜索输入框读回本轮剪贴板结果。旧注册运行从该份实际复制的短链出发，以其授权的 `link_resolve` 核读跳转。原生运行用当前受管连接的前后详情原件核对同一 VID。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
 
 ## 现场执行
+
+采用上述原生录音契约时，资格子 Agent 按上节完成取证、政策判断及提交，随后交接给主 Agent。本节的注册工具名称仅供冻结的历史方法。
 
 定位视频、选择播放和调整页面状态都由 Agent 现场判断。设备工具分别读播放状态、启动录制、停止录制和提取音频；每次收到回执后再决定下一步，录制工具的结果不能替代 Agent 对资格的判断。
 
