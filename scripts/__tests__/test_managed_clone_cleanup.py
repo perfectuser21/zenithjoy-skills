@@ -64,10 +64,18 @@ class ManagedCloneCleanupTest(unittest.TestCase):
     def run_step(self, mode, *, product='workspace'):
         with tempfile.TemporaryDirectory(prefix='managed-clone-') as temp:
             fixtures = Path(temp).resolve()
-            managed = fixtures / f'{product}-managed' / TASK
+            if product == 'registered':
+                managed_root = fixtures / 'registered-products'
+                managed = managed_root / 'perfectuser21' / 'zenithjoy-skills' / TASK / RUN
+            else:
+                managed_root = fixtures / f'{product}-managed'
+                managed = managed_root / TASK
             managed.mkdir(parents=True, mode=0o700)
             default = 'main' if product == 'workspace' else 'master'
             repo_slug = f'perfectuser21/zenithjoy-{product}'
+            if product == 'registered':
+                default = 'main'
+                repo_slug = 'perfectuser21/zenithjoy-skills'
             source = fixtures / 'source'
             source.mkdir()
             git(source, 'init', '--initial-branch', default)
@@ -145,10 +153,30 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 task['result']['toonflow_coding_qa_verified'] = {
                     'task_id': TASK, 'repo': repo_slug, 'pr_url': url, 'base': base,
                     'head': head, 'run_id': RUN, 'signature': 'fixture-seal'}
+            if product == 'registered' and mode != 'registered-missing-signature':
+                task['payload']['registered_coding'] = True
+                task['result']['independent_e2e'] = {'signature': 'fixture-seal'}
+                task['result']['registered_coding_qa_verified'] = {
+                    'task_id': TASK, 'repo': repo_slug, 'pr_url': url, 'base': base,
+                    'head': head, 'run_id': RUN, 'signature': 'fixture-seal'}
+            elif product == 'registered':
+                task['payload']['registered_coding'] = True
+            if mode == 'wrong-run':
+                task['payload']['current_run_id'] = '00000000-0000-4000-8000-000000000001'
+                task['result']['registered_coding_qa_verified']['run_id'] = task['payload']['current_run_id']
+            if mode == 'wrong-repo':
+                task['payload']['base_repo'] = 'perfectuser21/unrelated'
             pr = {'number': 7, 'url': url, 'state': 'MERGED', 'headRefOid': head, 'mergeCommit': {'oid': merge},
                   'headRefName': BRANCH, 'baseRefName': default, 'baseRefOid': base,
                   'isCrossRepository': mode == 'cross-repo', 'isDraft': False, 'autoMergeRequest': None,
+                  'reviewDecision': '' if product == 'registered' else 'APPROVED',
                   'statusCheckRollup': checks}
+            if mode == 'registered-unapproved':
+                pr['reviewDecision'] = 'REVIEW_REQUIRED'
+            if mode == 'registered-ci-failed':
+                checks[0]['conclusion'] = 'FAILURE'
+            if mode == 'wrong-baseline':
+                pr['baseRefOid'] = 'c' * 40
             (fixtures / 'pr.json').write_text(json.dumps(pr))
             (fixtures / 'merge.json').write_text(json.dumps(
                 {'sha': merge, 'tree': {'sha': git(source, 'rev-parse', f'{merge}^{{tree}}').stdout.strip()}}))
@@ -157,6 +185,8 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 '#!/bin/bash\n'
                 'if [[ "$1 $2" == "pr view" && "$3" == 7 && "$4" == "--repo" && "$5" == "$FIXTURE_REPO" ]]; then\n'
                 '  cat "$FIXTURE_DIR/pr.json"\n'
+                'elif [[ "$1" == api && "$2" == "repos/$FIXTURE_REPO" ]]; then\n'
+                '  printf "{\\"default_branch\\":\\"%s\\"}" "$FIXTURE_DEFAULT"\n'
                 'elif [[ "$1" == api && "$2" == "repos/$FIXTURE_REPO/git/commits/$FIXTURE_MERGE" ]]; then\n'
                 '  cat "$FIXTURE_DIR/merge.json"\n'
                 'else\n  exit 23\nfi\n')
@@ -176,7 +206,9 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 assignments = '\n'.join(f'{k}={shlex.quote(str(v))}' for k, v in fields.items())
                 env = {**os.environ, 'PATH': f'{fixtures}{os.pathsep}{os.environ["PATH"]}',
                        'FIXTURE_DIR': str(fixtures), 'FIXTURE_REPO': repo_slug, 'FIXTURE_MERGE': merge,
-                       'WORKTREE_BASE': str(managed), 'WATCHDOG_FACTS_FILE': ''}
+                       'FIXTURE_DEFAULT': 'develop' if mode == 'wrong-default' else default,
+                       'WORKTREE_BASE': str(managed_root if product == 'registered' else managed),
+                       'WATCHDOG_FACTS_FILE': ''}
                 result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                         env=env, text=True, capture_output=True, timeout=8)
                 if mode == 'repeat':
@@ -184,7 +216,9 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                             env=env, text=True, capture_output=True, timeout=8)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(task['status'], 'in_progress' if mode == 'pending' else 'completed')
+            waiting = mode in ('pending', 'registered-missing-signature',
+                               'registered-unapproved', 'registered-ci-failed', 'wrong-baseline')
+            self.assertEqual(task['status'], 'in_progress' if waiting else 'completed')
             if mode == 'linked':
                 self.assertFalse(repository.exists())
                 return
@@ -198,7 +232,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 self.assertEqual(git(repository, 'rev-parse', 'cp-keep-user-branch').stdout.strip(), head)
 
     def test_completed_exact_squash_retires_the_branch_and_preserves_the_checkout(self):
-        for product in ('workspace', 'toonflow'):
+        for product in ('workspace', 'toonflow', 'registered'):
             with self.subTest(product=product):
                 self.run_step('clean', product=product)
 
@@ -216,6 +250,12 @@ class ManagedCloneCleanupTest(unittest.TestCase):
 
     def test_associated_git_worktree_keeps_its_existing_cleanup(self):
         self.run_step('linked')
+
+    def test_registered_checkout_keeps_unverified_or_unrelated_branches(self):
+        for mode in ('registered-missing-signature', 'registered-unapproved', 'registered-ci-failed',
+                     'wrong-baseline', 'wrong-run', 'wrong-repo', 'wrong-default', 'wrong-task-branch'):
+            with self.subTest(mode=mode):
+                self.run_step(mode, product='registered')
 
 
 if __name__ == '__main__':

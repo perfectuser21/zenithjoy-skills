@@ -13,13 +13,14 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '4.0.1'
+SKILL_VERSION = '4.0.2'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
     'perfectuser21/zenithjoy-toonflow': ('toonflow-managed', 'master'),
 }
-TOONFLOW_DETAILS = 'isCrossRepository,isDraft,headRefName,baseRefName,baseRefOid,autoMergeRequest,statusCheckRollup'
+PR_DETAILS = 'isCrossRepository,isDraft,headRefName,baseRefName,baseRefOid,reviewDecision,statusCheckRollup'
+TOONFLOW_DETAILS = 'autoMergeRequest'
 TOONFLOW_SCOPE = 'toonflow_managed_coding'
 INDEPENDENT_CONTEXT = 'poteto/independent-e2e-v1'
 # The ordinary legacy handoff types below are non-coding in Brain's task-type
@@ -85,11 +86,9 @@ def marker(worktree, dev_mode):
 def verify_pr(ship, args, directory, *, allow_open=False):
     if not ship.REPO.fullmatch(args.repo) or not ship.PR_NUMBER.fullmatch(args.pr):
         raise Unknown('需要明确仓库和PR号')
-    fields = 'number,url,headRefOid,state,mergeCommit'
+    fields = 'number,url,headRefOid,state,mergeCommit,' + PR_DETAILS
     if args.repo == ship.TOONFLOW_REPO:
         fields += ',' + TOONFLOW_DETAILS
-    elif args.repo == WORKSPACE_REPO:
-        fields += ',isCrossRepository,isDraft,headRefName,baseRefName'
     pr = json.loads(ship.command(['gh', 'pr', 'view', args.pr, '--repo', args.repo, '--json', fields]))
     url = f'https://github.com/{args.repo}/pull/{args.pr}'
     states = ('OPEN', 'MERGED', 'CLOSED') if allow_open else ('MERGED', 'CLOSED')
@@ -155,6 +154,53 @@ def toonflow_seal_matches(ship, task, identity):
     expected = {'task_id': task['id'], 'repo': identity['repo'], 'pr_url': identity['pr_url'],
                 'base': payload['base_sha'], 'head': identity['head_sha'], 'run_id': run_id, 'signature': signature}
     return isinstance(seal, dict) and all(seal.get(key) == value for key, value in expected.items())
+
+
+def is_registered_coding(task):
+    return (task.get('task_type') == 'codex_dev'
+            and (task.get('payload') or {}).get('registered_coding') is True)
+
+
+def is_uuid(value):
+    try:
+        return isinstance(value, str) and str(uuid.UUID(value)) == value
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def registered_seal_matches(ship, task, identity):
+    result = task.get('result') or {}
+    payload = task.get('payload') or {}
+    seal, proof = result.get('registered_coding_qa_verified'), result.get('independent_e2e')
+    signature = proof.get('signature') if isinstance(proof, dict) else None
+    run_id = payload.get('current_run_id')
+    if not ship.has_text(signature) or not is_uuid(run_id):
+        return False
+    expected = {'task_id': task['id'], 'repo': identity['repo'], 'pr_url': identity['pr_url'],
+                'base': payload.get('base_sha'), 'head': identity['head_sha'],
+                'run_id': run_id, 'signature': signature}
+    return isinstance(seal, dict) and all(seal.get(key) == value for key, value in expected.items())
+
+
+def registered_pr_ready(task, pr):
+    checks = pr.get('statusCheckRollup')
+    if (pr.get('baseRefOid') != (task.get('payload') or {}).get('base_sha')
+            or pr.get('reviewDecision') not in (None, '', 'APPROVED')
+            or not isinstance(checks, list) or not checks):
+        return False
+    for check in checks:
+        if not isinstance(check, dict):
+            return False
+        if check.get('__typename') == 'CheckRun':
+            if (check.get('status') != 'COMPLETED'
+                    or check.get('conclusion') not in ('SUCCESS', 'NEUTRAL', 'SKIPPED')):
+                return False
+        elif check.get('__typename') == 'StatusContext':
+            if check.get('state') != 'SUCCESS':
+                return False
+        else:
+            return False
+    return True
 
 
 def assert_toonflow_pr(ship, task, pr):
@@ -277,16 +323,35 @@ def terminal_patch(task, result, snapshot, target_status):
     return patch
 
 
-def managed_clone_root(repo, task_id, directory):
+def managed_clone_root(repo, task, task_id, directory):
     product = PRODUCT_CHECKOUTS.get(repo)
     root = Path(os.environ.get('WORKTREE_BASE', ''))
     git_dir = directory / '.git'
-    if (product is None or not root.is_absolute() or root.resolve() != directory.parent
-            or directory.name != 'repository' or directory.parent.name != task_id
-            or directory.parent.parent.name != product[0] or git_dir.is_symlink() or not git_dir.is_dir()
-            or any(path.stat().st_uid != os.geteuid() for path in (directory.parent, directory, git_dir))):
+    payload = task.get('payload') or {}
+    if not root.is_absolute() or directory.name != 'repository' or git_dir.is_symlink() or not git_dir.is_dir():
         return None
-    return product[1]
+    if product is not None:
+        valid = (root.resolve() == directory.parent and directory.parent.name == task_id
+                 and directory.parent.parent.name == product[0])
+    else:
+        run_id = payload.get('current_run_id')
+        parts = repo.split('/')
+        valid = (is_registered_coding(task) and len(parts) == 2
+                 and is_uuid(run_id)
+                 and root.resolve() == directory.parents[4]
+                 and directory.parent.name == run_id and directory.parents[1].name == task_id
+                 and directory.parents[2].name == parts[1] and directory.parents[3].name == parts[0]
+                 and directory.parents[4].name == 'registered-products')
+    owned = (directory.parent, directory, git_dir)
+    return True if valid and all(path.stat().st_uid == os.geteuid() for path in owned) else None
+
+
+def github_default_branch(ship, repo):
+    metadata = json.loads(ship.command(['gh', 'api', f'repos/{repo}']))
+    branch = metadata.get('default_branch') if isinstance(metadata, dict) else None
+    if not isinstance(branch, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}', branch):
+        raise Unknown('GitHub 默认分支无法确认')
+    return branch
 
 
 def retire_managed_branch(ship, task, snapshot, pr, directory, default_branch):
@@ -349,6 +414,7 @@ def record_terminal(args, ship):
     task, result, candidate, selection = read_candidate(ship, request, task_id, identity,
                                                        terminal_status=terminal_status)
     managed_toonflow = args.repo == ship.TOONFLOW_REPO and is_managed_toonflow(task)
+    registered = is_registered_coding(task)
     if managed_toonflow:
         assert_toonflow_pr(ship, task, pr)
         if state == 'MERGED':
@@ -360,13 +426,18 @@ def record_terminal(args, ship):
         stage_evidence = ship.receipt_evidence(task_id, selection, candidate, stored_stage, staged=True)
         proof = result.get(ship.FULL_KEY)
         complete = ship.receipt_evidence(task_id, selection, candidate, proof) is not None
+        if registered and (not registered_seal_matches(ship, task, identity)
+                           or not registered_pr_ready(task, pr)):
+            complete = False
+            pending = ['登记仓原候选的独立 QA 签名、本仓 CI 或审查尚未就绪']
         if not complete and args.facts_file and task.get('status') == 'in_progress':
             if managed_toonflow:
                 raise Unknown('Toonflow 合并后补证须使用 Brain 支持的后置接口')
             task, result, candidate = record_full_proof(ship, request, task_id, identity, result,
                 candidate, selection, stage_evidence or [], args.facts_file)
-            complete = True
-        if not complete:
+            complete = (not registered or (registered_seal_matches(ship, task, identity)
+                                            and registered_pr_ready(task, pr)))
+        if not complete and not pending:
             pending = stored_stage['pending_criteria'] if stage_evidence is not None else selection['acceptance']
     elif state == 'MERGED':
         complete = (task.get('task_type') in LEGACY_NON_CODING
@@ -397,8 +468,8 @@ def record_terminal(args, ship):
         raise Unknown('读回后工作树身份已变化，未清理')
     if outcome == 'MERGED_COMPLETED':
         try:
-            default_branch = managed_clone_root(args.repo, task_id, directory)
-            if default_branch:
+            if managed_clone_root(args.repo, task, task_id, directory):
+                default_branch = github_default_branch(ship, args.repo)
                 retired = retire_managed_branch(ship, task, snapshot, pr, directory, default_branch)
                 print('受管本地开发分支已回收，保留验收副本' if retired else '受管本地分支回收条件未满足，保留现场',
                       file=sys.stderr)
