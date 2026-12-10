@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.17
+  version: 0.11.18
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.10
@@ -26,9 +26,11 @@ metadata:
 
 恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
-## 原生收尾
+## 执行上下文与工具边界
 
-主 Agent 从本轮冻结派单模式选择分支。无头 Codex 的原生 Workflow 走本节，输入缺字段时交未决，不能转入旧版。明确冻结为已注册旧版的原任务沿用后文的旧版入口。两种模式均按本单原截止收尾。
+主 Agent 从本轮冻结派单模式选择分支。无头 Codex 的原生 Workflow 走下文原生收尾，输入缺字段时交未决，不能转入旧版。明确冻结为已注册旧版的原任务沿用后文的旧版入口。两种模式均按本单原截止收尾。
+
+## 原生收尾
 
 **对齐本轮身份。** 读取 Worker 生成的 `workflow-run-input.json`，核对原 Task/run、机器、公司、租户、`binding_key` 和 `source_sha256`。有 `managed-device-assignment/v1` 时，使用同物理设备、`profile`、ADB 端口和 serial。打开预检交件引用的 `handoff.local_acquire`、`handoff.central_acquire`，读取真实取得或恢复的原回执，核本地 owner 为 `registered-<run_id>`、Brain owner 为本任务 UUID，记录中央原 `lease_version`。冻结分配只证明该设备属于本单上下文，实际是否取得锁须读原件和锁当前状态。
 
