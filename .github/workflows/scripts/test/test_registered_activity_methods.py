@@ -239,7 +239,11 @@ class RegisteredActivityMethods(unittest.TestCase):
             for token in tokens:
                 with self.subTest(method=method, token=token):
                     self.assertIn(token, native)
-            self.assertNotIn("open_adb", native)
+            if method == "102-collection":
+                self.assertIn("已授权且支持原生粘贴", native)
+                self.assertIn("旧注册运行沿 `open_adb` 原回执", native)
+            else:
+                self.assertNotIn("open_adb", native)
         cleanup = self.method("102-cleanup")
         for token in ("release_video", "video_readback", "lock-release-exact", "expected_lease_version"):
             self.assertIn(token, cleanup)

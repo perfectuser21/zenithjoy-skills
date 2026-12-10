@@ -38,6 +38,8 @@ metadata:
 
 对已经核实可处理的 VID，通过该服务的 `claim_videos` 提交同一个 `{"video_id":"实际 VID"}`。只把 `owned=true`、实际 VID 与本次 run 都一致的终态回执记作认领；再用 `inspect_videos` 核同一持久行及本次 owner、批次、当前状态和更新时间。先后原件分别交上游来源、认领和认领读回，按实际返回字段交付。认领结果未知时只读原行确定结果。下文 `record_read`、`record_update` 参数供各自已注册旧版使用。
 
+补证读到本轮实际复制的视频短链时，旧注册运行沿用已授权的 `link_resolve`。原生运行只在已有通用 HTTPS 能力及冻结链接授权时用 HEAD 读实际跳转，不自动跟跳。核入口名为 `v.douyin.com`，跳转名仅为冻结允许的 `v.douyin.com`、`www.douyin.com`、`www.iesdouyin.com`。只接受无用户信息、无显式端口、无空白的 HTTPS 链接，逐跳核 301、302、303、307 或 308 及实际 Location 后再访问，最多两跳，总时限取剩余 Activity 截止与 12 秒中的更早值。循环、超时、来源不明或终点不能读出同一 VID 时保持未认领。保留原复制值、HTTP 回执、跳转链和最终原生对象证据。
+
 ## 现场执行
 
 判断下一步手机操作时，按冻结的 `business.observation_mode` 执行。默认 `tree_first`，每次页面变化后先调用 `phone_tree`，用当前树的节点文本、状态和边界确定目标。树读取失败、为空、已过期，或缺少本步所需的字段或唯一目标时，立即用 `phone_screenshot` 取当前页面的原图，由 Agent 看图决定本步；截图路径和摘要不能代替实际画面。下一步重新按同样顺序取证。`vision_only` 直接看每一步的当前原图。两种路径都要求目标清楚，动作后核对新页面。
