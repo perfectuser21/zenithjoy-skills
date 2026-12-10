@@ -42,6 +42,9 @@ class TaskRegistrationTest(unittest.TestCase):
                 response = {'id': created_id} if code == 200 else {'error': 'owned rejected'}
                 if not is_claim and mode == 'create-missing-id': response = {}
                 if not is_claim and mode == 'create-invalid-id': response = {'id': 'not-a-task'}
+                if is_claim and mode == 'leased':
+                    response.update(claimed_by=payload['claimer'], claim_epoch='2026-12-10 00:00:00.123456+00',
+                                    lease_seconds=payload['lease_seconds'], lease_until='2026-12-10T04:00:00.123Z')
                 self.wfile.write(json.dumps(response).encode())
         with tempfile.TemporaryDirectory(prefix='dev-entry-owned-') as tmp:
             fixture = Path(tmp)
@@ -66,12 +69,24 @@ class TaskRegistrationTest(unittest.TestCase):
                 # 唯一改写网络地址：保留源示例正文、真实curl以及实际请求JSON。
                 block = block.replace('localhost:5221', 'http://127.0.0.1:' + str(server.server_port))
                 env = {**os.environ, 'http_proxy': '', 'https_proxy': '', 'ALL_PROXY': '', 'NO_PROXY': '*'}
+                if mode == 'leased':
+                    env['DEV_CLAIM_JSON'] = json.dumps({'claimer': 'headed:test-owner', 'lease_seconds': 14400})
+                    env['TMPDIR'] = str(fixture)
+                    block += '\nprintf "%s" "$WATCHDOG_CLAIM_RECEIPT" > lease-path'
                 if mode == 'git-error':
                     bindir = fixture / 'bin'; bindir.mkdir()
                     fake = bindir / 'git'; fake.write_text('#!/bin/sh\nexit 91\n'); fake.chmod(0o755)
                     env['PATH'] = str(bindir) + os.pathsep + env['PATH']
                 result = subprocess.run(['bash', '-euo', 'pipefail', '-c', block], cwd=fixture,
                                         env=env, capture_output=True, text=True, timeout=10)
+                if mode == 'leased':
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    receipt = Path((fixture / 'lease-path').read_text())
+                    self.assertEqual(receipt.parent, fixture.resolve())
+                    self.assertEqual(receipt.stat().st_mode & 0o777, 0o600)
+                    self.assertEqual(json.loads(receipt.read_text()), {
+                        'id': created_id, 'claimed_by':'headed:test-owner', 'lease_seconds':14400,
+                        'claim_epoch':'2026-12-10 00:00:00.123456+00', 'lease_until':'2026-12-10T04:00:00.123Z'})
             finally:
                 server.shutdown(); server.server_close(); thread.join()
         if mode in ('git-error', 'missing-branch', 'fake-sha', 'wrong-repo'):
@@ -118,6 +133,10 @@ class TaskRegistrationTest(unittest.TestCase):
         self.assertNotEqual(trace[0]['response_id'], TASK, '回执使用新随机id，不能由预填常量凑绿')
         self.assertEqual(trace[1]['path'], '/api/brain/tasks/' + trace[0]['response_id'] + '/claim')
         self.assertEqual(trace[1]['body']['claimer'], 'interactive-dev-skill')
+
+    def test_leased_owner_retains_only_the_actual_claim_response(self):
+        trace = self.execute_example('dev', 'leased')
+        self.assertEqual(trace[1]['body'], {'claimer':'headed:test-owner', 'lease_seconds':14400})
 
     def test_untrusted_routing_context_never_sends_any_request(self):
         for task_type in ('dev',):
