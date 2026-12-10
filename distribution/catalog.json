@@ -1426,13 +1426,13 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "f78f83532478b1ca497c72d166c6904019752fb4b22b7e66325b4fc26f394081",
+          "sha256": "d6e6e7f1d146f25514237593ff9d398b8c0d78e2d79bfdd2272e2edc995ee732",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "075e1c3107a3a22b03db9746ea936a0d8c83e58110d6d8ff838547a9c2638a5f",
+          "sha256": "fd71ecf92c5508780a3f4b1ce2611e00c59dba03886a37f1e8739ed2bef13fa3",
           "mode": "100644"
         },
         {
@@ -1793,13 +1793,13 @@
         {
           "path": "engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "f78f83532478b1ca497c72d166c6904019752fb4b22b7e66325b4fc26f394081",
+          "sha256": "d6e6e7f1d146f25514237593ff9d398b8c0d78e2d79bfdd2272e2edc995ee732",
           "mode": "100644"
         },
         {
           "path": "engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "075e1c3107a3a22b03db9746ea936a0d8c83e58110d6d8ff838547a9c2638a5f",
+          "sha256": "fd71ecf92c5508780a3f4b1ce2611e00c59dba03886a37f1e8739ed2bef13fa3",
           "mode": "100644"
         },
         {
