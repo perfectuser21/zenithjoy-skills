@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 4.0.0
-updated: 2026-12-05
+version: 4.0.1
+updated: 2026-12-10
 description: 按 Babysit 模式观察指定 PR、审查与 CI，为原负责人交接阻塞和就绪状态，精确验真已交付候选的合并终态。
 trigger: Babysit 指定 PR、检查审查线程，或在受保护交付后读回该 PR 的终态。
 changelog:
+  - "4.0.1: 登记产品仓读回同一运行与候选的独立 QA、CI 和审查，合并结单后按 GitHub 真实默认分支回收精确开发分支。"
   - "4.0.0: 指定单 PR 与观察模式，按候选提交交还阻塞和就绪状态；受保护交付在 owner 的独立阶段执行。"
   - "3.7.1: Workspace 与 Toonflow 受管独立仓在合并结单后回收精确本地开发分支，保留验收副本。"
   - "3.7.0: Toonflow 受管原候选观察独立验签和产品可信合并，核对原任务终态。"
@@ -79,7 +80,7 @@ try:
         raise ValueError("Skill 头部格式无效")
     header = frontmatter[1]
     if (re.findall(r"^name:\s*(.+?)\s*$", header, re.M) != ["engine-pr-watchdog"]
-            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["4.0.0"]):
+            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["4.0.1"]):
         raise ValueError("实际加载 Skill 名称或版本不符")
     release = skill.parent.parent
     script = release / "scripts" / "ci-poll.sh"
@@ -304,7 +305,7 @@ esac
 - 编码任务须有 GitHub `MERGED` 与同候选的完整验收凭证，才能写 `completed` 和 `PASS`。
   原 Task 明确为历史兼容的非编码类型时，验真同候选的合并后结单。GitHub `CLOSED` 且未合并时
   写 `failed` 和 `FAIL`。两种终态读回后才清理。
-- Workspace 与 Toonflow 受管独立仓仅在合并结单、GitHub 合并树与候选树一致且本地干净时回收精确开发分支，保留验收副本。
+- Workspace、Toonflow 与登记产品受管独立仓仅在合并结单、GitHub 合并树与候选树一致且本地干净时回收精确开发分支，保留验收副本。登记仓还须读回同一任务、运行、仓库、PR、基线和候选的 `registered_coding_qa_verified`，以及本仓成功 CI 与批准审查；GitHub 真实默认分支不匹配时保留现场。
 - GitHub 回调已先完成同一 Task 时，补记缺失的终态回执，保留已有且匹配的 PASS handoff。
 
 ### Step 5.5: 补充 handoff 交接单
