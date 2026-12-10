@@ -1,4 +1,5 @@
 """Run the real watchdog commands against isolated GitHub and Brain fixtures."""
+from datetime import datetime, timedelta, timezone
 import hashlib
 import http.server
 import json
@@ -22,7 +23,7 @@ BRANCH = 'cp-toonflow-managed'
 
 
 class ToonflowWatchdogTest(unittest.TestCase):
-    def run_watchdog(self, mode, *, step=2, expected_head=HEAD):
+    def run_watchdog(self, mode, *, step=2, expected_head=HEAD, lease_kind=None, repeat_wait=False):
         with tempfile.TemporaryDirectory(prefix='toonflow-watchdog-') as temp:
             directory = Path(temp)
             task = {
@@ -81,10 +82,18 @@ class ToonflowWatchdogTest(unittest.TestCase):
                     'head_sha': HEAD, 'pr_url': URL, 'verdict': 'pass',
                     'evidence': [{'criterion': 'verified', 'ref': path, 'sha256': evidence['sha256']}]}
 
-            (directory / '.dev-mode').write_text(f'task_id: {TASK}\nstep_4_ship: done\n')
+            receipt = directory / 'claim.json'
+            epoch = (datetime.now(timezone.utc) - timedelta(seconds=45)).replace(microsecond=123456)
+            if lease_kind:
+                task.update({'executor_kind': lease_kind, 'claimed_at': epoch.isoformat(timespec='milliseconds')})
+                receipt.write_text(json.dumps({'id': TASK, 'claimed_by': 'agent', 'executor_kind': lease_kind,
+                    'claim_epoch': epoch.isoformat(), 'lease_seconds': 60, 'lease_until': (epoch + timedelta(seconds=60)).isoformat()}))
+                receipt.chmod(0o600)
+            (directory / '.dev-mode').write_text(f'task_id: {TASK}\nbranch: {BRANCH}\nstep_4_ship: done\n')
             calls = directory / 'calls'
             for name, code in {
                 'sleep': '''echo sleep >> "$FIXTURE_DIR/calls"
+if [[ "$REPEAT_WAIT" == 1 ]]; then exit 0; fi
 if [[ -f "$FIXTURE_DIR/after-sleep.json" ]]; then
   mv "$FIXTURE_DIR/after-sleep.json" "$FIXTURE_DIR/pr.json"
   exit 0
@@ -112,6 +121,18 @@ fi
                     self.send_response(200)
                     self.end_headers()
                     self.wfile.write(json.dumps(task).encode())
+
+                def do_POST(self):
+                    body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                    requests.append(('POST', self.path, body))
+                    if self.path != f'/api/brain/tasks/{TASK}/heartbeat' or body != {'claimer': 'agent', 'claim_epoch': epoch.isoformat()}:
+                        self.send_error(409)
+                        return
+                    until = datetime.now(timezone.utc) + timedelta(seconds=60)
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'ok': True, 'lease_seconds': 60, 'lease_until': until.isoformat(),
+                                                 'heartbeat_count': 1}).encode())
 
                 def do_PATCH(self):
                     requests.append(('PATCH', self.path))
@@ -143,8 +164,9 @@ fi
                 result = subprocess.run(['bash', '-c', assignments + '\n' + commands], cwd=directory,
                     env={**os.environ, 'PATH': str(directory) + os.pathsep + os.environ['PATH'],
                          'FIXTURE_DIR': str(directory), 'BRAIN_API_URL': values['BRAIN_URL'], 'PYTHONDONTWRITEBYTECODE': '1',
-                         'WATCHDOG_MODE': 'drive', 'WATCHDOG_PHASE': 'terminal'},
-                    capture_output=True, text=True, timeout=8)
+                         'WATCHDOG_MODE': 'drive', 'WATCHDOG_PHASE': 'terminal',
+                         'WATCHDOG_CLAIM_RECEIPT': str(receipt) if lease_kind else '', 'REPEAT_WAIT': '1' if repeat_wait else ''},
+                    capture_output=True, text=True, timeout=18)
             finally:
                 server.shutdown()
                 server.server_close()
@@ -160,6 +182,26 @@ fi
                 self.assertNotIn('pr merge', calls)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
+
+    def test_headed_terminal_drive_returns_to_owner_after_ten_observations(self):
+        result, calls, requests = self.run_watchdog('green', lease_kind='headed-session', repeat_wait=True)
+        self.assertEqual(result.returncode, 14, result.stderr)
+        self.assertEqual(result.stderr.count('TOONFLOW_WAITING_SIGNATURE'), 10)
+        self.assertEqual(calls.splitlines().count('sleep'), 9)
+        self.assertEqual(len([r for r in requests if r[0] == 'POST']), 1)
+
+    def test_terminal_and_disputed_candidates_do_not_renew(self):
+        for mode, expected in [('signed-merged', 0), ('bad-candidate', 12), ('qa-failed', 12)]:
+            with self.subTest(mode=mode):
+                result, _, requests = self.run_watchdog(mode, lease_kind='headed-session')
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertFalse(any(r[0] == 'POST' for r in requests))
+
+    def test_external_worker_keeps_dedicated_polling_without_renewal(self):
+        result, calls, requests = self.run_watchdog('signed', lease_kind='external')
+        self.assertEqual(result.returncode, 88, result.stderr)
+        self.assertIn('sleep', calls)
+        self.assertFalse(any(r[0] == 'POST' for r in requests))
 
     def test_terminal_requires_same_task_seal(self):
         for mode, expected in [('signed-merged', 0), ('unsigned-merged', 12), ('stale-seal', 12)]:

@@ -116,6 +116,8 @@ if [[ "$WATCHDOG_MODE" == drive || -n "$EXPECTED_HEAD" ]]; then
   fi
 fi
 if [[ "$REPO" == perfectuser21/zenithjoy-toonflow && "$WATCHDOG_PHASE/$WATCHDOG_MODE" == terminal/drive ]]; then
+  lease_rounds=0
+  poll_seconds=30
   while true; do
     TOONFLOW_OBSERVATION=$(python3 "${CI_POLL_SCRIPT%/scripts/ci-poll.sh}/engine-pr-watchdog/scripts/record-terminal.py" \
       --loaded-skill "$LOADED_SKILL_MD" --repo "$REPO" --pr "$PR_NUMBER" \
@@ -126,7 +128,18 @@ if [[ "$REPO" == perfectuser21/zenithjoy-toonflow && "$WATCHDOG_PHASE/$WATCHDOG_
       TOONFLOW_TERMINAL) exit 0 ;;
       TOONFLOW_WAITING_CI|TOONFLOW_WAITING_SIGNATURE|TOONFLOW_WAITING_MERGE)
         printf '%s\n' "$TOONFLOW_OBSERVATION" >&2
-        sleep 30 || exit "$?"
+        if [[ -n "${WATCHDOG_CLAIM_RECEIPT:-}" ]]; then
+          lease=$(python3 "${CI_POLL_SCRIPT%/scripts/ci-poll.sh}/engine-pr-watchdog/scripts/heartbeat.py" \
+            "$WATCHDOG_CLAIM_RECEIPT" "$DEV_MODE_FILE" "$REPO" "$PR_NUMBER" "$EXPECTED_HEAD" '' \
+            "$lease_rounds" "$TOONFLOW_OBSERVATION" "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}") || exit 12
+          case "$lease" in
+            LEGACY) ;;
+            LOST) echo 'LEASE_LOST' >&2; exit 14 ;;
+            YIELD) exit 14 ;;
+            *) poll_seconds=$lease; lease_rounds=$((lease_rounds + 1)) ;;
+          esac
+        fi
+        sleep "$poll_seconds" || exit "$?"
         ;;
       *) echo 'CI_UNKNOWN: 无法确认 Toonflow 原任务候选状态' >&2; exit 12 ;;
     esac

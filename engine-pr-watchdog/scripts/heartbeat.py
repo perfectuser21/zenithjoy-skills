@@ -8,7 +8,7 @@ import re
 import stat
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from uuid import UUID
@@ -27,54 +27,82 @@ def timestamp(value):
     return result
 
 
-def save_deadline(path, record):
-    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as tmp:
-        try:
-            json.dump(record, tmp)
-            tmp.flush()
-            os.replace(tmp.name, path)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+HTTP_TIMEOUT = 5
+CLOCK_MARGIN = timedelta(seconds=1)
+
+
+def private_receipt(path):
+    file = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK))
+    mode = os.fstat(file.fileno())
+    if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.geteuid() or stat.S_IMODE(mode.st_mode) != 0o600:
+        file.close()
+        raise ValueError('需要原负责人私有的 0600 普通回执')
+    return file
+
+
+def validate_directory(path):
+    current = path.resolve(strict=True)
+    for directory in (current, *current.parents):
+        mode = directory.stat()
+        if mode.st_uid not in (0, os.geteuid()) or (mode.st_mode & 0o022 and not mode.st_mode & stat.S_ISVTX):
+            raise ValueError('回执目录可被其他用户替换')
+    if not os.access(path, os.W_OK | os.X_OK):
+        raise ValueError('无法在原回执目录保存续约结果')
 
 
 def heartbeat(receipt, marker, repo, pr, head, branch, first, brain):
-    with os.fdopen(os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW)) as file:
-        mode = os.fstat(file.fileno())
-        if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.getuid() or mode.st_mode & 0o022:
-            raise ValueError('原领单回执不可验证')
+    validate_directory(receipt.parent)
+    with private_receipt(receipt) as file:
         fcntl.flock(file, fcntl.LOCK_EX)
         claim = json.load(file)
-        if claim.get('lease_until') is None and claim.get('lease_seconds') is None:
+        if (claim.get('lease_until') is None and claim.get('lease_seconds') is None
+                or claim.get('executor_kind') != 'headed-session'):
             return 'LEGACY'
         actor, epoch, seconds = claim['claimed_by'], claim['claim_epoch'], claim['lease_seconds']
         task_id = claim['id']
         if (str(UUID(task_id)) != task_id or not isinstance(actor, str) or not actor
-                or claim['executor_kind'] != 'headed-session'
                 or type(seconds) is not int or not 30 <= seconds <= 14400):
             raise ValueError('原领取身份或租期无效')
         original = timestamp(epoch)
+        duration = timedelta(seconds=seconds)
         deadline = timestamp(claim['lease_until'])
+        if abs(deadline - original - duration) > CLOCK_MARGIN:
+            raise ValueError('原领单回执截止时间与租期不符')
         marker_text = Path(marker).read_text()
+        branches = re.findall(r'^branch:[ \t]*(\S+)[ \t]*$', marker_text, re.M)
         if (re.findall(r'^task_id:[ \t]*(\S+)[ \t]*$', marker_text, re.M) != [task_id]
-                or re.findall(r'^branch:[ \t]*(\S+)[ \t]*$', marker_text, re.M) != [branch]):
+                or len(branches) != 1 or (branch and branch != branches[0])):
             return 'LOST'
 
         identity = {'id': task_id, 'claimed_by': actor, 'claim_epoch': epoch}
         history = Path(str(receipt) + '.heartbeat')
-        if history.exists():
-            with history.open() as saved:
+        try:
+            saved = private_receipt(history)
+        except FileNotFoundError:
+            saved = None
+        if saved is not None:
+            with saved:
                 previous = json.load(saved)
             if any(previous.get(k) != v for k, v in identity.items()):
                 return 'LOST'
+            confirmed = timestamp(previous['confirmed_at'])
             deadline = timestamp(previous['lease_until'])
+            if (previous.get('lease_seconds') != seconds or confirmed < original - CLOCK_MARGIN
+                    or confirmed > datetime.now(timezone.utc) + CLOCK_MARGIN
+                    or not timedelta(0) < deadline - confirmed <= duration + CLOCK_MARGIN):
+                raise ValueError('原续约回执的截止时间或租期无效')
 
         url = brain.rstrip('/') + '/api/brain/tasks/' + task_id
         http = build_opener(NoRedirect())
-        with http.open(url, timeout=5) as response:
+        with http.open(url, timeout=HTTP_TIMEOUT) as response:
             task = json.load(response)
         candidate = (task.get('result') or {}).get('ship_candidate') or {}
         expected = {'task_id': task_id, 'actor': actor, 'repo': repo, 'pr_number': int(pr),
                     'pr_url': f'https://github.com/{repo}/pull/{pr}', 'head_sha': head, 'pr_state': 'OPEN'}
+        # Toonflow 专属观察已将 GitHub headRefName、任务分支和受保护检查一起验真。
+        if not branch and (repo != 'perfectuser21/zenithjoy-toonflow'
+                           or (task.get('payload') or {}).get('branch') != branches[0]):
+            return 'LOST'
         if (task.get('id') != task_id or task.get('status') != 'in_progress'
                 or task.get('claimed_by') != actor or task.get('executor_kind') != 'headed-session'
                 or not task.get('claimed_at') or candidate.get('merged') is not False
@@ -87,29 +115,45 @@ def heartbeat(receipt, marker, repo, pr, head, branch, first, brain):
         remaining = (deadline - datetime.now(timezone.utc)).total_seconds()
         if remaining <= 0:
             return 'LOST'
+        if remaining <= HTTP_TIMEOUT + CLOCK_MARGIN.total_seconds():
+            raise ValueError('距截止时间不足以确认续约')
         if first or remaining <= seconds / 2:
             body = json.dumps({'claimer': actor, 'claim_epoch': epoch}).encode()
             req = Request(url + '/heartbeat', data=body, headers={'Content-Type': 'application/json'})
-            try:
-                with http.open(req, timeout=min(5, remaining)) as response:
-                    renewed = json.load(response)
-            except HTTPError as exc:
-                if exc.code == 409:
-                    return 'LOST'
-                raise
-            if (renewed.get('ok') is not True or renewed.get('lease_seconds') != seconds
-                    or timestamp(renewed['lease_until']) <= datetime.now(timezone.utc)):
-                raise ValueError('无法核实续约回执')
-            save_deadline(history, {**identity, 'lease_until': renewed['lease_until']})
+            # 先在同一目录取得可写文件，HTTP 成功后原子替换工作回执。
+            with tempfile.NamedTemporaryFile(mode='w', dir=history.parent, delete=False) as tmp:
+                try:
+                    try:
+                        with http.open(req, timeout=HTTP_TIMEOUT) as response:
+                            renewed = json.load(response)
+                    except HTTPError as exc:
+                        if exc.code == 409:
+                            return 'LOST'
+                        raise
+                    now = datetime.now(timezone.utc)
+                    interval = timestamp(renewed['lease_until']) - now
+                    if (renewed.get('ok') is not True or renewed.get('lease_seconds') != seconds
+                            or type(renewed.get('heartbeat_count')) is not int or renewed['heartbeat_count'] < 1
+                            or not timedelta(0) < interval <= duration + CLOCK_MARGIN):
+                        raise ValueError('无法核实续约回执')
+                    json.dump({**identity, 'lease_seconds': seconds, 'confirmed_at': now.isoformat(),
+                               'lease_until': renewed['lease_until']}, tmp)
+                    tmp.flush()
+                    os.replace(tmp.name, history)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
         return str(min(30, seconds // 3))
 
 
 if __name__ == '__main__':
     try:
-        receipt, marker, repo, pr, head, branch, first, brain = sys.argv[1:]
+        receipt, marker, repo, pr, head, branch, round_no, observation, brain = sys.argv[1:]
         path = Path(receipt)
         if not path.is_absolute():
             raise ValueError('需要本次原始领单回执的绝对路径')
-        print(heartbeat(path, marker, repo, pr, head, branch, first == '1', brain))
+        result = heartbeat(path, marker, repo, pr, head, branch, int(round_no) == 0, brain)
+        if result.isdigit() and int(round_no) >= 9 and observation != 'MERGE_READY':
+            result = 'YIELD'
+        print(result)
     except (OSError, KeyError, ValueError, TypeError, AttributeError) as error:
         sys.exit('原负责人续租无法确认：' + str(error))

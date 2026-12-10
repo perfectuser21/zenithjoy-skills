@@ -126,15 +126,14 @@ keep_owner_lease() {
   branch=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["headRefName"])' <<< "$SNAPSHOT")
   lease=$(python3 "$(dirname "${BASH_SOURCE[0]}")/../engine-pr-watchdog/scripts/heartbeat.py" \
       "$WATCHDOG_CLAIM_RECEIPT" "$DEV_MODE_FILE" "$REPO" "$PR_NUMBER" "$EXPECTED_HEAD" \
-      "$branch" "$((lease_rounds == 0))" "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}") || unknown '原任务续约无法确认'
+      "$branch" "$lease_rounds" "$1" "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}") || unknown '原任务续约无法确认'
   case "$lease" in
     LEGACY) return 0 ;;
     LOST) report_watchdog LEASE_LOST 14 ;;
+    YIELD) report_watchdog "$1" 14 ;;
   esac
   poll_seconds=$lease
   lease_rounds=$((lease_rounds + 1))
-  # 有头会话须在有界观察后接回控制；单个挂起的轮询不能无限替任务续租。
-  if [[ "$1" != MERGE_READY ]] && ((lease_rounds >= 10)); then report_watchdog "$1" 14; fi
 }
 
 check_workspace_signature() {
