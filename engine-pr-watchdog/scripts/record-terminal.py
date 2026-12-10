@@ -13,7 +13,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '4.0.2'
+SKILL_VERSION = '4.0.3'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
@@ -182,12 +182,23 @@ def registered_seal_matches(ship, task, identity):
     return isinstance(seal, dict) and all(seal.get(key) == value for key, value in expected.items())
 
 
-def registered_pr_ready(task, pr):
+def registered_pr_ready(ship, task, identity, pr):
     checks = pr.get('statusCheckRollup')
     if (pr.get('baseRefOid') != (task.get('payload') or {}).get('base_sha')
             or pr.get('reviewDecision') not in (None, '', 'APPROVED')
-            or not isinstance(checks, list) or not checks):
+            or not isinstance(checks, list)):
         return False
+    from registered_check_policy import no_required_checks, only_qa_context
+    if only_qa_context(checks):
+        payload=task['payload']
+        if (not is_registered_coding(task) or not registered_seal_matches(ship,task,identity)
+                or payload.get('base_repo')!=identity['repo'] or payload.get('base_ref')!='refs/heads/'+pr['baseRefName']
+                or payload.get('branch')!=pr['headRefName']):
+            return False
+        try:
+            return no_required_checks(ship.command,identity['repo'],pr)
+        except ship.Unknown:
+            return False
     for check in checks:
         if not isinstance(check, dict):
             return False
@@ -427,7 +438,7 @@ def record_terminal(args, ship):
         proof = result.get(ship.FULL_KEY)
         complete = ship.receipt_evidence(task_id, selection, candidate, proof) is not None
         if registered and (not registered_seal_matches(ship, task, identity)
-                           or not registered_pr_ready(task, pr)):
+                           or not registered_pr_ready(ship, task, identity, pr)):
             complete = False
             pending = ['登记仓原候选的独立 QA 签名、本仓 CI 或审查尚未就绪']
         if not complete and args.facts_file and task.get('status') == 'in_progress':
@@ -436,7 +447,7 @@ def record_terminal(args, ship):
             task, result, candidate = record_full_proof(ship, request, task_id, identity, result,
                 candidate, selection, stage_evidence or [], args.facts_file)
             complete = (not registered or (registered_seal_matches(ship, task, identity)
-                                            and registered_pr_ready(task, pr)))
+                                            and registered_pr_ready(ship, task, identity, pr)))
         if not complete and not pending:
             pending = stored_stage['pending_criteria'] if stage_evidence is not None else selection['acceptance']
     elif state == 'MERGED':
@@ -478,6 +489,21 @@ def record_terminal(args, ship):
     return outcome
 
 
+def observe_empty(args,ship):
+    task_id,directory=marker(args.worktree,args.dev_mode)
+    request=ship.brain_client(args.brain_url)
+    task=request(task_id)
+    if not is_registered_coding(task):
+        return 'LEGACY'
+    from registered_check_policy import only_qa_context
+    identity,state,_,pr=verify_pr(ship,args,directory,allow_open=True)
+    if (state!='OPEN' or task['status']!='in_progress' or identity['head_sha']!=args.expected_head
+            or not only_qa_context(pr.get('statusCheckRollup'))):
+        return 'WAIT'
+    read_candidate(ship,request,task_id,identity,terminal_status=None,task=task)
+    return 'READY' if registered_pr_ready(ship,task,identity,pr) else 'WAIT'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('loaded-skill', 'repo', 'pr', 'worktree', 'dev-mode'):
@@ -485,12 +511,16 @@ def main():
     parser.add_argument('--brain-url', default='http://localhost:5221')
     parser.add_argument('--facts-file')
     parser.add_argument('--observe-toonflow', action='store_true')
+    parser.add_argument('--observe-registered-empty', action='store_true')
     parser.add_argument('--expected-head')
     args = parser.parse_args()
     ship, ship_skill = same_release(args.loaded_skill)
     try:
         ship.loaded_source(str(ship_skill))
-        print(observe_toonflow(args, ship) if args.observe_toonflow else record_terminal(args, ship))
+        if args.observe_registered_empty:
+            print(observe_empty(args,ship))
+        else:
+            print(observe_toonflow(args, ship) if args.observe_toonflow else record_terminal(args, ship))
     except ship.Unknown as error:
         raise Unknown from error
 
