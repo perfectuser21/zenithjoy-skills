@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.14
+  version: 0.11.15
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.10
@@ -20,11 +20,11 @@ metadata:
 
 ## 合同、执行提案与独立验收
 
-读取本run冻结的完整当前Activity Contract，核对来源、Activity身份、版本与摘要；输入输出、前后条件、DoD及已选公司政策以该合同为准，不从旧specific检查列表另立标准。执行者交付的是执行提案和原始证据，不是验收结论；独立通用Checker读取同一合同并用只读工具核实事实。模型自述、工具verified摘要或退出0不能代替原件，也不能替下一Activity判通过。
+按本单冻结的 Activity 合同、公司政策和交件要求执行。子 Agent 直接读回关键业务结果，把原始回执与未确认项交给主 Agent。主 Agent 据此判断后续步骤，最终交付可从业务系统独立读回的记录。
 
 预算只引用冻结Activity Contract的 `budget` 与本run原绝对截止：业务受 `run.deadline_ms` 约束，收尾受 `run.cleanup_deadline_ms` 约束，实际可用时间取适用Activity预算和相应绝对截止的更早者。换Activity、恢复或新工具调用不重置剩余时间；不得挪用收尾窗口新增业务。
 
-`agent_recovery` 仅声明方法可选能力，不是本次重试额度。只有本run实际冻结的 `runtime.checker_repair` 明确授权、剩余额度与原截止仍有效时，才按失败原因和证据进行允许的返工；没有该设置不自行增回合。保留原Task/run、动作身份和已成功成果；未知副作用先读回，未知不重做，不能换nonce或generation重放。返工不增加本次批次、评分、录制或发送授权，不重复已成功业务动作。Checker不执行业务写入，也不授予发送权。
+恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
 ## 执行上下文与工具边界
 
@@ -58,7 +58,7 @@ metadata:
 
 ## 操作
 
-1. 先核本 run 动作账本、真实成功/失败业务、设备双锁和视频租约。Agent 如获授 `run_read_fact`，每次 args 只能是一个事实名的字符串数组。用 `["run.progress"]` 读前序状态、`["phone_lease"]` 读双锁、`["brain.device_lock"]` 读中央锁，按需用 `["run.identity"]` 或 `["brain.task"]`。原生操作回执由 Checker 通过其事实入口核对。不要把 Checker 的 `host.receipts`、`pg.rows` 等工具名交给 Agent 的 `run_read_fact`。独立证明确实未开工且无本人资源时交无操作回执。缺回执不能证明无资源。
+1. 先核本 run 动作账本、真实成功/失败业务、设备双锁和视频租约。Agent 如获授 `run_read_fact`，每次 args 只能是一个事实名的字符串数组。用 `["run.progress"]` 读前序状态、`["phone_lease"]` 读双锁、`["brain.device_lock"]` 读中央锁，按需用 `["run.identity"]` 或 `["brain.task"]`。原生操作回执从本单运行记录读回。不要把 宿主的 `host.receipts`、`pg.rows` 等工具名交给 Agent 的 `run_read_fact`。独立证明确实未开工且无本人资源时交无操作回执。缺回执不能证明无资源。
 2. 确认本人已开始的原生操作、录制和业务写入的实际终态。已验前序进度、实际本人双锁及新鲜前台足以厘清本轮现场且没有在途或未知动作时，直接进入已授权的归位与释放。归属不明或在途未知时保留并交接，不重复业务动作。
 3. 按合同要求退回安全桌面。当前获授这两个工具且已核实本人资源时，先调用无参数的 `phone_close_app` 并保存终态 `close_control`。每次 `phone_return_safe_desktop` 只发送一次 Home。Agent 读实际前台与默认 launcher，按当前状态决定是否再按一次，本轮最多三次。保留最终成功回执为 `desktop_control`；再调用 `phone_foreground` 独立读回实际前台包为 `foreground_readback`，与默认 launcher 比对。初始前台只能作为操作前状态。没有明确的读回或包名不一致时保留未决。仅获授其他归位工具时按冻结合同使用已有工具和原件。按本轮归属和原租约版本释放本人的视频租约、设备双锁，并分别读回；生成了释放请求不能当成锁已释放。获授 `phone_release` 时先交这次工具的终态，再用相应锁事实读回实际已空闲；旧回执不充当释放后读回。归位或释放缺工具时保留实际状态和责任人。101 纯发现没有视频认领须有账本及原行依据。
 4. 本 Activity 只交收尾结果及未决责任，不因清场成功改写前置业务失败。
@@ -79,13 +79,13 @@ metadata:
 
 ## 结果与验收
 
-已取得现场结果时，同时交 `outputs.Device` 和 `outputs.Run`。合同也允许 `outputs={}`；此分支仍需提交当轮可读证据，由 Checker 核对无资源、归还成功或仍未决的具体分支。引用已终止的本人资源操作及有效读回；一条前台回执只证明前台状态。缺少锁或在途动作的独立证据时不能宣称无资源或清理成功。
+已取得现场结果时，同时交 `outputs.Device` 和 `outputs.Run`。合同也允许 `outputs={}`；此分支仍需提交当轮可读证据，由主 Agent 核对无资源、归还成功或仍未决的具体分支。引用已终止的本人资源操作及有效读回；一条前台回执只证明前台状态。缺少锁或在途动作的独立证据时不能宣称无资源或清理成功。
 
-`evidence` 的两层键分别是合同的作用域与证据角色，每个叶值只填一份允许范围内、可归档原件的相对路径。运行级可用 `evidence.run.resource_identity` 引用输入中的 `resource_identity_ref`，它仅证明派定身份。已确认的终态宿主回执可放在 `evidence.run` 下对应角色，路径取本 Activity 的 `host_receipt_dir` 加斜杠、真实动作名和 `.json`。Checker 打开此文件后在 `/response/output/result` 读业务结果；JSON 指针不拼入文件路径。未知、在途回执及下一步尚未发生的操作不能作为完成证据。失败原因、状态、动作名和哈希都不是文件路径。协议若使用 `handoff` 别名，它也是同一份路径映射；只交一个映射。
+`evidence` 的两层键分别是合同的作用域与证据角色，每个叶值只填一份允许范围内、可归档原件的相对路径。运行级可用 `evidence.run.resource_identity` 引用输入中的 `resource_identity_ref`，它仅证明派定身份。已确认的终态宿主回执可放在 `evidence.run` 下对应角色，路径取本 Activity 的 `host_receipt_dir` 加斜杠、真实动作名和 `.json`。主 Agent 交接时打开此文件后在 `/response/output/result` 读业务结果；JSON 指针不拼入文件路径。未知、在途回执及下一步尚未发生的操作不能作为完成证据。失败原因、状态、动作名和哈希都不是文件路径。协议若使用 `handoff` 别名，它也是同一份路径映射；只交一个映射。
 
 ## 宿主恢复能力声明
 
-以下 `agent_recovery` 只描述可选能力，不能被解释为本次已选额度。实际是否允许返工及其次数只读本run冻结的 `runtime.checker_repair`；原授权、动作累计次数、未知不重做和绝对截止仍约束所有回合。
+恢复次数、授权范围和截止以本单为准。已确认成功的动作不重复执行。
 
 <!-- agent-recovery-policy -->
 ```json

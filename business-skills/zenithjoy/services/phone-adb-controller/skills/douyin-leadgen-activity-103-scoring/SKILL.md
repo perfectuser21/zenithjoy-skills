@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.7
+  version: 0.19.8
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.5
@@ -22,11 +22,11 @@ metadata:
 
 ## 合同、执行提案与独立验收
 
-读取本run冻结的完整当前Activity Contract，核对来源、Activity身份、版本与摘要；输入输出、前后条件、DoD及已选公司政策以该合同为准，不从旧specific检查列表另立标准。执行者交付的是执行提案和原始证据，不是验收结论；独立通用Checker读取同一合同并用只读工具核实事实。模型自述、工具verified摘要或退出0不能代替原件，也不能替下一Activity判通过。
+按本单冻结的 Activity 合同、公司政策和交件要求执行。子 Agent 直接读回关键业务结果，把原始回执与未确认项交给主 Agent。主 Agent 据此判断后续步骤，最终交付可从业务系统独立读回的记录。
 
 预算只引用冻结Activity Contract的 `budget` 与本run原绝对截止：业务受 `run.deadline_ms` 约束，收尾受 `run.cleanup_deadline_ms` 约束，实际可用时间取适用Activity预算和相应绝对截止的更早者。换Activity、恢复或新工具调用不重置剩余时间；不得挪用收尾窗口新增业务。
 
-`agent_recovery` 仅声明方法可选能力，不是本次重试额度。只有本run实际冻结的 `runtime.checker_repair` 明确授权、剩余额度与原截止仍有效时，才按失败原因和证据进行允许的返工；没有该设置不自行增回合。保留原Task/run、动作身份和已成功成果；未知副作用先读回，未知不重做，不能换nonce或generation重放。返工不增加本次批次、评分、录制或发送授权，不重复已成功业务动作。Checker不执行业务写入，也不授予发送权。
+恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
 ## 执行上下文与工具边界
 
@@ -57,7 +57,7 @@ metadata:
 
 任务的 `scope.source_tasks` 按评论 ID 给出已验收的 102 任务，`scope.sources` 给出同一评论的原运行 ID。用 `record_read` 的一个 JSON 参数 `{"id":"真实评论ID"}` 读取结果。row 是持久评论，related 是同一视频的已持久标题与转写。材料为空、转写缺失或上游身份不匹配时保持未决；已有评分只读回。
 
-用 `record_update` 提交 `key`（仅 id）、`expected` 和 `changes`、`receipts`。expected 从同一 row 原样抄 harvest_batch、dedup_key、profile_url、douyin_id、comment_body、source_video、source_video_url、recipient_evidence、process_status、relevance、intent_grade、judgment_reason、judgment_config。changes 填 relevance、intent_grade、judgment_reason、judgment_config，对相关仅用 A/B/C，对不相关的 intent_grade 填 null。judgment_config 只提交 model_audit.policy_evidence，包括 audience_id、matched_rule、comment_signal、video_signal、exclusion_rule、reason。receipts.material 用本次成功读取的动作名，receipts.company 用本次公司快照动作名。独立 Checker 按原评论、原视频转写与冻结规则核引文和判断；保留更新及读回原件。
+用 `record_update` 提交 `key`（仅 id）、`expected` 和 `changes`、`receipts`。expected 从同一 row 原样抄 harvest_batch、dedup_key、profile_url、douyin_id、comment_body、source_video、source_video_url、recipient_evidence、process_status、relevance、intent_grade、judgment_reason、judgment_config。changes 填 relevance、intent_grade、judgment_reason、judgment_config，对相关仅用 A/B/C，对不相关的 intent_grade 填 null。judgment_config 只提交 model_audit.policy_evidence，包括 audience_id、matched_rule、comment_signal、video_signal、exclusion_rule、reason。receipts.material 用本次成功读取的动作名，receipts.company 用本次公司快照动作名。主 Agent 按原评论、原视频转写与冻结规则核引文和判断；保留更新及读回原件。
 
 ## 成功条件
 
@@ -71,13 +71,13 @@ metadata:
 
 业务交付的一级键为`outputs.Comment`（数组）。逐项按合同字段交真实业务值。
 
-评分以已核实的同公司原评论为对象。Checker 从评论行的 `relevance`、`intent_grade` 及 `judgment_config` 中的 `run_id`、`score_sha256`、`model_audit` 核实际评分来源。逐项核所属 run，不把已有历史评分算成本轮新增。历史分已存在时按原合同只读恢复/排除，不再调用评分写入。comments 表没有 promoted 列；评分 Activity 不建立 Lead，也不把评分结果当成晋级或配送证明。
+评分以已核实的同公司原评论为对象。主 Agent 从评论行的 `relevance`、`intent_grade` 及 `judgment_config` 中的 `run_id`、`score_sha256`、`model_audit` 核实际评分来源。逐项核所属 run，不把已有历史评分算成本轮新增。历史分已存在时按原合同只读恢复/排除，不再调用评分写入。comments 表没有 promoted 列；评分 Activity 不建立 Lead，也不把评分结果当成晋级或配送证明。
 
 `evidence` 使用合同的作用域和角色分组，每个叶值只交一份本 Activity 已取得的可归档相对文件路径。引用终态宿主回执时，以 `host_receipt_dir`、斜杠、实际动作名和 `.json` 拼出路径，实际结果从原文件的 `/response/output/result` 读取。状态文字、哈希、数据库键及 JSON 指针本身不能当作文件。
 
 ## 宿主恢复能力声明
 
-以下 `agent_recovery` 只描述可选能力，不能被解释为本次已选额度。实际是否允许返工及其次数只读本run冻结的 `runtime.checker_repair`；原授权、动作累计次数、未知不重做和绝对截止仍约束所有回合。
+恢复次数、授权范围和截止以本单为准。已确认成功的动作不重复执行。
 
 <!-- agent-recovery-policy -->
 ```json
