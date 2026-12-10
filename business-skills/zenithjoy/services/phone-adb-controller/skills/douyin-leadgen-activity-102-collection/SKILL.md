@@ -42,6 +42,8 @@ metadata:
 
 本轮业务服务可用时，先凭 `inspect_videos` 同 VID 的真实读回核归属、URL 和持久标题。按下文完成当前评论、原生主页、分享名片及返回同一评论的配对取证。从本轮实际复制的受信抖音 HTTPS 主页链接出发，用通用 HTTPS HEAD 逐跳读回跳转，先核每一跳仍为抖音正式域名，再访问下一跳，最多两跳；将实际跳转与重新打开后的同一原生主页核对，保留原件。仅在本轮证据实际核实后，用 `collect_partial` 提交同一 `video_id` 与单条 `comment`，由服务根据冻结身份绑定公司和运行。保留本次写入回执，再以同一 VID 调 `certify_collected_comment_readback`，只交实际 `verified=true` 且运行匹配的 `comment_ids`。请求未知时用只读接口确定原结果，勿换评论或重新提交。同批部分入库需按实际覆盖范围交付。
 
+业务服务的单条 `comment` 用 `sourceVideo`、`sourceVideoUrl`、`nickname`、`douyinId`、`profileUrl`、`commentBody` 交刚核验的字段。随 `recipientEvidence` 交 `version=1`、本条 `receipt_id`、实际核验状态和当前原始主页与返回评论的两份 XML（`raw.profile`、`raw.returned`）及各自实际 SHA-256。`scope` 填本轮真实昵称、抖音号、正文 SHA-256 与实际编码 `canonical` 或 `xml_raw`；归属由服务从冻结原单注入。归档证据 ID 使用同一评论序号。`profile_eid` 为 `<run>-v<VID>-collection-person<N>-t<尝试 1 至 3>`，`video_identity_eid` 为同轮 `<run>-v<VID>-collection-after-card<N>`。在 `video_identity` 交该份真实视频回读的 `evidence_id`、`content_type`、`expected_video_id`、`observed_video_id` 与核实状态，只有实际一致才标已核验。原图可作为导航依据，业务端接受相应受信截图原件时才可作为持久身份证据。
+
 ## 现场执行
 
 逐条在当前评论、资料页和返回后的评论中读回身份。`phone_open_pasted_profile` 只打开本轮原件中已经确认的一个链接；选择何时打开、随后核对哪个账号、何时返回原评论，都由 Agent 依每一步新观测决定。
