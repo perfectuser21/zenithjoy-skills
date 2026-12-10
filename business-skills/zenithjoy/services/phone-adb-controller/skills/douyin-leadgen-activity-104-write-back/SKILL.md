@@ -51,6 +51,8 @@ metadata:
 
 **原生执行**
 
+通过本轮 `POST /business` 调用 `writeback_outreach_order {}` 处理原动作的真实结果，并以 `inspect_outreach_order {}` 读回同一原单。归档本次原订单及关联线索的实际业务回执；缺失结果不填已发。
+
 从本次冻结输入与发送 Activity 的实际交件核原 Task/run、公司、租户、同一原订单和关联 Lead。本 Activity 不操作手机，只使用本轮已授权的持久业务服务。只有原动作、原订单、实际账号、目标、批准正文摘要及受管发送结果均对应时才写回原单；无法证实发送时保留原订单保护与未知状态，不写 `sent`。
 
 分别读回同一原飞书订单和 PG 关联 Lead。已写成功的一侧只读回，不重做。任一侧缺证、阻塞或结果不明时报告实际进度和缺口；写回不改原订单标识，不另领、另发或补评分。保存受控业务原件的运行目录内相对路径，按原合同交 `outputs.OutreachOrder` 和 `outputs.Lead`。Lead 的 `script_version` 对应原单批准版本，等级如需核对只看同一来源的 `comment.intent_grade`。

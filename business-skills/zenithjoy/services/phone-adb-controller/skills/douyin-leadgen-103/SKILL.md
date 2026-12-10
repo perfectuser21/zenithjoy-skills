@@ -18,6 +18,8 @@ metadata:
 
 ## 通用底座 1.0
 
+原生业务请求经本机 `$FOUNDATION_BUSINESS_SOCKET` 向 `POST /business` 发送 JSON 对象 `{"operation":"动作名","input":{}}`，Content-Type 为 `application/json`。宿主识别当前主、子 Agent 的 Task/run 和公司；请求不自行填写这些身份字段，不携带登录凭据。该 socket 未随本轮启动提供时，如实交设备或业务证据及 `blocked/tool_unavailable`。主 Agent 把本轮 socket 的使用方式和前序真实回执交给相应子 Agent。子 Agent 按自己的 Skill 发送实际请求，手机页面仍由 Agent 现场判断。
+
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
 评分和标记不占手机。主、子 Agent 通过当前任务确有授权的公司、评论、线索和配送业务服务逐条读回。评分由对应子 Agent 在原文和冻结政策下作出，标记只消费已有评分及真实来源。服务缺失或未知时保留原件与具体状态。

@@ -54,6 +54,8 @@ metadata:
 
 从本单的业务服务取得同租户原评论、原视频和转写、原身份凭证及冻结公司政策。子 Agent 按原文逐条给出一次评分，使用业务服务现有原子接口提交并单独读回持久行、公司、政策和提交归属。按下列准入、分级和幂等条件判断；以下具体接口名和 JSON 仅适用于旧注册执行。
 
+原生通过本轮 `POST /business` 调用 `score_input {}`，按返回的原评论与冻结材料完成这次评分，再调用 `score_submit {input_sha256,score}`。摘要沿用 `score_input` 原值，`score` 包含 `grade` 与 `policy_evidence:{audience_id,matched_rule,comment_signal,video_signal,exclusion_rule,reason}`。只提交当前已确认事实与实际匹配项；评分规则继续以本单公司政策为准。保留同一评论的原输入和真实提交回执，持久终态由业务只读核验单独确认。
+
 1. 从冻结公司快照核政策与处理量；默认只消费公司合法待评分且其视频“评论已采”的队列。调用方提供 committed_partial_ids 时只读 1～50 条、source_run=null 及精确 ID→原 102 批次映射。用已提交的原生用户身份、同 VID 和正文原件、102 账号及双方政策匹配核准入。仅正式采样分支核 102 原 run、同源码、逐 VID 资格与采集通过及配额回执。维护任务明示时才读[历史接纳范围](references/maintenance-scopes.md)。
 2. 通过 record_read 取得已确认的评论行和同一视频的标题、原转写；公司政策跟随本次 company_snapshot 的原回执。每条评分只由本 Activity Agent 做一次，按该公司冻结规则使用原文；不相关和技术失败分别处理。保留真实 grade、audience_id、matched_rule、comment_signal、video_signal、exclusion_rule 与 reason；引用须能回到原文。材料不足记 blocked。
 3. 用 record_update 保存一次真实评分和 policy_evidence；通用工具按本次原件绑定输入、公司政策和执行身份。独立读回同一评论、政策、原视频、原输入和已存评分。“不相关”保留 relevance、intent_grade=null 和实际理由，不自动造已排除行。回执未知先读原分数，不再次评分或重提。已存在有效评分不为补样重算。

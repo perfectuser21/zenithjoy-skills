@@ -18,6 +18,8 @@ metadata:
 
 ## 通用底座 1.0
 
+原生业务请求经本机 `$FOUNDATION_BUSINESS_SOCKET` 向 `POST /business` 发送 JSON 对象 `{"operation":"动作名","input":{}}`，Content-Type 为 `application/json`。宿主识别当前主、子 Agent 的 Task/run 和公司；请求不自行填写这些身份字段，不携带登录凭据。该 socket 未随本轮启动提供时，如实交设备或业务证据及 `blocked/tool_unavailable`。主 Agent 把本轮 socket 的使用方式和前序真实回执交给相应子 Agent。子 Agent 按自己的 Skill 发送实际请求，手机页面仍由 Agent 现场判断。
+
 主 Agent 读取 Worker 提供的 `workflow-run-input.json`，沿用本次 Task/run、冻结输入、截止和 `resources`。按下表每个 Activity 启动子 Agent，显式指定 `fork_turns=none`，交该 Activity 的 Skill 绝对路径、冻结输入文件路径、业务与清理截止、当前目标和前序真实交件，包括必要的上一步回执。每次只在真实回执支持时推进。预检或发送受阻时保留证据，由清理 Activity 核对并只归还本轮实际取得的资源。
 
 手机 Activity 只接受 Worker 冻结的 `managed-device-assignment/v1`，从本次 `resources.device_binding` 取得 `adb_port` 与 `adb_serial`。双锁由预检核实，后续沿用同一台设备和原 owner。子 Agent 使用 `adb -P <adb_port> -s <adb_serial>` 现场决定操作，每次先用 `uiautomator dump` 取当前树，缺本步所需信息时用 `screencap -p` 看当前原图，一次动作后重新观察。写回 Activity 只读写业务记录。只有当前已授权的正式业务服务能够绑定同一原订单、当前账号、批准正文与一次性动作，并消费同一份受控发送额度时，才可进入发送；缺能力就交原件和缺口。

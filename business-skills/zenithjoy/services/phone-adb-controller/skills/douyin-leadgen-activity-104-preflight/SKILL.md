@@ -60,6 +60,8 @@ metadata:
 
 **原生执行**
 
+从本轮 `POST /business` 调用 `inspect_outreach_preflight {}`，核原单、发件人、收件人、原 102/103 来源及 `approval`、`window`、`risk`。仅当实查的原单待处理、允许一次动作、窗口及额度均有效且 `ready` 为真时推进。必要时用 `inspect_outreach_order {}` 只读同一原单状态。
+
 本轮主 Agent 明确交接原生模式时，读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。只有明确冻结为已注册旧版的任务才读后文旧版分支。
 
 先从本单获准的业务只读入口核同一原订单及来源、公司、发送账号、批准正文原文和版本、发送授权、暂停、实际发送窗口、冷却及每日额度。订单显式限定时沿用冻结的唯一原单。若冻结为公司队列，服务须提供当前范围及排序，后续只取同一原单。本步不领单、不准备、不发送。缺事实或授权时保留证据，直接交主 Agent。

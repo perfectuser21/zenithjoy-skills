@@ -53,6 +53,8 @@ metadata:
 
 **原生执行**
 
+开始现场观察前，通过本轮 `POST /business` 依次调用 `claim_outreach_order {}` 与 `prepare_outreach_order {}`，核原单、目标及批准正文摘要。现场确认相应画面后，每次调用一次 `observe_outreach_evidence {role}` 按 `sender,baseline,draft,recipient,returned` 顺序取实际 `{role,reference}`。从最后一次现场观察取唯一发送按钮的 `send_bounds`（`"[x1,y1][x2,y2]"`），只提交一次 `submit_outreach_action {evidence:{sender,baseline,draft,recipient,returned},send_bounds}`，其中五个值是刚取得的引用。结果不明时只读 `inspect_outreach_order {}`，保留原动作保护。
+
 本轮主 Agent 明确交接原生模式时，读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。只有明确冻结为已注册旧版的任务才读后文旧版分支。
 
 核预检交来的原订单、当前登录发件号和本轮两把锁的真实回执。显式限定订单时，按冻结的唯一飞书 `record_id` 和原 `comment_id` 读回；公司队列依本公司排序只消费一单。核原订单的目标抖音号、同一来源和 103 资格及评分原件、批准话术版本及准确正文、暂停状态、发送窗口、当前余量。已发则交写回 Activity，`prepared`、在途、未知或回执丢失时只读原动作，不重领或创建新动作。
