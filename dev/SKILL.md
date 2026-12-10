@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 22.0.0
-updated: 2026-12-05
+version: 22.0.1
+updated: 2026-12-10
 description: "执行代码开发、Bug 修复或功能改动，按改动范围选择开发路径，完成任务归位、验收与交接。用于 /dev 或明确开发任务；保留 task-id claim、变更隔离与现行部署验收规则。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, walking skeleton, harness, journey, feature
 changelog:
+  - "22.0.1: 有头认领保留原轮次的私有租约回执，供同一会话跟进 PR。"
   - "22.0.0: 先用固定 P-Stack 调查和界定新请求，再决定是否归项目；保留已知任务的认领与治理；由所选 PLAY 主导 PrepPRD、实施和评审。旧流程条目仅供历史回溯。"
   - "21.18.2: 已授权的常规任务完成 PrepPRD 后直接执行，实质产品取舍和授权缺口保留人工拍板。"
   - "21.18.1: 整合固定 P-Stack 资源读取与阶段合同；候选先登记已验证 DoD，合并后补齐完整验收再结单。"
@@ -44,9 +45,21 @@ changelog:
 已知 task ID 时先处理所有权，再开始新一轮调查。Brain 派发由原 dispatcher 持有运行身份，使用启动参数的同一 task ID 和 `BRAIN_API_URL` 读回任务及当前运行标识。有头会话尚未认领时立即 claim：
 
 ```bash
-curl -sS -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" \
-  -H "Content-Type: application/json" -d '{"claimer": "interactive-dev-skill"}'
+CLAIM_BODY=${DEV_CLAIM_JSON:-}
+[[ -n "$CLAIM_BODY" ]] || CLAIM_BODY='{"claimer":"interactive-dev-skill"}'
+WATCHDOG_CLAIM_RECEIPT=$(mktemp "$(cd -- "${TMPDIR:-/tmp}" && pwd -P)/pstack-owner-claim.XXXXXXXX") || exit 12
+if ! curl -fsS -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" -H "Content-Type: application/json" \
+  -d "$CLAIM_BODY" -o "$WATCHDOG_CLAIM_RECEIPT"; then
+  rm -f -- "$WATCHDOG_CLAIM_RECEIPT"; unset WATCHDOG_CLAIM_RECEIPT; exit 12
+fi
+if jq -e '.lease_until and .claim_epoch' "$WATCHDOG_CLAIM_RECEIPT" >/dev/null; then
+  export WATCHDOG_CLAIM_RECEIPT
+else
+  rm -f -- "$WATCHDOG_CLAIM_RECEIPT"; unset WATCHDOG_CLAIM_RECEIPT
+fi
 ```
+
+有头调用方已指定租期时，把本次真实领取参数放在 `DEV_CLAIM_JSON`。保留当次成功返回的 `WATCHDOG_CLAIM_RECEIPT` 私有绝对路径，在同一原会话接续 `engine-ship` 和 `engine-pr-watchdog` 时传递。已认领的任务沿用原回执。
 
 - 返回 200，读回任务原文、上下文和已登记的 PLAY，继续 Phase 1。
 - 返回 409，读回实际 owner、任务和已有 PR。确认由原会话持有时从证据断点续接。由其他执行体持有时保持单一执行权。
@@ -557,7 +570,18 @@ try:
 except (ValueError, TypeError, AttributeError):
     sys.exit(12)
 ') || exit 12
-curl -fsS -X POST "localhost:5221/api/brain/tasks/$TASK_ID/claim" -H "Content-Type: application/json" -d '{"claimer":"interactive-dev-skill"}' || exit 12
+CLAIM_BODY=${DEV_CLAIM_JSON:-}
+[[ -n "$CLAIM_BODY" ]] || CLAIM_BODY='{"claimer":"interactive-dev-skill"}'
+WATCHDOG_CLAIM_RECEIPT=$(mktemp "$(cd -- "${TMPDIR:-/tmp}" && pwd -P)/pstack-owner-claim.XXXXXXXX") || exit 12
+if ! curl -fsS -X POST "localhost:5221/api/brain/tasks/$TASK_ID/claim" -H "Content-Type: application/json" \
+  -d "$CLAIM_BODY" -o "$WATCHDOG_CLAIM_RECEIPT"; then
+  rm -f -- "$WATCHDOG_CLAIM_RECEIPT"; unset WATCHDOG_CLAIM_RECEIPT; exit 12
+fi
+if jq -e '.lease_until and .claim_epoch' "$WATCHDOG_CLAIM_RECEIPT" >/dev/null; then
+  export WATCHDOG_CLAIM_RECEIPT
+else
+  rm -f -- "$WATCHDOG_CLAIM_RECEIPT"; unset WATCHDOG_CLAIM_RECEIPT
+fi
 ```
 
 进度与回执：`curl localhost:5221/api/brain/tasks/<task_id>`；完成时写入事实、证据、actor 及 handoff，再读回确认。

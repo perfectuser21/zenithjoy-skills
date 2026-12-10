@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 4.0.0
-updated: 2026-12-05
+version: 4.0.1
+updated: 2026-12-10
 description: 按 Babysit 模式观察指定 PR、审查与 CI，为原负责人交接阻塞和就绪状态，精确验真已交付候选的合并终态。
 trigger: Babysit 指定 PR、检查审查线程，或在受保护交付后读回该 PR 的终态。
 changelog:
+  - "4.0.1: 原负责人在有界前台跟进中按原认领回执续租。"
   - "4.0.0: 指定单 PR 与观察模式，按候选提交交还阻塞和就绪状态；受保护交付在 owner 的独立阶段执行。"
   - "3.7.1: Workspace 与 Toonflow 受管独立仓在合并结单后回收精确本地开发分支，保留验收副本。"
   - "3.7.0: Toonflow 受管原候选观察独立验签和产品可信合并，核对原任务终态。"
@@ -21,6 +22,8 @@ changelog:
 ## 职责
 
 使用固定版本 P-Stack 的 [Babysit](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/babysit.md)。
+有头原负责人使用当次领取产生的私有 `WATCHDOG_CLAIM_RECEIPT`。只有 `drive` 在前台核实原单和开放 PR 后按原租期续约。有界轮询返回 `PENDING` 或 `OPEN` 后，仍在执行的原会话核对原任务与交付授权，自动进入下一轮。已失去认领时读回现状并交还原单。
+
 开始前第一行声明 `drive`、`threads-only` 或 `check`。一次只观察一个已授权 PR，范围来自调用方或
 engine-ship 已读回的原工作候选。审批和合并权由原任务与仓库保护规则决定。
 
@@ -79,7 +82,7 @@ try:
         raise ValueError("Skill 头部格式无效")
     header = frontmatter[1]
     if (re.findall(r"^name:\s*(.+?)\s*$", header, re.M) != ["engine-pr-watchdog"]
-            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["4.0.0"]):
+            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["4.0.1"]):
         raise ValueError("实际加载 Skill 名称或版本不符")
     release = skill.parent.parent
     script = release / "scripts" / "ci-poll.sh"
@@ -355,7 +358,7 @@ fi
 
 ## 防护规则
 
-观察脚本只读取指定 PR、审查、检查及任务回执。GitHub 或 Brain 的身份和证据缺失时保留原状态。
+观察指定 PR、审查、检查及原任务回执；持有该轮原始认领回执的有头负责人可在实际跟进中续租。GitHub 或 Brain 的身份和证据缺失时保留原状态。
 等待检查时用有界工具调用承接轮询。工具超时后仍确认本次模式和原候选，再续同一个 PR。
 候选 owner 或授权接续者在已读回原任务终态后执行清理和会话收尾。
 
