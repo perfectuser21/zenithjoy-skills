@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "主 Agent 启动独立子 Agent 时显式交接本轮 Skill、任务事实及前序原件"
-  version: 0.13.71
+  change_summary: "0.13.72: 子 Agent 现场执行，使用通用记录和原生观察"
+  version: 0.13.72
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -22,7 +22,7 @@ metadata:
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
-本轮受管业务服务通过 `FOUNDATION_BUSINESS_SOCKET` 提供。子 Agent 用普通 `curl --unix-socket "$FOUNDATION_BUSINESS_SOCKET"` 向 `http://localhost/business` 发送 JSON POST，请求只含 `operation` 与该操作的 `input`。服务从连接归属和冻结原单核身份，不在请求内另填 Task、run、公司、租户或机器。子 Agent 在原截止内保存原始响应；服务受阻或回执无法核实时，记录实际缺口。
+从冻结输入读取任务授权和通用能力声明。用 `company_snapshot` 核公司、租户、line、政策版本和目标账号，用 `record_read` 读取 Video 与 Comment 真身，用 `record_update` 比较并更新原行，用 `record_insert` 保存本轮核实的评论，用 `asr_transcribe` 转写当前任务批准的原音轨。在本单证据目录保存当前原件和实际回执；写后从正本重新读取。必须具备原状态条件更新和同租户证据读回。能力未声明、无法执行所需原子条件或不能读回时，交已有证据与 `blocked/tool_unavailable`。
 
 正式派单时，从冻结输入的 `resources` 读取受管设备和账号分配，并由预检子 Agent 核对和取得本轮租约。预检返回实际持锁与本人账号证据后，再交给有相应需要的后续子 Agent。换 Activity 时交接同一租约，清理时只归还本单拥有的资源。设备、账号或租约未确认时，保留已有证据并报告受阻。
 
@@ -44,15 +44,15 @@ metadata:
 
 `preflight → dedup → qualification → collection → cleanup`
 
-资格已逐项验收、所有目标真实 rejected 时，保留结果并从 qualification 进 cleanup。只有合格视频才进入 collection。采集的账号标识取自宿主交接，昵称取自本轮预检的原生回执。资格主判先固定同片视听证据，再走原有单次调用。
+资格已逐项验收、所有目标真实 rejected 时，保留结果并从 qualification 进 cleanup。只有合格视频才进入 collection。采集账号取自本轮受管分配和预检实际原生读回。子 Agent 先核同片视听证据，再依据当前公司冻结政策判断并记录原文依据。
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.14` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.29` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.23` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.25` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.20` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.15` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.30` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.24` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.26` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.21` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
@@ -67,7 +67,7 @@ metadata:
 
 101持久化视频，102消费已验证视频并采评论；103独立消费本公司合格的已提交评论，104独立消费配送已确认的合格订单。各Workflow内部按Activity顺序执行，Workflow之间通过持久队列解耦，不强制同一run或等整批上游完成。
 
-普通103默认队列仍要求评论所属视频已核资格且状态为“评论已采”。`collect_partial`只表示部分评论已提交，不证明身份完整或视频已采尽，也不会自动进入默认评分队列。
+普通103默认队列仍要求评论所属视频已核资格且状态为“评论已采”。部分写入只证明已逐条提交且读回的评论，视频按原进度和本轮租约收尾；此结果不会自动进入默认评分队列。
 
 普通API活动可由调用者显式交接 `committed_partial_ids` 精确评论ID清单（1～50条，`source_run=null`）：仅接纳原生身份与视频配对证据完整verified、同102来源批次、账号绑定和102/103冻结公司/租户/line/版本/政策及评分规则一致的已提交评论。视频保留“待判定”或原102处理租约；unknown凭证不能评分，具体补证据和操作分别见collection、scoring、mark_leads各自方法。此模式不扩大默认队列。
 
@@ -77,9 +77,9 @@ metadata:
 
 ## 实现与状态
 
-本版每个 Activity 绑定独立 Skill。Agent 读取方法和已授予的工具，按现场观测决定下一步。正式宿主照原冻结合同/绑定授权，普通API任务照本次明确工具授权，二者不能伪装或互相降级。旧managed工具说明保留为历史兼容资料，不是新的执行前置。
+每个 Activity 使用自己的 Skill。子 Agent 逐步选择要做的操作，按本轮可用的通用工具执行并核结果。工具名称描述冻结输入应交付的能力，真实部署和本轮提供情况以运行输入为准。
 
-本文件说明Workflow组织；具体实现和发布状态按该次Task及固定源码核实。方法自包含/离线评审与真实实机、工具能力验收分别记录；缺专用指标或正式采样回执时如实报告，不宣称整版通过。
+方法与分发版本、通用工具就绪、真实实机和持久读回分别验收。从本单冻结合同核资格、评论写入和正式采样的证据要求。
 
 ## 宿主恢复能力声明
 

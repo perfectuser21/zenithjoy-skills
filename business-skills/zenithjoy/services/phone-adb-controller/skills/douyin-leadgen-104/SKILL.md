@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.9.26: 按原生 Agent 执行上下文接续冻结业务证据"
-  version: 0.9.26
+  change_summary: "0.9.27: 子 Agent 现场执行，使用通用记录和原生观察"
+  version: 0.9.27
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -18,13 +18,13 @@ metadata:
 
 ## 通用底座 1.0
 
-原生业务请求经本机 `$FOUNDATION_BUSINESS_SOCKET` 向 `POST /business` 发送 JSON 对象 `{"operation":"动作名","input":{}}`，Content-Type 为 `application/json`。宿主识别当前主、子 Agent 的 Task/run 和公司；请求不自行填写这些身份字段，不携带登录凭据。该 socket 未随本轮启动提供时，如实交设备或业务证据及 `blocked/tool_unavailable`。主 Agent 把本轮 socket 的使用方式和前序真实回执交给相应子 Agent。子 Agent 按自己的 Skill 发送实际请求，手机页面仍由 Agent 现场判断。
+主 Agent 读取 Worker 提供的 `workflow-run-input.json`，沿用本次 Task/run、冻结输入、截止和 `resources`。按活动表逐项启动子 Agent，显式指定 `fork_turns=none`，交对应 Skill 绝对路径、冻结输入路径、业务与清理截止、当前目标和前序真实交件。预检或发送受阻也要进入清理，只归还本轮可确认的资源。
 
-主 Agent 读取 Worker 提供的 `workflow-run-input.json`，沿用本次 Task/run、冻结输入、截止和 `resources`。按下表每个 Activity 启动子 Agent，显式指定 `fork_turns=none`，交该 Activity 的 Skill 绝对路径、冻结输入文件路径、业务与清理截止、当前目标和前序真实交件，包括必要的上一步回执。每次只在真实回执支持时推进。预检或发送受阻时保留证据，由清理 Activity 核对并只归还本轮实际取得的资源。
+从本轮已授予、来源可核实的通用工具读取和更新记录、取得共享锁、原子登记一次尝试、保存原始设备证据并独立读回。工具及其实际调用方式来自本次启动的授权资源。未提供时报告具体缺少的读写、持久化或证据能力。订单、策略、额度、收件人与发送判定都按子 Agent 自己的 Activity Skill 处理。
 
-手机 Activity 只接受 Worker 冻结的 `managed-device-assignment/v1`，从本次 `resources.device_binding` 取得 `adb_port` 与 `adb_serial`。双锁由预检核实，后续沿用同一台设备和原 owner。子 Agent 使用 `adb -P <adb_port> -s <adb_serial>` 现场决定操作，每次先用 `uiautomator dump` 取当前树，缺本步所需信息时用 `screencap -p` 看当前原图，一次动作后重新观察。写回 Activity 只读写业务记录。只有当前已授权的正式业务服务能够绑定同一原订单、当前账号、批准正文与一次性动作，并消费同一份受控发送额度时，才可进入发送；缺能力就交原件和缺口。
+手机 Activity 从冻结的 `managed-device-assignment/v1` 读取本轮 `adb_port` 和 `adb_serial`，沿用预检取得的本人锁。每步由子 Agent 通过 `adb -P <adb_port> -s <adb_serial>` 读当前 `uiautomator dump` 控件树，缺本步信息时用 `screencap -p` 看当前截图。手机操作由子 Agent 根据原件直接通过 ADB 执行，随后看新页面。最后一次发送点击同样由发送子 Agent 直接执行。写回只读写原订单与关联线索。
 
-由 write_back 子 Agent 读回原订单和真实发送回执；已发未回写只补原单，发送结果未知则提交 needs_review。业务结果由主 Agent 在全部必要 Activity 和收尾完成后提交。在当前可写工作目录创建 `workflow-result.json`，字段为原输入文件中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`。状态取 `completed`、`failed` 或 `needs_review`。已完成须有读回的业务产物引用，写入 `evidence` 里的 `{"ref":"原业务记录引用"}` 对象。取不到证据时按实际状态提交；Activity 返回文字和进程退出都不能当业务产物。
+由 write_back 子 Agent 读回原订单和已经确认的发送事实；已发未写回只补原单，发送结果未知交 `needs_review`。主 Agent 在必要 Activity 和收尾完成后提交 `workflow-result.json`，字段为原输入中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`。状态取 `completed`、`failed` 或 `needs_review`，已完成须引用独立读回的业务产物。
 
 ## 合同、执行提案与独立验收
 
@@ -40,10 +40,10 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.4.14` |
-| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.6.2` |
-| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.2.6` |
-| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.7.11` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.4.15` |
+| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.6.3` |
+| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.2.7` |
+| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.7.12` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)。每个Activity使用自己的完整方法；只消费前驱持久结果，不要求回读本目录或旧手册。
 
@@ -51,14 +51,12 @@ metadata:
 
 - 调用者提供真实Task/run、公司/租户/line、公司政策与批准话术、实际发送账号/profile/serial、目标范围、数量、截止及各Activity已授权工具。沿用会话已有授权，不自行扩大目标、内容或次数。
 - 104异步消费合格订单，按原订单核验历史 provider 或受权 Agent 的评分存档。本次触达另核正文、权限与额度。来源、资格、配送、发送分别记账；空队列记skipped，未决不记成功。
-- send_dm保持原canonical claim→prepared→一次发送协议；同一目标、账号和批准正文绑定同一持久动作。由子 Agent 现场核对象和正文，选择实际唯一发送位置，单次服务只核验并执行这一击、记账和防重。未知结果只读回，不换run/ID重复发送；已发未写回只补write_back。
+- send_dm 核对同一原订单的认领、准备及一次性额度。子 Agent 将原订单、公司、账号、目标、批准正文摘要和动作绑定到同一持久记录。只有本次进程收到首次成功的原子尝试登记回执，且实际画面与设备锁仍匹配，才直接点击一次。结果未知只读回原动作；已发未写回只补 write_back。
 - 每个Activity交出原订单身份、真实结果、证据与持久读回。cleanup保留prepared/已发/unknown保护，不能把归位完成当发送完成。
 
 ## 实现与状态
 
-Workflow Skill只组织活动。实际执行使用各Activity方法和本次明确授予的已部署工具；没有安全领单/prepare/发送/写回接口时报告具体缺口，不凭手册构造工具或绕防重复状态机。
-
-正式冻结宿主使用其原合同、绑定、工具和资源权限；普通API任务使用当前任务明确的工具。旧宿主兼容资料不作为新任务执行依赖。本次整理方法与分发，不表示已安装后台调度或完成实体手机发送验收。
+本方法需要本轮实际获得的通用原订单和线索读写能力、共享设备锁、一次性原子登记能力与可独立读回的原始证据。一次性登记须能按当前账号和授权额度同时作持久占位，不依赖 Agent 本地文件或自报。缺任一能力时提交原件、具体缺口和 `blocked/tool_unavailable`。本 Skill 不作为这些能力已经部署或已通过实体发送验收的凭据。
 
 ## 宿主恢复能力声明
 

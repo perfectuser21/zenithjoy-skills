@@ -758,8 +758,8 @@ class CommanderRecoveryContractTests(unittest.TestCase):
 
     def test_native_recorder_is_agent_controlled(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
-        native = body.split("使用本轮业务服务时，", 1)[1].split("## 现场执行", 1)[0]
-        for token in ("native-scrcpy/v1", "capture.command", "capture.args", "capture.env", "SIGINT", "observations.before", "observations.after"):
+        native = body.split("## 通用底座 1.0 直连设备", 1)[1].split("## 现场执行", 1)[0]
+        for token in ("直接启动 scrcpy", "同一目标", "客户端与服务端版本或摘要", "SIGINT", "录前录后身份原件", "媒体写完"):
             self.assertIn(token, native)
         for command in ("record-start", "record-stop", "record-extract-audio", "current-video-link", "douyin-phone-adb"):
             self.assertNotIn(command, native)
@@ -839,7 +839,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_shared_preflight_visual_fallback_preserves_native_account_proof(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for required in (
-            "business.observation_mode=tree_first", "uiautomator dump", "screencap -p", "不调用控件树",
+            "business.observation_mode=tree_first", "uiautomator dump", "screencap -p", "下一步重新先读树",
             "本人主页标识", "完整抖音号和昵称", "登录挑战、身份不符",
         ):
             self.assertIn(required, body)
@@ -858,9 +858,31 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         def version(path):
             return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
         send_method = (self.base / "skills/douyin-leadgen-activity-104-send-dm/SKILL.md").read_text()
-        self.assertIn("业务服务仅校验已采原件", send_method)
-        self.assertNotIn("现场观察、页面导航和正文核对", send_method)
-        expected_versions = {'douyin-leadgen-activity-101-collect-videos': '0.13.25', 'douyin-leadgen-activity-102-cleanup': '0.11.20', 'douyin-leadgen-activity-102-collection': '0.10.25', 'douyin-leadgen-activity-102-dedup': '0.8.29', 'douyin-leadgen-activity-102-preflight': '0.12.14', 'douyin-leadgen-activity-102-qualification': '0.9.23', 'douyin-leadgen-activity-103-mark-leads': '0.19.9', 'douyin-leadgen-activity-103-scoring': '0.19.10', 'douyin-leadgen-activity-104-cleanup': '0.7.11', 'douyin-leadgen-activity-104-preflight': '1.4.14', 'douyin-leadgen-activity-104-send-dm': '1.6.2', 'douyin-leadgen-activity-104-write-back': '1.2.6', 'douyin-leadgen-101': '0.12.53', 'wf-douyin_video_discovery': '0.12.44', 'douyin-leadgen-102': '0.13.71', 'wf-douyin_video_processing': '0.12.63', 'douyin-leadgen-103': '0.22.13', 'wf-douyin_comment_scoring': '0.20.11', 'douyin-leadgen-104': '0.9.26', 'wf-douyin_lead_outreach': '0.9.20'}
+        tap = "shell -T input tap <x> <y>"
+        self.assertLess(send_method.index("原子登记一次尝试"), send_method.index(tap))
+        self.assertIn("禁止再次点击", send_method)
+        expected_versions = {
+            "douyin-leadgen-activity-101-collect-videos": "0.13.26",
+            "douyin-leadgen-activity-102-cleanup": "0.11.21",
+            "douyin-leadgen-activity-102-collection": "0.10.26",
+            "douyin-leadgen-activity-102-dedup": "0.8.30",
+            "douyin-leadgen-activity-102-preflight": "0.12.15",
+            "douyin-leadgen-activity-102-qualification": "0.9.24",
+            "douyin-leadgen-activity-103-mark-leads": "0.19.10",
+            "douyin-leadgen-activity-103-scoring": "0.19.11",
+            "douyin-leadgen-activity-104-cleanup": "0.7.12",
+            "douyin-leadgen-activity-104-preflight": "1.4.15",
+            "douyin-leadgen-activity-104-send-dm": "1.6.3",
+            "douyin-leadgen-activity-104-write-back": "1.2.7",
+            "douyin-leadgen-101": "0.12.54",
+            "wf-douyin_video_discovery": "0.12.44",
+            "douyin-leadgen-102": "0.13.72",
+            "wf-douyin_video_processing": "0.12.63",
+            "douyin-leadgen-103": "0.22.14",
+            "wf-douyin_comment_scoring": "0.20.11",
+            "douyin-leadgen-104": "0.9.27",
+            "wf-douyin_lead_outreach": "0.9.20",
+        }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
         self.assertEqual(version(commander), "2.2.0")

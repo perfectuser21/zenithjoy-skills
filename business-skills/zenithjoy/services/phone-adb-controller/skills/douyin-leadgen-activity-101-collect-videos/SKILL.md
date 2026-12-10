@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.25
+  version: 0.13.26
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.10
@@ -40,11 +40,11 @@ metadata:
 
 规范链接直接核 VID；短链只从本轮实际复制值出发，用已授权的 HTTPS 解析能力，逐跳核冻结允许域、禁止自动跟跳和环路、最多两跳及原截止；保留实际响应和同作品原件。由 Agent 现场选择详情、作者、指标和原槽位的取证。
 
-提交完整原件后，原子保存接口 `discover` 对每个 VID 独立开启事务，先读本公司同 VID 的原行状态，核查、保存、读回后提交该 VID。Agent 用本轮 `discover_readback` 从持久库独立读回同一 VID。原生原件可以来自本次 ADB 实际归档；只有业务服务能按现合同验证这些原件并读回时才计入已保存。若本单未提供可核的写入及读回接口，交已有现场原件与精确缺口，不另调旧执行脚本或改库。
+从冻结能力声明定位 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `record_read` 按本公司和 `(line_key, video_id)` 查原行。没有原行时以该唯一键用 `record_insert` 写入真实字段；发现同一 VID 的有效进行中租约时保留在途原件并报告冲突。冻结合同允许刷新同一记录时，仅以 `record_update` 比较本轮读到的原状态、原批次和版本，更新声明的发现字段，保留原处理状态、原采量和资格。写入或条件冲突之后，用新的 `record_read` 查同一行。无法归因于本轮的写入不得计作本轮保存。
 
 ## 现场执行
 
-按冻结的 `business.observation_mode` 现场操作。默认 `tree_first`：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。冻结任务明确选择 `vision_only` 时，直接看每一步的当前原图。截图路径和摘要不能代替实际画面。操作后观察新页面。
+默认按 `tree_first` 一步一看：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。截图路径和摘要不能代替实际画面。操作后观察新页面。
 
 沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 
@@ -60,26 +60,26 @@ metadata:
 
 ## 操作
 
-1. 先用本轮 `POST /business` 调用 `discovery_context {}`，取得保存现场原件的 `original_directory` 并核本单业务范围。沿本轮预检绑定观察当前页面，进入搜索并输入冻结关键词，核对「视频」已选和结果已加载。按真实控件选择本次排序、时间、地区、时长和其他筛选，分别保存面板、选中项及筛选后原首屏。已选项不再点击。
+1. 从冻结输入读取业务范围、公司配置、允许的 Video 记录和本单证据目录。沿预检设备分配执行搜索并核对「视频」与实际筛选。保存筛选面板、选中项和筛选后原首屏。已选项不再点击。
 2. 按原首屏顺序记录槽位、标题、作者、时长、广告及未知项。只处理冻结额度允许的槽位，点开前再观察当前原槽位。进入本卡片的视频详情后打开原生分享面板，按当前入口对应的取链方法读取该作品的链接和 VID。图文另列，不按标题猜 VID。
 3. 用同一次详情原件关联 VID、原生作者、页面点赞/评论原文、观测时间。精度不足或缺失的数值保留 null，记录原显示值；按冻结业务契约交分档和公司绑定。页面评论数与 PG 已采评论数分别保存。回不到同一首屏和筛选时交部分结果。
-4. 在本次 `original_directory` 保存首屏、每个实际槽位的详情及同一作品可见实际复制链接的树或截图。普通复制成功提示需另外保留；若用 XML 作 `share` 原件，该文件必须含本次提交的完整 URL。每份引用为 `{name,sha256}`，`name` 是在该目录下的原件文件名。按样本原序一次提交 `discover {keyword,search_filters,first_screen,titles,attempts}`：`titles` 为首屏原序，`attempts` 每项为 `{title,url,detail,share,likes_raw,comment_total_raw}`。看不清计数填 null，重复仍占原槽，不另补样。通过 `discover_readback {}` 读回 `task_id,run_id,verified,first_screen_sha256,attempt_count,all_results_scanned,videos` 并核对原件与现有视频行。写入未知只读回；无法形成完整可核样本时保留本轮观察和缺项，已有现场发现不等于持久化。每一行 outputs.Video 都交完整业务字段；服务未展示的持久值交实际缺项，不能根据页面值或标题补造。持久 `comment_count` 保留 102 实采值。已采历史行沿用读回的原 `keyword`、`harvest_batch`；当轮观察归属看 `discovery_metrics.run_id`。服务未提供新增或写前快照凭证时，按已验证唯一 VID 报告，不声称新增数。重复、未决和实际停止原因只按实际记录报告。
+4. 在冻结证据目录保存首屏、每个实际槽位的详情及已读回的完整链接原件。记录文件名和实算 SHA-256；普通复制成功提示另行保留。用证据逐一核同视频、来源、筛选、合法原始链接和字段，再按原槽位顺序逐 VID 写入。写入后独立读回真实持久行及其证据引用。允许回写的字段由冻结声明决定。
 
-当 `discover` 返回 `verified:false` 及 `reason:VIDEO_BUSY`，交 `blocked_video_id`、`pending_video_ids` 和实际已持久的 `videos`。用 `discover_readback {}` 核实这一批的部分结果；本单仍未满足完成条件。原截止内恢复时沿原首屏和同一槽位原件，服务只尝试未完 VID，不重写已独立提交的行。
+单个 VID 已由其他运行认领、证据不足或写入未确认时，交具体 VID、已有成果及未决状态。原截止内恢复仍沿原首屏和同一槽位，只读回结果未知的原动作。独立已确认的持久行不改批次，也不重复写入。
 
-先按冻结 Activity Contract 读取本轮派单参数。从 `discovery_context` 返回的 `business` 读取本轮配额：`max_candidates` 对应首屏卡片上限，超额零候选动作；`max_attempts` 对应实际尝试上限，首屏卡片多于 N 时仍只尝试前 N 个原槽位，成功的唯一 VID 也不得超过 N。额度来自当前正式任务，存在冲突或混用两种模式时，在打开候选前停止。
+从冻结 Activity Contract 和派单参数读取配额。`max_candidates` 对应首屏卡片上限，超额零候选动作；`max_attempts` 对应实际尝试上限，首屏卡片多于 N 时只尝试前 N 个原槽位，成功的唯一 VID 也不得超过 N。额度来自当前正式任务，冲突或混用两种模式时在打开候选前停止。
 
 两模式互斥、唯一关键词、单首屏，不翻屏、不恢复视口、不用重入重置额度。重复、缺身份、失败均耗尝试；失败或未知按原安全规则停止，不为凑N补槽。`target_count` 是独立成功唯一VID上限。schema2已知无失败且达到尝试N时，可完成有界采样，但必须 `all_results_scanned=false`，不能声称新增N条或搜尽。
 
 真实 `no_cards` 只在同一搜索范围内明确的原生空结果证据符合当前合同的empty条件时交付empty，并停止依赖视频产物的后续业务，不凑造视频。
 
-逐 VID 的 `outputs.Video` 行交同一原行的 line_key、video_id、video_url、title、keyword、comment_count、harvest_batch、discovery_metrics 及同 VID 原生证据支持的 author。discovery_metrics 交原完整层级和值，含点赞及评论的 raw/value、分档、观测身份与时间、政策/公司绑定、evidence 类型和摘要。拿不到原值保持未决。用 handoff 按 VID 交原卡片、分享链接、指标原件、写前状态、写入和写后读回；按 run 交搜索页签、筛选、首屏和真实空态。大 XML 引用实际归档，不把摘要当成原件。
+每一行 outputs.Video 都交完整业务字段，含同一原行的 line_key、video_id、video_url、title、keyword、comment_count、harvest_batch、discovery_metrics 及同 VID 原生证据支持的 author。discovery_metrics 交原完整层级和值，含点赞及评论的 raw/value、分档、观测身份与时间、政策/公司绑定、evidence 类型和摘要。拿不到原值保持未决。用 handoff 按 VID 交原卡片、分享链接、指标原件、写前状态、写入和写后读回；按 run 交搜索页签、筛选、首屏和真实空态。大 XML 引用实际归档，不把摘要当成原件。
 
 按本轮冻结的 delivery.report 保留 video_page_screenshot、cards_screenshot，要求 XML 时保留实际 video_page_xml、cards_xml。两种观察方式均以同一关键词、已选页签和同一首屏为依据。每行原始指标保留 company_binding、source_commit、evidence_id、comment_tier、observed_at 和 digest。持久 inserted 只用原写入回执；judgment_status 属于资格，与本次新增独立。保留写前后原件和取链/详情动作名，不能事后补写前状态。
 
 ## 成功条件
 
-本轮真实视频身份、原生筛选、指标与来源均有原件，实际持久行和页面指标独立读回通过，计数/停止原因可回算。只交发现结果；不录音、不判断视频业务资格、不采评论、不调用103，也不释放共享设备资源。
+本轮真实视频身份、原生筛选、指标与来源均有原件，实际持久行和页面指标独立读回通过，实际停止原因与计数均可回算。只交发现结果；不录音、不判断视频业务资格、不采评论、不调用103，也不释放共享设备资源。
 
 ## 副作用
 

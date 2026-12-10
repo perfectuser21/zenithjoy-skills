@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.22.12: 按原生 Agent 执行上下文接续冻结业务证据"
-  version: 0.22.13
+  change_summary: "0.22.14: 子 Agent 现场执行，使用通用记录和原生观察"
+  version: 0.22.14
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -18,11 +18,11 @@ metadata:
 
 ## 通用底座 1.0
 
-原生业务请求经本机 `$FOUNDATION_BUSINESS_SOCKET` 向 `POST /business` 发送 JSON 对象 `{"operation":"动作名","input":{}}`，Content-Type 为 `application/json`。宿主识别当前主、子 Agent 的 Task/run 和公司；请求不自行填写这些身份字段，不携带登录凭据。该 socket 未随本轮启动提供时，如实交设备或业务证据及 `blocked/tool_unavailable`。主 Agent 把本轮 socket 的使用方式和前序真实回执交给相应子 Agent。子 Agent 按自己的 Skill 发送实际请求，手机页面仍由 Agent 现场判断。
+以本单冻结的业务来源和数据目标执行，使用记录查询、插入、条件更新和外部交付这些通用操作。让当前子 Agent 决定每条评论和线索怎么处理。发起调用时沿用本单任务身份，交接原始读取和写入回执。无法通过本单工具读写真身时，交当前证据及具体缺口。
 
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
-评分和标记不占手机。主、子 Agent 通过当前任务确有授权的公司、评论、线索和配送业务服务逐条读回。评分由对应子 Agent 在原文和冻结政策下作出，标记只消费已有评分及真实来源。服务缺失或未知时保留原件与具体状态。
+评分和标记不占手机。主、子 Agent 通过本单声明的公司快照、记录和外部配送工具逐条读回。评分由对应子 Agent 在原文和冻结政策下作出，标记只消费已有评分及真实来源。服务缺失或未知时保留原件与具体状态。
 
 读回本次评论评分、线索资格和配送结果；按任务范围分别报告已完成和受阻项。业务结果由主 Agent 在全部必要 Activity 和收尾完成后提交。在当前可写工作目录创建 `workflow-result.json`，字段为原输入文件中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`。状态取 `completed`、`failed` 或 `needs_review`。已完成须有读回的业务产物引用，写入 `evidence` 里的 `{"ref":"原业务记录引用"}` 对象。取不到证据时按实际状态提交；Activity 返回文字和进程退出都不能当业务产物。
 
@@ -42,8 +42,8 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.19.10` |
-| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.19.9` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.19.11` |
+| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.19.10` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
@@ -70,7 +70,7 @@ metadata:
 
 ## 实现与状态
 
-本版每个 Activity 绑定独立 Skill。Agent 读取方法和已授予的工具，按现场观测决定下一步。正式宿主照原冻结合同/绑定授权，普通API任务照本次明确工具授权，二者不能伪装或互相降级。旧managed工具说明保留为历史兼容资料，不是新的执行前置。
+本版每个 Activity 绑定独立 Skill。Agent 读取方法和已授予的工具，按现场观测决定下一步。按本轮冻结合同读取业务来源、数据目标和交件。工具能力缺项时记录该项受阻，保留已核实的结果。
 
 本文件说明Workflow组织；具体实现和发布状态按该次Task及固定源码核实。方法自包含/离线评审与真实实机、工具能力验收分别记录；缺单次评分工具或正式采样回执时如实报告，不宣称整版通过。
 
@@ -83,4 +83,4 @@ metadata:
 {"agent_recovery":{"max_additional_turns":1}}
 ```
 
-主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe`：每条评论按公司规则评估一次即保存，不增加模型复核；线索标记消费已有评分，不重新判分。正常103运行代码已按此决定适配；实际任务仍核对所用固定源码，不伪造历史双审记录。
+主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe`：每条评论按公司规则评估一次即保存，不增加模型复核；线索标记消费已有评分，不重新判分。实际任务保留发布的 Skill 版本、一次评分身份和证据。

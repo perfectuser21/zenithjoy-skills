@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.20
+  version: 0.11.21
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.11
@@ -38,7 +38,7 @@ metadata:
 
 **归位实际使用的设备。** 本人双锁已核对、相关动作已有终态时才操作手机。若本轮已确认录制或切换输入法，按原动作记录核对本轮进程或原先输入法，恢复后独立读回。不能确认恢复或进程已停时保留保护。按合同归位安全桌面，通过冻结的 ADB 端口和 serial 先读当前控件树，缺当前字段时看当前截图。一次只做一个有当前证据支持的动作，再重读实际前台，按合同和系统实际默认 launcher 核实。若仅取得过锁且确定没接触手机，不做归位动作。
 
-**释放本人资源。** 本轮实际认领的视频须用同一公司、原 VID 和原批次的受信业务读写按原租约条件释放，再读回，留 `video_release` 与 `video_readback`。102 的受管业务服务可用时，从本轮实际认领回执确定 VID，用 `inspect_videos` 核原行归属、用 `release_video` 提交该 VID，并保存实际 `released=true` 回执，再用 `inspect_videos` 读终态。三个操作中的单次输入均只含 `video_id`。没有认领且已有独立证明时保持原行；实际认领而缺正式原子释放入口时交未决，不能拿设备锁完成代替业务释放。设备和业务的结局分别记录。
+**释放本人资源。** 若本轮 102 有已确认的认领，从实际回执取精确 VID。用冻结的 `record_read` 查 `zenithjoy.leadgen_videos` 同公司、line 与目标。只有处理状态、批次、版本及 owner 仍是本人时，用 `record_update` 按这些原状态条件释放，按冻结合同保留当前已确认的资格与评论进度。已完成且读回证明无本人租约的业务行保持原样。保存 `video_release` 和独立 `video_readback`，缺事务条件、请求未知或结果未确认时保留未决。101 无实际认领时只留无认领的独立事实。设备和业务资源分别记录。
 
 达到运行合同的释放条件后，先通过来源可核的本机原锁入口为同一 `profile` 用 `lock-release-exact` 传原 owner，只释放确认取得的本地锁，保存真实释放回执和 `lock-status` 读回。无法确认本地是否释放时，保留中央锁，交未决。释放结果不明时先从原入口查实，不能重发。确认本地锁已释放或从未持有后，以 `POST /api/brain/device-locks/release` 提交原物理 `device_name`、原 `locked_by` 和 `expected_lease_version`，记录原始释放回执，再读回中央当前状态。遇到版本不匹配（409）时保存拒绝和后续只读事实，不降级为只凭 owner 释放，也不追着新版本发送释放。
 
@@ -46,7 +46,7 @@ metadata:
 
 ## 现场执行
 
-按冻结的 `business.observation_mode` 现场操作。默认 `tree_first`：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。冻结任务明确选择 `vision_only` 时，直接看每一步的当前原图。截图须实际查看。操作后观察新页面。
+默认按 `tree_first` 一步一看：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。截图须实际查看。操作后观察新页面。
 
 沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 

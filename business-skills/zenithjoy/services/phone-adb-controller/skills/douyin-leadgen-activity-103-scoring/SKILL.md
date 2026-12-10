@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.10
+  version: 0.19.11
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.6
@@ -38,7 +38,7 @@ metadata:
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
-正式原生运行使用当前 Task/run 冻结的业务事实与业务服务，保存其原始响应和相对路径。缺少正式原生业务接口或独立读回时，交现有证据与精确缺口。
+从冻结输入取得当前 Task、run、公司和样本范围。使用合同 `scoring` 的记录资源及公司快照，保存每次实际读取或条件更新的原始回执。
 
 ## 输入与交付
 
@@ -52,9 +52,9 @@ metadata:
 
 ## 操作
 
-从本单的业务服务取得同租户原评论、原视频和转写、原身份凭证及冻结公司政策。子 Agent 按原文逐条给出一次评分，使用业务服务现有原子接口提交并单独读回持久行、公司、政策和提交归属。按本轮准入、分级和幂等条件判断。
+用 `record_read` 读取同一 `id` 的原评论和关联视频原文，保存 `material` 原始回执。用 `company_snapshot` 取得本单公司的冻结政策及 `company` 原始回执。核对评论、原作者、视频和来源运行的同一性，按原文逐条给出一次评分。
 
-原生通过本轮 `POST /business` 调用 `score_input {}`，按返回的原评论与冻结材料完成这次评分，再调用 `score_submit {input_sha256,score}`。摘要沿用 `score_input` 原值，`score` 包含 `grade` 与 `policy_evidence:{audience_id,matched_rule,comment_signal,video_signal,exclusion_rule,reason}`。只提交当前已确认事实与实际匹配项；评分规则继续以本单公司政策为准。保留同一评论的原输入和真实提交回执，持久终态由业务只读核验单独确认。
+用 `record_update` 对同一个 `id` 条件更新。`expected` 从实际原行取合同声明的原值，`changes` 只交 `relevance`、`intent_grade`、`judgment_reason`、`judgment_config`。把 `audience_id`、`matched_rule`、`comment_signal`、`video_signal`、`exclusion_rule` 和 `reason` 交到 `judgment_config.model_audit.policy_evidence`，连同合同要求的 `material` 与 `company` 实际回执。身份、时戳、摘要依合同附加。更新后再次 `record_read`，读回原行、公司、政策和本次评分归属。遇比较条件失败或请求结果未知，先按原 ID 查实际状态。
 
 评分由当前 Agent 依据本单冻结材料作出。提交前核对证据来源：
 
@@ -62,7 +62,7 @@ metadata:
 - `comment_signal` 引 `comment_body` 的逐字片段。`video_signal` 如填写，只引 `video_title` 的逐字片段，A 必填，B/C 可以用 JSON `null`。两项引文各最多 100 字，转写仅为判断上下文。`reason` 用自己的话说明判由，不复制整条评论。
 - 判为「不相关」时，用冻结的 `unrelated_criterion` 或实际适用的 `exclusion_signals` 逐字支持 `exclusion_rule`，并给评论原文。没有对应人群时，`audience_id`、`matched_rule` 同填 JSON `null`；若引用特定人群，ID 和规则须来自同一冻结项，排除项须来自该人群或全局准则。证据不足时保留未决。
 
-本轮原生业务入口按 Task 冻结的精确评论 ID 和 102 来源运行处理。核该评论已提交且原生作者、同 VID、正文、账号及资格／公司政策与本轮一致。从 `score_input` 的冻结政策、评论正文和同视频上下文选择一次等级与事实依据，未知身份或不相关按适用规则处理。已有本轮本人评分只核原行及回执，不再评分。公司政策、题意证据和排除理由分别保留。
+按 Task 冻结的精确评论 ID 和 102 来源运行处理。核该评论已提交且原生作者、同 VID、正文、账号及资格／公司政策与本轮一致。从冻结政策、实际读回的评论正文和同视频上下文选择一次等级与事实依据，未知身份或不相关按适用规则处理。已有本轮本人评分只核原行及回执，不再评分。公司政策、题意证据和排除理由分别保留。
 
 ## 成功条件
 

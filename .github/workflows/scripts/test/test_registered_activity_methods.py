@@ -26,6 +26,35 @@ class RegisteredActivityMethods(unittest.TestCase):
             text=True,
         )
 
+    def test_leadgen_runtime_methods_do_not_depend_on_retired_execution(self):
+        workflow_names = {f"douyin-leadgen-{number}" for number in range(101, 105)}
+        prefix = f"{CONTROLLER}/skills/"
+        retired = re.compile(
+            r"FOUNDATION_BUSINESS_SOCKET|/business\b|submit_outreach_action|tap-evidence|"
+            r"native-business-cli\.mjs|registered-activity-runner"
+        )
+        workflow_paths = []
+        activity_paths = []
+        for path in FILES:
+            if not path.startswith(prefix) or not path.endswith("/SKILL.md"):
+                continue
+            name = path.removeprefix(prefix).split("/", 1)[0]
+            if name in workflow_names:
+                self.assertNotIn(f"{prefix}{name}/references/runtime-calls.json", FILES)
+                workflow_paths.append(path)
+            if re.fullmatch(r"douyin-leadgen-activity-10[1-4]-.+", name):
+                activity_paths.append(path)
+        self.assertEqual(len(workflow_paths), 4)
+        self.assertEqual(len(activity_paths), 12)
+
+        violations = []
+        for path in sorted(workflow_paths + activity_paths):
+            for number, line in enumerate(self.source(path).splitlines(), 1):
+                matches = sorted(set(retired.findall(line)))
+                if matches:
+                    violations.append(f"{path}:{number}: {', '.join(matches)}")
+        self.assertFalse(violations, "发布文件仍引用专用执行层：\n" + "\n".join(violations))
+
     def test_discovery_filter_receipt_uses_terminal_path(self):
         body = self.archived_method("101-collect-videos")
         for field in ("filters_receipt", "control_receipt", "state=terminal", "action_name", "path"):
@@ -255,7 +284,7 @@ class RegisteredActivityMethods(unittest.TestCase):
         native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
         for token in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>",
                       "uiautomator dump", "screencap -p", "已授权且支持原生粘贴",
-                      "原子保存接口", "持久库独立读回同一 VID"):
+                      "(line_key, video_id)", "record_insert", "record_update", "查同一行"):
             self.assertIn(token, native)
         for token in ("open_adb", "invoke", "observation_receipt"):
             self.assertNotIn(token, native)
@@ -278,23 +307,24 @@ class RegisteredActivityMethods(unittest.TestCase):
                     for token in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>"):
                         self.assertIn(token, native)
                 if suffix == "104-send-dm":
-                    for token in ("`sender`、`baseline`、`draft`、`recipient`、`returned`",
-                                  "零认领、零准备、零发送", "唯一 `send_bounds`", "执行 Agent 已选的这一击",
-                                  "原订单", "原 action", "capture_adb_original",
-                                  "用返回的 `path` 查看这同一份原件",
-                                  "observe_outreach_evidence {role,original}",
-                                  "`screenshot` reference", "业务服务仅校验已采原件"):
+                    for token in ("`sender`", "`baseline`", "`draft`", "`recipient`", "`returned`",
+                                  "同一待发送原单", "该公司和账号实际共用的额度账",
+                                  "本进程首次占有唯一尝试", "新出现且能绑定同一账户", "禁止再次点击"):
                         self.assertIn(token, native)
+                    tap = "adb -P <adb_port> -s <adb_serial> shell -T input tap <x> <y>"
+                    self.assertEqual(native.count(tap), 1)
+                    self.assertLess(native.index("原子登记一次尝试"), native.index(tap))
+                    self.assertLess(native.index(tap), native.index("发后原件"))
 
-    def test_native_102_claim_waits_for_the_service_within_the_activity_deadline(self):
+
+    def test_native_102_claim_is_conditional_and_reads_back_after_uncertainty(self):
         source = self.method("102-dedup")
-        for token in (
-            "业务服务最多等待 120 秒", "至多 135 秒", "实际剩余时间",
-            "`--connect-timeout`", "`--max-time`", "同一业务 socket", "每个 VID 只提交一次",
-            "未知时只以 `inspect_videos` 独立读回", "不得重新认领",
-        ):
+        for token in ("原处理状态", "资格状态", "原批次及更新时间", "本轮剩余时间内",
+                      "每个 VID 的认领条件更新只提交一次", "超时、空回包或冲突时先独立读取同一 VID",
+                      "不重发认领"):
             with self.subTest(token=token):
                 self.assertIn(token, source)
+        self.assertLess(source.index("`record_update`"), source.index("独立 `record_read`"))
 
     def test_native_102_reads_immutable_inputs_without_parent_rollout(self):
         index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
@@ -305,25 +335,22 @@ class RegisteredActivityMethods(unittest.TestCase):
             self.assertIn(token, native)
         self.assertNotIn("open_adb", native)
 
-    def test_native_recorder_protocol_matches_the_verified_capture_source(self):
-        original = self.archived_method("102-qualification")
-        current = self.method("102-qualification")
-        for prefix in ("业务端返回 `capture.schema=native-scrcpy/v1`",
-                       "开始和停止前分别按这条连接读取手机原始输出",
-                       "导入清单写入", "五帧、帧图及索引", "后续原帧没有数字时码",
-                       "原件齐全后，以同一 VID"):
-            archive = next(block for block in original.split("\n\n") if block.startswith(prefix))
-            candidate = next(block for block in current.split("\n\n") if block.startswith(prefix))
-            self.assertEqual(candidate, archive, prefix)
+    def test_native_recorder_binds_capture_and_transcript_to_the_current_video(self):
+        method = self.method("102-qualification")
+        native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
+        for token in ("核 scrcpy 实际连接到同一目标", "直接启动 scrcpy", "向本人录制进程发 SIGINT",
+                      "dumpsys activity top", "getprop ro.serialno", "录前录后身份原件",
+                      "recording.sha256", "pts_seconds", "同一录像的 A 帧", "asr_transcribe",
+                      "原图、转写和原政策", "核原行、同版政策、决策运行"):
+            with self.subTest(token=token):
+                self.assertIn(token, native)
 
     def test_native_102_uses_own_scope_and_independent_business_readback(self):
         expected = {
-            "102-dedup": ("inspect_videos", "claim_videos", "excluded_douyin_ids",
-                          "未知时只以 `inspect_videos` 独立读回"),
-            "102-qualification": ("qualification_readback", "qualification_prepare",
-                                  "qualification_submit", "original_sha256", "policy_quote"),
-            "102-collection": ("collect_partial", "certify_collected_comment_readback",
-                               "分享名片", "返回同一评论", "comment_ids"),
+            "102-dedup": ("record_read", "record_update", "excluded_douyin_ids", "原 Task/run 归属"),
+            "102-qualification": ("record_read", "asr_transcribe", "record_update", "policy_quote"),
+            "102-collection": ("record_read", "record_insert", "同一事务中核 Video",
+                               "分享名片", "返回同一评论", "独立读评论真身"),
         }
         for method, tokens in expected.items():
             source = self.method(method)
@@ -332,10 +359,11 @@ class RegisteredActivityMethods(unittest.TestCase):
                 with self.subTest(method=method, token=token):
                     self.assertIn(token, native)
             if method == "102-collection":
-                self.assertIn("已授权且支持原生粘贴", native)
+                self.assertIn("input keyevent 279", native)
+                self.assertRegex(native, r"当前设备通道[^。]*授权")
             self.assertNotIn("open_adb", native)
         cleanup = self.method("102-cleanup")
-        for token in ("release_video", "video_readback", "lock-release-exact", "expected_lease_version"):
+        for token in ("record_update", "video_release", "video_readback", "lock-release-exact", "expected_lease_version"):
             self.assertIn(token, cleanup)
 
     def test_workflows_resolve_independent_agent_methods(self):
@@ -359,12 +387,11 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertNotIn("raw-model-v1", metadata)
                     self.assertIn("## 现场执行", method)
                     if workflow != 103 and not binding["activity_ref"].endswith(".write_back"):
-                        self.assertIn("business.observation_mode", method)
-                        self.assertIn("tree_first", method)
-                        self.assertIn("vision_only", method)
-                        self.assertRegex(method, r"`vision_only`(?: 时，| )直接看每一步的当前原图|不调用控件树")
+                        self.assertRegex(method, r"先[^。\n]*控件树|(?:先|每一步)[^。\n]*uiautomator dump")
+                        self.assertRegex(method, r"截图|screencap -p")
+                        self.assertNotIn("vision_only", method)
 
-                    self.assertNotRegex(method, r"\b(open_adb|phone_tree|phone_screenshot|phone_record_start|run_read_fact|record_update|record_insert|record_read|dm_commit_once)\b|commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
+                    self.assertNotRegex(method, r"\b(open_adb|phone_tree|phone_screenshot|phone_record_start|run_read_fact|dm_commit_once)\b|commander_host_tools\.invoke|open-search ENCODED_KEYWORD|open-video VID EID|account-visual-tap X Y|qualify VID WAV")
                     name = binding["skill_name"]
                     self.assertEqual(seen.setdefault(name, binding), binding)
                 count += 1
