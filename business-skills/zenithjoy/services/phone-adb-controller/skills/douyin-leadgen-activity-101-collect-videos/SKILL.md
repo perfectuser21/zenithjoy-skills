@@ -40,7 +40,7 @@ metadata:
 
 规范链接直接核 VID；短链只从本轮实际复制值出发，用已授权的 HTTPS 解析能力，逐跳核冻结允许域、禁止自动跟跳和环路、最多两跳及原截止；保留实际响应和同作品原件。由 Agent 现场选择详情、作者、指标和原槽位的取证。
 
-提交完整原件后，原子保存接口 `discover` 在同一事务中先读本公司同 VID 的原行状态，核查并保存后再读取。Agent 用本轮 `discover_readback` 从持久库独立读回同一 VID。原生原件可以来自本次 ADB 实际归档；只有业务服务能按现合同验证这些原件并读回时才计入已保存。若本单未提供可核的写入及读回接口，交已有现场原件与精确缺口，不另调旧执行脚本或改库。
+提交完整原件后，原子保存接口 `discover` 对每个 VID 独立开启事务，先读本公司同 VID 的原行状态，核查、保存、读回后提交该 VID。Agent 用本轮 `discover_readback` 从持久库独立读回同一 VID。原生原件可以来自本次 ADB 实际归档；只有业务服务能按现合同验证这些原件并读回时才计入已保存。若本单未提供可核的写入及读回接口，交已有现场原件与精确缺口，不另调旧执行脚本或改库。
 
 ## 现场执行
 
@@ -64,6 +64,8 @@ metadata:
 2. 按原首屏顺序记录槽位、标题、作者、时长、广告及未知项。只处理冻结额度允许的槽位，点开前再观察当前原槽位。进入本卡片的视频详情后打开原生分享面板，按当前入口对应的取链方法读取该作品的链接和 VID。图文另列，不按标题猜 VID。
 3. 用同一次详情原件关联 VID、原生作者、页面点赞/评论原文、观测时间。精度不足或缺失的数值保留 null，记录原显示值；按冻结业务契约交分档和公司绑定。页面评论数与 PG 已采评论数分别保存。回不到同一首屏和筛选时交部分结果。
 4. 在本次 `original_directory` 保存首屏、每个实际槽位的详情及同一作品可见实际复制链接的树或截图。普通复制成功提示需另外保留；若用 XML 作 `share` 原件，该文件必须含本次提交的完整 URL。每份引用为 `{name,sha256}`，`name` 是在该目录下的原件文件名。按样本原序一次提交 `discover {keyword,search_filters,first_screen,titles,attempts}`：`titles` 为首屏原序，`attempts` 每项为 `{title,url,detail,share,likes_raw,comment_total_raw}`。看不清计数填 null，重复仍占原槽，不另补样。通过 `discover_readback {}` 读回 `task_id,run_id,verified,first_screen_sha256,attempt_count,all_results_scanned,videos` 并核对原件与现有视频行。写入未知只读回；无法形成完整可核样本时保留本轮观察和缺项，已有现场发现不等于持久化。每一行 outputs.Video 都交完整业务字段；服务未展示的持久值交实际缺项，不能根据页面值或标题补造。持久 `comment_count` 保留 102 实采值。已采历史行沿用读回的原 `keyword`、`harvest_batch`；当轮观察归属看 `discovery_metrics.run_id`。服务未提供新增或写前快照凭证时，按已验证唯一 VID 报告，不声称新增数。重复、未决和实际停止原因只按实际记录报告。
+
+当 `discover` 返回 `verified:false` 及 `reason:VIDEO_BUSY`，交 `blocked_video_id`、`pending_video_ids` 和实际已持久的 `videos`。用 `discover_readback {}` 核实这一批的部分结果；本单仍未满足完成条件。原截止内恢复时沿原首屏和同一槽位原件，服务只尝试未完 VID，不重写已独立提交的行。
 
 先按冻结 Activity Contract 读取本轮派单参数。从 `discovery_context` 返回的 `business` 读取本轮配额：`max_candidates` 对应首屏卡片上限，超额零候选动作；`max_attempts` 对应实际尝试上限，首屏卡片多于 N 时仍只尝试前 N 个原槽位，成功的唯一 VID 也不得超过 N。额度来自当前正式任务，存在冲突或混用两种模式时，在打开候选前停止。
 
