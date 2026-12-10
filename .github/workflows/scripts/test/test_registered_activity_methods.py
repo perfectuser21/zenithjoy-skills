@@ -286,6 +286,16 @@ class RegisteredActivityMethods(unittest.TestCase):
                                   "`screenshot` reference", "业务服务仅校验已采原件"):
                         self.assertIn(token, native)
 
+    def test_native_102_claim_waits_for_the_service_within_the_activity_deadline(self):
+        source = self.method("102-dedup")
+        for token in (
+            "业务服务最多等待 120 秒", "至多 135 秒", "实际剩余时间",
+            "`--connect-timeout`", "`--max-time`", "同一业务 socket", "每个 VID 只提交一次",
+            "未知时只以 `inspect_videos` 独立读回", "不得重新认领",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+
     def test_native_102_reads_immutable_inputs_without_parent_rollout(self):
         index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
         native = index.split("## 通用底座 1.0", 1)[1].split("\n## ", 1)[0]
@@ -309,7 +319,7 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_native_102_uses_own_scope_and_independent_business_readback(self):
         expected = {
             "102-dedup": ("inspect_videos", "claim_videos", "excluded_douyin_ids",
-                          "认领结果未知时只读原行"),
+                          "未知时只以 `inspect_videos` 独立读回"),
             "102-qualification": ("qualification_readback", "qualification_prepare",
                                   "qualification_submit", "original_sha256", "policy_quote"),
             "102-collection": ("collect_partial", "certify_collected_comment_readback",

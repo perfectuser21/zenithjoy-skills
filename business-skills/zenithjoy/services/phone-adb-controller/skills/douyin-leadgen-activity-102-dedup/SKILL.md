@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.28
+  version: 0.8.29
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.15
@@ -36,7 +36,9 @@ metadata:
 
 正式业务服务可用时，逐一从本轮冻结清单选择 VID，使用 `inspect_videos`，输入仅 `{"video_id":"实际 VID"}`。保存实际原始回应，核唯一行的 `source_run`、`video_url`、归属与持久业务状态。沿下文同一业务规则核原生作者与页面评论总量，并将完整作者抖音号与返回的 `excluded_douyin_ids` 精确比对。来源、作者、公司名单或字段无法核实时，保留原因，保持未认领。
 
-对已经核实可处理的 VID，通过该服务的 `claim_videos` 提交同一个 `{"video_id":"实际 VID"}`。只把 `owned=true`、实际 VID 与本次 run 都一致的终态回执记作认领；再用 `inspect_videos` 核同一持久行及本次 owner、批次、当前状态和更新时间。先后原件分别交上游来源、认领和认领读回，按实际返回字段交付。认领结果未知时只读原行确定结果。
+对已经核实可处理的 VID，通过该服务的 `claim_videos` 提交同一个 `{"video_id":"实际 VID"}`。只把 `owned=true`、实际 VID 与本次 run 都一致的终态回执记作认领；再用 `inspect_videos` 核同一持久行及本次 owner、批次、当前状态和更新时间。先后原件分别交上游来源、认领和认领读回，按实际返回字段交付。
+
+本机托管业务服务最多等待 120 秒完成事务。通过同一业务 socket 提交时，`--connect-timeout` 只用于短连接等待，`--max-time` 须覆盖服务执行和回包，取按本 Activity 预算及冻结绝对截止算出的实际剩余时间与至多 135 秒两者的较小值。调用前重算剩余，不另加 15 或 18 秒的客户端截止。每个 VID 只提交一次，保留响应和退出状态。超时、空回包或结果未知时只以 `inspect_videos` 独立读回同一 VID、原 Task/run 与认领归属，按原截止等待确证；尚不能确认时交未决，不得重新认领。
 
 补证读到本轮实际复制的视频短链时，只在已有通用 HTTPS 能力及冻结链接授权时用 HEAD 读实际跳转，不自动跟跳。核入口名为 `v.douyin.com`，跳转名仅为冻结允许的 `v.douyin.com`、`www.douyin.com`、`www.iesdouyin.com`。只接受无用户信息、无显式端口、无空白的 HTTPS 链接，逐跳核 301、302、303、307 或 308 及实际 Location 后再访问，最多两跳，总时限取剩余 Activity 截止与 12 秒中的更早值。循环、超时、来源不明或终点不能读出同一 VID 时保持未认领。保留原复制值、HTTP 回执、跳转链和最终原生对象证据。
 
