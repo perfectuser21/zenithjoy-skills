@@ -177,6 +177,18 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 checks[0]['conclusion'] = 'FAILURE'
             if mode == 'wrong-baseline':
                 pr['baseRefOid'] = 'c' * 40
+            if mode.startswith('no-checks'):
+                pr['statusCheckRollup']=[]
+                tree=git(source,'rev-parse',f'{merge}^{{tree}}').stdout.strip()
+                pull={**pr,'merged':True,'mergeable':'UNKNOWN','mergeStateStatus':'UNKNOWN',
+                      'reviewThreads':{'nodes':[],'pageInfo':{'hasNextPage':False}},
+                      'commits':{'nodes':[{'commit':{'oid':head,'tree':{'oid':tree},'statusCheckRollup':None}}]},
+                      'mergeCommit':{'oid':merge,'tree':{'oid':tree},'parents':{'nodes':[{'oid':base}]}}}
+                (fixtures/'graph.json').write_text(json.dumps([{'data':{'repository':{
+                    'nameWithOwner':repo_slug,'pullRequest':pull}}}]))
+                (fixtures/'branch.json').write_text(json.dumps({'name':default,'commit':{'sha':merge},'protected':False,
+                    'protection':{'enabled':False,'required_status_checks':{'enforcement_level':'off','checks':[],'contexts':[]}}}))
+                if mode=='no-checks-unsigned':del task['result']['registered_coding_qa_verified']
             (fixtures / 'pr.json').write_text(json.dumps(pr))
             (fixtures / 'merge.json').write_text(json.dumps(
                 {'sha': merge, 'tree': {'sha': git(source, 'rev-parse', f'{merge}^{{tree}}').stdout.strip()}}))
@@ -185,6 +197,9 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 '#!/bin/bash\n'
                 'if [[ "$1 $2" == "pr view" && "$3" == 7 && "$4" == "--repo" && "$5" == "$FIXTURE_REPO" ]]; then\n'
                 '  cat "$FIXTURE_DIR/pr.json"\n'
+                'elif [[ "$1 $2" == "api graphql" ]]; then cat "$FIXTURE_DIR/graph.json"\n'
+                'elif [[ "${!#}" == "repos/$FIXTURE_REPO/rules/branches/$FIXTURE_DEFAULT" ]]; then echo "[[]]"\n'
+                'elif [[ "${!#}" == "repos/$FIXTURE_REPO/branches/$FIXTURE_DEFAULT" ]]; then cat "$FIXTURE_DIR/branch.json"\n'
                 'elif [[ "$1" == api && "$2" == "repos/$FIXTURE_REPO" ]]; then\n'
                 '  printf "{\\"default_branch\\":\\"%s\\"}" "$FIXTURE_DEFAULT"\n'
                 'elif [[ "$1" == api && "$2" == "repos/$FIXTURE_REPO/git/commits/$FIXTURE_MERGE" ]]; then\n'
@@ -216,7 +231,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                             env=env, text=True, capture_output=True, timeout=8)
             self.assertEqual(result.returncode, 0, result.stderr)
-            waiting = mode in ('pending', 'registered-missing-signature',
+            waiting = mode in ('no-checks-unsigned', 'pending', 'registered-missing-signature',
                                'registered-unapproved', 'registered-ci-failed', 'wrong-baseline')
             self.assertEqual(task['status'], 'in_progress' if waiting else 'completed')
             if mode == 'linked':
@@ -227,7 +242,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
             self.assertEqual(git(repository, 'show-ref', '--verify', f'refs/heads/{default}').returncode, 0)
             candidate_present = git(repository, 'show-ref', '--verify', f'refs/heads/{BRANCH}',
                                     check=False).returncode == 0
-            self.assertEqual(candidate_present, mode not in ('clean', 'repeat'), result.stdout + result.stderr)
+            self.assertEqual(candidate_present, mode not in ('no-checks-ready', 'clean', 'repeat'), result.stdout + result.stderr)
             if mode == 'symbolic-branch':
                 self.assertEqual(git(repository, 'rev-parse', 'cp-keep-user-branch').stdout.strip(), head)
 
@@ -250,6 +265,10 @@ class ManagedCloneCleanupTest(unittest.TestCase):
 
     def test_associated_git_worktree_keeps_its_existing_cleanup(self):
         self.run_step('linked')
+
+    def test_registered_empty_checks_finish_only_with_original_qa(self):
+        self.run_step('no-checks-ready',product='registered')
+        self.run_step('no-checks-unsigned',product='registered')
 
     def test_registered_checkout_keeps_unverified_or_unrelated_branches(self):
         for mode in ('registered-missing-signature', 'registered-unapproved', 'registered-ci-failed',
