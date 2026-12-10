@@ -223,6 +223,17 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertIn("blocked/tool_unavailable", preflight)
         self.assertIn("未知、在途或尚未发生的动作不算完成证据", preflight)
 
+    def test_native_scoring_uses_frozen_audience_and_verbatim_inputs(self):
+        operation = self.method("103-scoring").split("## 操作", 1)[1].split("## 成功条件", 1)[0]
+        for token in (
+            "评分由当前 Agent", "`policy.references.audiences`", "`audience_id` 取该项的 `id`",
+            "同一项 `business_fields` 的逐字片段", "`comment_signal` 引 `comment_body` 的逐字片段",
+            "`video_signal` 如填写，只引 `video_title` 的逐字片段", "A 必填，B/C 可以用 JSON `null`",
+            "`unrelated_criterion`", "`exclusion_signals`",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, operation)
+
     def test_native_workflows_use_independent_activity_skills_and_current_resources(self):
         for number in (101, 103, 104):
             with self.subTest(workflow=number):
