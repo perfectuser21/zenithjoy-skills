@@ -56,7 +56,7 @@ def signed_receipt(**fields):
 
 
 class CiPollTest(unittest.TestCase):
-    def run_entry(self, snapshots, *, api_exit=0, watchdog=False, state_exit=0, initial_state="OPEN", release_fixture=False, loaded_path="valid", install_dir=".agents", repo='owned/fixture', task=None, receipt=None, proof_status=200, sleep_exit=0, managed=False, mode="drive", phase="babysit", expected_head=HEAD, threads=None, thread_head=HEAD):
+    def run_entry(self, snapshots, *, api_exit=0, watchdog=False, state_exit=0, initial_state="OPEN", release_fixture=False, loaded_path="valid", install_dir=".agents", repo='owned/fixture', task=None, receipt=None, proof_status=200, sleep_exit=0, managed=False, mode="drive", phase="babysit", expected_head=HEAD, threads=None, thread_head=HEAD, brain_url="http://localhost:5221", timeout=5):
         with tempfile.TemporaryDirectory(prefix='ci-poll-regression-') as tmp:
             base = Path(tmp)
             bin_dir = base / 'bin'
@@ -168,7 +168,7 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
                    'STATE_EXIT': str(state_exit), 'HOME': str(home), 'INITIAL_STATE': initial_state,
                    'WATCHDOG_TEST': '1' if watchdog else '0', 'WATCHDOG_MODE': mode,
                    'WATCHDOG_PHASE': phase, 'PROOF_STATUS': str(proof_status), 'SLEEP_EXIT': str(sleep_exit),
-                   'BRAIN_API_URL': 'http://localhost:5221',
+                   'BRAIN_API_URL': brain_url,
                    'POTETO_WORKSPACE_MANAGED': '1' if managed else ''}
             command = ['bash', str(ROOT / 'scripts/ci-poll.sh'), '987654321', 'owned/fixture']
             if watchdog:
@@ -182,7 +182,7 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
                 block = block.replace('DEV_MODE_FILE=<.dev-mode文件路径>', 'DEV_MODE_FILE=' + str(base/'dev-mode'))
                 block = block.replace('EXPECTED_HEAD=<原候选完整SHA>', 'EXPECTED_HEAD=' + shlex.quote(expected_head))
                 command = ['bash', '-c', block]
-            result = subprocess.run(command, cwd=cwd, env=env, text=True, capture_output=True, timeout=5)
+            result = subprocess.run(command, cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout)
             calls = [json.loads(x) for x in (base/'calls').read_text().splitlines()] if (base/'calls').exists() else []
             if (base/'poison').exists():
                 calls += [['poison-runtime', line] for line in (base/'poison').read_text().splitlines()]

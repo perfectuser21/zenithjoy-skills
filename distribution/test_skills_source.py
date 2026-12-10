@@ -248,6 +248,8 @@ class DistributionTests(unittest.TestCase):
             "engine-ship/scripts/record-candidate.py",
             "engine-pr-watchdog/SKILL.md",
             "engine-pr-watchdog/scripts/record-terminal.py",
+            "engine-pr-watchdog/scripts/heartbeat.py",
+            "engine-pr-watchdog/scripts/registered_check_policy.py",
             "scripts/ci-poll.sh",
         )
         for relative in handoff_files:
@@ -277,6 +279,8 @@ class DistributionTests(unittest.TestCase):
             "engine-ship/scripts/record-candidate.py",
             "engine-pr-watchdog/SKILL.md",
             "engine-pr-watchdog/scripts/record-terminal.py",
+            "engine-pr-watchdog/scripts/heartbeat.py",
+            "engine-pr-watchdog/scripts/registered_check_policy.py",
             "scripts/ci-poll.sh",
         )
         for relative in shared:
@@ -288,14 +292,16 @@ class DistributionTests(unittest.TestCase):
         self.assertFalse((release / "packages/workflows/skills").exists())
         self.assertFalse((release / "engine-worktree").exists())
 
-    def test_readonly_coding_profile_resolves_the_same_seven_paths_as_install(self):
+    def test_readonly_coding_profile_resolves_the_installed_files(self):
         self.bootstrap_business_profile("coding")
         lock = json.loads((self.workspace / ".skills-source.json").read_bytes())
         request = {"lock": lock, "state_base64": None}
         manifest = self.run_plan_entry("manifest", request)
         self.assertEqual(manifest.returncode, 0, manifest.stderr)
         paths = json.loads(manifest.stdout)["paths"]
-        self.assertEqual(len(paths), 7)
+        installed = json.loads((self.workspace / ".skills-source-state.json").read_bytes())
+        self.assertCountEqual(paths, installed["files"].keys())
+        self.assertIn("engine-pr-watchdog/scripts/heartbeat.py", paths)
         actual = {path: hashlib.sha256((self.workspace / path).read_bytes()).hexdigest() for path in paths}
         result = self.run_plan_entry("plan", {**request, "current": actual})
         self.assertEqual(result.returncode, 0, result.stderr)
