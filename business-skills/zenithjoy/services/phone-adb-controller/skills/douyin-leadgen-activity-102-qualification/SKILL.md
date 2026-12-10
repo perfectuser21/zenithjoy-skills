@@ -41,6 +41,10 @@ metadata:
 
 如返回受管 `capture`，核它的 `profile` 与冻结分配相同，实际 `command` 文件 SHA-256 与回执一致。仍由 Agent 按新鲜控件树、截图和同一视频播放状态决定何时捕获。共用采集入口只执行单次原语，在相同 `--profile` 下使用 `current-video-link EID`、`record-start EID MAX_SECONDS VID`、`record-stop EID`、`record-extract-audio EID`，保留每步真实回执、会话证据及原媒体。按实际成功的录制 EID 归档文件，从业务端给出的 `original_media_directory` 保存真实原件，使用业务端给出的 `import_manifest` 路径和 schema。
 
+导入清单写入受管目录的 `native/qualification-proof.json`。顶层放 `schema=activity-evidence/v1`、本轮 `identity`（`workflow` 字符串 `102`、冻结 `task_id`、`run_id` 和 `run_tag`）及 `qualification_evidence`。该对象以实际 VID 索引原件。每项填写 `video_id`、`expected_run`、真实 `evidence_id`、`serial`、`local_owner`、`required_seconds`、从录制回执读取的 `client_sha256` 与 `server_sha256`。用各文件的绝对路径 `path` 及实际 `sha256` 引用 `start`、`stop`、`extraction`、`recording`、`wav`、`video_identity`、`video_after`、`coverage_json`、`coverage_image`，`sidecars` 以录制回执实际返回的文件名为键。四类原生命令回执保留原始 `args` 数组、`exit_code` 与 `stdout`，录制前后视频读回用分开的原件，EID 以本轮 run 开头。
+
+五帧、帧图及索引放同一受管目录的 `receipts/`。覆盖索引保存 `recording.sha256`、`sheet_sha256`、五个 `panels`，每帧交 `label`、实际 `pts_seconds`、`frame` 和文件 `sha256`。根据实际看过的帧交 `visual_observations`，至少一项、最多三项不同 `label` 与该帧简洁所见 `text`。素材、字幕、时间和回执只从本轮实际原件产生。
+
 原件齐全后，以同一 VID 调 `qualification_prepare`，保留当前实际政策、宿主转写、覆盖与 `original_sha256`。Agent 根据本轮原图和转写、逐字引述原文及原政策作判断。用 `qualification_submit` 交 `video_id`、准备回执的 `original_sha256`，以及 `proposal` 的 `verdict`、`reason`、`quote`、`policy_quote`。提交后以 `qualification_readback` 独立核同 VID、结果和决策 run。准备、提交和读回按各自真实回执记录。缺音轨、覆盖、来源或受信转写时保留 unknown。
 
 公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。可在已确认且未提交的抖音搜索输入框粘贴，把实际文本从本次控件树读回，若控件树缺该字段则保存原图。从本轮实际复制的受信抖音 HTTPS 链接出发，用通用 HTTPS HEAD 逐跳读回跳转，先核每一跳仍为抖音正式域名，再访问下一跳，最多两跳。保留实际响应。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
