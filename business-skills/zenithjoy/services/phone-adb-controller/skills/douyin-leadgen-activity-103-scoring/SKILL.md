@@ -57,7 +57,7 @@ metadata:
 
 任务的 `scope.source_tasks` 按评论 ID 给出已验收的 102 任务，`scope.sources` 给出同一评论的原运行 ID。用 `record_read` 的一个 JSON 参数 `{"id":"真实评论ID"}` 读取结果。row 是持久评论，related 是同一视频的已持久标题与转写。材料为空、转写缺失或上游身份不匹配时保持未决；已有评分只读回。
 
-用 `record_update` 提交 `key`（仅 id）、`expected` 和 `changes`、`receipts`。expected 从同一 row 原样抄 harvest_batch、dedup_key、profile_url、douyin_id、comment_body、source_video、source_video_url、recipient_evidence、process_status、relevance、intent_grade、judgment_reason、judgment_config。changes 填 relevance、intent_grade、judgment_reason、judgment_config，对相关仅用 A/B/C，对不相关的 intent_grade 填 null。judgment_config 只提交 model_audit.policy_evidence，包括 audience_id、matched_rule、comment_signal、video_signal、exclusion_rule、reason。receipts.material 用本次成功读取的动作名，receipts.company 用本次公司快照动作名。主 Agent 按原评论、原视频转写与冻结规则核引文和判断；保留更新及读回原件。
+用 `record_update` 提交 `key`（仅 id）、`expected` 和 `changes`、`receipts`。expected 从同一 row 原样抄 harvest_batch、dedup_key、profile_url、douyin_id、comment_body、source_video、source_video_url、recipient_evidence、process_status、relevance、intent_grade、judgment_reason、judgment_config。changes 填 relevance、intent_grade、judgment_reason、judgment_config，对相关仅用 A/B/C，对不相关的 intent_grade 填 null。judgment_config 只提交 model_audit.policy_evidence，包括 audience_id、matched_rule、comment_signal、video_signal、exclusion_rule、reason。receipts.material 用本次成功读取的动作名，receipts.company 用本次公司快照动作名。主 Agent 按原评论、原视频转写与冻结规则核引文和判断；保留更新和读回的原始证据。
 
 ## 成功条件
 
