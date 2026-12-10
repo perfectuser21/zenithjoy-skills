@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.58
+version: 0.12.59
 changelog:
+  - "同步新版 Activity Skill 清单，纯 Skill 入口按 Workflow Skill 直接启动。"
   - "同步本单原生粘贴和实际读回方法。"
   - "同步本轮已登记工具接口和独立 Activity 方法。"
   - "0.12.42: 同步判重 Activity 的本轮公司账号快照读取。"
@@ -40,6 +41,8 @@ description: "抖音视频处理 wf_run 陪跑说明：显式加载本次冻结�
 ordinary来源证明不等于producer_descriptor例外，按本次冻结输入区分。历史producer例外只在明确维护Task按原精确范围与权限执行，不把旧VID、卡数、时限或方法版本作为新任务默认条件。
 
 陪跑者只根据真实事件提供指导或停止建议，不代替执行者操作、不批准发送、不改状态。执行权限、截止、停止事实由原运行机制管理；验收交给独立通用Checker，指导或abort请求本身不是已停止证明。
+
+旧 wf_run 恢复沿用本说明。纯 Skill 发布以中央 Workflow Skill 及其 Activity 清单为入口。
 
 ## 方法升级
 

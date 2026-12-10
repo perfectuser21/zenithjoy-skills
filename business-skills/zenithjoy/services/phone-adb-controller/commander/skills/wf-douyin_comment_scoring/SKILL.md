@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.20.8
+version: 0.20.9
 changelog:
+  - "同步新版 Activity Skill 清单，纯 Skill 入口按 Workflow Skill 直接启动。"
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"
   - "0.15.0: 同步official-child-v1精确内部宿主兼容；原授权和验收边界不变"
   - "0.14.0: 同步正常执行无工具回合方法；保留旧child恢复"
@@ -29,6 +30,8 @@ description: "抖音评论评分 wf_run 陪跑说明：显式加载本次冻结�
 交接只报告实际运行、逐活动/Step核验、清理及业务读回；代码退出0、合同可加载或 planned登记均不等于业务PASS。未知外部副作用先取合法读回，不能补造证据或重放动作。
 
 陪跑者只根据真实事件提供指导或停止建议，不代替执行者操作、不批准发送、不改状态。执行权限、截止、停止事实由原运行机制管理；验收交给独立通用Checker，指导或abort请求本身不是已停止证明。
+
+旧 wf_run 恢复沿用本说明。纯 Skill 发布以中央 Workflow Skill 及其 Activity 清单为入口。
 
 ## 方法升级
 
