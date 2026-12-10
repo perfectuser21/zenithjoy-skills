@@ -276,6 +276,7 @@ else:
   fi
   PRODUCT=other
   if [[ "$REPO" == "$TOONFLOW_REPO" && -n "$WATCHDOG_MODE" ]]; then PRODUCT=toonflow; fi
+  if [[ "$PRODUCT" == other && -n "$WATCHDOG_MODE" && "$WORKSPACE_SIGNATURE" == 0 && -f "$DEV_MODE_FILE" ]]; then PRODUCT=registered_probe; fi
   if ! STATE=$(printf '%s' "$SNAPSHOT" | python3 -c '
 import json, sys
 
@@ -286,8 +287,14 @@ def classify(data):
     if merge not in {"CLEAN", "UNSTABLE", "HAS_HOOKS", "BLOCKED", "DRAFT", "BEHIND"}:
         return "UNKNOWN"
     checks = data.get("statusCheckRollup")
+    if checks == [] and sys.argv[1] == "registered_probe":
+        return "EMPTY"
     if not isinstance(checks, list) or not checks:
         return "UNKNOWN"
+    if (sys.argv[1] == "registered_probe" and len(checks)==1 and isinstance(checks[0],dict)
+            and checks[0].get("__typename")=="StatusContext" and checks[0].get("context")=="poteto/independent-e2e-v1"
+            and checks[0].get("state")=="SUCCESS"):
+        return "SIGNATURE_ONLY"
     if sys.argv[1] == "toonflow":
         # GitHub 独立验签状态由受保护交付阶段发布。
         checks = [item for item in checks if not isinstance(item, dict)
@@ -347,6 +354,22 @@ except (ValueError, TypeError):
     print("UNKNOWN")
 ' "$PRODUCT"); then
     unknown '检查状态解析失败'
+  fi
+
+  if [[ "$STATE" == EMPTY || "$STATE" == SIGNATURE_ONLY ]]; then
+    helper="$(dirname "${BASH_SOURCE[0]}")/../engine-pr-watchdog"
+    if ! empty=$(python3 "$helper/scripts/record-terminal.py" --observe-registered-empty \
+        --loaded-skill "$helper/SKILL.md" --repo "$REPO" --pr "$PR_NUMBER" --expected-head "$EXPECTED_HEAD" \
+        --worktree "$(dirname "$DEV_MODE_FILE")" --dev-mode "$DEV_MODE_FILE" \
+        --brain-url "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}"); then
+      unknown '无法核实登记仓原单及空检查的保护规则'
+    fi
+    case "$empty/$STATE" in
+      LEGACY/SIGNATURE_ONLY) STATE=GREEN ;;
+      READY/*) STATE=GREEN ;;
+      WAIT/*) STATE=PENDING ;;
+      *) STATE=UNKNOWN ;;
+    esac
   fi
 
   if [[ "$WORKSPACE_SIGNATURE" == 1 ]]; then

@@ -249,6 +249,7 @@ class DistributionTests(unittest.TestCase):
             "engine-pr-watchdog/SKILL.md",
             "engine-pr-watchdog/scripts/record-terminal.py",
             "engine-pr-watchdog/scripts/heartbeat.py",
+            "engine-pr-watchdog/scripts/registered_check_policy.py",
             "scripts/ci-poll.sh",
         )
         for relative in handoff_files:
@@ -279,6 +280,7 @@ class DistributionTests(unittest.TestCase):
             "engine-pr-watchdog/SKILL.md",
             "engine-pr-watchdog/scripts/record-terminal.py",
             "engine-pr-watchdog/scripts/heartbeat.py",
+            "engine-pr-watchdog/scripts/registered_check_policy.py",
             "scripts/ci-poll.sh",
         )
         for relative in shared:

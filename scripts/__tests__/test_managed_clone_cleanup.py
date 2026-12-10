@@ -184,11 +184,18 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                       'reviewThreads':{'nodes':[],'pageInfo':{'hasNextPage':False}},
                       'commits':{'nodes':[{'commit':{'oid':head,'tree':{'oid':tree},'statusCheckRollup':None}}]},
                       'mergeCommit':{'oid':merge,'tree':{'oid':tree},'parents':{'nodes':[{'oid':base}]}}}
+                if mode.startswith('no-checks-open'):
+                    pr.update(state='OPEN',mergeable='MERGEABLE',mergeStateStatus='CLEAN',mergeCommit=None)
+                    pull.update(state='OPEN',merged=False,mergeable='MERGEABLE',mergeStateStatus='CLEAN',mergeCommit=None)
+                if mode.endswith('signed-only'):
+                    signed={'__typename':'StatusContext','context':'poteto/independent-e2e-v1','state':'SUCCESS'}
+                    pr['statusCheckRollup']=[signed]
+                    pull['commits']['nodes'][0]['commit']['statusCheckRollup']={'contexts':{'totalCount':1,'nodes':[signed]}}
                 (fixtures/'graph.json').write_text(json.dumps([{'data':{'repository':{
                     'nameWithOwner':repo_slug,'pullRequest':pull}}}]))
-                (fixtures/'branch.json').write_text(json.dumps({'name':default,'commit':{'sha':merge},'protected':False,
+                (fixtures/'branch.json').write_text(json.dumps({'name':default,'commit':{'sha':base if pr['state']=='OPEN' else merge},'protected':False,
                     'protection':{'enabled':False,'required_status_checks':{'enforcement_level':'off','checks':[],'contexts':[]}}}))
-                if mode=='no-checks-unsigned':del task['result']['registered_coding_qa_verified']
+                if mode.endswith('unsigned'):del task['result']['registered_coding_qa_verified']
             (fixtures / 'pr.json').write_text(json.dumps(pr))
             (fixtures / 'merge.json').write_text(json.dumps(
                 {'sha': merge, 'tree': {'sha': git(source, 'rev-parse', f'{merge}^{{tree}}').stdout.strip()}}))
@@ -197,6 +204,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 '#!/bin/bash\n'
                 'if [[ "$1 $2" == "pr view" && "$3" == 7 && "$4" == "--repo" && "$5" == "$FIXTURE_REPO" ]]; then\n'
                 '  cat "$FIXTURE_DIR/pr.json"\n'
+                'elif [[ "${!#}" == "repos/$FIXTURE_REPO/rulesets?includes_parents=true" ]]; then echo "[[]]"\n'
                 'elif [[ "$1 $2" == "api graphql" ]]; then cat "$FIXTURE_DIR/graph.json"\n'
                 'elif [[ "${!#}" == "repos/$FIXTURE_REPO/rules/branches/$FIXTURE_DEFAULT" ]]; then echo "[[]]"\n'
                 'elif [[ "${!#}" == "repos/$FIXTURE_REPO/branches/$FIXTURE_DEFAULT" ]]; then cat "$FIXTURE_DIR/branch.json"\n'
@@ -224,6 +232,14 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                        'FIXTURE_DEFAULT': 'develop' if mode == 'wrong-default' else default,
                        'WORKTREE_BASE': str(managed_root if product == 'registered' else managed),
                        'WATCHDOG_FACTS_FILE': ''}
+                if mode.startswith('no-checks-open'):
+                    env['BRAIN_URL']=brain
+                    result=subprocess.run(['bash',str(ROOT/'scripts/ci-poll.sh'),'7',repo_slug,str(marker),'check','babysit',head],
+                                          cwd=fixtures,env=env,text=True,capture_output=True,timeout=8)
+                    expected=(14,'PENDING') if mode.endswith('unsigned') else (13,'MERGE_READY')
+                    self.assertEqual((result.returncode,json.loads(result.stdout)['status']),expected,result.stderr)
+                    self.assertEqual(task['status'],'in_progress')
+                    return
                 result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                         env=env, text=True, capture_output=True, timeout=8)
                 if mode == 'repeat':
@@ -269,6 +285,8 @@ class ManagedCloneCleanupTest(unittest.TestCase):
     def test_registered_empty_checks_finish_only_with_original_qa(self):
         self.run_step('no-checks-ready',product='registered')
         self.run_step('no-checks-unsigned',product='registered')
+        for mode in ('no-checks-open-ready','no-checks-open-unsigned','no-checks-open-signed-only'):
+            with self.subTest(mode=mode):self.run_step(mode,product='registered')
 
     def test_registered_checkout_keeps_unverified_or_unrelated_branches(self):
         for mode in ('registered-missing-signature', 'registered-unapproved', 'registered-ci-failed',

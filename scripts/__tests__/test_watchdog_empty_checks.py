@@ -1,5 +1,4 @@
 """GitHub policy observations for an independently verified registered candidate."""
-import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -39,6 +38,7 @@ class Observations:
             return json.dumps([{'data':{'repository':{'nameWithOwner':REPO,'pullRequest':self.pull}}}])
         endpoint=argv[-1]
         if endpoint.endswith('/branches/release%2Fone/protection'):return json.dumps(self.classic)
+        if '/rulesets?' in endpoint:return '[[]]'
         if '/rules/branches/' in endpoint:return json.dumps(self.rules)
         if endpoint.endswith('/branches/release%2Fone'):return json.dumps(self.branch)
         raise AssertionError(argv)
@@ -54,6 +54,14 @@ class EmptyChecksTest(unittest.TestCase):
                 with self.subTest(state=state,classic=classic):
                     s=Observations(state);s.branch['protected']=s.branch['protection']['enabled']=classic
                     self.assertTrue(self.ready(s))
+    def test_only_signed_status_cannot_replace_dashboard_ci(self):
+        s=Observations()
+        signed={'__typename':'StatusContext','context':'poteto/independent-e2e-v1','state':'SUCCESS'}
+        s.pull['commits']['nodes'][0]['commit']['statusCheckRollup']={'contexts':{'nodes':[signed],'totalCount':1}}
+        self.assertTrue(self.ready(s))
+        s.branch['protection']['required_status_checks']={'contexts':['ci-passed'],'checks':[{'context':'ci-passed'}]}
+        self.assertFalse(self.ready(s))
+
     def test_missing_required_checks_and_unresolved_reviews(self):
         for issue in ('organization','classic','thread','head','base','merge','review','graph','unrecognized','drift','failed','partial'):
             with self.subTest(issue=issue):
