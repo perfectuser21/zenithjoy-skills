@@ -1426,19 +1426,25 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "b786368462573b01adfab3b6dd72a847520848ab5a3901e52b2aef7267fd104e",
+          "sha256": "13541cac2785900e8e32e42a9382057334ccffbbba7ff42d6ea450e69cb34ee3",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "4d4815ec1e92bd074339d03e0def0a291c2cea2b7d273f7eade21baa7e743ded",
+          "sha256": "eee51dd76bed072501779fc72d1231e42144bc483b3eedcd0e320d81658c701d",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/registered_check_policy.py",
           "source": "engine-pr-watchdog/scripts/registered_check_policy.py",
-          "sha256": "372f4efe7727c87f8bf8b70eccb8da88d9099f69cfaaf79dfded9de378991ea8",
+          "sha256": "70997061f8e731a758c10da28b4eacb89c7a4cbe5cb92211e69d33f0a00c1b63",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/engine-pr-watchdog/scripts/registered_action_checks.py",
+          "source": "engine-pr-watchdog/scripts/registered_action_checks.py",
+          "sha256": "630754faf53ea03fab45483f758cc22aacf450b4c43e5ca0329f66d664476132",
           "mode": "100644"
         },
         {
@@ -1462,7 +1468,7 @@
         {
           "path": ".claude/skills/scripts/ci-poll.sh",
           "source": "scripts/ci-poll.sh",
-          "sha256": "b74a44a48e986fb5521f7be89cf9c13f41e152cdd622b13dbe8bf4f63dae0276",
+          "sha256": "3b01015a233d700529eff58c3387125541e2e3bbcaa0f9b23dd99d4d1b5b50be",
           "mode": "100755"
         },
         {
@@ -1805,19 +1811,25 @@
         {
           "path": "engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "b786368462573b01adfab3b6dd72a847520848ab5a3901e52b2aef7267fd104e",
+          "sha256": "13541cac2785900e8e32e42a9382057334ccffbbba7ff42d6ea450e69cb34ee3",
           "mode": "100644"
         },
         {
           "path": "engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "4d4815ec1e92bd074339d03e0def0a291c2cea2b7d273f7eade21baa7e743ded",
+          "sha256": "eee51dd76bed072501779fc72d1231e42144bc483b3eedcd0e320d81658c701d",
           "mode": "100644"
         },
         {
           "path": "engine-pr-watchdog/scripts/registered_check_policy.py",
           "source": "engine-pr-watchdog/scripts/registered_check_policy.py",
-          "sha256": "372f4efe7727c87f8bf8b70eccb8da88d9099f69cfaaf79dfded9de378991ea8",
+          "sha256": "70997061f8e731a758c10da28b4eacb89c7a4cbe5cb92211e69d33f0a00c1b63",
+          "mode": "100644"
+        },
+        {
+          "path": "engine-pr-watchdog/scripts/registered_action_checks.py",
+          "source": "engine-pr-watchdog/scripts/registered_action_checks.py",
+          "sha256": "630754faf53ea03fab45483f758cc22aacf450b4c43e5ca0329f66d664476132",
           "mode": "100644"
         },
         {
@@ -1829,7 +1841,7 @@
         {
           "path": "scripts/ci-poll.sh",
           "source": "scripts/ci-poll.sh",
-          "sha256": "b74a44a48e986fb5521f7be89cf9c13f41e152cdd622b13dbe8bf4f63dae0276",
+          "sha256": "3b01015a233d700529eff58c3387125541e2e3bbcaa0f9b23dd99d4d1b5b50be",
           "mode": "100755"
         }
       ],
