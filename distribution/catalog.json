@@ -1432,7 +1432,7 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "37baa5717457d669334355e0fe40b50c455b09dca73d2ab9507cf66a85809c8c",
+          "sha256": "830f9ded53af39717a58e90178a0147b933a11bda1c74e2009d8fac33d5064e4",
           "mode": "100644"
         },
         {
@@ -1799,7 +1799,7 @@
         {
           "path": "engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "37baa5717457d669334355e0fe40b50c455b09dca73d2ab9507cf66a85809c8c",
+          "sha256": "830f9ded53af39717a58e90178a0147b933a11bda1c74e2009d8fac33d5064e4",
           "mode": "100644"
         },
         {

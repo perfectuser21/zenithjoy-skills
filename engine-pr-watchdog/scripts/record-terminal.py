@@ -185,7 +185,8 @@ def registered_seal_matches(ship, task, identity):
 def registered_pr_ready(task, pr):
     checks = pr.get('statusCheckRollup')
     if (pr.get('baseRefOid') != (task.get('payload') or {}).get('base_sha')
-            or pr.get('reviewDecision') != 'APPROVED' or not isinstance(checks, list) or not checks):
+            or pr.get('reviewDecision') not in (None, 'APPROVED')
+            or not isinstance(checks, list) or not checks):
         return False
     for check in checks:
         if not isinstance(check, dict):
