@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.12.41
+version: 0.12.42
 changelog:
+  - "同步共用预检与收尾的冻结方法版本，保持旧运行调用方式。"
   - "同步采集 Activity 的筛选终态回执交接。"
   - "同步本单原生粘贴和实际读回方法。"
   - "同步本轮已登记工具接口和独立 Activity 方法。"

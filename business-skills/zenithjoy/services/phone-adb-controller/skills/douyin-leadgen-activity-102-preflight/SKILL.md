@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.12
+  version: 0.12.13
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.8
@@ -18,15 +18,19 @@ metadata:
 
 执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
 
-## 核对任务和设备分配
+## 执行上下文与工具边界
 
 开始条件只核配置、冻结身份与截止。登录态和取得锁的回执是执行后产物，不把尚未生成的产物当作开始输入。
+
+## 输入与交付
 
 读取本次运行目录中 Worker 生成的 `workflow-run-input.json`。从冻结文件的 `resources` 读取 `managed-device-assignment/v1`，核对其 `task_id`、`run_id` 与本轮身份一致，`binding_key` 与派单输入一致，`tenant_id`、`company_id` 与可信原单和当前合同一致，`machine_id`、`host` 与当前执行机相符。保留原件与 `source_sha256`。主 Agent 按原单读回本轮 Brain Task。仅有哈希或订单正文里的自述字段不足以证明受管设备归属；身份冲突则停止。
 
 用本机已安装且来源已核对的设备配置确认 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial` 和本机端口 `device_binding.adb_port` 指向同一台设备。若原单指定设备，验证分配一致。以冻结的 `account` 查当前公司唯一已绑定、启用的目标账号；名称或代号必须能读回对应的完整原生抖音号。公司、设备或目标账号不明时交 `blocked/tool_unavailable` 和原件。不要代选其他设备或账号。
 
-## 取得共享设备使用权
+## 操作
+
+### 取得共享设备使用权
 
 先读 Brain 的 `GET /api/brain/device-locks`，核对应 `device_name` 的当前持有者和有效期。空闲时调用 `POST /api/brain/device-locks/acquire`，用受管分配的物理 `device_name`、本任务 UUID 作为 `locked_by`，并附本轮 `task_id`、`run_id` 与 `host` 留审计。租约必须覆盖本轮操作和清理且不得超过正式允许的持有范围。调用方填写的字段只用于审计，授权依据是已核对的冻结分配。确认取得并读回同一设备、owner、有效期与中央 `lease_version`；已持锁只沿用本轮可证明的版本。遇到他人持有、取得未知或只读事实缺失时停止在该步。
 
@@ -44,13 +48,19 @@ metadata:
 
 若搜索编辑页的一次返回只收起键盘，重读当前页面。搜索框还在、键盘已隐藏且看到页内唯一返回控件时，在原绝对截止内按当前控件边界或截图位置使用 `input tap` 作一次点击，随后重新观察新页面。看不清目标就交证据和缺口，不能照旧坐标连按。
 
-## 交付
+## 结果与验收
 
 按冻结的输出 schema 交 `outputs.Device` 的 `online/call_state/lock_holder`、`outputs.Account` 的 `logged_in/actual_id`、`outputs.Run` 的 `run_tag/profile/serial`。Run 身份沿用正式派单的 `run_tag` 和冻结 Task/run，不另建 Run。只填真实读回的状态；预期绑定不证明设备在线、账号登录或锁已取得。
 
 留存身份原件、公司/目标账号的只读事实、账号现场原图或控件树、中央租约取得与状态读回、本地锁取得与状态读回，以及唯一清理责任人。按冻结的角色交 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire`。合同使用 `evidence.run` 等作用域时，每个角色只引用原件的运行目录内相对路径。未知、在途或尚未发生的动作不算完成证据。
 
-成功需要本轮确认设备在线、通话空闲、公司和账号绑定、真实本人账号、双锁读回，并交清理归属。只交预检现场，不做搜索、视频认领、录音、评论采集、外发或设备清单变更。
+## 成功条件
+
+成功需要本轮确认设备在线、通话空闲、公司和账号绑定、真实本人账号、双锁读回，并交清理归属。
+
+## 副作用
+
+只交预检现场，不做搜索、视频认领、录音、评论采集、外发或设备清单变更。
 
 <!-- agent-recovery-policy -->
 ```json

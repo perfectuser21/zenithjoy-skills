@@ -80,6 +80,13 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertIn("已注册旧版", method)
         self.assertIn("phone_release", method.split("## 已注册旧版", 1)[1])
 
+    def test_native_shared_methods_keep_the_distributed_method_structure(self):
+        for suffix in ("102-preflight", "102-cleanup"):
+            method = self.method(suffix)
+            for section in ("执行上下文与工具边界", "输入与交付", "操作", "成功条件", "副作用", "结果与验收"):
+                with self.subTest(method=suffix, section=section):
+                    self.assertIn("## " + section + "\n", method)
+
     def test_visual_proofs_belong_to_their_original_screenshot(self):
         discovery = self.method("101-collect-videos")
         for token in ("visual_observe", "当步原图", "原图与该次观测分别归档",
