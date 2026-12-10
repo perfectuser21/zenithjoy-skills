@@ -1,5 +1,6 @@
 ---
 name: foundation-hash-challenge
+version: 1.0.0
 description: "验证通用底座能否从冻结输入启动主 Agent 和 Activity 子 Agent，交回可独立核验的随机摘要与线程回执。"
 ---
 
