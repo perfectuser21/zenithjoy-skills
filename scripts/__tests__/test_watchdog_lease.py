@@ -111,6 +111,42 @@ class WatchdogLeaseTest(unittest.TestCase):
         self.assertEqual(result.returncode,14,result.stderr)
         self.assertFalse(any(c[0]=='POST' for c in self.calls))
 
+    def test_changed_owner_or_epoch_never_renews(self):
+        for field, value in [('claimed_by', 'headed:successor'), ('claimed_at', '2026-01-01T10:12:13.124Z'),
+                             ('status', 'queued'), ('executor_kind', 'external-worker')]:
+            previous = self.task[field]
+            self.task[field] = value
+            with self.subTest(field=field):
+                result = self.observe()
+                self.assertEqual(json.loads(result.stdout)['status'], 'LEASE_LOST', result.stderr)
+            self.task[field] = previous
+        self.assertFalse(any(c[0] == 'POST' for c in self.calls))
+
+    def test_changed_pr_head_and_stopped_owner_leave_no_background_renewal(self):
+        result = self.observe([dict(ci.snapshot(), headRefOid='c'*40)])
+        self.assertEqual(result.returncode, 12, result.stderr)
+        self.assertFalse(self.calls)
+        result = self.observe([ci.snapshot([ci.check(status='IN_PROGRESS', conclusion=None)])], sleep_exit=71)
+        self.assertEqual(result.returncode, 71, result.stderr)
+        self.assertEqual(len([c for c in self.calls if c[0]=='POST']), 1)
+        saved = json.loads(Path(str(self.file)+'.heartbeat').read_text())
+        self.assertEqual(saved['claim_epoch'], self.epoch)
+        self.assertGreater(saved['lease_until'], self.receipt['lease_until'])
+
+    def test_previously_renewed_receipt_survives_original_deadline(self):
+        self.observe()
+        self.receipt['lease_until'] = stamp(-30)
+        self.calls.clear()
+        result = self.observe()
+        self.assertEqual(result.returncode,13,result.stderr)
+        self.assertEqual(len([c for c in self.calls if c[0]=='POST']), 1)
+        # 重用同名文件的旧续约结果不能延长新一代领取。
+        self.receipt['claim_epoch'] = '2026-01-01 10:12:13.123499+00'
+        self.calls.clear()
+        result = self.observe()
+        self.assertEqual(json.loads(result.stdout)['status'], 'LEASE_LOST', result.stderr)
+        self.assertFalse(any(c[0]=='POST' for c in self.calls))
+
     def test_unchanged_pending_returns_to_owner(self):
         result=self.observe([ci.snapshot([ci.check(status='IN_PROGRESS', conclusion=None)])])
         self.assertEqual(result.returncode,14,result.stderr)
