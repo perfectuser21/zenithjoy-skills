@@ -2,11 +2,12 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.22.15: 移除历史专用恢复附录，统一由 Activity Skill 现场执行"
-  version: 0.22.15
+  change_summary: "0.22.16: 引用冻结的通用受管资源说明"
+  version: 0.22.16
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
+    - services/phone-adb-controller/skills/douyin-leadgen-103/references/foundation-managed-resources.md
 
   document_role: workflow-index
 
@@ -17,6 +18,8 @@ metadata:
 `douyin_comment_scoring` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。消费本公司可验证待评/已评队列，不占手机；普通队列可不限定批次，正式采样批次须显式指定来源并通过交接。
 
 ## 通用底座 1.0
+
+主 Agent 读取[通用受管资源说明](references/foundation-managed-resources.md)，核对本轮可用资源，并把说明的冻结绝对路径和当前 Activity 所需的资源描述交给子 Agent。
 
 以本单冻结的业务来源和数据目标执行，使用记录查询、插入、条件更新和外部交付这些通用操作。让当前子 Agent 决定每条评论和线索怎么处理。发起调用时沿用本单任务身份，交接原始读取和写入回执。无法通过本单工具读写真身时，交当前证据及具体缺口。
 

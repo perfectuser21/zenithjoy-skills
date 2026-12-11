@@ -2,11 +2,12 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.77: 对齐共用收尾的原视频释放条件"
-  version: 0.13.77
+  change_summary: "0.13.78: 引用冻结的通用受管资源说明"
+  version: 0.13.78
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
+    - services/phone-adb-controller/skills/douyin-leadgen-102/references/foundation-managed-resources.md
 
   document_role: workflow-index
 
@@ -18,11 +19,13 @@ metadata:
 
 ## 通用底座 1.0
 
+主 Agent 读取[通用受管资源说明](references/foundation-managed-resources.md)，核对本轮可用资源，并把说明的冻结绝对路径和当前 Activity 所需的资源描述交给子 Agent。
+
 由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表逐个启动子 Agent，每次明确指定 `fork_turns=none`。启动指令须交代当前 Activity 名称与目标、实际冻结的 Activity Skill 绝对路径、`workflow-run-input.json` 绝对路径、`run.deadline_ms` 与 `run.cleanup_deadline_ms`，以及当前 Activity 所需的前序真实交件原件引用。子 Agent 据此读取自己的方法、冻结输入和实际前序交件，在本轮截止和资源范围内现场执行。主 Agent 核对真实返回后再启动下一项。
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
-从冻结输入读取任务授权和通用能力声明。用 `company_snapshot` 核公司、租户、line、政策版本和目标账号，用 `record_read` 读取 Video 与 Comment 真身，用 `record_update` 比较并更新原行，用 `record_insert` 保存本轮核实的评论，用 `asr_transcribe` 转写当前任务批准的原音轨。在本单证据目录保存当前原件和实际回执；写后从正本重新读取。必须具备原状态条件更新和同租户证据读回。能力未声明、无法执行所需原子条件或不能读回时，交已有证据与 `blocked/tool_unavailable`。
+沿冻结输入的任务授权和本轮发现的通用能力执行。用 `company_snapshot` 核公司、租户、line、政策版本和目标账号，用 `record_read` 读取 Video 与 Comment 真身，用 `record_update` 比较并更新原行，用 `record_insert` 保存本轮核实的评论，用 `asr_transcribe` 转写当前任务批准的原音轨。在本单证据目录保存当前原件和实际回执；写后从正本重新读取。必须具备原状态条件更新和同租户证据读回。能力未声明、无法执行所需原子条件或不能读回时，交已有证据与 `blocked/tool_unavailable`。
 
 正式派单时，从冻结输入的 `resources` 读取受管设备和账号分配，并由预检子 Agent 核对和取得本轮租约。预检返回实际持锁与本人账号证据后，再交给有相应需要的后续子 Agent。换 Activity 时交接同一租约，清理时只归还本单拥有的资源。设备、账号或租约未确认时，保留已有证据并报告受阻。
 

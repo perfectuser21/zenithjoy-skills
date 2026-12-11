@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[4]
 PROFILE = json.loads((ROOT / "distribution/catalog.json").read_text())["profiles"]["zenithjoy"]
 FILES = {item["path"]: item for item in PROFILE["files"]}
 CONTROLLER = "services/phone-adb-controller"
+SHARED_RESOURCE = "foundation-managed-resources/SKILL.md"
+SHARED_REFERENCE = "references/foundation-managed-resources.md"
 
 
 class RegisteredActivityMethods(unittest.TestCase):
@@ -25,6 +27,20 @@ class RegisteredActivityMethods(unittest.TestCase):
             ["git", "-C", str(ROOT), "show", "071f3d34e5819cbc24fd20a862af4ecfc60eeb30:" + path],
             text=True,
         )
+
+    def test_workflows_resolve_one_shared_resource_skill(self):
+        workflows = {f"{CONTROLLER}/skills/douyin-leadgen-{number}" for number in range(101, 105)}
+        aliases = {path for path, entry in FILES.items() if entry["source"] == SHARED_RESOURCE}
+        self.assertEqual(aliases, {f"{directory}/{SHARED_REFERENCE}" for directory in workflows})
+        canonical = (ROOT / SHARED_RESOURCE).read_text()
+        for directory in sorted(workflows):
+            with self.subTest(workflow=directory):
+                alias = f"{directory}/{SHARED_REFERENCE}"
+                self.assertEqual(self.source(alias), canonical)
+                index = self.source(f"{directory}/SKILL.md")
+                metadata = index.split("---", 2)[1]
+                self.assertIn(f"    - {alias}\n", metadata)
+                self.assertIn(f"]({SHARED_REFERENCE})", index)
 
     def test_leadgen_runtime_methods_do_not_depend_on_retired_execution(self):
         workflow_names = {f"douyin-leadgen-{number}" for number in range(101, 105)}
@@ -59,7 +75,10 @@ class RegisteredActivityMethods(unittest.TestCase):
 
         violations = []
         for path in sorted(package_paths):
-            for number, line in enumerate(self.source(path).splitlines(), 1):
+            content = self.source(path)
+            if FILES[path]["source"] == SHARED_RESOURCE:
+                continue  # The shared protocol documents the socket without embedding a business executor.
+            for number, line in enumerate(content.splitlines(), 1):
                 matches = sorted(set(retired.findall(line)))
                 if matches:
                     violations.append(f"{path}:{number}: {', '.join(matches)}")
