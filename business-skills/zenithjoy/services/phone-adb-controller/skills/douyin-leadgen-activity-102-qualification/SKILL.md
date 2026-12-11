@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.24
+  version: 0.9.25
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.10
@@ -35,7 +35,7 @@ metadata:
 
 先在同一视频上核对标题、时长与画面。录音、转写和资格读回按本次声明的接口做，不能拿另一条视频或文字猜测补齐。
 
-用冻结声明的 `record_read` 读取 `zenithjoy.leadgen_videos` 同 VID 的归属、租约及原资格记录，并用 `company_snapshot` 核本轮政策。只有原判定运行、政策、原件和实际 verdict 都能独立读回，且符合本单复用条件时才能使用历史结果。其余情况在本单声明的证据目录取得实际同片录像、原生视频身份、画面覆盖和音轨。
+用冻结声明的 `record_read` 读取 `zenithjoy.leadgen_videos` 同 VID 的归属、租约及原资格记录，并用 `company_snapshot` 核本轮政策。历史判定用于本轮时，须核原判定运行、政策、原件、实际 verdict 和当前采集写入的前置条件。只接受本轮资格回执的采集合同，历史 `matched` 保留原判断活动与 `judgment_config.run_id`，本轮交历史来源和受阻原因，不将其作为可采交件。当前正本允许本轮新判定时，在本单声明的证据目录取得实际同片录像、原生视频身份、画面覆盖和音轨。
 
 使用冻结资源中批准的 scrcpy、ADB 和录制目录。启动前核对声明的客户端与服务端版本或摘要。从冻结连接取 ADB 端口和设备 serial，核 scrcpy 实际连接到同一目标。由 Agent 看当前控件树或截图决定录制开始位置和时机，直接启动 scrcpy 录到本单证据目录。录制时长遵守原任务上限。保留实际进程句柄，确认同片播放到任务要求的终点后向本人录制进程发 SIGINT，等媒体写完并检查日志和退出状态。
 
@@ -47,7 +47,7 @@ metadata:
 
 后续原帧没有数字时码而进度条仍清楚时，可依据同一录像的 A 帧、进度线和连续轨迹核时长。A 帧必须真实显示从 `0:00` 开始和该视频总时长。记录 `video_id`、实际录像和 A 帧的摘要及进度线实际位置。Agent 依据原录像、各帧真实时点和播放边界判断覆盖；时长或连续性仍不能确认时保留 unknown。
 
-对当前原件提取的同片音轨调用冻结声明的 `asr_transcribe`，保存本轮实际输出、媒体摘要和批准的服务身份。Agent 对照本轮原图、转写和原政策逐字引用并给出 verdict、reason、quote、policy_quote。用 `record_update` 比较同公司同 VID 的本轮 owner、原批次、原资格状态及版本，写入声明的 `judgment_status`、`judgment_reason`、`transcript` 和相应证据引用。另用 `record_read` 核原行、同版政策、决策运行、真实状态与引用。观察不全或不能安全写入、读回时保留 unknown；不把缺证写为 rejected。
+对当前原件提取的同片音轨调用冻结声明的 `asr_transcribe`，保存本轮实际输出、媒体摘要和批准的服务身份。Agent 对照本轮原图、转写和原政策逐字引用并给出 verdict、reason、quote、policy_quote。按冻结记录声明，用 `record_update` 提交 `key:{video_id}`、实际原行的 `expected` 及 `changes`。在当前声明中，Agent 填 `changes.judgment_status`、`changes.judgment_reason` 和观察得到的 `changes.judgment_config` 内容，另以 `receipts:{asr,company}` 指向本轮实际回执。通用工具从 ASR 回执填 `transcript`，从回执和冻结任务填政策、运行、摘要和证据字段。自己不填这些保留字段。另用 `record_read` 核原行、同版政策、决策运行、真实状态与引用。观察不全或不能安全写入、读回时保留 unknown；不把缺证写为 rejected。
 
 公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。已确认当前设备通道允许且支持粘贴时，可从未提交且焦点已核实的搜索输入框读回本轮剪贴板结果。用当前受管连接的前后详情原件核对同一 VID。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
 
@@ -67,7 +67,7 @@ metadata:
 
 ## 操作
 
-1. 复用本轮预检账号、认领租约、精确 VID 和原生取链原件。确认当前视频、公司政策和授权覆盖。缓存仅限同 VID、公司/租户/政策、原判断证据均独立可核；保持原 judgment_config.run_id，交本轮原生身份与缓存来源。
+1. 复用本轮预检账号、认领租约、精确 VID 和原生取链原件。确认当前视频、公司政策和授权覆盖。缓存仅限同 VID、公司/租户/政策、原判断证据均独立可核；保持原 judgment_config.run_id，交本轮原生身份与缓存来源。采集前置须能读取本次真实可用的资格；只认本轮资格的合同按受阻交接。
 2. 新判断按合同核实际 SDK、已批准捕获策略和可用的捕获/音频/转写/持久工具。从冻结分配核实已安装 scrcpy、设备与 ADB 连接、授权录制上限及归档目录，实际具备时再录制。技术前提不足时保留 unknown。同轮只停止本人的录制，不碰外 owner 或未知在途录制。
 3. 从当前树或原图定位唯一播放入口，按上节以当前连接的同片证据确认音轨和画面，再由 Agent 直接启动本轮固定 scrcpy。保留实际子进程句柄及原件，确认同片覆盖后只停止本轮录制。
 4. 只把已核同片音频交实际获准的转写能力。核文件摘要、真实时长、服务限制、原文及服务回执；无语音按公司冻结分支，超长、捕获无效、401/429 和网络失败保持未决。不得用标题或旧稿填补。

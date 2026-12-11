@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.30
+  version: 0.8.31
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.15
@@ -36,7 +36,7 @@ metadata:
 
 用冻结声明的 `company_snapshot` 取本公司账号排除名单和原政策，按冻结快照的 `excluded_douyin_ids` 逐项核实际完整抖音号。对冻结清单逐 VID 用 `record_read` 读取 `zenithjoy.leadgen_videos` 的唯一 `(line_key, video_id)`、原批次或来源证据、链接、处理及资格状态、更新时间。按下文核原生作者和页面评论总量。来源、作者、公司账号名单或字段未核清时保留原因，保持未认领。
 
-Agent 根据原状态和有效租约判断能否认领。用 `record_update` 比较同租户、精确主键、原处理状态、资格状态、原批次及更新时间；只有冻结队列规则允许时才写 `process_status=处理中:<本轮 run>`、本轮 `harvest_batch` 和工具写入时间。未过期的其他 owner 不触碰。独立 `record_read` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、条件更新回执和本次读回。
+Agent 根据原状态和有效租约判断能否认领。用 `record_update` 提交 `key:{video_id}`、同一原行的 `expected:{video_url,discovery_metrics,process_status,harvest_batch,judgment_status}` 及 `changes:{}`。通用存储按冻结合同核公司范围、原处理状态、原批次及资格状态，并在写入时自动填本轮 `process_status`、`harvest_batch` 和 `updated_at`。更新时间在本轮用于读回，不输入条件更新。未过期的其他 owner 不触碰。独立 `record_read` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、条件更新回执和本次读回。
 
 调用前以实际 Activity 截止核剩余时间，通用工具的完成时限须在本轮剩余时间内。每个 VID 的认领条件更新只提交一次；超时、空回包或冲突时先独立读取同一 VID 和原 Task/run 归属，确认未知时保留未决，不重发认领。通用工具不支持同一记录的比较更新时交 `blocked/tool_unavailable`。
 

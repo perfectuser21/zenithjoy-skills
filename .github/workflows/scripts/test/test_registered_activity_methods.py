@@ -319,7 +319,8 @@ class RegisteredActivityMethods(unittest.TestCase):
 
     def test_native_102_claim_is_conditional_and_reads_back_after_uncertainty(self):
         source = self.method("102-dedup")
-        for token in ("原处理状态", "资格状态", "原批次及更新时间", "本轮剩余时间内",
+        for token in ("原处理状态", "资格状态", "原批次", "本轮剩余时间内",
+                      "`changes:{}`", "更新时间在本轮用于读回，不输入条件更新",
                       "每个 VID 的认领条件更新只提交一次", "超时、空回包或冲突时先独立读取同一 VID",
                       "不重发认领"):
             with self.subTest(token=token):
@@ -344,6 +345,13 @@ class RegisteredActivityMethods(unittest.TestCase):
                       "原图、转写和原政策", "核原行、同版政策、决策运行"):
             with self.subTest(token=token):
                 self.assertIn(token, native)
+
+    def test_native_102_qualification_preserves_history_and_uses_actual_receipts(self):
+        method = self.method("102-qualification")
+        for token in ("当前采集写入的前置条件", "保留原判断活动与 `judgment_config.run_id`",
+                      "不将其作为可采交件", "`receipts:{asr,company}`",
+                      "通用工具从 ASR 回执填 `transcript`"):
+            self.assertIn(token, method)
 
     def test_native_102_uses_own_scope_and_independent_business_readback(self):
         expected = {
