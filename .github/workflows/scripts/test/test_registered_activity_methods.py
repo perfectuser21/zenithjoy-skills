@@ -47,8 +47,18 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertEqual(len(workflow_paths), 4)
         self.assertEqual(len(activity_paths), 12)
 
+        skill_directories = {path.rsplit('/', 1)[0] for path in workflow_paths + activity_paths}
+        package_paths = [path for path in FILES if any(
+            path.startswith(directory + '/') for directory in skill_directories
+        )]
+        for path in package_paths:
+            with self.subTest(path=path):
+                self.assertIn(Path(path).suffix, {'.md', '.json'})
+                self.assertEqual(FILES[path]['mode'], '100644')
+                self.assertNotIn(Path(path).name, {'runtime-calls.json', 'maintenance-scopes.md'})
+
         violations = []
-        for path in sorted(workflow_paths + activity_paths):
+        for path in sorted(package_paths):
             for number, line in enumerate(self.source(path).splitlines(), 1):
                 matches = sorted(set(retired.findall(line)))
                 if matches:

@@ -2,14 +2,11 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.11
+  version: 0.19.12
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.6
   validation: awaiting-real-run
-  support_files:
-    - services/phone-adb-controller/skills/douyin-leadgen-activity-103-scoring/references/maintenance-scopes.md
-
   decision_ref: 8331c673-1113-4a04-a5dd-54ec76a916fe
   method_role: single-activity
   instruction_dependencies: self-contained
