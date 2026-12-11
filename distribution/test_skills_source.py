@@ -863,7 +863,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertIn("禁止再次点击", send_method)
         expected_versions = {
             "douyin-leadgen-activity-101-collect-videos": "0.13.28",
-            "douyin-leadgen-activity-102-cleanup": "0.11.21",
+            "douyin-leadgen-activity-102-cleanup": "0.11.22",
             "douyin-leadgen-activity-102-collection": "0.10.27",
             "douyin-leadgen-activity-102-dedup": "0.8.32",
             "douyin-leadgen-activity-102-preflight": "0.12.15",
@@ -874,9 +874,9 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-preflight": "1.4.15",
             "douyin-leadgen-activity-104-send-dm": "1.6.3",
             "douyin-leadgen-activity-104-write-back": "1.2.7",
-            "douyin-leadgen-101": "0.12.56",
+            "douyin-leadgen-101": "0.12.57",
             "wf-douyin_video_discovery": "0.12.45",
-            "douyin-leadgen-102": "0.13.76",
+            "douyin-leadgen-102": "0.13.77",
             "wf-douyin_video_processing": "0.12.64",
             "douyin-leadgen-103": "0.22.15",
             "wf-douyin_comment_scoring": "0.20.12",
