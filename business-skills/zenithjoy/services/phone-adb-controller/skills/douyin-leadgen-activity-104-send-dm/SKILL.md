@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.6.2
+  version: 1.6.3
   activity_ref: douyin_lead_outreach.send_dm
   activity_version: 6.2.1
   validation: awaiting-real-run
@@ -30,7 +30,7 @@ metadata:
 
 ## 现场执行
 
-按冻结的 `business.observation_mode` 现场操作。默认 `tree_first`：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。冻结任务明确选择 `vision_only` 时，直接看每一步的当前原图。截图须实际查看。操作后观察新页面。
+每一步先直读当前设备控件树，出现过期、空树或缺项时用当前截图。根据实际所见决定一次操作，随后观察新页面。
 
 沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 
@@ -49,25 +49,13 @@ metadata:
 
 **原生执行**
 
-先以 `inspect_outreach_preflight {}` 读取原订单 `ready` 与 `native_action_available`，实际两项均通过后才认领。当前全程只看图时，缺可核的五项 XML 继续交原件和未决，不认领、不准备、不发。开始认领、准备或输入草稿前，确认实际部署并授予本轮的原订单服务能够接受同一 `sender`、`baseline`、`draft`、`recipient`、`returned` 五类实际证据，原子绑定原订单、公司、发件号、目标号、正文摘要及唯一持久 action，消费同一 prepared 额度，并提供原动作独立读回。只支持旧入参或无法校验任一证据时，交 `blocked/tool_unavailable` 和已取得原件，零认领、零准备、零发送。不得把路径、动作名或模型文字当成服务已接受的证据。
+1. 读取 Worker 提供的 `workflow-run-input.json` 和预检原件。核对本轮 Task/run、公司、租户、机器、绑定与截止，沿冻结的 `managed-device-assignment/v1` 使用同一 ADB 连接和本人双锁。从本轮已授权、来源可核实的通用记录工具重新读原飞书订单、PG 关联 Lead 和同一 102/103 来源。核完整发件号、收件号、批准的准确正文、版本和摘要，核本次发送授权、窗口、暂停和额度。保留订单版本、原动作标识、权威读回。已有已发或已消费未决动作时只查该动作，禁止点击或另找订单。
+2. 使用本轮实际提供的通用版本条件更新能力，沿原单状态机将同一待发送原单认领后置为 `prepared`，每次更新后独立读回同一单。认领和准备不占用发送授权。已有 prepared 但无法证明是本轮本人、且未执行或登记过尝试时，保留原单保护。无法对该公司、原单版本和同一动作做原子条件更新时，交 `blocked/tool_unavailable`。
+3. 现场逐步操作手机。每次用同一 `adb -P <adb_port> -s <adb_serial>` 执行 `shell -T uiautomator dump /sdcard/window.xml`、读回当前 XML；树不够时用 `exec-out screencap -p` 直接查看当前原图。一次操作后重新观察。本人主页保留能核完整发件号的 `sender`。进入同一会话，留空草稿和已有气泡的 `baseline`。通过本轮获准的通用输入操作录入准确正文，读回内容，但此时不发送。保留准确草稿的 `draft`。从同一会话打开对方头像，读出完整抖音号并保存 `recipient`。返回同一会话，核准确草稿及唯一发送按钮，保存 `returned`。图片或树需实际查看；任何一项无法核实即停在当前状态。
+4. 发送前核设备锁、前台、返回页面证据、唯一按钮及批准正文。用本轮已授予的通用持久记录能力原子登记一次尝试，在同一个原子操作内，按原单当前版本核公司、账号、收件人、正文摘要及授权，核授权和发送窗口未过期，并在该公司和账号实际共用的额度账上预留同一次尝试。登记须独立读回，并明确本进程首次占有唯一尝试；本地文件、历史占位回执、未知回复或任一不一致均不能授权点击。读回登记后马上核同一设备与屏幕，无页面漂移时，子 Agent 从当前唯一发送按钮的边界选择实际点，直接执行一次 `adb -P <adb_port> -s <adb_serial> shell -T input tap <x> <y>`。不使用循环、不补第二次；已登记后发现页面、账号、锁或截止变化，保留原授权保护并报告未决。
+5. 记录原始命令执行回执，读取同一会话的发后原件及平台提示。对照 `baseline`，只有新出现且能绑定同一账户、同一会话及准确正文的发件气泡才能提出 `sent`；明确平台限制可提出 `restricted` 或 `rate_limited`。ADB 退出成功本身不能证明发送。失联、缺原件或不能确定时标 `unknown`，以后只独立读回同一动作和同一会话，禁止再次点击。保留尝试登记与读回、发送前后和平台原件，交写回 Activity。发送事实不代表送达或已读。
 
-开始现场观察前，用本轮 `POST /business` 依次调用 `claim_outreach_order {}` 与 `prepare_outreach_order {}`，核原单、目标及批准正文摘要。需要留存一份可验证的现场原件时，由 Agent 在当前界面选择调用公共 `capture_adb_original {format:"xml"}` 或 `capture_adb_original {format:"png"}`。每次仅执行一次本机冻结设备的原始 ADB 读取并返回 `{reference,format,sha256,path,captured_at_ms}`。用返回的 `path` 查看这同一份原件，Agent 据此选择下一次观察或手机动作。
-
-按 `sender,baseline,draft,recipient,returned` 顺序取证。对照现场原件后调用 `observe_outreach_evidence {role,original}`，其中 `original` 是刚读取的该角色 XML 的 reference；`returned` 还要提供同一页面一份 PNG 的 `screenshot` reference。业务服务仅校验已采原件并返回 `{role,reference}`，手机当前导航和下一步始终由 Agent 决定。控件树缺信息时可以看当前截图再继续找入口，未取得可验证的五项原件则保持原单，不提交发送。
-
-从最后一次现场观察取唯一发送按钮的 `send_bounds`（`"[x1,y1][x2,y2]"`），只提交一次 `submit_outreach_action {evidence:{sender,baseline,draft,recipient,returned},send_bounds}`，其中五个值是刚取得的角色引用。结果不明时只读 `inspect_outreach_order {}`，保留原动作保护。
-
-读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
-
-核预检交来的原订单、当前登录发件号和本轮两把锁的真实回执。显式限定订单时，按冻结的唯一飞书 `record_id` 和原 `comment_id` 读回；公司队列依本公司排序只消费一单。核原订单的目标抖音号、同一来源和 103 资格及评分原件、批准话术版本及准确正文、暂停状态、发送窗口、当前余量。已发则交写回 Activity，`prepared`、在途、未知或回执丢失时只读原动作，不重领或创建新动作。
-
-使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。默认 `tree_first`，先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `shell -T screencap -p` 查看当前原图。冻结输入明确选 `vision_only` 时，每一步直接看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
-
-手机直连仅用于现场观察、核对、导航和不提交的草稿输入。先核本人主页和完整发件号，保留 `sender`。根据原订单的原生目标和当前画面定位会话，保留确认同一会话、空编辑框和已有气泡的 `baseline`。用本轮获准且能独立读回的公共输入能力录入批准正文，保证可核查原输入法状态；核准确草稿与同一会话，保留 `draft`。再从同一会话当前画面打开唯一对方头像，保存显示稳定抖音号的 `recipient`，返回核同一会话、准确草稿和唯一发送键，留 `returned`。归属不明或页面变化后，从当前事实重新确认对应画面；无法确定时停止。
-
-通过受控订单服务对原单核实认领与 `prepared` 的持久事实，使用符合当前冻结合同的公共一次性发送服务消费同一订单的额度。子 Agent 从最新的 `returned` 原件现场确定同一对象、准确正文及唯一 `send_bounds`，把这一处位置和五类原件随同一原动作提交给单次服务。服务只核验当前画面和原单、消费一次额度、执行 Agent 已选的这一击并留痕；页面导航、对象判定和下一步仍由 Agent 决定。原单未授权、画面发生变化、提交结果未知时，不用普通控件动作代替该次提交。保存同一会话发前发后原件，按新气泡、准确正文、发件号和真实平台提示区分 `sent`、`restricted`、`rate_limited`、`unknown`；发出、送达和已读分别记。结果未知只读回原订单与原 action，保留原保护和额度，不再发送。
-
-按原合同交 `outputs.OutreachOrder` 的实际读回结果；缺持久结果可交 `outputs={}`，附本轮归档相对路径。沿用合同中的证据作用域和角色，不把缺失证据填作成功。
+若可用工具只有读取原单、缺少可独立读回的通用原子尝试登记、额度占用或原始取证能力，保留原件和具体缺口，交 `blocked/tool_unavailable`。未获本轮授权的真实收件人不得作为验收目标。
 
 ## 成功条件
 

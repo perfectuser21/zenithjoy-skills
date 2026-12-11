@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.14
+  version: 0.12.15
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.9
@@ -26,7 +26,7 @@ metadata:
 
 读取本次运行目录中 Worker 生成的 `workflow-run-input.json`。从冻结文件的 `resources` 读取 `managed-device-assignment/v1`，核对其 `task_id`、`run_id` 与本轮身份一致，`binding_key` 与派单输入一致，`tenant_id`、`company_id` 与可信原单和当前合同一致，`machine_id`、`host` 与当前执行机相符。保留原件与 `source_sha256`。主 Agent 按原单读回本轮 Brain Task。仅有哈希或订单正文里的自述字段不足以证明受管设备归属；身份冲突则停止。
 
-用本机已安装且来源已核对的设备配置确认 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial` 和本机端口 `device_binding.adb_port` 指向同一台设备。若原单指定设备，验证分配一致。以冻结的 `account` 查当前公司唯一已绑定、启用的目标账号；名称或代号必须能读回对应的完整原生抖音号。公司、设备或目标账号不明时交 `blocked/tool_unavailable` 和原件。不要代选其他设备或账号。
+以本轮冻结设备分配中的 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial` 和本机端口 `device_binding.adb_port` 核同一台设备。若原单指定设备，验证分配一致。通过已声明的 `company_snapshot` 核当前公司唯一已绑定、启用的目标账号及政策版本；名称或代号必须能读回对应的完整原生抖音号。公司、设备、目标账号或所需能力不明时交 `blocked/tool_unavailable` 和原件。保留原业务与设备范围。
 
 ## 操作
 
@@ -42,7 +42,7 @@ metadata:
 
 双锁确认后，使用冻结的本机 ADB 端口和 `adb_serial`。通过 `adb -P <adb_port> -s <adb_serial> get-state` 核设备在线。从同一设备只读确认通话与录制状态；读不到可信实际状态时按未知处理。继续的 Activity 沿用这次受管设备和有效锁；发生断线重连、锁归属变化或现场冲突时才重新核对，不在每个 ADB 动作前重复执行本预检。
 
-默认 `business.observation_mode=tree_first`。每一步用当前设备执行 `shell -T uiautomator dump /sdcard/window.xml`；成功后再读 `shell -T cat /sdcard/window.xml`。树读取失败、空白、过期或当前步缺少必要字段或唯一控件时，直接用 `shell -T screencap -p` 看当步原图。截图文件路径不能代替看图。只按当前树或当前原图操作一次，再观察新页面；下一步重新先读树。冻结合同明确选择 `vision_only` 时，直接看每一步的当前原图，不调用控件树。
+默认 `business.observation_mode=tree_first`。每一步用当前设备执行 `shell -T uiautomator dump /sdcard/window.xml`；成功后再读 `shell -T cat /sdcard/window.xml`。树读取失败、空白、过期或当前步缺少必要字段或唯一控件时，直接用 `shell -T screencap -p` 看当步原图。截图文件路径不能代替看图。只按当前树或当前原图操作一次，再观察新页面；下一步重新先读树。
 
 从当前页面现场导航至抖音「我」。详情页起始可用现场确认的返回或本人入口。只有看到本人主页标识、完整抖音号和昵称，且账号与已核目标账号一致，才确认登录。本轮已经取得本人主页原件时可读该原件。登录挑战、身份不符、通话非空闲或录制归属不明，停止继续操作。
 

@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.7.11
+  version: 0.7.12
   activity_ref: douyin_lead_outreach.cleanup
   activity_version: 3.5.6
   validation: awaiting-real-run
@@ -34,7 +34,7 @@ metadata:
 
 ## 现场执行
 
-按冻结的 `business.observation_mode` 现场操作。默认 `tree_first`：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。冻结任务明确选择 `vision_only` 时，直接看每一步的当前原图。截图须实际查看。操作后观察新页面。
+每一步先直读当前设备控件树，出现过期、空树或缺项时用当前截图。根据实际所见决定一次操作，随后观察新页面。
 
 沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 
@@ -55,15 +55,13 @@ metadata:
 
 **原生执行**
 
-用本轮 `POST /business` 的 `inspect_outreach_order {}` 核同一订单；相关动作已停且确认属本人并可释放时，调用 `release_outreach_order {}` 后读回。prepared、已发送与未知状态依据原保护处理；本步不会重新发送。
-
 读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
 
 先读本轮原订单、动作账本和预检交件。核本轮是否拥有原订单认领、本地共享锁和中央租约，分别使用本机 `lock-status` 与 Brain `GET /api/brain/device-locks` 读回。只有独立确认尚未开工且没有本轮在途动作、锁或业务租约时，才交无本人资源证据。缺回执或某把锁当前空闲不能单独证明本轮无动作。有人接管、归属不明或相关动作仍在途时保留原证据和对应保护。
 
-通过实际授权的订单服务读回同一原订单和同一 action。只释放本轮真实持有、尚未 prepared 且原状态机允许安全回队列的订单认领，释放后独立读回。`prepared`、`sent`、`unknown` 的保护和证据均保留，无权威终态不补发、不重领。订单状态未决与手机是否已停稳分别核对。
+通过本轮实际授权、来源可核实的通用记录工具读回同一原订单、持久动作、当前版本和 owner。仅当同一原单由本轮领用、尚未 prepared、没有尝试占位或未决动作且可按原状态机安全回队列时，才用版本条件更新释放本人认领并独立读回。缺条件更新或原始读回能力时保留状态并交具体缺口。`prepared`、`sent`、`unknown` 的保护和证据均保留，无权威终态不补发、不重领。订单状态未决与手机是否已停稳分别核对。
 
-使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。默认 `tree_first`，先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `shell -T screencap -p` 查看当前原图。冻结输入明确选 `vision_only` 时，每一步直接看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
+使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `exec-out screencap -p` 查看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
 
 只有本人双锁已确认且有关动作已停稳时才操作曾使用的手机。若本轮实际改变输入法，按原会话记录和当前系统实际状态恢复一次并独立读回。无相关记录或原状态未知时保留缺口，不强清。按当前画面归位到合同规定的安全位置，读回实际前台；未操作手机的本轮不做归位动作。仅发送结果未知但设备已独立核实停稳时，可以归还本人设备锁，继续保留原订单保护。
 

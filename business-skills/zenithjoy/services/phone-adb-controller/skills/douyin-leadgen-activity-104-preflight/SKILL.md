@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.14
+  version: 1.4.15
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.6
   validation: awaiting-real-run
@@ -34,7 +34,7 @@ metadata:
 
 ## 现场执行
 
-按冻结的 `business.observation_mode` 现场操作。默认 `tree_first`：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。冻结任务明确选择 `vision_only` 时，直接看每一步的当前原图。截图须实际查看。操作后观察新页面。
+每一步先直读当前设备控件树，出现过期、空树或缺项时用当前截图。根据实际所见决定一次操作，随后观察新页面。
 
 沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 
@@ -56,17 +56,15 @@ metadata:
 
 **原生执行**
 
-从本轮 `POST /business` 调用 `inspect_outreach_preflight {}`，核原单、发件人、收件人、原 102/103 来源及 `approval`、`window`、`risk`。仅当实查的原单待处理、允许一次动作、窗口及额度均有效且 `ready` 为真时推进。必要时用 `inspect_outreach_order {}` 只读同一原单状态。
-
 读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
 
-先从本单获准的业务只读入口核同一原订单及来源、公司、发送账号、批准正文原文和版本、发送授权、暂停、实际发送窗口、冷却及每日额度。订单显式限定时沿用冻结的唯一原单。若冻结为公司队列，服务须提供当前范围及排序，后续只取同一原单。本步不领单、不准备、不发送。缺事实或授权时保留证据，直接交主 Agent。
+从冻结输入中本轮获准且来源可核实的通用记录工具读回原飞书订单、PG 关联 Lead 及同一 102/103 来源。核公司、租户、完整收件号、实际发件号、待触达且未发送、批准正文精确原文和版本、一次授权的有效期、暂停、实际发送窗口、冷却及账号和公司当日剩余额度。冻结唯一订单时只读该单；冻结为公司队列时按该公司本轮已授权的范围与排序读取并只交同一原单。此步只读业务，缺任一事实、记录版本或授权时交具体缺口。
 
 通过 Brain 的 `GET /api/brain/device-locks` 读同一物理设备。中央租约空闲时，沿正式接口用该 `device_name`、本任务 UUID 作 `locked_by` 取得租约，以冻结身份为授权依据。读回同一 owner、到期和返回的 `lease_version`，已有本轮租约只读回并沿用原回执。中央确认后，通过来源已核的本机同一共享锁入口对冻结 `profile` 执行 `lock-status`，空闲时用 `lock-acquire-new` 取得本地锁，owner 为 `registered-<run_id>`，再读回。别人持有、调用结果未知、剩余期限不足或任一归属不可核时停在这里，把已经取得的资源和未决动作交给清理。
 
-使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。默认 `tree_first`，先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `shell -T screencap -p` 查看当前原图。冻结输入明确选 `vision_only` 时，每一步直接看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
+使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `exec-out screencap -p` 查看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
 
-双锁确认后，用同一设备实际核在线和通话空闲。根据当页树或截图找到唯一的「我」并打开，或者在已是本人主页时直接取证。读出本人主页标识和完整抖音号，与本轮权威发件号逐字核对，保留当前本人主页原件交下一步。挑战、PIN、登录不明或不符时停止。
+同时在本轮已授予工具的说明与实读回执中确认后续可按原始版本读取及条件更新同一记录、原子持久占用一次授权和额度、独立读回动作并归档可复核原件。这些通用能力缺失就交具体缺口，不以预检创建领单、准备或发送记录。双锁确认后，用同一设备实际核在线和通话空闲。根据当页树或截图找到唯一的「我」并打开，或者在已是本人主页时直接取证。读出本人主页标识和完整抖音号，与本轮权威发件号逐字核对，保留当前本人主页原件交下一步。挑战、PIN、登录不明或不符时停止。
 
 交 `outputs.Device` 的 `online/call_state/lock_holder`、`outputs.Account` 的 `logged_in`、`outputs.Run` 的 `run_tag/profile/serial`。沿冻结合同的证据角色，通过运行目录内原件相对路径交实际订单与批准设置、账号原件、中央取得与读回、本地取得与读回，并指定唯一清理责任人。未发生、在途或未知操作保留其状态。
 

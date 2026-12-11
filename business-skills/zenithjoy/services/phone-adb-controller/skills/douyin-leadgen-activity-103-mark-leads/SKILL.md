@@ -2,14 +2,11 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.9
+  version: 0.19.11
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
   activity_version: 3.10.6
   validation: awaiting-real-run
-  support_files:
-    - services/phone-adb-controller/skills/douyin-leadgen-activity-103-mark-leads/references/maintenance-scopes.md
-
   decision_ref: 8331c673-1113-4a04-a5dd-54ec76a916fe
   method_role: single-activity
   instruction_dependencies: self-contained
@@ -18,7 +15,7 @@ metadata:
 
 # 交出原生身份核实的线索与配送状态
 
-仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.10.6`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。若现有宿主仍硬性要求旧双审，报告实现尚未适配，不伪造字段绕过。离线校验不等于实机验收。
+仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.10.6`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。依原评分回执核对单次评分身份与本单业务范围。
 
 ## 合同、执行提案与独立验收
 
@@ -38,7 +35,7 @@ metadata:
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
-正式原生运行使用当前 Task/run 冻结的业务事实与业务服务，保存其原始响应和相对路径。缺少正式原生业务接口或独立读回时，交现有证据与精确缺口。
+从冻结输入取得当前 Task、run、公司和评论范围。使用合同 `mark_leads` 的记录资源及通用外部交付工具，保存每次真实响应及相对路径。
 
 ## 输入与交付
 
@@ -48,12 +45,12 @@ metadata:
 
 ## 操作
 
-从本单的业务服务取得有原评分证明和稳定身份的原评论，子 Agent 依据原评分和冻结政策判断资格。合法写入通过现有线索及配送事务，分别读回真实 Lead、持久 outbox 或外部单，不把内部入库当配送确认。按本轮资格与交接条件判断。
+用 `record_read` 读取 `comment` 存储中的原评分及稳定身份。子 Agent 依据原评分、身份原件和冻结政策判断资格。对照原评论的评论 ID、来源视频、公司及原评分回执确定本轮可处理行。
 
-同一评论的评分、原生身份和准入条件核对后，通过本轮 `POST /business` 调用 `mark_leads {}`，保留实际标记回执；再用 `bridge_outreach {}` 获取同一来源的原单配送结果。排除项的 `not_applicable` 是零配送终态；配送已确认或已保护须据真实回执及独立原单读回，未知仍按原状态交接。
+确认不相关的原行，凭实际原值用 `record_update` 在 `comment` 存储标记已分拣，交 `not_applicable`。确认通过的原行，用 `record_insert` 在 `lead` 存储取得新建或已存在的 Lead。若工具因同昵称返回已存在行，必须核同一 `douyin_id` 与公司后才能复用，冲突交 `unknown`。再用 `record_insert` 在 `outbox` 存储保存同一评论所对应的配送意图。调用 `outbox_fields {}` 核对外部列。`outbox_deliver` 使用原记录返回的 `outbox_id` 和 `payload_sha256`，连同 `key:{comment_id}`、`qualification_status:"passed"` 及 `fields` 提交同一持久意图。收件人等绑定列照实际 outbox 原值，状态等固定列照本次合同，幂等标记由工具生成。按回执给出的原记录 ID 作独立读回，确认处于 `confirmed` 或 `protected` 后，才用 `record_update` 更新 `finalize` 存储的评论状态。请求结果未知时从原意图和原记录读回。
 
 
-核对同一原视频、同一原评论、已评分政策、完整原生抖音号、主页和返回评论的现场原件。依据现有评分及公司冻结规则判断资格，结果为 passed、excluded 或 unknown。未确认的资格不进入配送；不由新模型再评、升降等级或猜身份。合法 lead、评论关系和 outbox 沿本次原事务；回读原订单确认状态，protected 报原记录，未知按原对象读回。保留真实评论、lead、outbox、外部原单和最终持久结果。
+核对同一原视频、同一原评论、已评分政策、完整原生抖音号、主页和返回评论的现场原件。依据现有评分及公司冻结规则判断资格，结果为 passed、excluded 或 unknown。未确认的资格不进入配送；不由新模型再评、升降等级或猜身份。合法 lead、评论关系和 outbox 沿同一原评论及声明的幂等键；回读原订单确认状态，protected 报原记录，未知按原对象读回。保留真实评论、lead、outbox、外部原单和最终持久结果。
 
 ## 成功条件
 
@@ -61,7 +58,7 @@ metadata:
 
 ## 副作用
 
-不调用额外评分或受众资格模型；核验已保存评分与原生身份，事务写PG Lead、评论关联、重复计数及outbox，并由已授权的原桥接写该公司飞书记录。逐项保留实际动作身份和确认状态；不向用户发消息、不执行104、不写无授权外部系统。
+不调用额外评分或受众资格模型；核验已保存评分与原生身份，写 PG Lead、评论关联及 outbox，通过本单声明的幂等外部交付操作写该公司的飞书记录。逐项保留实际动作身份和确认状态；不向用户发消息、不执行104、不写无授权外部系统。
 
 ## 结果与验收
 
