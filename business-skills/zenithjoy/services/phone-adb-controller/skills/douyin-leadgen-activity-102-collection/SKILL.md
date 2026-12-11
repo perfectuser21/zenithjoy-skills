@@ -42,7 +42,7 @@ metadata:
 
 用 `record_read` 的 `collection` 资源，传 `{store:"videos",video_id}` 核 `zenithjoy.leadgen_videos` 同 VID、公司/line、持久 URL、标题、matched 资格及本轮有效租约。依下文完成实际评论、原生主页、分享名片和返回同一评论的取证。只打开本轮实际核得的该抖音 HTTPS 主页链接。优先用精确平台评论 ID；无 ID 时只用冻结合同明确许可的去重键。用 `record_insert` 的同一资源提交 `store:"videos"` 及冻结格式要求的评论字段与原始证据。通用工具按同公司去重键处理冲突。写入条件在同一事务中核 Video 的精确 VID、matched 与原本轮租约。只有接口确能执行该条件时才写。取得提交回执所载真实 PG ID 后，用 `record_read` 的 `collection` 资源传 `{store:"committed_comment",id}` 独立读本轮评论真身，核批次、正文、身份、原视频与证据。历史或未知结果只按可验证回执处理；本轮读回为空时保留未决，不重发。
 
-评论字段对应 `source_video`、`source_video_url`、`nickname`、`douyin_id`、`profile_url`、`comment_body`，并使用真身声明的原批次、归属、去重键和 `recipient_evidence`。证据保留原版的 `receipt_id`、`profile_eid`、`video_identity_eid`、前后主页与返回评论原件、实际 SHA-256 和同一 VID 绑定。用实际支持的格式与字段归档。当前截图能核身份、正文与同一视频，且冻结证据契约可读回这种原件时，才作为持久证据，不能用截图当作伪造 XML。记录未确认的角色并保留现场。
+当前插入声明的业务入参为 `{store:"videos",record,artifacts}`。在 `record.source_video` 逐字填刚读回的 Video 行 `title`，该字段与视频标题比对，VID 则由本轮范围绑定。由接口填 `source_video_url`、批次、去重键和保留的证据元数据；Agent 依冻结声明填写评论字段与观察证据，用 `artifacts` 提交本轮 `profile`、`panel`、`returned`、`reopened` 原件引用。证据保留实际 SHA-256 和同一 VID 绑定。当前截图须能核身份、正文与同一视频，且冻结契约可读回该原件格式。记录未确认的角色并保留现场。
 
 ## 现场执行
 
