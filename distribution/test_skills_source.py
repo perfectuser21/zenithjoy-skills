@@ -836,6 +836,27 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         profile = body.index("沿其头像进入原生主页", start)
         self.assertGreater(body.index("返回同一视频的同一条评论", profile), profile)
 
+    def test_bounded_collection_delivers_verified_samples_without_marking_video_exhausted(self):
+        collection = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
+        flow = (self.base / "skills/douyin-leadgen-102/SKILL.md").read_text()
+        completed_sample = next(
+            (block for block in collection.split("\n\n") if block.startswith("有界采样达标：")), ""
+        )
+        for required in ("`comment_limit`", "逐条独立读回", "`status=completed`", "`outputs.Comment`",
+                         "`outputs.Video`", "`record_update`", "不调用", "不改变视频状态"):
+            self.assertIn(required, completed_sample)
+        rejected_sample = next(
+            (block for block in collection.split("\n\n") if block.startswith("有界采样未达标：")), ""
+        )
+        for required in ("未达配额", "身份", "PG 读回", "`partial` 或 `blocked`"):
+            self.assertIn(required, rejected_sample)
+        terminal = next((block for block in collection.split("\n\n") if block.startswith("全量采集：")), "")
+        for required in ("真实页尾或穷尽", "`record_update`", "本轮租约", "实际 `comment_count`"):
+            self.assertIn(required, terminal)
+        self.assertIn("正式有界采样的 `collection` 完成交件可进入本轮最终 `deliveries`", flow)
+        self.assertIn("不进入 103 默认队列", flow)
+        self.assertIn("未完成或失败来源不能靠改状态放行", flow)
+
     def test_discovery_screenshot_path_uses_observation_and_one_tap(self):
         body = (self.base / "skills/douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
         for required in (
@@ -873,7 +894,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         expected_versions = {
             "douyin-leadgen-activity-101-collect-videos": "0.13.28",
             "douyin-leadgen-activity-102-cleanup": "0.11.22",
-            "douyin-leadgen-activity-102-collection": "0.10.27",
+            "douyin-leadgen-activity-102-collection": "0.10.28",
             "douyin-leadgen-activity-102-dedup": "0.8.32",
             "douyin-leadgen-activity-102-preflight": "0.12.15",
             "douyin-leadgen-activity-102-qualification": "0.9.27",
@@ -885,8 +906,8 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-write-back": "1.2.7",
             "douyin-leadgen-101": "0.12.58",
             "wf-douyin_video_discovery": "0.12.45",
-            "douyin-leadgen-102": "0.13.79",
-            "wf-douyin_video_processing": "0.12.65",
+            "douyin-leadgen-102": "0.13.80",
+            "wf-douyin_video_processing": "0.12.66",
             "douyin-leadgen-103": "0.22.16",
             "wf-douyin_comment_scoring": "0.20.12",
             "douyin-leadgen-104": "0.9.28",

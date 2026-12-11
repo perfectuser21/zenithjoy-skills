@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.65
+version: 0.12.66
 changelog:
+  - "同步只按本单采样范围交件的 Workflow 方法版本。"
   - "同步 102 Workflow 原生子 Agent 交接版本，保持旧冻结入口兼容。"
   - "同步共用预检与收尾的冻结方法版本，保持旧运行调用方式。"
   - "同步新版 Activity Skill 清单，纯 Skill 入口按 Workflow Skill 直接启动。"
