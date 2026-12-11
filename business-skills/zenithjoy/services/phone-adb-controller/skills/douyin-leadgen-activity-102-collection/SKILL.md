@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.26
+  version: 0.10.27
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.13
@@ -40,7 +40,7 @@ metadata:
 
 截图可用于确定当前唯一可操作位置。进入目标页面后重新先读树，以实际取得的主页身份树和返回对应评论之树保留可核验原件。纯截图可指引动作但无法取得正式业务验收支持的身份原件时，保留截图和实际缺口，该条不计为已经入库核验；继续处理本轮范围内的下一条可核评论。
 
-按冻结声明用 `record_read` 核 `zenithjoy.leadgen_videos` 同 VID、公司/line、持久 URL、标题、matched 资格及本轮有效租约。依下文完成实际评论、原生主页、分享名片和返回同一评论的取证。只打开本轮实际核得的该抖音 HTTPS 主页链接。优先用精确平台评论 ID；无 ID 时只用冻结合同明确许可的去重键。按同公司 `(line_key, dedup_key)` 读查重；用 `record_insert` 提交正文、身份、来源及证据。写入条件在同一事务中核 Video 的精确 VID、matched 与原本轮租约。只有接口确能执行该条件时才写。独立读评论真身，核真实 PG ID、本轮批次、正文、身份、原视频与证据。冲突或未知时读原行。
+用 `record_read` 的 `collection` 资源，传 `{store:"videos",video_id}` 核 `zenithjoy.leadgen_videos` 同 VID、公司/line、持久 URL、标题、matched 资格及本轮有效租约。依下文完成实际评论、原生主页、分享名片和返回同一评论的取证。只打开本轮实际核得的该抖音 HTTPS 主页链接。优先用精确平台评论 ID；无 ID 时只用冻结合同明确许可的去重键。用 `record_insert` 的同一资源提交 `store:"videos"` 及冻结格式要求的评论字段与原始证据。通用工具按同公司去重键处理冲突。写入条件在同一事务中核 Video 的精确 VID、matched 与原本轮租约。只有接口确能执行该条件时才写。取得提交回执所载真实 PG ID 后，用 `record_read` 的 `collection` 资源传 `{store:"committed_comment",id}` 独立读本轮评论真身，核批次、正文、身份、原视频与证据。历史或未知结果只按可验证回执处理；本轮读回为空时保留未决，不重发。
 
 评论字段对应 `source_video`、`source_video_url`、`nickname`、`douyin_id`、`profile_url`、`comment_body`，并使用真身声明的原批次、归属、去重键和 `recipient_evidence`。证据保留原版的 `receipt_id`、`profile_eid`、`video_identity_eid`、前后主页与返回评论原件、实际 SHA-256 和同一 VID 绑定。用实际支持的格式与字段归档。当前截图能核身份、正文与同一视频，且冻结证据契约可读回这种原件时，才作为持久证据，不能用截图当作伪造 XML。记录未确认的角色并保留现场。
 

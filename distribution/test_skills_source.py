@@ -864,7 +864,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         expected_versions = {
             "douyin-leadgen-activity-101-collect-videos": "0.13.26",
             "douyin-leadgen-activity-102-cleanup": "0.11.21",
-            "douyin-leadgen-activity-102-collection": "0.10.26",
+            "douyin-leadgen-activity-102-collection": "0.10.27",
             "douyin-leadgen-activity-102-dedup": "0.8.31",
             "douyin-leadgen-activity-102-preflight": "0.12.15",
             "douyin-leadgen-activity-102-qualification": "0.9.25",
@@ -876,7 +876,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-write-back": "1.2.7",
             "douyin-leadgen-101": "0.12.54",
             "wf-douyin_video_discovery": "0.12.44",
-            "douyin-leadgen-102": "0.13.73",
+            "douyin-leadgen-102": "0.13.74",
             "wf-douyin_video_processing": "0.12.63",
             "douyin-leadgen-103": "0.22.15",
             "wf-douyin_comment_scoring": "0.20.11",

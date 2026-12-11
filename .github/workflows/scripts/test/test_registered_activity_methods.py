@@ -368,7 +368,7 @@ class RegisteredActivityMethods(unittest.TestCase):
             "102-dedup": ("record_read", "record_update", "excluded_douyin_ids", "原 Task/run 归属"),
             "102-qualification": ("record_read", "asr_transcribe", "record_update", "policy_quote"),
             "102-collection": ("record_read", "record_insert", "同一事务中核 Video",
-                               "分享名片", "返回同一评论", "独立读评论真身"),
+                               "分享名片", "返回同一评论", "独立读本轮评论真身", 'store:"committed_comment"', 'store:"videos"'),
         }
         for method, tokens in expected.items():
             source = self.method(method)
