@@ -756,13 +756,22 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
-    def test_native_recorder_is_agent_controlled(self):
+    def test_native_qualification_uses_one_scoped_capture_and_its_asr(self):
+        import re
         body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
         native = body.split("## 通用底座 1.0 直连设备", 1)[1].split("## 现场执行", 1)[0]
-        for token in ("直接启动 scrcpy", "同一目标", "客户端与服务端版本或摘要", "SIGINT", "录前录后身份原件", "媒体写完"):
+        calls = [json.loads(raw) for raw in re.findall(r"```json\n([^`]+)\n```", native)]
+        self.assertEqual([call["operation"] for call in calls], ["capture_audio_original", "asr"])
+        capture, transcription = [call["input"] for call in calls]
+        self.assertEqual(set(capture), {"audio_resource", "seconds"})
+        self.assertEqual(transcription, {"audio_resource": capture["audio_resource"]})
+        self.assertGreater(capture["seconds"], 0)
+        for token in ("录前录后身份原件", "同一资源", "录前", "录后", "原录像", "WAV",
+                      "uiautomator dump", "screencap -p", "duration_seconds", "独立读回"):
             self.assertIn(token, native)
-        for command in ("record-start", "record-stop", "record-extract-audio", "current-video-link", "douyin-phone-adb"):
-            self.assertNotIn(command, native)
+        for command in ("直接启动 scrcpy", "SIGINT", "record-start", "record-stop",
+                        "record-extract-audio", "current-video-link", "douyin-phone-adb"):
+            self.assertNotIn(command, body)
 
     def test_102_agent_qualification_commits_verified_original_evidence(self):
         body = self.archived_method("102-qualification")
@@ -867,7 +876,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-collection": "0.10.27",
             "douyin-leadgen-activity-102-dedup": "0.8.32",
             "douyin-leadgen-activity-102-preflight": "0.12.15",
-            "douyin-leadgen-activity-102-qualification": "0.9.26",
+            "douyin-leadgen-activity-102-qualification": "0.9.27",
             "douyin-leadgen-activity-103-mark-leads": "0.19.11",
             "douyin-leadgen-activity-103-scoring": "0.19.12",
             "douyin-leadgen-activity-104-cleanup": "0.7.12",
@@ -876,7 +885,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-write-back": "1.2.7",
             "douyin-leadgen-101": "0.12.58",
             "wf-douyin_video_discovery": "0.12.45",
-            "douyin-leadgen-102": "0.13.78",
+            "douyin-leadgen-102": "0.13.79",
             "wf-douyin_video_processing": "0.12.64",
             "douyin-leadgen-103": "0.22.16",
             "wf-douyin_comment_scoring": "0.20.12",
