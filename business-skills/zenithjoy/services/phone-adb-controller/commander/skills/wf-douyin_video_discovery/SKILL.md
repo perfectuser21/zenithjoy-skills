@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.12.44
+version: 0.12.45
 changelog:
   - "同步当前原生 Skill 索引和方法版本，原冻结旧版仍可恢复。"
   - "同步共享清理方法的当前冻结索引；发现活动和旧入口保持。"
