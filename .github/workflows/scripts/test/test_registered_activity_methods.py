@@ -203,6 +203,11 @@ class RegisteredActivityMethods(unittest.TestCase):
                       "缺失的时码保留 null", "不得用录像 PTS 充当屏幕数字"):
             self.assertIn(token, method)
 
+    def test_qualification_disables_local_display_for_headless_capture(self):
+        method = self.method("102-qualification")
+        self.assertIn("--no-window --no-playback", method)
+        self.assertIn("0 字节文件", method)
+
     def test_outreach_preflight_only_opens_the_bound_self_tab(self):
         method = self.archived_method("104-preflight")
         for token in ("phone_open_self", "phone_tree", "vision_only", "本人主页"):

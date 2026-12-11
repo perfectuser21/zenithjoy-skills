@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.25
+  version: 0.9.26
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.10
@@ -37,7 +37,7 @@ metadata:
 
 用冻结声明的 `record_read` 读取 `zenithjoy.leadgen_videos` 同 VID 的归属、租约及原资格记录，并用 `company_snapshot` 核本轮政策。历史判定用于本轮时，须核原判定运行、政策、原件、实际 verdict 和当前采集写入的前置条件。只接受本轮资格回执的采集合同，历史 `matched` 保留原判断活动与 `judgment_config.run_id`，本轮交历史来源和受阻原因，不将其作为可采交件。当前正本允许本轮新判定时，在本单声明的证据目录取得实际同片录像、原生视频身份、画面覆盖和音轨。
 
-使用冻结资源中批准的 scrcpy、ADB 和录制目录。启动前核对声明的客户端与服务端版本或摘要。从冻结连接取 ADB 端口和设备 serial，核 scrcpy 实际连接到同一目标。由 Agent 看当前控件树或截图决定录制开始位置和时机，直接启动 scrcpy 录到本单证据目录。录制时长遵守原任务上限。保留实际进程句柄，确认同片播放到任务要求的终点后向本人录制进程发 SIGINT，等媒体写完并检查日志和退出状态。
+使用冻结资源中批准的 scrcpy、ADB 和录制目录。启动前核对声明的客户端与服务端版本或摘要。从冻结连接取 ADB 端口和设备 serial，核 scrcpy 实际连接到同一目标。由 Agent 看当前控件树或截图决定录制开始位置和时机，直接启动 scrcpy 录到本单证据目录。无头 Worker 上，启动时按已核版本使用 `--no-window --no-playback`，仍保留录像和音轨。启动后立即核日志和实际录制状态。出现无显示器错误、进程退出或 0 字节文件时，保留原件并确认本轮录制已终止；只有本单预算仍授权另一次实际录制时才重新启动。录制时长遵守原任务上限。保留实际进程句柄，确认同片播放到任务要求的终点后向本人录制进程发 SIGINT，等媒体写完并检查日志和退出状态。
 
 开始和停止前分别按这条连接读取手机原始输出，存入本次独立文件。每组观测的 `activity` 为 `dumpsys activity top`，`window` 为 `dumpsys window`，`audio` 为 `dumpsys audio`，`sdk` 与 `serial` 分别来自 `getprop ro.build.version.sdk`、`getprop ro.serialno`。先取抖音包 UID，再以该 UID 查 `cmd package list packages -U --uid <实际 UID>`，保存完整输出为 `uid`。核对当前详情页 FeedParam 的 aid 为目标 VID，并且只有该包正在发出未静音的媒体音轨。两组原件分开存。`serial` 观测文件内是物理串号；传给 scrcpy 的 -s 使用已验证的 ADB 连接地址。用 FFmpeg 从实际 MKV 提取 16 kHz、单声道、PCM S16LE 的 WAV。
 
