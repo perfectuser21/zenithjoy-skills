@@ -39,13 +39,13 @@ metadata:
 
 从本轮通用资源发现结果选一项同时提供 `capture_audio_original` 和 `asr` 的同一资源。Agent 用当前控件树或截图核同一 VID、真实播放器时长、当前播放位置和音轨，再决定何时开始。记录该 VID 的录前原画和 ADB 读回。录制秒数由本单覆盖范围决定，取业务剩余预算、资源声明的 `max_seconds` 和冻结捕获上限允许的整数，预留媒体封包及复查时间。缺少能覆盖同片的时间，交未决和已有原件。
 
-通过该运行的受管 `POST /business` 启动一次捕获。示例资源名与秒数以本轮发现及实际覆盖替换。
+通过 Workflow 已声明的通用受管资源接口启动一次捕获。示例资源名与秒数以本轮发现及实际覆盖替换。
 
 ```json
 {"operation":"capture_audio_original","input":{"audio_resource":"qualification_audio","seconds":90}}
 ```
 
-捕获请求保留在本轮当前会话直至返回。若确需从已核实的播放入口开始，保持同一请求在途，Agent 根据当下树或原图操作同一详情的一次播放，再重新观察。自然播放已可覆盖全片时保持页面及顺序。通用工具持有录制进程和硬时限，返回 `recording_path`、`audio_path`、两份 SHA256 和 `duration_seconds`。保存原响应并只读核对这两份原件。连接或请求结果未知时先观察原任务的实际结果，报告在途或受阻，保留同一请求身份。恢复额度和原截止仍按本 Activity 合同。
+捕获请求保留在本轮当前会话直至返回。若确需从已核实的播放入口开始，保持同一请求在途，Agent 根据当下树或原图操作同一详情的一次播放，再重新观察。自然播放已可覆盖全片时保持页面及顺序。无头环境下通用工具持有录制进程和硬时限，保留画面和音轨，返回 `recording_path`、`audio_path`、两份 SHA256 和 `duration_seconds`。保存原响应并只读核对这两份原件。连接或请求结果未知时先观察原任务的实际结果，报告在途或受阻，保留同一请求身份。恢复额度和原截止仍按本 Activity 合同。
 
 录前录后身份原件各自保存。每组用冻结 ADB 连接观察 `dumpsys activity top`、`dumpsys window`、`dumpsys audio`、`getprop ro.build.version.sdk`、`getprop ro.serialno`；从抖音包实际 UID 读取 `cmd package list packages -U --uid <实际 UID>`。核 FeedParam 的 aid 等于目标 VID、物理 serial 相同、唯一未静音的音轨来自目标包。保留当下树或原图。用已返回的原录像与同源 WAV 核对画面、音轨和播放末点的真实解码时间。身份、覆盖或媒体不齐时保留现有原件并交 unknown。
 
