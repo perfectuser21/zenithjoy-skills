@@ -874,13 +874,13 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-preflight": "1.4.15",
             "douyin-leadgen-activity-104-send-dm": "1.6.3",
             "douyin-leadgen-activity-104-write-back": "1.2.7",
-            "douyin-leadgen-101": "0.12.57",
+            "douyin-leadgen-101": "0.12.58",
             "wf-douyin_video_discovery": "0.12.45",
-            "douyin-leadgen-102": "0.13.77",
+            "douyin-leadgen-102": "0.13.78",
             "wf-douyin_video_processing": "0.12.64",
-            "douyin-leadgen-103": "0.22.15",
+            "douyin-leadgen-103": "0.22.16",
             "wf-douyin_comment_scoring": "0.20.12",
-            "douyin-leadgen-104": "0.9.27",
+            "douyin-leadgen-104": "0.9.28",
             "wf-douyin_lead_outreach": "0.9.21",
         }
         for path in activity + workflows + wrappers:
