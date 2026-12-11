@@ -24,7 +24,9 @@ metadata:
 
 手机 Activity 从冻结的 `managed-device-assignment/v1` 读取本轮 `adb_port` 和 `adb_serial`，沿用预检取得的本人锁。每步由子 Agent 通过 `adb -P <adb_port> -s <adb_serial>` 读当前 `uiautomator dump` 控件树，缺本步信息时用 `screencap -p` 看当前截图。手机操作由子 Agent 根据原件直接通过 ADB 执行，随后看新页面。最后一次发送点击同样由发送子 Agent 直接执行。写回只读写原订单与关联线索。
 
-由 write_back 子 Agent 读回原订单和已经确认的发送事实；已发未写回只补原单，发送结果未知交 `needs_review`。主 Agent 在必要 Activity 和收尾完成后提交 `workflow-result.json`，字段为原输入中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`。状态取 `completed`、`failed` 或 `needs_review`，已完成须引用独立读回的业务产物。
+由 write_back 子 Agent 读回原订单和已经确认的发送事实；已发未写回只补原单，发送结果未知交 `needs_review`。主 Agent 在必要 Activity 和收尾完成后提交 `workflow-result.json`，字段为原输入中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`、`deliveries`。状态取 `completed`、`failed` 或 `needs_review`，已完成须引用独立读回的业务产物。
+
+每个已完成的 Activity 在 `deliveries` 中交一项。每项的 `activity_key` 取本次冻结合同中的活动键，`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的非空对象。只有交件覆盖本次合同的全部 Activity，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。
 
 ## 合同、执行提案与独立验收
 
