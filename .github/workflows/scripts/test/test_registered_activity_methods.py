@@ -65,6 +65,13 @@ class RegisteredActivityMethods(unittest.TestCase):
                     violations.append(f"{path}:{number}: {', '.join(matches)}")
         self.assertFalse(violations, "发布文件仍引用专用执行层：\n" + "\n".join(violations))
 
+    def test_discovery_separates_observed_metrics_from_host_evidence(self):
+        method = self.method("101-collect-videos")
+        self.assertIn("`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档", method)
+        self.assertIn("独立的 `evidence` 参数", method)
+        self.assertIn("不要把这些字段放进 `discovery_metrics`", method)
+        self.assertIn("按同一 VID 确认没有产生写入", method)
+
     def test_discovery_filter_receipt_uses_terminal_path(self):
         body = self.archived_method("101-collect-videos")
         for field in ("filters_receipt", "control_receipt", "state=terminal", "action_name", "path"):

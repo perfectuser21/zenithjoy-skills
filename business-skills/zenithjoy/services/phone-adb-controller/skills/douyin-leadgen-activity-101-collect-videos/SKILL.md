@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.26
+  version: 0.13.27
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.10
@@ -41,6 +41,8 @@ metadata:
 规范链接直接核 VID；短链只从本轮实际复制值出发，用已授权的 HTTPS 解析能力，逐跳核冻结允许域、禁止自动跟跳和环路、最多两跳及原截止；保留实际响应和同作品原件。由 Agent 现场选择详情、作者、指标和原槽位的取证。
 
 从冻结能力声明定位 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `record_read` 按本公司和 `(line_key, video_id)` 查原行。没有原行时以该唯一键用 `record_insert` 写入真实字段；发现同一 VID 的有效进行中租约时保留在途原件并报告冲突。冻结合同允许刷新同一记录时，仅以 `record_update` 比较本轮读到的原状态、原批次和版本，更新声明的发现字段，保留原处理状态、原采量和资格。写入或条件冲突之后，用新的 `record_read` 查同一行。无法归因于本轮的写入不得计作本轮保存。
+
+写入请求的 `record` 只传 `video_id`、`video_url`、`title` 和 `discovery_metrics`。`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档。把实际页面原件作为独立的 `evidence` 参数交给通用工具。工具从本轮任务、绑定和原件附加 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key`、`company_binding`、`evidence` 和 `digest`，写入前不要把这些字段放进 `discovery_metrics`。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
 
 ## 现场执行
 
