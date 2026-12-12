@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.7.12
+  version: 0.7.13
   activity_ref: douyin_lead_outreach.cleanup
-  activity_version: 3.5.6
+  activity_version: 3.5.7
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 归位触达现场并保留未决发送
 
-仅执行 `douyin_lead_outreach.cleanup`，业务合同版本 `3.5.6`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.cleanup`，业务合同版本 `3.5.7`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 

@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.28
+  version: 0.13.29
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
-  activity_version: 5.6.10
+  activity_version: 5.6.11
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 按关键词交出筛选后的视频链接
 
-仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.6.10`。方法版本变化不修改Activity身份或公司业务政策。按本轮冻结输入确认模式与配额。
+仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.6.11`。方法版本变化不修改Activity身份或公司业务政策。按本轮冻结输入确认模式与配额。
 
 ## 合同、执行提案与独立验收
 

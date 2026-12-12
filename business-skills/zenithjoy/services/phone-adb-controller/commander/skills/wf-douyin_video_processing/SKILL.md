@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.66
+version: 0.12.67
 changelog:
   - "同步只按本单采样范围交件的 Workflow 方法版本。"
   - "同步 102 Workflow 原生子 Agent 交接版本，保持旧冻结入口兼容。"
