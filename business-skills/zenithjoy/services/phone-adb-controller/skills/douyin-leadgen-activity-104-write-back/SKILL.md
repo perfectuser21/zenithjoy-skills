@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-write-back
 description: 交出原订单状态的独立读回。用于写回真实发送结果或接手已发未回写 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.2.7
+  version: 1.2.8
   activity_ref: douyin_lead_outreach.write_back
-  activity_version: 4.1.5
+  activity_version: 4.1.6
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出原订单状态的独立读回
 
-仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.1.5`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.1.6`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 

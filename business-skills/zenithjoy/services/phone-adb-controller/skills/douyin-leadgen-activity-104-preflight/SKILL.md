@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.15
+  version: 1.4.16
   activity_ref: douyin_lead_outreach.preflight
-  activity_version: 5.3.6
+  activity_version: 5.3.7
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 取得已授权触达上下文
 
-仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.6`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.7`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 

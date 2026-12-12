@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.12
+  version: 0.19.13
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
-  activity_version: 2.10.6
+  activity_version: 2.10.7
   validation: awaiting-real-run
   decision_ref: 8331c673-1113-4a04-a5dd-54ec76a916fe
   method_role: single-activity
@@ -15,7 +15,7 @@ metadata:
 
 # 交出按公司原政策持久化的评论评分
 
-仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.6`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。离线校验不等于实机验收。
+仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.7`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 

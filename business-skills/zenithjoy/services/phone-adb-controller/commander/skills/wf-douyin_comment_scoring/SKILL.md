@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.20.12
+version: 0.20.13
 changelog:
   - "同步当前原生 Skill 索引和方法版本，原冻结旧版仍可恢复。"
   - "同步新版 Activity Skill 清单，纯 Skill 入口按 Workflow Skill 直接启动。"

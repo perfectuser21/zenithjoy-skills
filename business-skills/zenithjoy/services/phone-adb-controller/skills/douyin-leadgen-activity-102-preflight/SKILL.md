@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.15
+  version: 0.12.16
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
-  activity_version: 2.6.9
+  activity_version: 2.6.10
   validation: awaiting-real-run
   support_files: []
 
