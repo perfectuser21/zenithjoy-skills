@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.20.15
+version: 0.20.16
 changelog:
+  - "同步 103 的竞品讨论判断与画像证据交接说明。"
   - "同步 103 评分前核验原件的 Activity 方法版本。"
   - "同步当前原生 Skill 索引和方法版本，原冻结旧版仍可恢复。"
   - "同步新版 Activity Skill 清单，纯 Skill 入口按 Workflow Skill 直接启动。"

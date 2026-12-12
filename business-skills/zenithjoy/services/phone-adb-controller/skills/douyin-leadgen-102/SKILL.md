@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.81: 同步纯 Skill 活动合同版本与依赖"
-  version: 0.13.81
+  change_summary: "0.13.82: 由资格子 Agent 根据现场选择录制方法并核对转写来源"
+  version: 0.13.82
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -25,7 +25,7 @@ metadata:
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
-沿冻结输入的任务授权和本轮发现的通用能力执行。用 `company_snapshot` 核公司、租户、line、政策版本和目标账号，用 `record_read` 读取 Video 与 Comment 真身，用 `record_update` 比较并更新原行，用 `record_insert` 保存本轮核实的评论，用 `capture_audio_original` 取得当前任务批准的同片影音原件，再以同一资源的 `asr` 转写。在本单证据目录保存当前原件和实际回执；写后从正本重新读取。必须具备原状态条件更新和同租户证据读回。能力未声明、无法执行所需原子条件或不能读回时，交已有证据与 `blocked/tool_unavailable`。
+沿冻结输入的任务授权和本轮发现的通用能力执行。用 `company_snapshot` 核公司、租户、line、政策版本和目标账号，用 `record_read` 读取 Video 与 Comment 真身，用 `record_update` 比较并更新原行，用 `record_insert` 保存本轮核实的评论，由资格子 Agent 自选原生工具、等待和恢复方式取得同片影音，录前确认本单转写入口接受该来源及写入凭据，禁止回退预置录制器。在本单证据目录保存当前原件和实际回执；写后从正本重新读取。必须具备原状态条件更新和同租户证据读回。能力未声明、无法执行所需原子条件或不能读回时，交已有证据与 `blocked/tool_unavailable`。
 
 正式派单时，从冻结输入的 `resources` 读取受管设备和账号分配，并由预检子 Agent 核对和取得本轮租约。预检返回实际持锁与本人账号证据后，再交给有相应需要的后续子 Agent。换 Activity 时交接同一租约，清理时只归还本单拥有的资源。设备、账号或租约未确认时，保留已有证据并报告受阻。
 
@@ -55,7 +55,7 @@ metadata:
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.16` |
 | `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.33` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.28` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.29` |
 | `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.29` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.23` |
 

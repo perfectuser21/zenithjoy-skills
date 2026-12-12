@@ -16,7 +16,7 @@
     {
       "activity_ref": "douyin_video_processing.qualification",
       "skill_name": "douyin-leadgen-activity-102-qualification",
-      "skill_version": "0.9.28",
+      "skill_version": "0.9.29",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-qualification/SKILL.md"
     },
     {
