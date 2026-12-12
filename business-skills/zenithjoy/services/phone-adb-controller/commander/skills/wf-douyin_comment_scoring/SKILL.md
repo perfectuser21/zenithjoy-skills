@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.20.13
+version: 0.20.14
 changelog:
+  - "同步 103 评分前核验原件的 Activity 方法版本。"
   - "同步当前原生 Skill 索引和方法版本，原冻结旧版仍可恢复。"
   - "同步新版 Activity Skill 清单，纯 Skill 入口按 Workflow Skill 直接启动。"
   - "按当前冻结定义加载独立 Activity Skill，由 Agent 使用本轮工具执行。"

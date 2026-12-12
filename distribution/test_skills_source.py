@@ -782,6 +782,14 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
+    def test_103_independent_review_of_observed_originals(self):
+        workflow = (self.base / "skills/douyin-leadgen-103/SKILL.md").read_text()
+        scoring = (self.base / "skills/douyin-leadgen-activity-103-scoring/SKILL.md").read_text()
+        self.assertIn("独立核验回执", workflow)
+        for expected in ("observed", "panel", "profile", "reopened", "returned", "SHA-256",
+                         "不改写", "缺失或冲突", "不得评分", "核验回执", "同一 VID"):
+            self.assertIn(expected, scoring)
+
     def test_103_readback_uses_outbox_ids_and_preserves_single_score(self):
         body = self.archived_method("103-mark-leads")
         for required in (
@@ -899,7 +907,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-preflight": "0.12.16",
             "douyin-leadgen-activity-102-qualification": "0.9.28",
             "douyin-leadgen-activity-103-mark-leads": "0.19.12",
-            "douyin-leadgen-activity-103-scoring": "0.19.13",
+            "douyin-leadgen-activity-103-scoring": "0.19.14",
             "douyin-leadgen-activity-104-cleanup": "0.7.13",
             "douyin-leadgen-activity-104-preflight": "1.4.16",
             "douyin-leadgen-activity-104-send-dm": "1.6.4",
@@ -908,8 +916,8 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "wf-douyin_video_discovery": "0.12.46",
             "douyin-leadgen-102": "0.13.81",
             "wf-douyin_video_processing": "0.12.67",
-            "douyin-leadgen-103": "0.22.17",
-            "wf-douyin_comment_scoring": "0.20.13",
+            "douyin-leadgen-103": "0.22.18",
+            "wf-douyin_comment_scoring": "0.20.14",
             "douyin-leadgen-104": "0.9.29",
             "wf-douyin_lead_outreach": "0.9.22",
         }
