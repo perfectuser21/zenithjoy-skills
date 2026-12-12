@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.14
+  version: 0.19.15
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.7
@@ -51,7 +51,7 @@ metadata:
 
 用 `record_read` 读取同一 `id` 的原评论和关联视频原文，保存 `material` 原始回执。用 `company_snapshot` 取得本单公司的冻结政策及 `company` 原始回执。核对评论、原作者、视频和来源运行的同一性，按原文逐条给出一次评分。
 
-### 精确评论的独立核验
+**精确评论的独立核验**
 
 仅对 `committed_partial_ids` 内已提交的评论，若原生证据为 `observed`，先查本单指定的来源 Task、run 和 collection 交件。不改写采集记录。按授权引用读取四份原件，逐份计算 SHA-256，与交件和 PG 读回比对。仅有摘要不够。
 
@@ -59,7 +59,7 @@ metadata:
 2. 读 panel 中的原评论行和头像位置，核对从该行进入 profile 的现场证据。由分享名片获取的链接须与持久化链接一致，reopened 中的稳定抖音号须与主页和原行身份相符。核对 returned 回到同一视频的同一条评论。控件树信息不足时读取同次截图，不能用昵称相同代替身份核实。
 3. 逐项记录来源、原件引用、实测摘要、比对事实与结论，保存到本轮工作区，作为独立核验回执交主 Agent。仅在全部成立时记录本次配对核验通过，再执行一次评分。任何一项缺失或冲突、来源未知、或冻结合同要求的持久化凭证缺失，均不得评分，交明确缺口。不得把未核验评论判为不相关。
 
-### 提交与读回
+**提交与读回**
 
 用 `record_update` 对同一个 `id` 条件更新。`expected` 从实际原行取合同声明的原值，`changes` 只交 `relevance`、`intent_grade`、`judgment_reason`、`judgment_config`。把 `audience_id`、`matched_rule`、`comment_signal`、`video_signal`、`exclusion_rule` 和 `reason` 交到 `judgment_config.model_audit.policy_evidence`，连同合同要求的 `material` 与 `company` 实际回执。身份、时戳、摘要依合同附加。更新后再次 `record_read`，读回原行、公司、政策和本次评分归属。遇比较条件失败或请求结果未知，先按原 ID 查实际状态。
 

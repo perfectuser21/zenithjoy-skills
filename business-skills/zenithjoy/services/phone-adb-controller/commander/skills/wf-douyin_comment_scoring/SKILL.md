@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.20.14
+version: 0.20.15
 changelog:
   - "同步 103 评分前核验原件的 Activity 方法版本。"
   - "同步当前原生 Skill 索引和方法版本，原冻结旧版仍可恢复。"
