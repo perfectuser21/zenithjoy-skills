@@ -756,22 +756,22 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
-    def test_native_qualification_uses_one_scoped_capture_and_its_asr(self):
-        import re
+    def test_native_qualification_agent_selects_capture_and_preserves_provenance(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
-        native = body.split("## 通用底座 1.0 直连设备", 1)[1].split("## 现场执行", 1)[0]
-        calls = [json.loads(raw) for raw in re.findall(r"```json\n([^`]+)\n```", native)]
-        self.assertEqual([call["operation"] for call in calls], ["capture_audio_original", "asr"])
-        capture, transcription = [call["input"] for call in calls]
-        self.assertEqual(set(capture), {"audio_resource", "seconds"})
-        self.assertEqual(transcription, {"audio_resource": capture["audio_resource"]})
-        self.assertGreater(capture["seconds"], 0)
-        for token in ("录前录后身份原件", "同一资源", "录前", "录后", "原录像", "WAV",
-                      "uiautomator dump", "screencap -p", "duration_seconds", "独立读回"):
-            self.assertIn(token, native)
-        for command in ("直接启动 scrcpy", "SIGINT", "record-start", "record-stop",
-                        "record-extract-audio", "current-video-link", "douyin-phone-adb"):
+        workflow = (self.base / "skills/douyin-leadgen-102/SKILL.md").read_text()
+        for instruction in (body, workflow):
+            self.assertNotIn("capture_audio_original", instruction)
+        for token in ("scrcpy", "ffmpeg", "ffprobe", "录前录后身份原件", "同一资源", "录前", "录后",
+                      "原录像", "WAV", "uiautomator dump", "screencap -p", "duration_seconds",
+                      "独立读回", "启动等待", "已退出", "剩余额度", "签章", "audio_sha256"):
+            self.assertIn(token, body)
+        for command in ("record-start", "record-stop", "record-extract-audio", "current-video-link", "douyin-phone-adb"):
             self.assertNotIn(command, body)
+
+    def test_scoring_separates_competition_from_purchase_intent(self):
+        body = (self.base / "skills/douyin-leadgen-activity-103-scoring/SKILL.md").read_text()
+        for token in ("同一客户", "竞品偏好", "人群匹配与购买意向", "继续处理本批其余评论", "不写评分或排除"):
+            self.assertIn(token, body)
 
     def test_102_agent_qualification_commits_verified_original_evidence(self):
         body = self.archived_method("102-qualification")
@@ -906,19 +906,19 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-collection": "0.10.29",
             "douyin-leadgen-activity-102-dedup": "0.8.33",
             "douyin-leadgen-activity-102-preflight": "0.12.16",
-            "douyin-leadgen-activity-102-qualification": "0.9.28",
+            "douyin-leadgen-activity-102-qualification": "0.9.29",
             "douyin-leadgen-activity-103-mark-leads": "0.19.12",
-            "douyin-leadgen-activity-103-scoring": "0.19.15",
+            "douyin-leadgen-activity-103-scoring": "0.19.16",
             "douyin-leadgen-activity-104-cleanup": "0.7.13",
             "douyin-leadgen-activity-104-preflight": "1.4.16",
             "douyin-leadgen-activity-104-send-dm": "1.6.4",
             "douyin-leadgen-activity-104-write-back": "1.2.8",
             "douyin-leadgen-101": "0.12.59",
             "wf-douyin_video_discovery": "0.12.46",
-            "douyin-leadgen-102": "0.13.81",
-            "wf-douyin_video_processing": "0.12.67",
-            "douyin-leadgen-103": "0.22.19",
-            "wf-douyin_comment_scoring": "0.20.15",
+            "douyin-leadgen-102": "0.13.82",
+            "wf-douyin_video_processing": "0.12.68",
+            "douyin-leadgen-103": "0.22.20",
+            "wf-douyin_comment_scoring": "0.20.16",
             "douyin-leadgen-104": "0.9.29",
             "wf-douyin_lead_outreach": "0.9.22",
         }

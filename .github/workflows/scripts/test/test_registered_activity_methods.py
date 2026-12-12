@@ -222,12 +222,12 @@ class RegisteredActivityMethods(unittest.TestCase):
                       "缺失的时码保留 null", "不得用录像 PTS 充当屏幕数字"):
             self.assertIn(token, method)
 
-    def test_qualification_uses_managed_capture_on_a_headless_worker(self):
+    def test_qualification_agent_controls_recording_and_waits(self):
         method = self.method("102-qualification")
-        self.assertIn("无头环境下通用工具持有录制进程和硬时限", method)
+        self.assertIn("自行决定调用方式、开始时机、启动等待和结束条件", method)
         for field in ("recording_path", "audio_path", "两份 SHA256", "duration_seconds"):
             self.assertIn(field, method)
-        for host_process_operation in ("直接启动 scrcpy", "SIGINT", "--no-window --no-playback"):
+        for host_process_operation in ("capture_audio_original", "SIGINT", "--no-window --no-playback"):
             self.assertNotIn(host_process_operation, method)
 
     def test_outreach_preflight_only_opens_the_bound_self_tab(self):
@@ -383,11 +383,10 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_native_recorder_binds_capture_and_transcript_to_the_current_video(self):
         method = self.method("102-qualification")
         native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
-        calls = [json.loads(raw) for raw in re.findall(r"```json\n([^`]+)\n```", native)]
-        self.assertEqual([call["operation"] for call in calls], ["capture_audio_original", "asr"])
-        capture, transcription = [call["input"] for call in calls]
-        self.assertEqual(set(capture), {"audio_resource", "seconds"})
-        self.assertEqual(transcription, {"audio_resource": capture["audio_resource"]})
+        self.assertNotIn("capture_audio_original", native)
+        for requirement in ("不自行签章", "同一原录像提取的 WAV", "不能把启动延迟算入有效录制",
+                            "不并发重录", "同一租约", "额度和时间", "停止自己的进程"):
+            self.assertIn(requirement, native)
         for token in ("dumpsys activity top", "getprop ro.serialno", "录前录后身份原件",
                       "recording.sha256", "pts_seconds", "同一录像的 A 帧", "audio_sha256",
                       "原图、转写和原政策", "独立读回原行、同版政策、决策运行"):
@@ -404,7 +403,7 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_native_102_uses_own_scope_and_independent_business_readback(self):
         expected = {
             "102-dedup": ("record_read", "record_update", "excluded_douyin_ids", "原 Task/run 归属"),
-            "102-qualification": ("record_read", "capture_audio_original", "asr", "record_update", "policy_quote"),
+            "102-qualification": ("record_read", "原始回执", "asr", "record_update", "policy_quote"),
             "102-collection": ("record_read", "record_insert", "同一事务中核 Video",
                                "分享名片", "返回同一评论", "独立读本轮评论真身", 'store:"committed_comment"', 'store:"videos"'),
         }
