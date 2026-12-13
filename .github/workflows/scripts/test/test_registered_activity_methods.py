@@ -54,6 +54,10 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn(token, body, f"{path} 缺少 {token}")
                 self.assertNotRegex(body, r"record_(read|insert|update)")
 
+    def test_mark_leads_contract_has_no_nested_headings(self):
+        body = self.method("103-mark-leads")
+        self.assertNotRegex(body, r"(?m)^#{3,6} ")
+
     def test_production_handoffs_are_in_frozen_methods(self):
         cases = {
             "102-qualification": ("provider_env_files", "DashScope", "原生时间", "同目录"),
