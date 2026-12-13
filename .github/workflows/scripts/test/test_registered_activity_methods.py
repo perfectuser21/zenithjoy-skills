@@ -54,6 +54,18 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn(token, body, f"{path} 缺少 {token}")
                 self.assertNotRegex(body, r"record_(read|insert|update)")
 
+    def test_profile_reopen_and_order_delivery_evidence(self):
+        cases = {
+            "102-collection": ("最多尝试 3 次", "重开动作回执", "完整 HTTPS 链接", "文件时间", "不得入库"),
+            "103-mark-leads": ("重开动作回执", "文件时间", "strategic-decisions", "payload.qualification",
+                               "outreach-order-locks", "owner.json", "flock", "持锁后", "不重发"),
+        }
+        for suffix, requirements in cases.items():
+            body = self.method(suffix)
+            for item in (*requirements, "执行时间、完整 HTTPS 链接、设备标识和成功结果", "原页面切回前台"):
+                with self.subTest(skill=suffix, item=item):
+                    self.assertIn(item, body, f"{suffix} 缺少 {item}")
+
     def test_mark_leads_contract_has_no_nested_headings(self):
         body = self.method("103-mark-leads")
         self.assertNotRegex(body, r"(?m)^#{3,6} ")
