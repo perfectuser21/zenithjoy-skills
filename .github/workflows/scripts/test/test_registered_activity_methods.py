@@ -491,10 +491,6 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertEqual((count, len(seen)), (14, 12))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FieldRecovery(unittest.TestCase):
     def test_activity_recovery_in_distributed_methods(self):
         for suffix, terms in {
@@ -508,3 +504,7 @@ class FieldRecovery(unittest.TestCase):
             for term in terms:
                 with self.subTest(activity=suffix, missing=term):
                     self.assertIn(term, text, msg=f"{suffix} 缺少 {term}")
+
+
+if __name__ == "__main__":
+    unittest.main()
