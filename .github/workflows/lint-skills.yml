@@ -75,6 +75,9 @@ jobs:
       - name: Self-test — 退役档案完整性与路径保护
         run: python3 .github/workflows/scripts/test/test_archived_skill_source.py
 
+      - name: Self-test — 旧开发流水线评估已退役
+        run: python3 .github/workflows/scripts/test/test_retired_openclaw_coding_evals.py
+
       - name: GP 合同层 Skill 守卫
         run: python3 .github/workflows/scripts/lint-gp-contract-layer.py
 
