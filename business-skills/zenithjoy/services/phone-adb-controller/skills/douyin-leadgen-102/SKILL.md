@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.85: 现场恢复与原件交接"
-  version: 0.13.85
+  change_summary: "0.13.86: 核对正式来源及字段"
+  version: 0.13.86
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -24,7 +24,7 @@ metadata:
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
-主 Agent 在预检后核对本次分配的 `source_sha256` 与受管来源，从该来源核实公司、租户、业务线、政策 ID 和版本。将同版政策原件引用随预检、判重结果交给资格子 Agent，同时交本单允许的百炼地域、服务端点、凭据引用及录音和转写预算的来源。缺少交件时先从本单冻结分配及已授权配置补查，不让下一个子 Agent 自行猜版本或地域。活动内可恢复的现场问题由当前子 Agent 在原预算内继续处理，不重新认领。
+主 Agent 在预检后核对本次分配的 `source_sha256` 与受管来源，从该来源核实公司、租户、业务线、政策 ID 和版本。将同版政策原件引用随预检、判重结果交给资格子 Agent，录前从同租户分配的 `context.credentials.provider_env_files` 核实唯一获授权的 DashScope 服务引用，交接本单批准的百炼地域、模型、端点及录音和转写剩余预算的依据。只交引用，不展开文件内容。缺少交件时先从本单冻结分配及已授权配置补查，不让下一个子 Agent 自行猜版本或地域。活动内可恢复的现场问题由当前子 Agent 在原预算内继续处理，不重新认领。
 
 从冻结公司配置核公司、租户、line、政策版本与目标账号。使用授权 PostgreSQL 客户端查正本与条件写入，提交后独立读回。保存本轮真实原件和回执。缺同租户访问、原子条件或读回能力时交 `blocked/tool_unavailable`。资格子 Agent 用抖音原生 1.5 倍播放，现场只录播放音频，核同片和原生进度，恢复原倍速，直接向百炼 qwen-audio-3.0-asr-flash 提交已核实的 WAV。
 
@@ -57,9 +57,9 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.19` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.36` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.32` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.32` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.37` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.33` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.33` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.26` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。

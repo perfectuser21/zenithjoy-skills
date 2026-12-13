@@ -54,6 +54,18 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn(token, body, f"{path} 缺少 {token}")
                 self.assertNotRegex(body, r"record_(read|insert|update)")
 
+    def test_production_handoffs_are_in_frozen_methods(self):
+        cases = {
+            "102-qualification": ("provider_env_files", "DashScope", "原生时间", "同目录"),
+            "102-collection": ("dedup_key", "前20字", "line_key", "昵称|抖音号|"),
+            "103-mark-leads": ("合规核验状态", "[103 bridge:", "payload_sha256", "原表", "未授权"),
+        }
+        for suffix, expected in cases.items():
+            with self.subTest(method=suffix):
+                body = self.method(suffix)
+                for term in expected:
+                    self.assertIn(term, body, f"{suffix} 缺少 {term}")
+
     def test_continuous_native_evidence_for_dedup_collection_and_scoring(self):
         for token in ("同一 VID", "作者主页", "受影响行数", "防并发"):
             self.assertIn(token, self.method("102-dedup"), f"判重缺少 {token}")
