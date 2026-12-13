@@ -63,6 +63,14 @@ class RegisteredActivityMethods(unittest.TestCase):
                 for token in ("点击前", "行位置", "动作回执", "时间", "返回同一 VID", "原件", "原采集"):
                     self.assertIn(token, body, f"{suffix} 缺少 {token}")
 
+    def test_workflow_deliveries_use_contract_keys_and_bounded_evidence(self):
+        for number in range(101, 105):
+            with self.subTest(number=number):
+                body = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{number}/SKILL.md")
+                for rule in ("deliveries[].activity_key", "activities[].key", "短名", "不得用 `activity_ref`",
+                             "最多 24 条", "仅含非空 `ref`", "500 字", "1–2000 字"):
+                    self.assertIn(rule, body, f"{number} 缺少 {rule}")
+
     def test_qualification_uses_native_speed_and_only_playback_audio(self):
         method = self.method("102-qualification")
         for token in ("抖音原生", "1.5 倍", "恢复原倍速", "--no-video", "--no-window",
