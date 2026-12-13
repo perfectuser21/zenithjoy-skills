@@ -908,7 +908,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-preflight": "0.12.19",
             "douyin-leadgen-activity-102-qualification": "0.9.33",
             "douyin-leadgen-activity-103-mark-leads": "0.19.18",
-            "douyin-leadgen-activity-103-scoring": "0.19.19",
+            "douyin-leadgen-activity-103-scoring": "0.19.20",
             "douyin-leadgen-activity-104-cleanup": "0.7.16",
             "douyin-leadgen-activity-104-preflight": "1.4.19",
             "douyin-leadgen-activity-104-send-dm": "1.6.7",

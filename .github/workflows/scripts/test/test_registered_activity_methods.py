@@ -57,6 +57,7 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_profile_reopen_and_order_delivery_evidence(self):
         cases = {
             "102-collection": ("最多尝试 3 次", "重开动作回执", "完整 HTTPS 链接", "文件时间", "不得入库"),
+            "103-scoring": ("重开动作回执", "文件时间", "不得新增评分"),
             "103-mark-leads": ("重开动作回执", "文件时间", "strategic-decisions", "payload.qualification",
                                "outreach-order-locks", "owner.json", "flock", "持锁后", "不重发"),
         }
