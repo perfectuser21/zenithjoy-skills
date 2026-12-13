@@ -5,7 +5,7 @@ metadata:
   version: 0.12.18
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
-  activity_version: 2.6.10
+  activity_version: 2.6.11
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 取得采集设备与账号执行上下文
 
-执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
+执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.11`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
 
 ## 执行上下文与工具边界
 

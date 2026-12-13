@@ -5,7 +5,7 @@ metadata:
   primary_execution: agent-v1
   version: 1.2.10
   activity_ref: douyin_lead_outreach.write_back
-  activity_version: 4.1.6
+  activity_version: 4.1.7
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出原订单状态的独立读回
 
-仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.1.6`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.1.7`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
