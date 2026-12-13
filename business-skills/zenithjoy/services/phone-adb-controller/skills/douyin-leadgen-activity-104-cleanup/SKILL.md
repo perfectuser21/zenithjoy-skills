@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.7.15
+  version: 0.7.16
   activity_ref: douyin_lead_outreach.cleanup
   activity_version: 3.5.8
   validation: awaiting-real-run
@@ -63,15 +63,15 @@ metadata:
 
 读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
 
-先读本轮原订单、动作账本和预检交件。核本轮是否拥有原订单认领、本地共享锁和中央租约，分别使用本机 `lock-status` 与 Brain `GET /api/brain/device-locks` 读回。只有独立确认尚未开工且没有本轮在途动作、锁或业务租约时，才交无本人资源证据。缺回执或某把锁当前空闲不能单独证明本轮无动作。有人接管、归属不明或相关动作仍在途时保留原证据和对应保护。
+先读本轮动作账本和预检交件，已绑定订单时核原订单。若预检因无订单或未授权而结束，以本单范围和实际动作记录核实无订单占用，不另选订单。核本轮是否拥有原订单认领、本地共享锁和中央租约，分别使用本机 `lock-status` 与 Brain `GET /api/brain/device-locks` 读回。只有独立确认尚未开工且没有本轮在途动作、锁或业务租约时，才交无本人资源证据。缺回执或某把锁当前空闲不能单独证明本轮无动作。有人接管、归属不明或相关动作仍在途时保留原证据和对应保护。
 
-用本轮授权的飞书官方 API 与 PostgreSQL 客户端读回同一原订单、持久动作、当前版本和 owner。仅当同一原单由本轮领用、尚未 prepared、没有尝试占位或未决动作且可按原状态机安全回队列时，才用版本条件更新释放本人认领并独立读回。缺条件更新或原始读回能力时保留状态并交具体缺口。`prepared`、`sent`、`unknown` 的保护和证据均保留，无权威终态不补发、不重领。订单状态未决与手机是否已停稳分别核对。
+已绑定原订单时，用本轮授权的飞书官方 API 与 PostgreSQL 客户端读回同一原订单、持久动作、当前版本和 owner。仅当同一原单由本轮领用、尚未 prepared、没有尝试占位或未决动作且可按原状态机安全回队列时，才用版本条件更新释放本人认领并独立读回。缺条件更新或原始读回能力时保留状态并交具体缺口。`prepared`、`sent`、`unknown` 的保护和证据均保留，无权威终态不补发、不重领。订单状态未决与手机是否已停稳分别核对。
 
 使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `exec-out screencap -p` 查看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
 
 只有本人双锁已确认且有关动作已停稳时才操作曾使用的手机。若本轮实际改变输入法，按原会话记录和当前系统实际状态恢复一次并独立读回。无相关记录或原状态未知时保留缺口，不强清。按当前画面归位到合同规定的安全位置，读回实际前台；未操作手机的本轮不做归位动作。仅发送结果未知但设备已独立核实停稳时，可以归还本人设备锁，继续保留原订单保护。
 
-确认符合释放条件时，按原顺序用本机同一锁入口对原 `profile` 执行 `lock-release-exact`，只传原 `registered-<run_id>` owner，保存终态并再次读回。本机结果未知时先查原结果，保留中央租约。确认本机已释放或独立证明本轮从未取得本地锁且无设备动作后，沿正式 Brain 释放入口提交原物理 `device_name`、原任务 owner 与 `expected_lease_version`，独立读回。版本或 owner 有冲突就保留证据，不仅凭 owner 释放，不接管新锁。
+确认符合释放条件时，按原顺序用本机同一锁入口对原 `profile` 执行 `lock-release-exact`，只传原 `registered-<run_id>` owner，保存终态并再次读回。本机结果未知时先查原结果，保留中央租约。确认本机已释放或独立证明本轮从未取得本地锁且无设备动作后，向 Brain `POST /api/brain/device-locks/release` 提交原物理 `device_name`、原任务 UUID 作 `locked_by`，用预检取得回执的原 `lease_version` 作 `expected_lease_version`，独立读回。版本或 owner 有冲突就保留证据，不仅凭 owner 释放，不接管新锁。
 
 按冻结合同交实际 `outputs.Device` 与本次收尾的 `outputs.Run`；没有可交对象或本人资源时可交 `outputs={}`，仍须交当轮证据。按实际合同角色引用原订单、设备和本人租约的原件相对路径，业务结果与收尾状态分开报告。
 

@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.20.18
+version: 0.20.19
 changelog:
+  - "同步现场恢复和原件交接的方法索引版本。"
   - "同步原生读写、凭据保护与短名交件规则。"
   - "同步子 Agent 现场直接执行的 Workflow 版本。"
   - "同步 103 的竞品讨论判断与画像证据交接说明。"

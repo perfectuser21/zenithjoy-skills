@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.22.22: 原生读写、凭据保护与短名交件"
-  version: 0.22.22
+  change_summary: "0.22.23: 现场恢复与原件交接"
+  version: 0.22.23
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -26,7 +26,9 @@ metadata:
 
 评分和标记不占手机。主、子 Agent 通过冻结公司政策、获授权的 PostgreSQL 客户端及飞书官方 API逐条读回。评分由对应子 Agent 在原文和冻结政策下作出，标记只消费已有评分及真实来源。服务缺失或未知时保留原件与具体状态。
 
-将本单同一公司的产品、画像、竞品资料及评分规则的实际来源交给评分子 Agent。核对其逐条未决原因和已持久化结果。单条画像证据不足时，在本单范围内继续核对其他可独立处理的评论。未决项不进入标记，不算空批或已评分。合同要求的交件不全时保留已核实结果，报告 `needs_review`。
+将本单同一公司的产品、画像、竞品资料及评分规则的实际来源交给评分子 Agent。按评论 ID 交接原采集 Task/run、批次、评论与视频记录和获授权的原件引用。原行未附点击细节时，先由评分子 Agent 追溯同次采集归档，主 Agent 独立读回。
+
+逐条区分已核实的评分、历史缺证、证据冲突与画像依据不足。合同允许逐条处理时继续其余独立评论。共用来源冲突时暂停受影响范围。未决项不进入标记，不算空批或已评分。仅把合同允许交接且评分已读回的 ID 和原件引用交给标记子 Agent。交件不全时保留已核实结果，报告 `needs_review`。
 
 读回本次评论评分、线索资格和配送结果；按任务范围分别报告已完成和受阻项。业务结果由主 Agent 在全部必要 Activity 和收尾完成后提交。在当前可写工作目录创建 `workflow-result.json`，字段为原输入文件中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`、`deliveries`。状态取 `completed`、`failed` 或 `needs_review`。已完成须有读回的业务产物引用，写入 `evidence` 里的 `{"ref":"原业务记录引用"}` 对象。取不到证据时按实际状态提交；Activity 返回文字和进程退出都不能当业务产物。
 
@@ -50,8 +52,8 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.19.18` |
-| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.19.14` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.19.19` |
+| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.19.15` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 

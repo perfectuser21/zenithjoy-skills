@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.70
+version: 0.12.71
 changelog:
+  - "同步现场恢复和原件交接的方法索引版本。"
   - "同步原生读写、凭据保护与短名交件规则。"
   - "同步子 Agent 现场直接执行的 Workflow 版本。"
   - "同步资格子 Agent 现场选择录制方法和转写来源的说明。"

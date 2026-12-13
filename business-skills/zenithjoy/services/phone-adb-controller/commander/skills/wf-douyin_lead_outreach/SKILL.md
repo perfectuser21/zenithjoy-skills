@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_lead_outreach
-version: 0.9.24
+version: 0.9.25
 changelog:
+  - "同步现场恢复和原件交接的方法索引版本。"
   - "同步原生读写、凭据保护与短名交件规则。"
 description: "抖音线索触达 wf_run 陪跑说明：显式加载本次冻结业务Skill，保持原合同与安全交接边界。"
 ---

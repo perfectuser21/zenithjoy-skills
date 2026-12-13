@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.18
+  version: 1.4.19
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.8
   validation: awaiting-real-run
@@ -66,7 +66,7 @@ metadata:
 
 用获授权的飞书官方 API 与 PostgreSQL 客户端读回原飞书订单、PG 关联 Lead 及同一 102/103 来源。核公司、租户、完整收件号、实际发件号、待触达且未发送、批准正文精确原文和版本、一次授权的有效期、暂停、实际发送窗口、冷却及账号和公司当日剩余额度。冻结唯一订单时只读该单；冻结为公司队列时按该公司本轮已授权的范围与排序读取并只交同一原单。此步只读业务，缺任一事实、记录版本或授权时交具体缺口。
 
-通过 Brain 的 `GET /api/brain/device-locks` 读同一物理设备。中央租约空闲时，沿正式接口用该 `device_name`、本任务 UUID 作 `locked_by` 取得租约，以冻结身份为授权依据。读回同一 owner、到期和返回的 `lease_version`，已有本轮租约只读回并沿用原回执。中央确认后，通过来源已核的本机同一共享锁入口对冻结 `profile` 执行 `lock-status`，空闲时用 `lock-acquire-new` 取得本地锁，owner 为 `registered-<run_id>`，再读回。别人持有、调用结果未知、剩余期限不足或任一归属不可核时停在这里，把已经取得的资源和未决动作交给清理。
+通过 Brain 的 `GET /api/brain/device-locks` 读同一物理设备。已有本轮租约只读回并沿用原回执。空闲且仍在业务窗口时，按本单绝对 `cleanup_deadline_ms` 减去申请时的当前毫秒时间，将剩余时长除以 60000 向上取整，显式传 `ttl_minutes`。仅在该时长为正且不超授权上限时，使用 `POST /api/brain/device-locks/acquire`，传物理 `device_name` 和本任务 UUID 作 `locked_by`。核对读回的 owner、`lease_version` 与原回执一致且 `expires_at` 覆盖收尾截止，不能为补时重复领取。将设备名、owner、原版本和到期时间随取得与读回原件交给清理，即使后续未能取得本机锁。中央确认后，通过来源已核的本机同一共享锁入口对冻结 `profile` 执行 `lock-status`，空闲时用 `lock-acquire-new` 取得本地锁，owner 为 `registered-<run_id>`，再读回。别人持有、调用结果未知、剩余期限不足或任一归属不可核时停在这里，把已经取得的资源和未决动作交给清理。
 
 使用同一 `adb -P <adb_port> -s <adb_serial>` 现场操作。先执行 `shell -T uiautomator dump /sdcard/window.xml`，成功后读取 `shell -T cat /sdcard/window.xml`。树失败、过期、为空或缺所需字段/唯一控件时，直接用 `exec-out screencap -p` 查看当前原图。每次只做一个当前画面支持的动作，随后重新观察；后续步骤沿用本轮已验证连接和锁，遇到连接、归属或现场冲突才重新核对。
 

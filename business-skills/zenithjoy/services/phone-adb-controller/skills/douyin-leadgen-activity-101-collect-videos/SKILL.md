@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.31
+  version: 0.13.32
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.12
@@ -74,6 +74,8 @@ metadata:
 4. 在冻结证据目录保存首屏、每个实际槽位的详情及已读回的完整链接原件。记录文件名和实算 SHA-256；普通复制成功提示另行保留。用证据逐一核同视频、来源、筛选、合法原始链接和字段，再按原槽位顺序逐 VID 写入。写入后独立读回真实持久行及其证据引用。允许回写的字段由冻结声明决定。
 
 单个 VID 已由其他运行认领、证据不足或写入未确认时，交具体 VID、已有成果及未决状态。原截止内恢复仍沿原首屏和同一槽位，只读回结果未知的原动作。独立已确认的持久行不改批次，也不重复写入。
+
+区分本轮已提交和历史重复发现。历史 VID 无在途认领且本单授权更新时，按合同“重复发现”条款核对写前、写后原件，用 `discovery_metrics.run_id` 记录本轮来源，保留原 `harvest_batch`、转写、实采 `comment_count`、处理状态及资格。无更新授权时只读记录。重复命中消耗一次尝试，不算新增。仍有额度且无冲突、未知动作时继续原范围内下一槽位。
 
 从冻结 Activity Contract 和派单参数读取配额。`max_candidates` 对应首屏卡片上限，超额零候选动作；`max_attempts` 对应实际尝试上限，首屏卡片多于 N 时只尝试前 N 个原槽位，成功的唯一 VID 也不得超过 N。额度来自当前正式任务，冲突或混用两种模式时在打开候选前停止。
 
