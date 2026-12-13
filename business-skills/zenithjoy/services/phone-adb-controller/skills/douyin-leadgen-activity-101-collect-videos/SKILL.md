@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出筛选后的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.29
+  version: 0.13.30
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.6.11
@@ -28,6 +28,8 @@ metadata:
 
 ## 执行上下文与工具边界
 
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。查询与写入均限本租户、公司、line 和目标主键，使用绑定参数、最小字段及原行条件，提交后另查正本。凭据只用本轮已授权的安全引用，禁止写进交件或日志。缺权限、合同要求的签名或原件时如实交缺口，不代签。
+
 按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
 
 ## 通用底座 1.0 直连设备
@@ -40,9 +42,9 @@ metadata:
 
 规范链接直接核 VID；短链只从本轮实际复制值出发，用已授权的 HTTPS 解析能力，逐跳核冻结允许域、禁止自动跟跳和环路、最多两跳及原截止；保留实际响应和同作品原件。由 Agent 现场选择详情、作者、指标和原槽位的取证。
 
-从冻结能力声明定位 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `record_read` 按本公司和 `(line_key, video_id)` 查原行。没有原行时以该唯一键用 `record_insert` 写入真实字段；发现同一 VID 的有效进行中租约时保留在途原件并报告冲突。冻结合同允许刷新同一记录时，仅以 `record_update` 比较本轮读到的原状态、原批次和版本，更新声明的发现字段，保留原处理状态、原采量和资格。写入或条件冲突之后，用新的 `record_read` 查同一行。无法归因于本轮的写入不得计作本轮保存。
+从获授权的数据库核实 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `SELECT` 按本公司和 `(line_key, video_id)` 查原行。没有原行时以该唯一键用 `INSERT` 写入真实字段；发现同一 VID 的有效进行中租约时保留在途原件并报告冲突。冻结合同允许刷新同一记录时，仅以条件 `UPDATE` 比较本轮读到的原状态、原批次和版本，更新声明的发现字段，保留原处理状态、原采量和资格。写入或条件冲突之后，用新的 `SELECT` 查同一行。无法归因于本轮的写入不得计作本轮保存。
 
-写入请求的 `record` 只传 `video_id`、`video_url`、`title` 和 `discovery_metrics`。`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档。正式交件使用 `likes: {raw,value}`、`comment_total: {raw,value}`、`comment_tier` 和已归档的 `evidence_id`。页面评论数未知记 `unknown`，0 记 `zero`，1–100 记 `1_100`，101–500 记 `101_500`，超过 500 记 `over_500`。以本轮真实取链及详情原件关联 `evidence_id`，不能用旧记录代填。把实际页面原件作为独立的 `evidence` 参数交给通用工具。工具从本轮任务、绑定和原件附加 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key`、`company_binding`、`evidence` 和 `digest`，写入前不要把这些字段放进 `discovery_metrics`。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
+发现业务字段为 `video_id`、`video_url`、`title` 和 `discovery_metrics`。`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档。正式交件使用 `likes: {raw,value}`、`comment_total: {raw,value}`、`comment_tier` 和已归档的 `evidence_id`。页面评论数未知记 `unknown`，0 记 `zero`，1–100 记 `1_100`，101–500 记 `101_500`，超过 500 记 `over_500`。以本轮真实取链及详情原件关联 `evidence_id`，不能用旧记录代填。保存实际页面原件及独立的 `evidence` 引用。从本轮任务、绑定和原件逐项核实并按真实表结构与合同保存 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key`、`company_binding`、`evidence` 和 `digest`。禁止猜值或自行填写系统签名。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
 
 ## 现场执行
 

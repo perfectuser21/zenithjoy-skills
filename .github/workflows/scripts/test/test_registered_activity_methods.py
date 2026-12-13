@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[4]
 PROFILE = json.loads((ROOT / "distribution/catalog.json").read_text())["profiles"]["zenithjoy"]
 FILES = {item["path"]: item for item in PROFILE["files"]}
 CONTROLLER = "services/phone-adb-controller"
-SHARED_RESOURCE = "foundation-managed-resources/SKILL.md"
 SHARED_REFERENCE = "references/foundation-managed-resources.md"
 
 
@@ -28,26 +27,38 @@ class RegisteredActivityMethods(unittest.TestCase):
             text=True,
         )
 
-    def test_workflows_resolve_one_shared_resource_skill(self):
-        workflows = {f"{CONTROLLER}/skills/douyin-leadgen-{number}" for number in range(101, 105)}
-        aliases = {path for path, entry in FILES.items() if entry["source"] == SHARED_RESOURCE}
-        self.assertEqual(aliases, {f"{directory}/{SHARED_REFERENCE}" for directory in workflows})
-        canonical = (ROOT / SHARED_RESOURCE).read_text()
-        for directory in sorted(workflows):
-            with self.subTest(workflow=directory):
-                alias = f"{directory}/{SHARED_REFERENCE}"
-                self.assertEqual(self.source(alias), canonical)
-                index = self.source(f"{directory}/SKILL.md")
-                metadata = index.split("---", 2)[1]
-                self.assertIn(f"    - {alias}\n", metadata)
-                self.assertIn(f"]({SHARED_REFERENCE})", index)
+    def test_only_workflow_and_activity_instructions_are_distributed(self):
+        for number in range(101, 105):
+            prefix = f"{CONTROLLER}/skills/douyin-leadgen-{number}/"
+            released = {path.removeprefix(prefix) for path in FILES if path.startswith(prefix)}
+            with self.subTest(number=number):
+                self.assertEqual(released, {"SKILL.md", "references/activity-methods.json"})
+                body = self.source(prefix + "SKILL.md")
+                self.assertNotIn(SHARED_REFERENCE, body)
+                for requirement in ("主 Agent", "子 Agent", "现场", "不调用自写业务脚本"):
+                    self.assertIn(requirement, body)
+        for path in FILES:
+            if path.startswith(f"{CONTROLLER}/skills/douyin-leadgen-activity-"):
+                self.assertTrue(path.endswith("/SKILL.md"), path)
+                self.assertIn("不调用自写业务脚本", self.source(path))
+
+    def test_qualification_uses_native_speed_and_only_playback_audio(self):
+        method = self.method("102-qualification")
+        for token in ("抖音原生", "1.5 倍", "恢复原倍速", "--no-video", "--no-window",
+                      "--no-control", "--audio-source=playback", "原生进度", "无视频流",
+                      "pcm_s16le", "16000", "百炼", "qwen-audio-3.0-asr-flash",
+                      "request_id", "不代签", "unknown"):
+            with self.subTest(token=token):
+                self.assertIn(token, method)
+        self.assertNotRegex(method, "原录像|五帧|签章且无|画面覆盖|音视频轨")
 
     def test_leadgen_runtime_methods_do_not_depend_on_retired_execution(self):
         workflow_names = {f"douyin-leadgen-{number}" for number in range(101, 105)}
         prefix = f"{CONTROLLER}/skills/"
         retired = re.compile(
             r"FOUNDATION_BUSINESS_SOCKET|/business\b|submit_outreach_action|tap-evidence|"
-            r"native-business-cli\.mjs|registered-activity-runner"
+            r"record_read|record_insert|record_update|company_snapshot|outbox_fields|outbox_deliver|"
+            r"foundation-managed-resources|capture_adb_original|capture_audio_original|native-business-cli\.mjs|registered-activity-runner"
         )
         workflow_paths = []
         activity_paths = []
@@ -76,19 +87,17 @@ class RegisteredActivityMethods(unittest.TestCase):
         violations = []
         for path in sorted(package_paths):
             content = self.source(path)
-            if FILES[path]["source"] == SHARED_RESOURCE:
-                continue  # The shared protocol documents the socket without embedding a business executor.
             for number, line in enumerate(content.splitlines(), 1):
                 matches = sorted(set(retired.findall(line)))
                 if matches:
                     violations.append(f"{path}:{number}: {', '.join(matches)}")
         self.assertFalse(violations, "发布文件仍引用专用执行层：\n" + "\n".join(violations))
 
-    def test_discovery_separates_observed_metrics_from_host_evidence(self):
+    def test_discovery_preserves_original_evidence_and_provenance(self):
         method = self.method("101-collect-videos")
         self.assertIn("`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档", method)
-        self.assertIn("独立的 `evidence` 参数", method)
-        self.assertIn("不要把这些字段放进 `discovery_metrics`", method)
+        self.assertIn("独立的 `evidence` 引用", method)
+        self.assertIn("禁止猜值或自行填写系统签名", method)
         self.assertIn("按同一 VID 确认没有产生写入", method)
 
     def test_discovery_filter_receipt_uses_terminal_path(self):
@@ -328,7 +337,7 @@ class RegisteredActivityMethods(unittest.TestCase):
         native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
         for token in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>",
                       "uiautomator dump", "screencap -p", "已授权且支持原生粘贴",
-                      "(line_key, video_id)", "record_insert", "record_update", "查同一行"):
+                      "(line_key, video_id)", "INSERT", "条件 `UPDATE`", "查同一行"):
             self.assertIn(token, native)
         for token in ("open_adb", "invoke", "observation_receipt"):
             self.assertNotIn(token, native)
@@ -364,12 +373,12 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_native_102_claim_is_conditional_and_reads_back_after_uncertainty(self):
         source = self.method("102-dedup")
         for token in ("原处理状态", "资格状态", "原批次", "本轮剩余时间内",
-                      "`changes:{}`", "更新时间在本轮用于读回，不输入条件更新",
+                      "同一事务中核租约", "只接受恰好一行生效",
                       "每个 VID 的认领条件更新只提交一次", "超时、空回包或冲突时先独立读取同一 VID",
                       "不重发认领"):
             with self.subTest(token=token):
                 self.assertIn(token, source)
-        self.assertLess(source.index("`record_update`"), source.index("独立 `record_read`"))
+        self.assertLess(source.index("条件 `UPDATE`"), source.index("独立 `SELECT`"))
 
     def test_native_102_reads_immutable_inputs_without_parent_rollout(self):
         index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
@@ -384,11 +393,11 @@ class RegisteredActivityMethods(unittest.TestCase):
         method = self.method("102-qualification")
         native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("capture_audio_original", native)
-        for requirement in ("不自行签章", "同一原录像提取的 WAV", "不能把启动延迟算入有效录制",
+        for requirement in ("不自行签章", "同一纯音频原件", "不能把启动延迟算入有效录制",
                             "不并发重录", "同一租约", "额度和时间", "停止自己的进程"):
             self.assertIn(requirement, native)
         for token in ("dumpsys activity top", "getprop ro.serialno", "录前录后身份原件",
-                      "recording.sha256", "pts_seconds", "同一录像的 A 帧", "audio_sha256",
+                      "原音频 SHA-256", "实际观测时间", "同片自然循环边界", "audio_sha256",
                       "原图、转写和原政策", "独立读回原行、同版政策、决策运行"):
             with self.subTest(token=token):
                 self.assertIn(token, native)
@@ -396,16 +405,16 @@ class RegisteredActivityMethods(unittest.TestCase):
     def test_native_102_qualification_preserves_history_and_uses_actual_receipts(self):
         method = self.method("102-qualification")
         for token in ("当前采集写入的前置条件", "保留原判断活动与 `judgment_config.run_id`",
-                      "不将其作为可采交件", "`receipts:{asr,company}`",
-                      "通用工具从 ASR 回执填 `transcript`"):
+                      "不将其作为可采交件", "百炼原始回执及公司政策原件",
+                      "不向服务响应补写字段", "`transcript`"):
             self.assertIn(token, method)
 
     def test_native_102_uses_own_scope_and_independent_business_readback(self):
         expected = {
-            "102-dedup": ("record_read", "record_update", "excluded_douyin_ids", "原 Task/run 归属"),
-            "102-qualification": ("record_read", "原始回执", "asr", "record_update", "policy_quote"),
-            "102-collection": ("record_read", "record_insert", "同一事务中核 Video",
-                               "分享名片", "返回同一评论", "独立读本轮评论真身", 'store:"committed_comment"', 'store:"videos"'),
+            "102-dedup": ("SELECT", "UPDATE", "excluded_douyin_ids", "原 Task/run 归属"),
+            "102-qualification": ("SELECT", "原始回执", "qwen-audio-3.0-asr-flash", "UPDATE", "policy_quote"),
+            "102-collection": ("SELECT", "INSERT", "同一事务中核 Video",
+                               "分享名片", "返回同一评论", "独立读本轮评论真身", "按主键", "锁定视频行"),
         }
         for method, tokens in expected.items():
             source = self.method(method)
@@ -418,7 +427,7 @@ class RegisteredActivityMethods(unittest.TestCase):
                 self.assertRegex(native, r"当前设备通道[^。]*授权")
             self.assertNotIn("open_adb", native)
         cleanup = self.method("102-cleanup")
-        for token in ("record_update", "video_release", "video_readback", "lock-release-exact", "expected_lease_version"):
+        for token in ("条件 `UPDATE`", "恢复原倍速", "video_release", "video_readback", "lock-release-exact", "expected_lease_version"):
             self.assertIn(token, cleanup)
 
     def test_workflows_resolve_independent_agent_methods(self):

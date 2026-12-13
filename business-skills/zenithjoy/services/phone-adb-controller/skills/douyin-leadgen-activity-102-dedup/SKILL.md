@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.33
+  version: 0.8.34
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.16
@@ -28,15 +28,17 @@ metadata:
 
 ## 执行上下文与工具边界
 
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。查询与写入均限本租户、公司、line 和目标主键，使用绑定参数、最小字段及原行条件，提交后另查正本。凭据只用本轮已授权的安全引用，禁止写进交件或日志。缺权限、合同要求的签名或原件时如实交缺口，不代签。
+
 按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
 
 ## 通用底座 1.0 直连设备
 
 正式派单时核主 Agent 交来的本次任务身份、受管分配和预检租约。用同一设备的 `adb -P <adb_port> -s <adb_serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。
 
-用冻结声明的 `company_snapshot` 取本公司账号排除名单和原政策，先用冻结快照的 `excluded_douyin_ids` 逐项核实际完整抖音号；标准快照未投影该字段时，用同公司同版本的 `runtime_config.platform_accounts` 中启用且已核实的抖音账号完整 `douyin_id` 做自家号排除。显式配置的其他排除账号照原政策合并。没有可核快照或完整身份时保持未认领。对冻结清单逐 VID 用 `record_read` 读取 `zenithjoy.leadgen_videos` 的唯一 `(line_key, video_id)`、原批次或来源证据、链接、处理及资格状态、更新时间。按下文核原生作者和页面评论总量。来源、作者、公司账号名单或字段未核清时保留原因，保持未认领。
+从冻结公司配置和授权公司记录取本公司账号排除名单和原政策，先用冻结快照的 `excluded_douyin_ids` 逐项核实际完整抖音号；标准快照未投影该字段时，用同公司同版本的 `runtime_config.platform_accounts` 中启用且已核实的抖音账号完整 `douyin_id` 做自家号排除。显式配置的其他排除账号照原政策合并。没有可核快照或完整身份时保持未认领。对冻结清单逐 VID 用 `SELECT` 读取 `zenithjoy.leadgen_videos` 的唯一 `(line_key, video_id)`、原批次或来源证据、链接、处理及资格状态、更新时间。按下文核原生作者和页面评论总量。来源、作者、公司账号名单或字段未核清时保留原因，保持未认领。
 
-Agent 根据原状态和有效租约判断能否认领。用 `record_update` 提交 `key:{video_id}`、同一原行的 `expected:{video_url,discovery_metrics,process_status,harvest_batch,judgment_status}` 及 `changes:{}`。通用存储按冻结合同核公司范围、原处理状态、原批次及资格状态，并在写入时自动填本轮 `process_status`、`harvest_batch` 和 `updated_at`。更新时间在本轮用于读回，不输入条件更新。未过期的其他 owner 不触碰。独立 `record_read` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、条件更新回执和本次读回。
+Agent 根据原状态和有效租约判断能否认领。用条件 `UPDATE` 按公司范围、line、精确 VID 和原行 video_url、discovery_metrics、process_status、harvest_batch、judgment_status 比较原处理状态、原批次及资格状态，在同一事务中核租约仍可领取，按冻结合同及真实表约束写本轮 `process_status`、`harvest_batch` 和 `updated_at`。只接受恰好一行生效。未过期的其他 owner 不触碰。独立 `SELECT` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、条件更新回执和本次读回。
 
 调用前以实际 Activity 截止核剩余时间，通用工具的完成时限须在本轮剩余时间内。每个 VID 的认领条件更新只提交一次；超时、空回包或冲突时先独立读取同一 VID 和原 Task/run 归属，确认未知时保留未决，不重发认领。通用工具不支持同一记录的比较更新时交 `blocked/tool_unavailable`。
 

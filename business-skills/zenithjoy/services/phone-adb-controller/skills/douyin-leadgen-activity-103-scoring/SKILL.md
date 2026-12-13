@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.16
+  version: 0.19.17
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.7
@@ -27,6 +27,8 @@ metadata:
 
 ## 执行上下文与工具边界
 
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。查询与写入均限本租户、公司、line 和目标主键，使用绑定参数、最小字段及原行条件，提交后另查正本。凭据只用本轮已授权的安全引用，禁止写进交件或日志。缺权限、合同要求的签名或原件时如实交缺口，不代签。
+
 按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
 
 ## 现场执行
@@ -35,11 +37,11 @@ metadata:
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
-从冻结输入取得当前 Task、run、公司和样本范围。使用合同 `scoring` 的记录资源及公司快照，保存每次实际读取或条件更新的原始回执。
+从冻结输入取得当前 Task、run、公司和样本范围。从同租户数据库查评论与视频，对照冻结公司原件，保存每次实际读取或条件更新的原始回执。
 
 ## 输入与交付
 
-输入真实Task/run、公司/租户/line、当前冻结政策、处理数量/截止、已提交评论与关联视频原文、稳定身份、资格/采样来源证明和当前授权评分/提交/读回工具。`source_run`、评论ID清单或sources映射只有调用方明确给出才限批；不从前一个102、环境残留或本地文件名自动继承。
+输入真实Task/run、公司/租户/line、当前冻结政策、处理数量/截止、已提交评论与关联视频原文、稳定身份、资格/采样来源证明和本轮评分与数据授权。`source_run`、评论ID清单或sources映射只有调用方明确给出才限批；不从前一个102、环境残留或本地文件名自动继承。
 
 默认独立消费本公司的合法待评分PG队列；默认队列仍要求视频“评论已采”。不操作手机、不取手机锁，不等整轮102结束。102本批无评论不等于103公司队列为空；只按本任务的真实查询范围报告empty。任务显式限批则严格保持，不能为凑样本换历史bench。
 
@@ -49,7 +51,7 @@ metadata:
 
 ## 操作
 
-用 `record_read` 读取同一 `id` 的原评论和关联视频原文，保存 `material` 原始回执。用 `company_snapshot` 取得本单公司的冻结政策及 `company` 原始回执。核对评论、原作者、视频和来源运行的同一性，按原文逐条给出一次评分。
+用 `SELECT` 读取同一 `id` 的原评论和关联视频原文，保存 `material` 原始回执。从冻结公司原件核对本单公司的冻结政策及 `company` 原始回执。核对评论、原作者、视频和来源运行的同一性，按原文逐条给出一次评分。
 
 **精确评论的独立核验**
 
@@ -69,7 +71,7 @@ metadata:
 
 **提交与读回**
 
-用 `record_update` 对同一个 `id` 条件更新。`expected` 从实际原行取合同声明的原值，`changes` 只交 `relevance`、`intent_grade`、`judgment_reason`、`judgment_config`。把 `audience_id`、`matched_rule`、`comment_signal`、`video_signal`、`exclusion_rule` 和 `reason` 交到 `judgment_config.model_audit.policy_evidence`，连同合同要求的 `material` 与 `company` 实际回执。身份、时戳、摘要依合同附加。更新后再次 `record_read`，读回原行、公司、政策和本次评分归属。遇比较条件失败或请求结果未知，先按原 ID 查实际状态。
+用 `UPDATE` 对同一个 `id` 条件更新。比较实际原行的合同字段与未评分状态，只更新 `relevance`、`intent_grade`、`judgment_reason`、`judgment_config`。把 `audience_id`、`matched_rule`、`comment_signal`、`video_signal`、`exclusion_rule` 和 `reason` 交到 `judgment_config.model_audit.policy_evidence`，连同合同要求的 `material` 与 `company` 实际回执。身份、时戳、摘要依合同附加。更新后另用 `SELECT`，读回原行、公司、政策和本次评分归属。遇比较条件失败或请求结果未知，先按原 ID 查实际状态。
 
 评分由当前 Agent 依据本单冻结材料作出。提交前核对证据来源：
 
@@ -85,7 +87,7 @@ metadata:
 
 ## 副作用
 
-原评论/视频原文和公司政策送当前批准的单次评分服务，写PG评分、审计、合法排除与本次消费记录。保留宿主给出的执行身份、原始输入摘要、提交回执及可核实的模型信息；不外发手机截图/音频、不占手机、不建Lead/outbox、不执行发送。
+当前子 Agent 依据原评论、视频原文和公司政策独立评分一次，写PG评分、审计、合法排除与本次消费记录。保留宿主给出的执行身份、原始输入摘要、提交回执及可核实的模型信息；不外发手机截图/音频、不占手机、不建Lead/outbox、不执行发送。
 
 ## 结果与验收
 

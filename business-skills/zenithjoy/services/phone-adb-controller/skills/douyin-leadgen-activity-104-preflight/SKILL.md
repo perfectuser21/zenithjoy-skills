@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.16
+  version: 1.4.17
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.7
   validation: awaiting-real-run
@@ -25,6 +25,8 @@ metadata:
 恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
 ## 执行上下文与工具边界
+
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。查询与写入均限本租户、公司、line 和目标主键，使用绑定参数、最小字段及原行条件，提交后另查正本。凭据只用本轮已授权的安全引用，禁止写进交件或日志。缺权限、合同要求的签名或原件时如实交缺口，不代签。
 
 按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
 
@@ -58,7 +60,7 @@ metadata:
 
 读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
 
-从冻结输入中本轮获准且来源可核实的通用记录工具读回原飞书订单、PG 关联 Lead 及同一 102/103 来源。核公司、租户、完整收件号、实际发件号、待触达且未发送、批准正文精确原文和版本、一次授权的有效期、暂停、实际发送窗口、冷却及账号和公司当日剩余额度。冻结唯一订单时只读该单；冻结为公司队列时按该公司本轮已授权的范围与排序读取并只交同一原单。此步只读业务，缺任一事实、记录版本或授权时交具体缺口。
+用获授权的飞书官方 API 与 PostgreSQL 客户端读回原飞书订单、PG 关联 Lead 及同一 102/103 来源。核公司、租户、完整收件号、实际发件号、待触达且未发送、批准正文精确原文和版本、一次授权的有效期、暂停、实际发送窗口、冷却及账号和公司当日剩余额度。冻结唯一订单时只读该单；冻结为公司队列时按该公司本轮已授权的范围与排序读取并只交同一原单。此步只读业务，缺任一事实、记录版本或授权时交具体缺口。
 
 通过 Brain 的 `GET /api/brain/device-locks` 读同一物理设备。中央租约空闲时，沿正式接口用该 `device_name`、本任务 UUID 作 `locked_by` 取得租约，以冻结身份为授权依据。读回同一 owner、到期和返回的 `lease_version`，已有本轮租约只读回并沿用原回执。中央确认后，通过来源已核的本机同一共享锁入口对冻结 `profile` 执行 `lock-status`，空闲时用 `lock-acquire-new` 取得本地锁，owner 为 `registered-<run_id>`，再读回。别人持有、调用结果未知、剩余期限不足或任一归属不可核时停在这里，把已经取得的资源和未决动作交给清理。
 

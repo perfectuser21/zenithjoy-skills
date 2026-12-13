@@ -2,12 +2,11 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.82: 由资格子 Agent 根据现场选择录制方法并核对转写来源"
-  version: 0.13.82
+  change_summary: "0.13.83: 主 Agent 组织交接，各子 Agent 现场核原件并直接执行"
+  version: 0.13.83
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
-    - services/phone-adb-controller/skills/douyin-leadgen-102/references/foundation-managed-resources.md
 
   document_role: workflow-index
 
@@ -19,13 +18,13 @@ metadata:
 
 ## 通用底座 1.0
 
-主 Agent 读取[通用受管资源说明](references/foundation-managed-resources.md)，核对本轮可用资源，并把说明的冻结绝对路径和当前 Activity 所需的资源描述交给子 Agent。
+主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 从同租户正本和本轮原件独立核验后再交接。
 
 由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表逐个启动子 Agent，每次明确指定 `fork_turns=none`。启动指令须交代当前 Activity 名称与目标、实际冻结的 Activity Skill 绝对路径、`workflow-run-input.json` 绝对路径、`run.deadline_ms` 与 `run.cleanup_deadline_ms`，以及当前 Activity 所需的前序真实交件原件引用。子 Agent 据此读取自己的方法、冻结输入和实际前序交件，在本轮截止和资源范围内现场执行。主 Agent 核对真实返回后再启动下一项。
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
-沿冻结输入的任务授权和本轮发现的通用能力执行。用 `company_snapshot` 核公司、租户、line、政策版本和目标账号，用 `record_read` 读取 Video 与 Comment 真身，用 `record_update` 比较并更新原行，用 `record_insert` 保存本轮核实的评论，由资格子 Agent 自选原生工具、等待和恢复方式取得同片影音，录前确认本单转写入口接受该来源及写入凭据，禁止回退预置录制器。在本单证据目录保存当前原件和实际回执；写后从正本重新读取。必须具备原状态条件更新和同租户证据读回。能力未声明、无法执行所需原子条件或不能读回时，交已有证据与 `blocked/tool_unavailable`。
+从冻结公司配置核公司、租户、line、政策版本与目标账号。使用授权 PostgreSQL 客户端查正本与条件写入，提交后独立读回。保存本轮真实原件和回执。缺同租户访问、原子条件或读回能力时交 `blocked/tool_unavailable`。资格子 Agent 用抖音原生 1.5 倍播放，现场只录播放音频，核同片和原生进度，恢复原倍速，直接向百炼 qwen-audio-3.0-asr-flash 提交已核实的 WAV。
 
 正式派单时，从冻结输入的 `resources` 读取受管设备和账号分配，并由预检子 Agent 核对和取得本轮租约。预检返回实际持锁与本人账号证据后，再交给有相应需要的后续子 Agent。换 Activity 时交接同一租约，清理时只归还本单拥有的资源。设备、账号或租约未确认时，保留已有证据并报告受阻。
 
@@ -49,15 +48,15 @@ metadata:
 
 `preflight → dedup → qualification → collection → cleanup`
 
-资格已逐项验收、所有目标真实 rejected 时，保留结果并从 qualification 进 cleanup。只有合格视频才进入 collection。采集账号取自本轮受管分配和预检实际原生读回。子 Agent 先核同片视听证据，再依据当前公司冻结政策判断并记录原文依据。
+资格已逐项验收、所有目标真实 rejected 时，保留结果并从 qualification 进 cleanup。只有合格视频才进入 collection。采集账号取自本轮受管分配和预检实际原生读回。子 Agent 先核同片原生进度和纯音频证据，再依据当前公司冻结政策判断并记录原文依据。
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.16` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.33` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.29` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.29` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.23` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.17` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.34` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.30` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.30` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.24` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
