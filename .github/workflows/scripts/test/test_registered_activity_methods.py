@@ -493,3 +493,18 @@ class RegisteredActivityMethods(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FieldRecovery(unittest.TestCase):
+    def test_activity_recovery_in_distributed_methods(self):
+        for suffix, terms in {
+            "102-preflight": ("ttl_minutes", "cleanup_deadline_ms"),
+            "102-qualification": ("max_asr_calls", "company_config_versions", "company_config_runs", "AudioFlinger"),
+            "103-scoring": ("recipient_evidence", "历史缺证"),
+            "104-preflight": ("ttl_minutes", "cleanup_deadline_ms"),
+        }.items():
+            method = f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md"
+            text = (ROOT / FILES[method]["source"]).read_text()
+            for term in terms:
+                with self.subTest(activity=suffix, missing=term):
+                    self.assertIn(term, text, msg=f"{suffix} 缺少 {term}")
