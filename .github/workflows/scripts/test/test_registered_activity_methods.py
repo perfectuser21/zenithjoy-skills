@@ -42,6 +42,27 @@ class RegisteredActivityMethods(unittest.TestCase):
                 self.assertTrue(path.endswith("/SKILL.md"), path)
                 self.assertIn("不调用自写业务脚本", self.source(path))
 
+    def test_native_client_boundaries_in_each_distributed_method(self):
+        methods = [path for path in FILES if re.fullmatch(
+            rf"{CONTROLLER}/(?:skills/douyin-leadgen-(?:10[1-4]|activity-10[1-4]-.+)|"
+            r"commander/skills/wf-douyin_(?:comment_scoring|lead_outreach|video_discovery|video_processing))/SKILL.md", path)]
+        self.assertEqual(len(methods), 20)
+        for path in methods:
+            with self.subTest(path=path):
+                body = self.source(path)
+                for token in ("客户端进程内", "连接串", "原生异常", "不调用业务服务", "参数化", "独立读回"):
+                    self.assertIn(token, body, f"{path} 缺少 {token}")
+                self.assertNotRegex(body, r"record_(read|insert|update)")
+
+    def test_continuous_native_evidence_for_dedup_collection_and_scoring(self):
+        for token in ("同一 VID", "作者主页", "受影响行数", "防并发"):
+            self.assertIn(token, self.method("102-dedup"), f"判重缺少 {token}")
+        for suffix in ("102-collection", "103-scoring", "103-mark-leads"):
+            with self.subTest(suffix=suffix):
+                body = self.method(suffix)
+                for token in ("点击前", "行位置", "动作回执", "时间", "返回同一 VID", "原件", "原采集"):
+                    self.assertIn(token, body, f"{suffix} 缺少 {token}")
+
     def test_qualification_uses_native_speed_and_only_playback_audio(self):
         method = self.method("102-qualification")
         for token in ("抖音原生", "1.5 倍", "恢复原倍速", "--no-video", "--no-window",
