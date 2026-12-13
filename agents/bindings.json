@@ -1,0 +1,9 @@
+{
+  "default": "general",
+  "workflows": {
+    "douyin_video_discovery": {"agent": "general"},
+    "douyin_video_processing": {"agent": "general"},
+    "douyin_comment_scoring": {"agent": "general"},
+    "douyin_lead_outreach": {"agent": "general"}
+  }
+}
