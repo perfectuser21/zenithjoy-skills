@@ -67,6 +67,11 @@ class RegisteredActivityMethods(unittest.TestCase):
                 with self.subTest(skill=suffix, item=item):
                     self.assertIn(item, body, f"{suffix} 缺少 {item}")
 
+    def test_scoring_checks_reopen_before_sample_specific_steps(self):
+        common, separator, _ = self.method("103-scoring").partition("仅对 `committed_partial_ids`")
+        self.assertTrue(separator)
+        self.assertIn("重开动作回执本身须同时载明", common)
+
     def test_mark_leads_contract_has_no_nested_headings(self):
         body = self.method("103-mark-leads")
         self.assertNotRegex(body, r"(?m)^#{3,6} ")
