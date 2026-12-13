@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-write-back
 description: 交出原订单状态的独立读回。用于写回真实发送结果或接手已发未回写 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.2.10
+  version: 1.2.11
   activity_ref: douyin_lead_outreach.write_back
   activity_version: 4.1.7
   validation: awaiting-real-run
@@ -55,7 +55,7 @@ metadata:
 
 从本次冻结输入与发送 Activity 的真实交件核原 Task/run、公司、租户、同一原飞书订单和 PG 关联 Lead。本 Activity 只使用本轮已授权、来源可核实的飞书官方 API、PostgreSQL 客户端和本次原始证据，独立读同一尝试的持久占位、命令回执和发送前后原件。仅当原订单、原动作、实际账号、目标、准确正文摘要与发后结果一致时，按当前状态及记录版本条件写回；动作未决时保留原单保护，继续只读并报告 `unknown`。ADB 成功退出、子 Agent 自报或前一轮历史结果都不能作为写回依据。
 
-发送原件已确认时按原合同更新同一原订单和关联 Lead，保留原身份、话术版本、真实触达时间、结果和原动作证据引用。分别独立读回原飞书订单和 PG 关联 Lead。已写成功的一侧只读回，缺项仅在版本核对通过后补同一条记录。结果不明时先读原记录，不能重复触机或新建订单。保存受控原件的运行目录内相对路径，交 `outputs.OutreachOrder` 和 `outputs.Lead`。Lead 的 `script_version` 对应原单批准版本，等级如需核对只读同来源 `comment.intent_grade`。
+以同一尝试的发送前后原件核对新增的本人发件气泡和批准正文。仅确认已发时按原合同写入真实触达时间，保留原身份、话术版本、结果和原动作证据引用。`restricted` 或 `rate_limited` 只按合同记录实际限制，不写成功或触达时间。分别独立读回原飞书订单和 PG 关联 Lead。已写成功的一侧只读回，缺项仅在版本核对通过后补同一条记录。结果不明时先读原记录，不能重复触机或新建订单。保存受控原件的运行目录内相对路径，交 `outputs.OutreachOrder` 和 `outputs.Lead`。Lead 的 `script_version` 对应原单批准版本，等级如需核对只读同来源 `comment.intent_grade`。
 
 若本轮无可用的通用条件写入或独立读回能力，交未完成的具体一侧、当前版本与已有原件，保持同一尝试的状态与保护。
 

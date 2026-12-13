@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.18
+  version: 0.12.19
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.11
@@ -36,7 +36,13 @@ metadata:
 
 ## 操作
 
+### 交接本次公司政策
+
+用 `source_sha256` 核对本单受管来源及其绑定的政策编号、版本和业务线。按同一租户、公司和冻结版本读取 `zenithjoy.company_config_versions.snapshot`，与 `zenithjoy.tenant_company_profiles` 的启用记录核对政策编号、版本、业务线及本次所需的 `runtime_config`。本轮 `company_config_runs` 有记录时交叉核对，无记录时沿用已核实的同版原件，不另建副本。版本不可追溯或来源冲突时停止，不猜最新版本。将脱敏查询原件、Task/run 和版本关联到 `identity.company`，交主 Agent 核实后传给后续活动。
+
 ### 取得共享设备使用权
+
+申请前用本轮 `cleanup_deadline_ms` 减去当前毫秒时间，将剩余毫秒除以 60000 后向上取整，在申请体显式传整数 `ttl_minutes`。不要沿用默认时长或只算业务窗口。业务已过期或所需租期超出授权时不申请。读回的 `expires_at` 须覆盖清理截止，覆盖不足时不启动手机操作，把已取得的原租约交收尾，不重复申请。
 
 先读 Brain 的 `GET /api/brain/device-locks`，核对应 `device_name` 的当前持有者和有效期。空闲时调用 `POST /api/brain/device-locks/acquire`，用受管分配的物理 `device_name`、本任务 UUID 作为 `locked_by`，并附本轮 `task_id`、`run_id` 与 `host` 留审计。租约必须覆盖本轮操作和清理且不得超过正式允许的持有范围。调用方填写的字段只用于审计，授权依据是已核对的冻结分配。确认取得并读回同一设备、owner、有效期与中央 `lease_version`；已持锁只沿用本轮可证明的版本。遇到他人持有、取得未知或只读事实缺失时停止在该步。
 

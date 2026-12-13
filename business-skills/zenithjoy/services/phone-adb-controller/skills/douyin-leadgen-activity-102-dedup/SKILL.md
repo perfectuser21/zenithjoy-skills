@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.8.35
+  version: 0.8.36
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.17
@@ -42,7 +42,9 @@ metadata:
 
 从冻结公司配置和授权公司记录取本公司账号排除名单和原政策，先用冻结快照的 `excluded_douyin_ids` 逐项核实际完整抖音号；标准快照未投影该字段时，用同公司同版本的 `runtime_config.platform_accounts` 中启用且已核实的抖音账号完整 `douyin_id` 做自家号排除。显式配置的其他排除账号照原政策合并。没有可核快照或完整身份时保持未认领。对冻结清单逐 VID 用 `SELECT` 读取 `zenithjoy.leadgen_videos` 的唯一 `(line_key, video_id)`、原批次或来源证据、链接、处理及资格状态、更新时间。按下文核原生作者和页面评论总量。来源、作者、公司账号名单或字段未核清时保留原因，保持未认领。
 
-Agent 根据原状态和有效租约判断能否认领。用条件 `UPDATE` 按公司范围、line、精确 VID 和原行 video_url、discovery_metrics、process_status、harvest_batch、judgment_status 比较原处理状态、原批次及资格状态，在同一事务中核租约仍可领取，按冻结合同及真实表约束写本轮 `process_status`、`harvest_batch` 和 `updated_at`。只接受恰好一行生效。未过期的其他 owner 不触碰。独立 `SELECT` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、条件更新回执和本次读回。
+认领前逐项只读核实原值与租约。保留数据库原类型和空值语义。需要比较时间时在 PostgreSQL 内使用原始时间，或按含时区、微秒的原值无损传递，不用客户端毫秒时间回比。只读检查不替代事务内的条件更新。
+
+Agent 根据原状态和有效租约判断能否认领。用条件 `UPDATE` 按公司范围、line、精确 VID 和原行 video_url、discovery_metrics、process_status、harvest_batch、judgment_status 比较原处理状态、原批次及资格状态，在同一事务中核租约仍可领取，按冻结合同及真实表约束写本轮 `process_status`、`harvest_batch` 和 `updated_at`。只接受恰好一行生效。未过期的其他 owner 不触碰。独立 `SELECT` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、脱敏的参数化语句与逐项比对结果、条件更新回执和本次读回。
 
 调用前以实际 Activity 截止核剩余时间，PG 事务的完成时限须在本轮剩余时间内。每个 VID 的认领条件更新只提交一次；超时、空回包或冲突时先独立读取同一 VID 和原 Task/run 归属，确认未知时保留未决，不重发认领。PG 权限不支持同一记录的比较更新时交 `blocked/tool_unavailable`。
 

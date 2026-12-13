@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.31
+  version: 0.9.32
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.13
@@ -43,9 +43,15 @@ metadata:
 
 用 `SELECT` 读取 `zenithjoy.leadgen_videos` 同 VID 的归属、租约及原资格记录，并对照冻结公司原件核本轮政策。历史判定用于本轮时，须核原判定运行、政策、原件、实际 verdict 和当前采集写入的前置条件。只接受本轮资格回执的采集合同，历史 `matched` 保留原判断活动与 `judgment_config.run_id`，本轮交历史来源和受阻原因，不将其作为可采交件。
 
-录前先核本单允许向百炼提交此音频，核对区域、模型、服务时长与文件上限、实际凭据引用、剩余额度和时间。凭据、授权、可核验的原件或必要写入条件缺失时保留 unknown，不提交音频，不自行签章，不代签或代造服务回执。
+**核实政策原件。** 从本轮预检和判重交件核对冻结分配的来源摘要、公司、租户、业务线、政策 ID 和版本。按同公司、租户和该版本读 `zenithjoy.company_config_versions` 的 `snapshot`，与本单原件及 `zenithjoy.tenant_company_profiles` 同版启用记录核对 `runtime_config.video_judgment` 和政策身份，保留绑定本 Task/run 的查询原件。若 `zenithjoy.company_config_runs` 有本轮副本须一并比对。仅缺副本且合同未指定必须有该副本时，已有上述一致原件即可继续。不得补写副本、猜用最新版或在版本无法追溯、来源冲突时判定。
+
+**核实录音和转写授权。** 录前确认本单允许向百炼提交此音频，从获授权的服务配置核对地域、官方端点、模型、凭据引用的归属、服务时长和文件上限。缺交接时先向主 Agent 取原件。不能从公开文档推断本单地域或凭据。凭据、授权、可核验的原件或必要写入条件缺失时保留 unknown，不提交音频，不自行签章，不代签或代造服务回执。
+
+按冻结的 `scope.qualification_input.coverage` 和合同核对 `max_capture_sessions`、`capture_max_seconds`、`max_asr_calls`、`asr_max_request_seconds`，逐项扣除本轮已用次数与时长，核对本单剩余额度、租约与剩余时间。未知请求先查原回执。除非授权明确限用免费额度，不把查询云账户免费余额设为前置条件。在本单已有费用授权与预算内直接提交一次核实的音频，不发送探测请求。服务拒绝时按实际错误区分地域、鉴权、限额或其他原因，保留脱敏回执，不重发。
 
 **现场纯音频取证**
+
+若同一应用报告多条 `started`，先在录前比较目标播放、暂停和恢复时的音轨身份、AudioFlinger 活跃混音轨与帧推进，结合原生进度核实实际音源。状态标签或相同 UID 都不足以证明是否混音。若确认仅有本应用残留播放，且本单已独占设备、有权关闭应用、无其他在途操作，可在录前关闭并重开抖音，核实本人账号、原 VID、倍速和单一音源，不清除数据。音源仍不明时不录。录制覆盖区间内不做暂停试验。
 
 1. 录前录后身份原件各自保存。用同一租约和冻结 ADB 连接核 `dumpsys activity top`、`dumpsys window`、`dumpsys audio`、`getprop ro.build.version.sdk`、`getprop ro.serialno`。核当前包、FeedParam 的 aid 与精确 VID、物理设备和前台一致。用 `cmd package list packages -U --uid <实际 UID>` 核有效播放音轨唯一归属抖音，混音、静音或来源不明不放行。
 2. 从当前详情核原生总时长、起点与原倍速，留存原件。先读控件树，树不足时看当前截图，现场找到抖音原生倍速控件。选择 1.5 倍并重新观察确认。无法读取原值、设置或确认时保持未决。不得用后期变速代替原生播放。
