@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.12.48
+version: 0.12.49
 changelog:
+  - "同步现场恢复和原件交接的方法索引版本。"
   - "同步原生读写、凭据保护与短名交件规则。"
   - "同步子 Agent 现场直接执行的 Workflow 版本。"
   - "同步当前原生 Skill 索引和方法版本，原冻结旧版仍可恢复。"
