@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.23
+  version: 0.11.24
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.12
@@ -28,6 +28,8 @@ metadata:
 
 ## 执行上下文与工具边界
 
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。查询与写入均限本租户、公司、line 和目标主键，使用绑定参数、最小字段及原行条件，提交后另查正本。凭据只用本轮已授权的安全引用，禁止写进交件或日志。缺权限、合同要求的签名或原件时如实交缺口，不代签。
+
 按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
 
 ## 通用底座 1.0 直连设备
@@ -38,11 +40,13 @@ metadata:
 
 **归位实际使用的设备。** 本人双锁已核对、相关动作已有终态时才操作手机。若本轮已确认录制或切换输入法，按原动作记录核对本轮进程或原先输入法，恢复后独立读回。不能确认恢复或进程已停时保留保护。按合同归位安全桌面，通过冻结的 ADB 端口和 serial 先读当前控件树，缺当前字段时看当前截图。一次只做一个有当前证据支持的动作，再重读实际前台，按合同和系统实际默认 launcher 核实。若仅取得过锁且确定没接触手机，不做归位动作。
 
-**释放本人资源。** 若本轮 102 有已确认的认领，从实际回执取精确 VID。用冻结的 `record_read` 查 `zenithjoy.leadgen_videos` 同公司、line 与目标。只有处理状态、批次、版本及 owner 仍是本人时，用 `record_update` 提交 `key:{video_id}`、空的 `changes:{ }` 及原行的 `expected`。当前释放合同的 expected 严格取 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch` 和 `judgment_status` 五项原值。`updated_at` 只用于读回核对，不传入 expected；通用接口负责释放、更新时间与保留既有业务结果。已完成且读回证明无本人租约的业务行保持原样。保存 `video_release` 和独立 `video_readback`，缺事务条件、请求未知或结果未确认时保留未决。101 无实际认领时只留无认领的独立事实。设备和业务资源分别记录。
+**释放本人资源。** 若本轮 102 有已确认的认领，从实际回执取精确 VID。用 `SELECT` 查 `zenithjoy.leadgen_videos` 同公司、line 与目标。只有处理状态、批次、版本及 owner 仍是本人时，用条件 `UPDATE` 按同一公司、line、VID 和本人有效租约释放，原行条件包含 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch` 和 `judgment_status` 五项原值。按合同只更新本人的租约字段和更新时间，保留既有业务结果。已完成且读回证明无本人租约的业务行保持原样。保存 `video_release` 和独立 `video_readback`，缺事务条件、请求未知或结果未确认时保留未决。101 无实际认领时只留无认领的独立事实。设备和业务资源分别记录。
 
 达到运行合同的释放条件后，先通过来源可核的本机原锁入口为同一 `profile` 用 `lock-release-exact` 传原 owner，只释放确认取得的本地锁，保存真实释放回执和 `lock-status` 读回。无法确认本地是否释放时，保留中央锁，交未决。释放结果不明时先从原入口查实，不能重发。确认本地锁已释放或从未持有后，以 `POST /api/brain/device-locks/release` 提交原物理 `device_name`、原 `locked_by` 和 `expected_lease_version`，记录原始释放回执，再读回中央当前状态。遇到版本不匹配（409）时保存拒绝和后续只读事实，不降级为只凭 owner 释放，也不追着新版本发送释放。
 
 **交件。** 按原合同 `evidence.run` 保存归档，实际无可交对象时保留 `outputs={}` 与本轮独立事实。交本轮确认归位、实际本人锁的释放和读回、真实业务结果、剩余资源及清理责任。若释放回执已确证终态而读回时新 owner 已取得该资源，只证明本轮资源已释放，保留新 owner 的读回，不修改新锁。不把收尾成功当成采集成功。原生证据引用运行目录内实际原件的相对路径；无资源分支也须交当轮证据。
+
+102 若有未恢复的播放倍速，先核本单仍持双锁、同一账号和 VID，按原始回执恢复原倍速并读回。无法确认时保留未决，禁止在另一视频上改速。
 
 ## 现场执行
 

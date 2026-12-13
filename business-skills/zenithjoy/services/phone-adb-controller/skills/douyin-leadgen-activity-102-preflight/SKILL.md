@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.16
+  version: 0.12.17
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.10
@@ -20,13 +20,15 @@ metadata:
 
 ## 执行上下文与工具边界
 
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。查询与写入均限本租户、公司、line 和目标主键，使用绑定参数、最小字段及原行条件，提交后另查正本。凭据只用本轮已授权的安全引用，禁止写进交件或日志。缺权限、合同要求的签名或原件时如实交缺口，不代签。
+
 开始条件只核配置、冻结身份与截止。登录态和取得锁的回执是执行后产物，不把尚未生成的产物当作开始输入。
 
 ## 输入与交付
 
 读取本次运行目录中 Worker 生成的 `workflow-run-input.json`。从冻结文件的 `resources` 读取 `managed-device-assignment/v1`，核对其 `task_id`、`run_id` 与本轮身份一致，`binding_key` 与派单输入一致，`tenant_id`、`company_id` 与可信原单和当前合同一致，`machine_id`、`host` 与当前执行机相符。保留原件与 `source_sha256`。主 Agent 按原单读回本轮 Brain Task。仅有哈希或订单正文里的自述字段不足以证明受管设备归属；身份冲突则停止。
 
-以本轮冻结设备分配中的 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial` 和本机端口 `device_binding.adb_port` 核同一台设备。若原单指定设备，验证分配一致。通过已声明的 `company_snapshot` 核当前公司唯一已绑定、启用的目标账号及政策版本；名称或代号必须能读回对应的完整原生抖音号。公司、设备、目标账号或所需能力不明时交 `blocked/tool_unavailable` 和原件。保留原业务与设备范围。
+以本轮冻结设备分配中的 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial` 和本机端口 `device_binding.adb_port` 核同一台设备。若原单指定设备，验证分配一致。从冻结公司配置和授权公司记录核当前公司唯一已绑定、启用的目标账号及政策版本；名称或代号必须能读回对应的完整原生抖音号。公司、设备、目标账号或所需能力不明时交 `blocked/tool_unavailable` 和原件。保留原业务与设备范围。
 
 ## 操作
 

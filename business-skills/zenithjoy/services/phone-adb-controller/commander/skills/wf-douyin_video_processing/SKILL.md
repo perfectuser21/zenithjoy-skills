@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.12.68
+version: 0.12.69
 changelog:
+  - "同步子 Agent 现场直接执行的 Workflow 版本。"
   - "同步资格子 Agent 现场选择录制方法和转写来源的说明。"
   - "同步只按本单采样范围交件的 Workflow 方法版本。"
   - "同步 102 Workflow 原生子 Agent 交接版本，保持旧冻结入口兼容。"

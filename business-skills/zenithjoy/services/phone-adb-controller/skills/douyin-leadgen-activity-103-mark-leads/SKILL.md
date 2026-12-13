@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.12
+  version: 0.19.13
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
   activity_version: 3.10.7
@@ -27,28 +27,31 @@ metadata:
 
 ## 执行上下文与工具边界
 
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。查询与写入均限本租户、公司、line 和目标主键，使用绑定参数、最小字段及原行条件，提交后另查正本。凭据只用本轮已授权的安全引用，禁止写进交件或日志。缺权限、合同要求的签名或原件时如实交缺口，不代签。
+
 按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
 
 ## 现场执行
 
-由当前 Agent 从已经评分的一条原评论决定是否保留和配送。关联、保存、配送及读回均按本条实际回执推进；配送工具只提交经本 Activity 核实的一张单。
+由当前 Agent 从已经评分的一条原评论决定是否保留和配送。关联、保存、配送及读回均按本条实际回执推进；通过飞书官方 API 只提交经本 Activity 核实的一张单。
 
 本活动只消费已提交的业务数据和冻结公司政策，不申请手机、设备预检或设备锁。
 
-从冻结输入取得当前 Task、run、公司和评论范围。使用合同 `mark_leads` 的记录资源及通用外部交付工具，保存每次真实响应及相对路径。
+从冻结输入取得当前 Task、run、公司和评论范围。使用本公司授权数据库及飞书官方 API，保存每次真实响应及相对路径。
 
 ## 输入与交付
 
-输入本公司已评分、待分拣的精确评论与原来源、原评分run/冻结政策/评分结果与原文依据、原生身份与视频资格证明、授权线索/outbox/桥接工具、处理量和截止。后端接口可独立消费已有评分，不要求必须由同一个103 run刚刚评分；当前native Workflow宿主仍只授予本轮scoring→mark交接ID，不能据此自行扩大到历史全队列。实际范围取本次合法工具与授权，每行原评分身份须可回验。
+输入本公司已评分、待分拣的精确评论与原来源、原评分run/冻结政策/评分结果与原文依据、原生身份与视频资格证明、线索、outbox 与飞书授权、处理量和截止。可独立消费已有评分，不要求必须由同一个103 run刚刚评分；当前native Workflow宿主仍只授予本轮scoring→mark交接ID，不能据此自行扩大到历史全队列。实际范围取本次合法工具与授权，每行原评分身份须可回验。
 
 输出comment→lead关联、created/repeats、等级和证据，`RecipientQualification`的passed/excluded/unknown、公司版本/原生主页摘要/理由，以及outbox动作身份、payload/fields摘要、真实feishu_record_id和confirmed/held/unknown。PG创建不等于外部配送确认。
 
 ## 操作
 
-用 `record_read` 读取 `comment` 存储中的原评分及稳定身份。子 Agent 依据原评分、身份原件和冻结政策判断资格。对照原评论的评论 ID、来源视频、公司及原评分回执确定本轮可处理行。
+用 `SELECT` 读取 `comment` 存储中的原评分及稳定身份。子 Agent 依据原评分、身份原件和冻结政策判断资格。对照原评论的评论 ID、来源视频、公司及原评分回执确定本轮可处理行。
 
-确认不相关的原行，凭实际原值用 `record_update` 在 `comment` 存储标记已分拣，交 `not_applicable`。确认通过的原行，用 `record_insert` 在 `lead` 存储取得新建或已存在的 Lead。若工具因同昵称返回已存在行，必须核同一 `douyin_id` 与公司后才能复用，冲突交 `unknown`。再用 `record_insert` 在 `outbox` 存储保存同一评论所对应的配送意图。调用 `outbox_fields {}` 核对外部列。`outbox_deliver` 使用原记录返回的 `outbox_id` 和 `payload_sha256`，连同 `key:{comment_id}`、`qualification_status:"passed"` 及 `fields` 提交同一持久意图。收件人等绑定列照实际 outbox 原值，状态等固定列照本次合同，幂等标记由工具生成。按回执给出的原记录 ID 作独立读回，确认处于 `confirmed` 或 `protected` 后，才用 `record_update` 更新 `finalize` 存储的评论状态。请求结果未知时从原意图和原记录读回。
+确认不相关的原行，按原值条件更新评论为已分拣，交 `not_applicable`。通过者用 PG 事务按公司、原评论及正式幂等键建立或复用 Lead、关联与 outbox。复用前核同一公司及完整 `douyin_id`，昵称相同不足为据。提交后另查原行核 `outbox_id`、`payload_sha256`、资格、目标与字段。冲突交 unknown。
 
+仅在本单明确授权外部配送时，由子 Agent 直接用飞书官方 API 核本公司表、实际列与原幂等键。先查已有原单，只有确认未送、无在途尝试且原子占有本次唯一配送权后，才按原 outbox 目标与批准字段提交一次。保存原始响应，按返回的记录 ID 独立查飞书正本，核同一动作、公司、收件人和内容。条件写回原 outbox 并复读。仅在 confirmed 或受保护的原单 protected 已核实后按合同收尾该评论，protected 不算新增配送。结果未知只查原意图和原单，禁止重复提交。
 
 核对同一原视频、同一原评论、已评分政策、完整原生抖音号、主页和返回评论的现场原件。依据现有评分及公司冻结规则判断资格，结果为 passed、excluded 或 unknown。未确认的资格不进入配送；不由新模型再评、升降等级或猜身份。合法 lead、评论关系和 outbox 沿同一原评论及声明的幂等键；回读原订单确认状态，protected 报原记录，未知按原对象读回。保留真实评论、lead、outbox、外部原单和最终持久结果。
 

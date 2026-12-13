@@ -2,12 +2,11 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.12.59: 同步纯 Skill 活动合同版本与依赖"
-  version: 0.12.59
+  change_summary: "0.12.60: 主 Agent 组织交接，各子 Agent 现场核原件并直接执行"
+  version: 0.12.60
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
-    - services/phone-adb-controller/skills/douyin-leadgen-101/references/foundation-managed-resources.md
 
   document_role: workflow-index
 
@@ -19,9 +18,9 @@ metadata:
 
 ## 通用底座 1.0
 
-主 Agent 读取[通用受管资源说明](references/foundation-managed-resources.md)，核对本轮可用资源，并把说明的冻结绝对路径和当前 Activity 所需的资源描述交给子 Agent。
+主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 从同租户正本和本轮原件独立核验后再交接。
 
-沿冻结输入的任务授权和本轮发现的通用能力执行。用 `company_snapshot` 核公司、租户、line、政策版本和目标账号；用 `record_read` 与 `record_insert` 操作声明中的 Video 真身，按 `record_update` 的条件更新核对由本单更新的记录。每次写入后重新读取正本。原始树、截图及写入回执保存在本单范围内的证据目录。传给子 Agent 的能力描述须来自本轮实际发现；所需能力未声明、同租户读回不可用或不能按原行条件写入时，交已有证据与 `blocked/tool_unavailable`。
+从冻结公司配置核公司、租户、line、政策版本与目标账号。使用授权 PostgreSQL 客户端查正本与条件写入，提交后独立读回。保存本轮真实原件和回执。缺同租户访问、原子条件或读回能力时交 `blocked/tool_unavailable`。只写本次发现的视频和指标。
 
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
@@ -49,9 +48,9 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.16` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.29` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.23` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.17` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.30` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.24` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
