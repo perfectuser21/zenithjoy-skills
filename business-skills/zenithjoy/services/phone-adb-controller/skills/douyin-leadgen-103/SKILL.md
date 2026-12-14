@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.22.31: 疑难评分复核、同人新评论高亮与配送恢复"
-  version: 0.22.31
+  change_summary: "0.22.32: 保留原业务说明并对齐部署段落格式"
+  version: 0.22.32
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -73,7 +73,7 @@ metadata:
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
-## 疑难评分和未交付的线索
+**疑难评分和未交付的线索**
 
 遇到低置信度或理由不足，先查同公司画像与原文，按本单许可在首次提交前复核。已有持久评分就读回，不重复评分。分别核对新客户、同一客户的新评论和同一评论重放。对重复客户检查原线索上的次数及轨迹，禁止重复建单。
 

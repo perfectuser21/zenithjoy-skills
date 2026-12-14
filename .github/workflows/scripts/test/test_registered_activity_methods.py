@@ -34,6 +34,10 @@ class RegisteredActivityMethods(unittest.TestCase):
             with self.subTest(number=number):
                 self.assertEqual(released, {"SKILL.md", "references/activity-methods.json"})
                 body = self.source(prefix + "SKILL.md")
+                sections = ["通用底座 1.0", "合同、执行提案与独立验收", "活动组织", "输入与交接", "实现与状态", "宿主恢复能力声明"]
+                if number != 104:
+                    sections.append("工作流之间的异步交接")
+                self.assertCountEqual(re.findall(r"^## (.+)$", body, re.M), sections)
                 self.assertNotIn(SHARED_REFERENCE, body)
                 for requirement in ("主 Agent", "子 Agent", "现场", "不调用自写业务脚本"):
                     self.assertIn(requirement, body)

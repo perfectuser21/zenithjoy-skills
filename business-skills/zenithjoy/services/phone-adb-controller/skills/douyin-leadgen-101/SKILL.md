@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.12.68: 按公司启用词和授权批次选词，核筛选、目标和断点"
-  version: 0.12.68
+  change_summary: "0.12.69: 保留原业务说明并对齐部署段落格式"
+  version: 0.12.69
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -66,7 +66,7 @@ metadata:
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
-## 选词、配额与续跑
+**选词、配额与续跑**
 
 先核本单公司、业务线、授权批次、关键词和目标。指定单词、单条或明确槽位时按原范围执行，不自行增词。仅对明确授权的自动选词批次，从同公司、同业务线已启用的关键词配置读词、有效线索数、搜索视频数和最后测试时间。过滤空词、停用和异公司记录。未测词优先探索。沿用原效率分，搜索视频数为正时用有效线索数除以搜索视频数的四分之一；没有视频时，未测试记 99 分，已测试记 0 分。降序选取，同分先取最久未测的词。配置缺失不改用别家词库。
 
