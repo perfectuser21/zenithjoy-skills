@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.19
+  version: 0.12.21
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
-  activity_version: 2.6.11
+  activity_version: 2.6.12
   validation: awaiting-real-run
   support_files: []
 
@@ -16,9 +16,11 @@ metadata:
 
 # 取得采集设备与账号执行上下文
 
-执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.11`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
+执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.12`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
 
 ## 执行上下文与工具边界
+
+按整单剩余业务时间推进。方法失败时依据现场反馈调整，仍受阻就交回可复核原件和已试方法，供主 Agent 在本轮恢复。
 
 子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。
 
@@ -37,6 +39,8 @@ metadata:
 ## 操作
 
 ### 交接本次公司政策
+
+先校验本单受管来源文件的摘要与资源分配中的 `source_sha256` 一致，再按本单 `binding_key` 读取 `bindings[binding_key].context.verification` 内的 `policy_id` 和 `policy_version`。只读取所需字段，不展开凭据。顶层字段清单或摘录未显示版本时，交主 Agent 独立复核同一原件的嵌套字段，核实后在本轮继续。不能改用其他绑定或把数据库最新版本当成本单指定版本。
 
 用 `source_sha256` 核对本单受管来源及其绑定的政策编号、版本和业务线。按同一租户、公司和冻结版本读取 `zenithjoy.company_config_versions.snapshot`，与 `zenithjoy.tenant_company_profiles` 的启用记录核对政策编号、版本、业务线及本次所需的 `runtime_config`。本轮 `company_config_runs` 有记录时交叉核对，无记录时沿用已核实的同版原件，不另建副本。版本不可追溯或来源冲突时停止，不猜最新版本。将脱敏查询原件、Task/run 和版本关联到 `identity.company`，交主 Agent 核实后传给后续活动。
 

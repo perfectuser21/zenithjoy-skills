@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.18
+  version: 0.19.19
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
-  activity_version: 3.10.8
+  activity_version: 3.10.9
   validation: awaiting-real-run
   decision_ref: 8331c673-1113-4a04-a5dd-54ec76a916fe
   method_role: single-activity
@@ -15,7 +15,7 @@ metadata:
 
 # 交出原生身份核实的线索与配送状态
 
-仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.10.8`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。依原评分回执核对单次评分身份与本单业务范围。
+仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.10.9`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。依原评分回执核对单次评分身份与本单业务范围。
 
 ## 合同、执行提案与独立验收
 
@@ -26,6 +26,8 @@ metadata:
 恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
 ## 执行上下文与工具边界
+
+按整单剩余业务时间推进。方法失败时依据现场反馈调整，仍受阻就交回可复核原件和已试方法，供主 Agent 在本轮恢复。
 
 子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。
 
