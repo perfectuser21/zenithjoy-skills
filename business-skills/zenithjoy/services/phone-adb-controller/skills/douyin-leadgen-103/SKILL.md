@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.22.29: 交件按实际字节核验，完整审计保留在原处"
-  version: 0.22.29
+  change_summary: "0.22.30: 按活动绑定分派，区分表内交付和外部配送"
+  version: 0.22.30
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -17,6 +17,8 @@ metadata:
 `douyin_comment_scoring` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。消费本公司可验证待评/已评队列，不占手机；普通队列可不限定批次，正式采样批次须显式指定来源并通过交接。
 
 ## 通用底座 1.0
+
+按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。评分交接前核实本单是表内交付还是还需外部配送。把公司、评论、评分版本、原件引用和配送授权范围交给标记步骤。已提交评分只读回，不为补交件重新评分。表内交付独立核实线索及授权的待配送记录；要求外部配送时还须核对原表回执。待配送不能记成已送达，未授权时不得触发自动外发。
 
 评分已提交但配送未决时，交接同公司原评分和原采集回执，只核证据，不重复评分。向标记子 Agent 交接本单外部配送授权范围及原表依据。公司档案的通用 CRM 路由不能单独证明配送目标。核实本单受管业务线分配、同公司已确认配送原单与飞书表标识，三者一致且无政策冲突时才沿用原表。
 

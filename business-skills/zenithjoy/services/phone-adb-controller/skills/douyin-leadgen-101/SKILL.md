@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.12.65: 按整单剩余窗口恢复，更新方法索引"
-  version: 0.12.65
+  change_summary: "0.12.66: 按活动绑定分派，核实模型中断后的采集进度"
+  version: 0.12.66
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -17,6 +17,8 @@ metadata:
 `douyin_video_discovery` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。按公司关键词与真实筛选发现视频；输入数量是上限，不能保证搜到。
 
 ## 通用底座 1.0
+
+按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。模型流中断时，先核原子线程、最后一次设备回执与目标视频的入库记录。原线程还在恢复时不要并行重开同一视频。已写入就补独立读回，未写入则保留已确认的链接和证据，从首个缺项继续。区分尝试数、重复数与实际新增数。
 
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 从同租户正本和本轮原件独立核验后再交接。
 

@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.92: 核录音依赖与实测单轮边界，按剩余额度恢复"
-  version: 0.13.92
+  change_summary: "0.13.93: 按活动绑定分派，分开核对音频覆盖和转写内容"
+  version: 0.13.93
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -17,6 +17,10 @@ metadata:
 `douyin_video_processing` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。消费可验证101来源，原子领取、按原政策判资格，合格才采评论。
 
 ## 通用底座 1.0
+
+按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。主 Agent 交接本单实际 ADB 端口、序列号和原件位置，确认录音进程实际使用预检的 ADB 服务端口，不能只核序列号。资格步骤先核同片、连续音轨和单轮物理边界；文字完整性在转写后检查，不把人工预听作为调用百炼的前提。百炼返回 ASR_RESPONSE_HAVE_NO_WORDS 时，核对请求与 WAV 摘要、播放源、有效音量和覆盖区间。未识别出词不等于已证实无语音。仅在有可纠正的原因且有剩余额度时复试；仍无可靠文字则按本单政策处理，依据不足保留 unknown。已核实的有效旧判按原政策复用，不重复评分。
+
+多目标单按逐条结果推进。单条未决先保留原件，继续本单已授权且不依赖该条的其他目标。未获资格的条目不得进采集，不把局部成功报成整批完成。单目标不擅自换片。
 
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 从同租户正本和本轮原件独立核验后再交接。
 

@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.9.34: 按整单剩余窗口恢复，更新方法索引"
-  version: 0.9.34
+  change_summary: "0.9.35: 按活动绑定分派，分开发送和补写回执"
+  version: 0.9.35
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -17,6 +17,8 @@ metadata:
 `douyin_lead_outreach` 是 Workflow，独立消费本公司资格合格、外部配送已确认且未发送的原订单队列；沿订单读取已提交的103评分来源，无需启动或等待整批103。发送仍以本次任务已有明确授权为前提。
 
 ## 通用底座 1.0
+
+按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。先区分首次发送、补写回执和只读验收。账号标识不可见时换原生入口核对，仍缺证据则保留未知，不能推定匹配或不匹配。已发送只补授权范围内缺失的原单回执。可能已发送时先查原会话和登记，禁止再点发送。只读验收分别报告历史事实和本轮验证结果，不把历史气泡算作本次实发。
 
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 从同租户正本和本轮原件独立核验后再交接。
 

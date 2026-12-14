@@ -26,6 +26,26 @@ class AgentCatalogTest(unittest.TestCase):
         self.bindings.write_text(json.dumps(bindings))
         install(self.root, self.home, True)
 
+    def test_published_activity_profiles_match_the_four_workflow_indexes(self):
+        install(self.root, self.home, True)
+        catalog = json.loads(self.target.read_text())
+        base = Path(__file__).resolve().parents[1] / "business-skills/zenithjoy/services/phone-adb-controller/skills"
+        self.assertEqual(catalog["default"], "general")
+        self.assertEqual(catalog["agents"]["general"]["default_subagent_model"], "gpt-6.1-terra")
+        for number, count in [(101, 3), (102, 5), (103, 2), (104, 4)]:
+            index = json.loads((base / f"douyin-leadgen-{number}/references/activity-methods.json").read_text())
+            binding = catalog["workflows"][index["workflow_key"]]
+            self.assertEqual(binding["agent"], "general")
+            keys = {a["activity_ref"].rsplit(".", 1)[1] for a in index["activities"]}
+            self.assertEqual(len(keys), count)
+            self.assertEqual(set(binding.get("activities", {})), keys)
+            for key in keys:
+                role = binding["activities"][key]
+                analytical = (number, key) in {(102, "qualification"), (103, "scoring")}
+                self.assertEqual(role, "analyst" if analytical else "operator")
+                self.assertEqual(catalog["agents"][role]["model"],
+                                 "gpt-6.2-sol" if analytical else "gpt-6.1-terra")
+
     def test_preview_publish_and_repeat(self):
         self.assertTrue(install(self.root, self.home))
         self.assertFalse(self.target.exists())
