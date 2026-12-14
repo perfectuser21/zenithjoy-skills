@@ -54,6 +54,18 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn(token, body, f"{path} 缺少 {token}")
                 self.assertNotRegex(body, r"record_(read|insert|update)")
 
+    def test_103_preserves_audit_without_embedding_it_in_the_result(self):
+        cases = {
+            "103": ("32768 字节", "UTF-8", "精简交件", "不得重跑业务", "needs_review"),
+            "activity-103-scoring": ("完整审计", "不内嵌", "model_audit.company", "model_audit.material", "score_sha256"),
+            "activity-103-mark-leads": ("不内嵌", "payload_sha256", "fields_sha256", "原件引用"),
+        }
+        for suffix, requirements in cases.items():
+            body = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{suffix}/SKILL.md")
+            for token in requirements:
+                with self.subTest(skill=suffix, requirement=token):
+                    self.assertTrue(token in body, token)
+
     def test_profile_reopen_and_order_delivery_evidence(self):
         cases = {
             "102-collection": ("最多尝试 3 次", "重开动作回执", "完整 HTTPS 链接", "文件时间", "不得入库"),
