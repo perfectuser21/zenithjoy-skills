@@ -48,6 +48,12 @@ class AgentCatalogTest(unittest.TestCase):
         for rule in ("独立复核", "从首个未完成步骤继续", "不自行设置重试次数", "整单截止"):
             self.assertIn(rule, rules)
 
+    def test_owner_checks_resource_lifetime_before_delegation(self):
+        install(self.root, self.home, True)
+        rules = json.loads(self.target.read_text())["agents"]["general"]["instructions"]
+        for rule in ("每次交接前", "到期时间", "有续期权限的步骤", "独立读回新期限", "已过期或归属不明"):
+            self.assertIn(rule, rules)
+
     def test_change_publish_and_replay(self):
         original = json.loads(self.bindings.read_text())
         self.publish(original)
