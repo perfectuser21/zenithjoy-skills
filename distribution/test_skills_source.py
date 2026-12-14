@@ -556,6 +556,15 @@ class CatalogTests(unittest.TestCase):
 
 
 class CommanderRecoveryContractTests(unittest.TestCase):
+    def test_activity_role_and_recovery_handoffs(self):
+        for number, evidence in [(101, "模型流"), (102, "ASR_RESPONSE_HAVE_NO_WORDS"),
+                                 (103, "表内交付"), (104, "补写回执")]:
+            body = (self.base / f"skills/douyin-leadgen-{number}/SKILL.md").read_text()
+            with self.subTest(number=number):
+                self.assertIn("本单绑定的 agent_type", body)
+                self.assertIn(evidence, body)
+                self.assertNotIn("gpt-", body)
+
     def archived_method(self, suffix):
         path = (self.base / f"skills/douyin-leadgen-activity-{suffix}/SKILL.md").relative_to(self.root)
         return subprocess.check_output(
