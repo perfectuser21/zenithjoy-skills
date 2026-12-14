@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.21
+  version: 0.19.22
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.9
@@ -92,6 +92,8 @@ metadata:
 - 判为「不相关」时，用冻结的 `unrelated_criterion` 或实际适用的 `exclusion_signals` 逐字支持 `exclusion_rule`，并给评论原文。没有对应人群时，`audience_id`、`matched_rule` 同填 JSON `null`；若引用特定人群，ID 和规则须来自同一冻结项，排除项须来自该人群或全局准则。证据不足时保留未决。
 
 按 Task 冻结的精确评论 ID 和 102 来源运行处理。核该评论已提交且原生作者、同 VID、正文、账号及资格／公司政策与本轮一致。从冻结政策、实际读回的评论正文和同视频上下文选择一次等级与事实依据，未知身份或不相关按适用规则处理。已有本轮本人评分只核原行及回执，不再评分。公司政策、题意证据和排除理由分别保留。
+
+交给主 Agent 的 `Comment` 按评论 ID 保留等级、判断依据、原评分及采集 Task/run、政策版本、模型信息与 `score_sha256`。完整审计仍按合同保存和读回。交件不内嵌 `model_audit.company`、`model_audit.material` 或整行原始响应，提供同次审计记录主键和可核实的原件引用。复用旧评分时也遵守这一规则。
 
 ## 成功条件
 
