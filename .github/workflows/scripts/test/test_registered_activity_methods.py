@@ -415,6 +415,19 @@ class RegisteredActivityMethods(unittest.TestCase):
                     for required in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>", "uiautomator dump", "screencap -p"):
                         self.assertIn(required, native)
 
+    def test_discovery_requires_current_video_comment_evidence_before_writes(self):
+        method = self.method("101-collect-videos")
+        gate = method.split("从获授权的数据库核实", 1)[0]
+        for phrase in ("同一视频详情的可靠正数", "明确为零或显示「暂无评论」",
+                       "只显示「评论」", "数字冲突", "同一视频的评论面板",
+                       "先读控件树，信息不足再看当前截图", "真实评论正文",
+                       "不能把可见条数当总数", "未核实不入库", "下一个已授权槽位"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, gate)
+        workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-101/SKILL.md")
+        for phrase in ("逐条核对有评论的证据", "零条合格不能算目标达成", "不追加候选"):
+            self.assertIn(phrase, workflow)
+
     def test_discovery_native_owns_the_observation_and_requires_readback(self):
         method = self.method("101-collect-videos")
         native = method.split("## 通用底座 1.0 直连设备", 1)[1].split("\n## ", 1)[0]
