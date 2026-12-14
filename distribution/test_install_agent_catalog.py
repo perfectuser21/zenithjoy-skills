@@ -42,6 +42,12 @@ class AgentCatalogTest(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [self.target])
         self.assertEqual(self.target.stat().st_mode & 0o077, 0)
 
+    def test_general_agent_checks_blockers_before_ending_a_run(self):
+        install(self.root, self.home, True)
+        rules = json.loads(self.target.read_text())["agents"]["general"]["instructions"]
+        for rule in ("独立复核", "从首个未完成步骤继续", "不自行设置重试次数", "整单截止"):
+            self.assertIn(rule, rules)
+
     def test_change_publish_and_replay(self):
         original = json.loads(self.bindings.read_text())
         self.publish(original)

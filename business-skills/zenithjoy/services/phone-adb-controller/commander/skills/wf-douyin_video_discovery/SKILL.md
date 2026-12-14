@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.12.49
+version: 0.12.50
 changelog:
+  - "同步预检读取嵌套政策字段的方法版本。"
   - "同步现场恢复和原件交接的方法索引版本。"
   - "同步原生读写、凭据保护与短名交件规则。"
   - "同步子 Agent 现场直接执行的 Workflow 版本。"

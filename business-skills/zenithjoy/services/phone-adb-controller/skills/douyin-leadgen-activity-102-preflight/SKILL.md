@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.19
+  version: 0.12.20
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.11
@@ -37,6 +37,8 @@ metadata:
 ## 操作
 
 ### 交接本次公司政策
+
+先校验本单受管来源文件的摘要与资源分配中的 `source_sha256` 一致，再按本单 `binding_key` 读取 `bindings[binding_key].context.verification` 内的 `policy_id` 和 `policy_version`。只读取所需字段，不展开凭据。顶层字段清单或摘录未显示版本时，交主 Agent 独立复核同一原件的嵌套字段，核实后在本轮继续。不能改用其他绑定或把数据库最新版本当成本单指定版本。
 
 用 `source_sha256` 核对本单受管来源及其绑定的政策编号、版本和业务线。按同一租户、公司和冻结版本读取 `zenithjoy.company_config_versions.snapshot`，与 `zenithjoy.tenant_company_profiles` 的启用记录核对政策编号、版本、业务线及本次所需的 `runtime_config`。本轮 `company_config_runs` 有记录时交叉核对，无记录时沿用已核实的同版原件，不另建副本。版本不可追溯或来源冲突时停止，不猜最新版本。将脱敏查询原件、Task/run 和版本关联到 `identity.company`，交主 Agent 核实后传给后续活动。
 

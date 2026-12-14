@@ -703,6 +703,11 @@ class CommanderRecoveryContractTests(unittest.TestCase):
                     self.assertIn("未知仍保留本人资源、未决状态及原发送依据", body)
                 self.assertNotIn("最终真实业务状态", body)
 
+    def test_preflight_reads_nested_verification_for_selected_binding(self):
+        body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
+        for field in ("bindings[binding_key].context.verification", "policy_id", "policy_version", "主 Agent 独立复核"):
+            self.assertIn(field, body)
+
     def test_shared_preflight_hands_off_original_tool_and_lock_readback_evidence(self):
         body = (self.base / "skills/douyin-leadgen-activity-102-preflight/SKILL.md").read_text()
         for required in (
@@ -915,7 +920,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-cleanup": "0.11.26",
             "douyin-leadgen-activity-102-collection": "0.10.34",
             "douyin-leadgen-activity-102-dedup": "0.8.37",
-            "douyin-leadgen-activity-102-preflight": "0.12.19",
+            "douyin-leadgen-activity-102-preflight": "0.12.20",
             "douyin-leadgen-activity-102-qualification": "0.9.35",
             "douyin-leadgen-activity-103-mark-leads": "0.19.18",
             "douyin-leadgen-activity-103-scoring": "0.19.20",
@@ -923,10 +928,10 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-preflight": "1.4.19",
             "douyin-leadgen-activity-104-send-dm": "1.6.7",
             "douyin-leadgen-activity-104-write-back": "1.2.11",
-            "douyin-leadgen-101": "0.12.63",
-            "wf-douyin_video_discovery": "0.12.49",
-            "douyin-leadgen-102": "0.13.89",
-            "wf-douyin_video_processing": "0.12.75",
+            "douyin-leadgen-101": "0.12.64",
+            "wf-douyin_video_discovery": "0.12.50",
+            "douyin-leadgen-102": "0.13.90",
+            "wf-douyin_video_processing": "0.12.76",
             "douyin-leadgen-103": "0.22.27",
             "wf-douyin_comment_scoring": "0.20.22",
             "douyin-leadgen-104": "0.9.33",
