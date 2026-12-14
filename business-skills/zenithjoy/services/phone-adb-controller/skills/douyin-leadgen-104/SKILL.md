@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.9.36: 下一轮核查未决单、冷却与双侧回写恢复"
-  version: 0.9.36
+  change_summary: "0.9.37: 保留原业务说明并对齐部署段落格式"
+  version: 0.9.37
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -63,7 +63,7 @@ metadata:
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)。每个Activity使用自己的完整方法；只消费前驱持久结果，不要求回读本目录或旧手册。
 
-## 接续未决与停止条件
+**接续未决与停止条件**
 
 每次获授权开启下一轮时，取新单前先核本次范围内的未决订单、尝试、额度和双侧回执。认领后悬空达 40 分钟是核查信号，不自动释放、不重新发送。只有明确尚未准备、未尝试、归本人并符合释放条件的认领可交收尾。已准备、已发送或状态未知时保留保护，先核原动作。已发只补获准的缺失回执，不能证明是否发出时留待复核。
 

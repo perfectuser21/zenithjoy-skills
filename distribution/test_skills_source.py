@@ -937,14 +937,14 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-preflight": "1.4.21",
             "douyin-leadgen-activity-104-send-dm": "1.6.9",
             "douyin-leadgen-activity-104-write-back": "1.2.13",
-            "douyin-leadgen-101": "0.12.68",
-            "wf-douyin_video_discovery": "0.12.54",
-            "douyin-leadgen-102": "0.13.94",
-            "wf-douyin_video_processing": "0.12.80",
-            "douyin-leadgen-103": "0.22.31",
-            "wf-douyin_comment_scoring": "0.20.26",
-            "douyin-leadgen-104": "0.9.36",
-            "wf-douyin_lead_outreach": "0.9.28",
+            "douyin-leadgen-101": "0.12.69",
+            "wf-douyin_video_discovery": "0.12.55",
+            "douyin-leadgen-102": "0.13.95",
+            "wf-douyin_video_processing": "0.12.81",
+            "douyin-leadgen-103": "0.22.32",
+            "wf-douyin_comment_scoring": "0.20.27",
+            "douyin-leadgen-104": "0.9.37",
+            "wf-douyin_lead_outreach": "0.9.29",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
