@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.20
+  version: 1.4.21
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.9
   validation: awaiting-real-run
@@ -59,6 +59,10 @@ metadata:
 - 输出 `Run`：`run_tag`、`profile`、`serial`。
 
 公司、task/run、截止、源码及执行权从本次已授权任务上下文读取；正式宿主同时核对原冻结绑定。缺字段保持缺失并报告，不从示例或其他租户补。
+
+**取单前排除不可用账号。** 在获准账号内先排除客户暂停、平台限制、冷却、额度用尽、窗口外、身份无法确认或设备不可用的账号。不可用时不领单。全部不可用直接收尾，交原因和下次核查时间；指定账号不替换。身份不符立即停止。
+
+按同设备可核实的近期记录检查连续界面读取故障。控件树不足但截图已读清不算故障。两种方法均失败且连续 3 次时，按现行政策将该设备本次触达软暂停 2 小时，在获准运行记录留故障与到期时间。更长的既有冷却优先。到期仅允许重新核验，先确认界面和账号恢复、所有授权仍有效，不修改客户开关。无法可靠读回历史状态时保留缺口，不声称已解除暂停。
 
 ## 操作
 

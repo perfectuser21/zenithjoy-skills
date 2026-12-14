@@ -415,6 +415,36 @@ class RegisteredActivityMethods(unittest.TestCase):
                     for required in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>", "uiautomator dump", "screencap -p"):
                         self.assertIn(required, native)
 
+    def test_recovery_and_sampling_decisions_in_installed_instructions(self):
+        cases = {
+            "101": ("同公司、同业务线已启用", "未测词", "有效线索数", "缺口除以 0.3 再除以 4 向上取整", "最多 12 词", "已完成的词", "运营分单"),
+            "activity-101-collect-videos": ("近半年", "最多点赞", "地区不限", "首屏 4 张", "重新打开同一关键词"),
+            "102": ("主 Agent 复核", "零评论不得进入资格判定", "下一个独立候选"),
+            "activity-102-preflight": ("页面评论总量", "已采数量"),
+            "activity-102-qualification": ("录音前", "零评论不转写", "百炼", "1.5"),
+            "activity-102-collection": ("1–10", "11–100", "连续 2 屏无新增即停", "不当作穷尽", "最多 50 条", "不按昵称去重", "同一评论"),
+            "103": ("首个未确认环节", "不重复评分"),
+            "activity-103-scoring": ("置信度低于 0.6", "首次提交前", "不默认判 C"),
+            "activity-103-mark-leads": ("同人新评论", "重复命中次数", "重复轨迹", "同一评论恢复时不重复计数"),
+            "104": ("下一轮", "40 分钟", "不自动恢复客户暂停"),
+            "activity-104-preflight": ("排除不可用账号", "连续 3 次", "2 小时"),
+            "activity-104-send-dm": ("60–120 秒", "连首次在内最多 10 次", "禁止再次点击", "不代表送达"),
+            "activity-104-write-back": ("先查再补一次", "已写成功的一侧只读回"),
+        }
+        for suffix, phrases in cases.items():
+            with self.subTest(skill=suffix):
+                installed = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{suffix}/SKILL.md")
+                for phrase in phrases:
+                    self.assertIn(phrase, installed)
+
+    def test_zero_public_comment_total_excluded_before_every_claim_route(self):
+        body = self.method("102-dedup")
+        before_claim = body.split("用条件 `UPDATE`", 1)[0]
+        for phrase in ("page_comment_total", "缓存", "旧库", "直接指定", "不认领、不转写、不采集",
+                       "不把已采数当总量", "零评论不能单独作为成功空集", "未知", "同片评论面板", "普通采集 1–500", "深采 >500"):
+            self.assertIn(phrase, before_claim)
+        self.assertNotIn("普通采集 ≤500", body)
+
     def test_discovery_requires_current_video_comment_evidence_before_writes(self):
         method = self.method("101-collect-videos")
         gate = method.split("从获授权的数据库核实", 1)[0]

@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.6.8
+  version: 1.6.9
   activity_ref: douyin_lead_outreach.send_dm
   activity_version: 6.2.4
   validation: awaiting-real-run
@@ -52,6 +52,8 @@ metadata:
 - 更新 `OutreachOrder`：`lead_record_id`、`douyin_id`、`sender_id`、`script_id`、`message`、`result`。
 
 公司、task/run、截止、源码及执行权从本次已授权任务上下文读取；正式宿主同时核对原冻结绑定。缺字段保持缺失并报告，不从示例或其他租户补。
+
+**区分操作重试与发送重试。** 只有发送前、没有尝试登记且能核实没有在途副作用时，才对短暂离线或锁忙退避 60–120 秒，连首次在内最多 10 次，累计最多 22 分钟；原截止、租约、额度和政策更紧时按最小范围执行。此上限只适用于未发送的准备阶段，不增加发送次数。每次先复查原单、同一账号、设备状态及暂停条件，未恢复就留断点。界面连续读失败达到预检暂停条件或出现平台限制立即停止。已占位、有发送动作或结果不明时只允许核验原动作，不以重连、超时或下一轮为理由再点。
 
 ## 操作
 

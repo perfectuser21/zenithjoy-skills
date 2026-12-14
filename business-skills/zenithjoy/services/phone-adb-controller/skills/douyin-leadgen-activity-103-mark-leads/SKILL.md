@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.19.20
+  version: 0.19.21
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
   activity_version: 3.10.9
@@ -54,6 +54,12 @@ metadata:
 输入本公司已评分、待分拣的精确评论与原来源、原评分run/冻结政策/评分结果与原文依据、原生身份与视频资格证明、线索、outbox 与飞书授权、处理量和截止。可独立消费已有评分，不要求必须由同一个103 run刚刚评分；当前native Workflow宿主仍只授予本轮scoring→mark交接ID，不能据此自行扩大到历史全队列。实际范围取本次合法工具与授权，每行原评分身份须可回验。
 
 输出comment→lead关联、created/repeats、等级和证据，`RecipientQualification`的passed/excluded/unknown、公司版本/原生主页摘要/理由，以及outbox动作身份、payload/fields摘要、真实feishu_record_id和confirmed/held/unknown。PG创建不等于外部配送确认。
+
+**同人新评论与同一评论重放分开处理**
+
+先按同租户、公司、业务线和完整抖音号查原线索。重放同一评论只核对已有唯一关联，不加次数。相同昵称不足以合并身份。确认是同人新评论且资格通过时，复用原线索，保留原触达状态。以新评论 ID 的首次关联为依据，在同一事务内对原版本条件更新，重复命中次数仅加一次。重复轨迹保留该评论的唯一引用、来源视频、原文摘要和等级。单独标出重复客户供跟进，不自动调高等级、不重发。
+
+按本单允许的表和字段保存并复读次数与轨迹。飞书展示仅在明确允许更新同一原行且无保护冲突时进行，不另建一行；无更新权或缺相应列就保留已有值和缺口，把可核对的轨迹随本单证据交接。已发送或受保护的订单不变。关联冲突、写入未知或再次接手时先按原评论核实是否已计数，只补已确认缺失且获授权的内容。
 
 ## 操作
 

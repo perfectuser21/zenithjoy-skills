@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.22.30: 按活动绑定分派，区分表内交付和外部配送"
-  version: 0.22.30
+  change_summary: "0.22.31: 疑难评分复核、同人新评论高亮与配送恢复"
+  version: 0.22.31
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -68,10 +68,16 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.19.22` |
-| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.19.20` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.19.23` |
+| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.19.21` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
+
+## 疑难评分和未交付的线索
+
+遇到低置信度或理由不足，先查同公司画像与原文，按本单许可在首次提交前复核。已有持久评分就读回，不重复评分。分别核对新客户、同一客户的新评论和同一评论重放。对重复客户检查原线索上的次数及轨迹，禁止重复建单。
+
+恢复时沿同一评论、线索和配送标记，从首个未确认环节继续。表内任务按实际保留和待配送状态验收，外部配送任务还须核对原表回执。未尝试且仍获授权才可提交，已尝试结果不明只查原单。失败保留待分拣和补证入口，下一轮先查未决，不把待配送计入已送达。
 
 ## 输入与交接
 

@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.12.67: 只验收同一视频有评论证据的发现结果"
-  version: 0.12.67
+  change_summary: "0.12.68: 按公司启用词和授权批次选词，核筛选、目标和断点"
+  version: 0.12.68
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -60,11 +60,19 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.21` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.33` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.22` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.34` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.27` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
+
+## 选词、配额与续跑
+
+先核本单公司、业务线、授权批次、关键词和目标。指定单词、单条或明确槽位时按原范围执行，不自行增词。仅对明确授权的自动选词批次，从同公司、同业务线已启用的关键词配置读词、有效线索数、搜索视频数和最后测试时间。过滤空词、停用和异公司记录。未测词优先探索。沿用原效率分，搜索视频数为正时用有效线索数除以搜索视频数的四分之一；没有视频时，未测试记 99 分，已测试记 0 分。降序选取，同分先取最久未测的词。配置缺失不改用别家词库。
+
+有日目标时先对照同日同业务线的有效线索实绩。已达标则停止扩采，记本轮无需新增，不把既有线索当作本次成果。自动批次默认 6 词，每词首屏 4 张卡。缺口为正时，沿用九月预算公式，缺口除以 0.3 再除以 4 向上取整，至少 6 词、最多 12 词。估值只用于安排工作，始终受授权词数、卡数和截止限制。未核实绩不因缺口扩大额度。
+
+合同支持批次时把选词结果、词序、筛选条件及每词剩余槽位交给采集，每次只处理一个词，词间复核目标与预算。合同只收单词时，交运营分单，列明剩余词和已用配额，不自行追加任务。续跑核对原批次交件，跳过已完成的词，保留失败词的已耗尝试、已入库 VID 和首个待核槽位。
 
 ## 输入与交接
 

@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-write-back
 description: 交出原订单状态的独立读回。用于写回真实发送结果或接手已发未回写 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.2.12
+  version: 1.2.13
   activity_ref: douyin_lead_outreach.write_back
   activity_version: 4.1.8
   validation: awaiting-real-run
@@ -50,6 +50,8 @@ metadata:
 - 输出 `Lead`：`status`、`send_status`、`script_version`、`feishu_record_id`、`reached_at`。`sender_id/script_id` 保留为原OutreachOrder事实，不伪造PG Lead同名列；`script_version` 对应本次原单批准话术版本。
 
 公司、task/run、截止、源码及执行权从本次已授权任务上下文读取；正式宿主同时核对原冻结绑定。缺字段保持缺失并报告，不从示例或其他租户补。
+
+**回写失败先查再补一次。** 分别核同一原单和关联线索的版本、回执及在途请求。只有确认原写入未生效、动作已结束、原版本和写入授权仍有效时，才能在剩余时间内等待 3 秒并复核后补缺失侧一次。再失败或结果不明，保留同一动作和缺口，交下一次获准核查。不得回队重新发送。只记录已核实的发出事实，已发不等于送达、已读或已回复。
 
 ## 操作
 
