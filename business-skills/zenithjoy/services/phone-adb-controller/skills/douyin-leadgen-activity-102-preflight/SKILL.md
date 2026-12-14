@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.20
+  version: 0.12.21
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
-  activity_version: 2.6.11
+  activity_version: 2.6.12
   validation: awaiting-real-run
   support_files: []
 
@@ -16,9 +16,11 @@ metadata:
 
 # 取得采集设备与账号执行上下文
 
-执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.11`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
+执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.12`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
 
 ## 执行上下文与工具边界
+
+按整单剩余业务时间推进。方法失败时依据现场反馈调整，仍受阻就交回可复核原件和已试方法，供主 Agent 在本轮恢复。
 
 子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。
 

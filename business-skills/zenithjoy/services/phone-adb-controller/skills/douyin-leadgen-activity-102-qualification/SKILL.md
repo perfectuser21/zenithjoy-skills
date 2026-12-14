@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.35
+  version: 0.9.36
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.13
+  activity_version: 3.6.14
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -15,7 +15,7 @@ metadata:
 
 # 交出有证据的视频资格结论
 
-仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.13`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
+仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.14`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
 
 ## 合同、执行提案与独立验收
 
@@ -26,6 +26,8 @@ metadata:
 恢复时沿用原 Task、run、动作身份和已完成成果。在本单授权和原截止内处理可恢复问题。写入、控制或发送结果未知时，先读回原动作和目标状态；未确认的动作不得重发。
 
 ## 执行上下文与工具边界
+
+按整单剩余业务时间推进。方法失败时依据现场反馈调整，仍受阻就交回可复核原件和已试方法，供主 Agent 在本轮恢复。
 
 子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件，现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。
 
