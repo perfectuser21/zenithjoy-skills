@@ -105,6 +105,12 @@ class RegisteredActivityMethods(unittest.TestCase):
                              "最多 24 条", "仅含非空 `ref`", "500 字", "1–2000 字"):
                     self.assertIn(rule, body, f"{number} 缺少 {rule}")
 
+    def test_qualification_accepts_audio_without_video_frames(self):
+        method = self.method("102-qualification")
+        self.assertNotRegex(method, "对应画面|校准画面|画面回到起点|对照原图、转写")
+        for evidence in ("无需视频帧", "连续音轨", "有效播放时长", "断音", "转写原文"):
+            self.assertIn(evidence, method)
+
     def test_qualification_uses_native_speed_and_only_playback_audio(self):
         method = self.method("102-qualification")
         for token in ("抖音原生", "1.5 倍", "恢复原倍速", "--no-video", "--no-window",
