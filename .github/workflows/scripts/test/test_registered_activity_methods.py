@@ -467,7 +467,7 @@ class RegisteredActivityMethods(unittest.TestCase):
             self.assertIn(requirement, native)
         for token in ("dumpsys activity top", "getprop ro.serialno", "录前录后身份原件",
                       "原音频 SHA-256", "实际观测时间", "同片自然循环边界", "audio_sha256",
-                      "原图、转写和原政策", "独立读回原行、同版政策、决策运行"):
+                      "目标音频、转写和原政策", "独立读回原行、同版政策、决策运行"):
             with self.subTest(token=token):
                 self.assertIn(token, native)
 
