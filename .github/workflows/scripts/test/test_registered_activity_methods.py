@@ -128,7 +128,9 @@ class RegisteredActivityMethods(unittest.TestCase):
         for token in ("抖音原生", "1.5 倍", "恢复原倍速", "--no-video", "--no-window",
                       "--no-control", "--audio-source=playback", "原生进度", "无视频流",
                       "pcm_s16le", "16000", "百炼", "qwen-audio-3.0-asr-flash",
-                      "request_id", "不代签", "unknown"):
+                      "request_id", "不代签", "unknown", "3.3.4", "DYLD_LIBRARY_PATH",
+                      "SCRCPY_SERVER_PATH", "仅对本次录音进程", "完整中间轮",
+                      "下一轮开声", "先验切片", "同一原件重新切片"):
             with self.subTest(token=token):
                 self.assertIn(token, method)
         self.assertNotRegex(method, "原录像|五帧|签章且无|画面覆盖|音视频轨")

@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.91: 按整单剩余窗口恢复，更新方法索引"
-  version: 0.13.91
+  change_summary: "0.13.92: 核录音依赖与实测单轮边界，按剩余额度恢复"
+  version: 0.13.92
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -25,6 +25,8 @@ metadata:
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
 主 Agent 在预检后核对本次分配的 `source_sha256` 与受管来源，从该来源核实公司、租户、业务线、政策 ID 和版本。将同版政策原件引用随预检、判重结果交给资格子 Agent，录前从同租户分配的 `context.credentials.provider_env_files` 核实唯一获授权的 DashScope 服务引用，交接本单批准的百炼地域、模型、端点及录音和转写剩余预算的依据。只交引用，不展开文件内容。缺少交件时先从本单冻结分配及已授权配置补查，不让下一个子 Agent 自行猜版本或地域。活动内可恢复的现场问题由当前子 Agent 在原预算内继续处理，不重新认领。
+
+资格子 Agent 报录音依赖缺失、循环越界或尾词重复时，主 Agent 先查原进程、音轨、切片边界、已用请求和剩余租约。让原子 Agent 先修复同包依赖或复用原件核实完整单轮，核验新切片后再判断是否仍可转写。只在本单批准的剩余额度内继续，未知请求先查原动作，不重置次数。已有可信转写则接续资格判断，不重复收费；确实无法补齐时记录证据、有效办法和受阻环节，按合同收尾。
 
 从冻结公司配置核公司、租户、line、政策版本与目标账号。使用授权 PostgreSQL 客户端查正本与条件写入，提交后独立读回。保存本轮真实原件和回执。缺同租户访问、原子条件或读回能力时交 `blocked/tool_unavailable`。资格子 Agent 用抖音原生 1.5 倍播放，现场只录播放音频，核同片音源和连续播放范围，恢复原倍速，直接向百炼 qwen-audio-3.0-asr-flash 提交已核实的 WAV。
 
@@ -66,7 +68,7 @@ metadata:
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.21` |
 | `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.38` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.36` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.37` |
 | `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.35` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.27` |
 
