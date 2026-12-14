@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.12.66: 按活动绑定分派，核实模型中断后的采集进度"
-  version: 0.12.66
+  change_summary: "0.12.67: 只验收同一视频有评论证据的发现结果"
+  version: 0.12.67
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -61,13 +61,15 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.21` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.32` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.33` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.27` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
 ## 输入与交接
 
+- 采集前明确只收有评论的视频。逐条核对有评论的证据，接受同片详情可靠正数，或在总数未知、显示冲突时核实同片面板内真实评论。只显示「评论」不能准入，零条、暂无评论或仍未核实的只记尝试。主 Agent 发现缺证先在原额度内续接取证，不以已写入代替核验。
+- 零条合格不能算目标达成。只要目标未达，仍有原首屏已授权槽位且现场可安全继续，就交原采集步骤接着处理。耗尽时交实际数量、排除与未核实原因，区分采样结束与目标达成，照常收尾。
 - 将预检读回的政策原件、设备锁归属和到期时间交采集。核对本次实测目标与尝试上限，分别报告新增、已提交的重复发现更新和只读重复命中。要求新增时只有本轮新增满足目标，配额用尽就交真实结果，不追加候选。
 - 由调用者提供真实Task/run、公司/租户/line、冻结公司配置与原政策、处理范围/数量/截止及各Activity获授权工具和资源。Workflow负责组织与交接，不替Activity猜账号、扩大范围或自创工具权限。
 - 每个Activity只读本次明确输入和自己的方法，不回读本目录作操作前提，不再加载旧业务Skill。后继Activity消费前驱真实持久回执；未知或失败不能用文字补pass。cleanup仍按原责任处理，不能把业务失败洗成完成。
