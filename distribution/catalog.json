@@ -679,7 +679,7 @@
         {
           "path": "services/phone-adb-controller/commander/skills/wf-douyin_comment_scoring/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/commander/skills/wf-douyin_comment_scoring/SKILL.md",
-          "sha256": "f5b05ea4857ac71c0c30d527c2abae063ef9e1e37473258903fd4dda4d6ec1f9",
+          "sha256": "9d029959a924717992a54a2e29a7c4d0f5d4207ceb5e4ede89d444f0963f3698",
           "mode": "100644"
         },
         {
@@ -739,13 +739,13 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-103/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-103/SKILL.md",
-          "sha256": "af41a7cd858f13516aae3bac73ee2523441fa227a942edf06e256618f5b493df",
+          "sha256": "4dc7afdd9b476fe2b9de59f6288fc2f0169f64d991b25b769d25bda3e4764db9",
           "mode": "100644"
         },
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json",
-          "sha256": "8a2f0cf4995488ac964dee94e89d4aa4eb7f37d3cff6656db37a02f237137dfd",
+          "sha256": "776a7f162a2dfac4cedd099db98dea119fbae0f37b646f010a53f0f2a03a217f",
           "mode": "100644"
         },
         {
@@ -799,13 +799,13 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-103-mark-leads/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-103-mark-leads/SKILL.md",
-          "sha256": "1e70d69ccea3f4b846b4b0900ea5c9d91285d8dfa43e8b5dbf80b2008cbeb373",
+          "sha256": "4a6812d9955d884b4310ec9e91112c51d79822274fd5fb7f73b194e88c78cf06",
           "mode": "100644"
         },
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-103-scoring/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-103-scoring/SKILL.md",
-          "sha256": "56cdaa858259ac3b0b305d374b3466fc36a767f33d755a137192cc6f82612028",
+          "sha256": "3a15d82c8a14a8db9e792e7a8cc5c0050440ff1877c3d959e4f4d5fbfc090334",
           "mode": "100644"
         },
         {
