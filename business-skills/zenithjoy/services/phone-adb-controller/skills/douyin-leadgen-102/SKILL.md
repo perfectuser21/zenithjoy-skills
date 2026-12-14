@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.93: 按活动绑定分派，分开核对音频覆盖和转写内容"
-  version: 0.13.93
+  change_summary: "0.13.94: 逐片排除零评论，核队列和采集分档，独立候选继续"
+  version: 0.13.94
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -70,13 +70,19 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.21` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.38` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.37` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.35` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.22` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.8.39` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.9.38` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.10.36` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.27` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
+
+## 领取前复核与接续
+
+每个视频先查同一 VID 的页面评论总量及证据，再判重、认领。主 Agent 复核判重交件里的来源、原文、数量、时间和分流依据，覆盖原发现、历史库存、缓存命中、续跑和直接指定。零评论不得进入资格判定，不能因过去转写、判定合格或已在队列就继续。总量缺失、冲突或只有「评论」时先让原步骤补取同片原件。页面已明确为空就记排除，仍无法核实则记未决。核对未发生认领或新增写入。已存在本人认领时按收尾规则核归属，保留既有结果。
+
+单个视频未决先在原预算内换方法补证。确认没有在途设备动作和不明写入、仅此视频受影响且允许独立处理时，保留失败原因和断点，转向授权清单内下一个独立候选。单片任务不换片。不得用其他视频的成绩填补本片目标。
 
 ## 输入与交接
 

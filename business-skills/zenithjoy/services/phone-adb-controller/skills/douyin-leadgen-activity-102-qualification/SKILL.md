@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.37
+  version: 0.9.38
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.14
@@ -36,6 +36,8 @@ metadata:
 只保存授权范围内的实际来源标识、表和字段、条件与非敏感绑定值、Task/run、时间及真实查询结果。写入须另有授权，用事务和原子条件防并发，核原行版本或唯一键、受影响行数、返回主键与提交结果。提交后另起查询独立读回同一行。冲突或结果未知时查原动作，禁止重写。缺实际证据或合同要求的签名时交未决，不代签。
 
 按冻结任务身份、公司/租户、对象范围和截止执行，保存本轮原始业务响应。未知的副作用先读回原动作。缺少所需能力时交已有证据、具体缺口和 `blocked/tool_unavailable`。
+
+**录音前先核判重交件。** 对同一 VID 核对实际评论总量、队列与原件，不因命中缓存或已有转写而省略。零评论不转写，不启动录音、百炼或评论采集，交原单收尾。未知或冲突先交判重补证，不靠标题、画面或已采数猜测。已发生副作用先读回，不重复提交。
 
 ## 通用底座 1.0 直连设备
 
