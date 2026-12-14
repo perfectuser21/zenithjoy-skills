@@ -1,9 +1,39 @@
 {
   "default": "general",
   "workflows": {
-    "douyin_video_discovery": {"agent": "general"},
-    "douyin_video_processing": {"agent": "general"},
-    "douyin_comment_scoring": {"agent": "general"},
-    "douyin_lead_outreach": {"agent": "general"}
+    "douyin_video_discovery": {
+      "agent": "general",
+      "activities": {
+        "preflight": "operator",
+        "collect_videos": "operator",
+        "cleanup": "operator"
+      }
+    },
+    "douyin_video_processing": {
+      "agent": "general",
+      "activities": {
+        "preflight": "operator",
+        "dedup": "operator",
+        "qualification": "analyst",
+        "collection": "operator",
+        "cleanup": "operator"
+      }
+    },
+    "douyin_comment_scoring": {
+      "agent": "general",
+      "activities": {
+        "scoring": "analyst",
+        "mark_leads": "operator"
+      }
+    },
+    "douyin_lead_outreach": {
+      "agent": "general",
+      "activities": {
+        "preflight": "operator",
+        "send_dm": "operator",
+        "write_back": "operator",
+        "cleanup": "operator"
+      }
+    }
   }
 }
