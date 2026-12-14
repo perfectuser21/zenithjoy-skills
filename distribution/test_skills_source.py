@@ -599,6 +599,16 @@ class CommanderRecoveryContractTests(unittest.TestCase):
                 self.assertEqual(policy, {"agent_recovery": {"max_additional_turns": 1}})
                 self.assertIs(type(policy["agent_recovery"]["max_additional_turns"]), int)
 
+    def test_workflow_owner_recovers_before_closing(self):
+        for number in range(101, 105):
+            body = (self.base / f"skills/douyin-leadgen-{number}/SKILL.md").read_text()
+            with self.subTest(workflow=number):
+                for rule in ("从首个未完成处继续", "硬性阻碍的证据", "恢复成功也要记录", "未确认的动作不得重发"):
+                    self.assertIn(rule, body)
+        method = (self.base / "skills/douyin-leadgen-activity-102-qualification/SKILL.md").read_text()
+        for rule in ("启动未就绪", "计次依据", "不重置额度"):
+            self.assertIn(rule, method)
+
     def test_leadgen_native_handoffs_keep_evidence_and_shared_deadlines(self):
         activity, workflows, wrappers, _ = self.skills()
         for path in activity + workflows + wrappers:
@@ -906,20 +916,20 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-collection": "0.10.34",
             "douyin-leadgen-activity-102-dedup": "0.8.37",
             "douyin-leadgen-activity-102-preflight": "0.12.19",
-            "douyin-leadgen-activity-102-qualification": "0.9.33",
+            "douyin-leadgen-activity-102-qualification": "0.9.34",
             "douyin-leadgen-activity-103-mark-leads": "0.19.18",
             "douyin-leadgen-activity-103-scoring": "0.19.20",
             "douyin-leadgen-activity-104-cleanup": "0.7.16",
             "douyin-leadgen-activity-104-preflight": "1.4.19",
             "douyin-leadgen-activity-104-send-dm": "1.6.7",
             "douyin-leadgen-activity-104-write-back": "1.2.11",
-            "douyin-leadgen-101": "0.12.62",
+            "douyin-leadgen-101": "0.12.63",
             "wf-douyin_video_discovery": "0.12.49",
-            "douyin-leadgen-102": "0.13.87",
+            "douyin-leadgen-102": "0.13.88",
             "wf-douyin_video_processing": "0.12.73",
-            "douyin-leadgen-103": "0.22.26",
+            "douyin-leadgen-103": "0.22.27",
             "wf-douyin_comment_scoring": "0.20.22",
-            "douyin-leadgen-104": "0.9.32",
+            "douyin-leadgen-104": "0.9.33",
             "wf-douyin_lead_outreach": "0.9.25",
         }
         for path in activity + workflows + wrappers:
