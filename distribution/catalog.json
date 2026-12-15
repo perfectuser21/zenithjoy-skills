@@ -1126,6 +1126,20 @@
           "status": "business-compatibility"
         },
         {
+          "path": ".claude/skills/foundation-run-optimization-analyze/SKILL.md",
+          "source": "foundation-run-optimization-analyze/SKILL.md",
+          "name": "foundation-run-optimization-analyze",
+          "execution_directory": ".claude/skills/foundation-run-optimization-analyze",
+          "status": "business-compatibility"
+        },
+        {
+          "path": ".claude/skills/foundation-run-optimization/SKILL.md",
+          "source": "foundation-run-optimization/SKILL.md",
+          "name": "foundation-run-optimization",
+          "execution_directory": ".claude/skills/foundation-run-optimization",
+          "status": "business-compatibility"
+        },
+        {
           "path": "packages/workflows/agents/autumnrice/SKILL.md",
           "source": "business-skills/cecelia/packages/workflows/agents/autumnrice/SKILL.md",
           "name": "autumnrice",
@@ -1468,6 +1482,18 @@
           "path": ".claude/skills/foundation-hash-challenge/SKILL.md",
           "source": "foundation-hash-challenge/SKILL.md",
           "sha256": "101dfa17952bd9c0214c87c13bd110c41f62085dcd62b6b805dbd366a01f26c2",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/foundation-run-optimization-analyze/SKILL.md",
+          "source": "foundation-run-optimization-analyze/SKILL.md",
+          "sha256": "da141ecaef52df5850c617782b0d02fc6f851355de88105166060687a7bb0e7a",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/foundation-run-optimization/SKILL.md",
+          "source": "foundation-run-optimization/SKILL.md",
+          "sha256": "11f6df20ff48a564e727cf8a22635d85bf907f1da7e2187663d2480862215d81",
           "mode": "100644"
         },
         {

@@ -519,6 +519,30 @@ class PhoneDependencyTests(DistributionTests):
 
 
 class CatalogTests(unittest.TestCase):
+    def test_foundation_run_optimization_uses_only_the_two_versioned_skills(self):
+        root = Path(__file__).resolve().parents[1]
+        profile = json.loads((root / "distribution/catalog.json").read_text())["profiles"]["cecelia"]
+        names = ("foundation-run-optimization", "foundation-run-optimization-analyze")
+        resources = [item for item in profile["files"] if item["source"].startswith(names[0])]
+        self.assertCountEqual([item["source"] for item in resources], [f"{name}/SKILL.md" for name in names])
+        for name in names:
+            with self.subTest(skill=name):
+                path = f".claude/skills/{name}/SKILL.md"
+                self.assertIn((path, name), [(e["path"], e["name"]) for e in profile["entrypoints"]])
+                self.assertIn((path, f"{name}/SKILL.md"), [(e["path"], e["source"]) for e in resources])
+                body = (root / name / "SKILL.md").read_text()
+                header = body.split("---", 2)[1].splitlines()
+                self.assertIn(f"name: {name}", header)
+                self.assertIn("version: 1.0.0", header)
+                self.assertIn("run_insights", body)
+                self.assertIn("through_run_id", body)
+                self.assertIn("隔离", body)
+                self.assertNotIn("```", body)
+        workflow = (root / names[0] / "SKILL.md").read_text()
+        self.assertIn(f".claude/skills/{names[1]}/SKILL.md", workflow)
+        self.assertIn("workflow-result.json", workflow)
+        self.assertIn("deliveries", workflow)
+
     def test_foundation_challenge_bindings_have_versioned_skill_metadata(self):
         root = Path(__file__).resolve().parents[1]
         for name in ("foundation-hash-challenge", "foundation-hash-challenge-digest"):
