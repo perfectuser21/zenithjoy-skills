@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.21
+  version: 1.4.22
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.9
   validation: awaiting-real-run
@@ -69,6 +69,10 @@ metadata:
 **原生执行**
 
 读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
+
+从本次 Brain Task 的授权引用读回原决定，核签发人、有效期、撤销状态、租户、公司、订单、发件号、收件人、正文版本与摘要。标题、备注和历史实发只作线索。飞书账号矩阵与冻结机器名不同时，查 tenant_company_profiles 当前生效版本的 platform_accounts、换机来源、时间及验证状态。仅当新登记明确替代旧绑定，设备序列号、配置、实际账号和冻结身份一致时，记录两份出处并按新登记核机。权限另核，未列私信须有同一发件号的明确发送许可，明示禁发、暂停或未解冲突一律停止。
+
+查 company_outreach_settings 的暂停、时区、窗口和日上限。不得把空表当作开启。缺省时仅接受明确的本单授权，须覆盖该单启用状态、日期时区、起止、公司和账号各自上限，不改长期配置。既有硬限制优先。核对账号表、共享 managed_action_reservations、发送日志和已触达线索，按公司当地日和账号分别查占用，关联同一次尝试去重，保留未决占用。另查设备故障与冷却记录。任一来源不可核实或额度不足，不领单。
 
 用获授权的飞书官方 API 与 PostgreSQL 客户端读回原飞书订单、PG 关联 Lead 及同一 102/103 来源。核公司、租户、完整收件号、实际发件号、待触达且未发送、批准正文精确原文和版本、一次授权的有效期、暂停、实际发送窗口、冷却及账号和公司当日剩余额度。冻结唯一订单时只读该单；冻结为公司队列时按该公司本轮已授权的范围与排序读取并只交同一原单。此步只读业务，缺任一事实、记录版本或授权时交具体缺口。
 

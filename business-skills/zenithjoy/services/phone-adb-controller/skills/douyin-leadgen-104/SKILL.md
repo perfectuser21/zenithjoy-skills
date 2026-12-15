@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.9.37: 保留原业务说明并对齐部署段落格式"
-  version: 0.9.37
+  change_summary: "0.9.38: 区分业务库认领、飞书原单复核与单次发送回执"
+  version: 0.9.38
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -56,16 +56,18 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.4.21` |
-| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.6.9` |
-| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.2.13` |
-| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.7.17` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.4.22` |
+| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.6.10` |
+| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.2.14` |
+| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.7.18` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)。每个Activity使用自己的完整方法；只消费前驱持久结果，不要求回读本目录或旧手册。
 
 **接续未决与停止条件**
 
 每次获授权开启下一轮时，取新单前先核本次范围内的未决订单、尝试、额度和双侧回执。认领后悬空达 40 分钟是核查信号，不自动释放、不重新发送。只有明确尚未准备、未尝试、归本人并符合释放条件的认领可交收尾。已准备、已发送或状态未知时保留保护，先核原动作。已发只补获准的缺失回执，不能证明是否发出时留待复核。
+
+主 Agent 交接同一原单的授权来源、认领依据、两个版本及尝试回执。预检遇到旧机器名或空设置时，让负责预检的子 Agent 核实换机登记和本单决定。未核实不得发送。订单已认领时先查归属，已登记尝试时只核对原会话与回执。运行报告分列认领、实际点击、发件气泡、双侧回写和资源释放，区分本轮动作与历史事实。
 
 本单只处理冻结范围。不得因为还有额度而新增订单、换号或增加发送次数。区分暂时故障、平台限制和客户主动暂停。记录原因、最后动作和最早复核时间，下一轮再看当前授权与实际状态，不自动恢复客户暂停。没有后续调度时只交接，不承诺自动重跑。
 

@@ -481,6 +481,28 @@ class RegisteredActivityMethods(unittest.TestCase):
         for token in ("open_adb", "invoke", "observation_receipt"):
             self.assertNotIn(token, native)
 
+    def test_outreach_order_authority_and_recovery(self):
+        pre = self.method("104-preflight")
+        for term in ("tenant_company_profiles", "company_outreach_settings", "不得把空表当作开启", "明确的本单授权", "managed_action_reservations"):
+            self.assertIn(term, pre)
+        send = self.method("104-send-dm").split("**原生执行**", 1)[1]
+        stages = ["leadgen_bridge_outbox", "leadgen_leads", "条件认领", "独立读回", "prepared",
+                  "last_modified_time", "managed_action_reservations", "原子登记一次尝试",
+                  "input tap <x> <y>", "发后原件"]
+        cursor = 0
+        for stage in stages:
+            with self.subTest(stage=stage):
+                self.assertIn(stage, send[cursor:])
+                cursor = send.index(stage, cursor) + len(stage)
+        for term in ("任一变化", "截图", "禁止再次点击"):
+            self.assertIn(term, send)
+        write = self.method("104-write-back")
+        for term in ("成功触达", "待确认", "reached_at", "已写成功的一侧只读回"):
+            self.assertIn(term, write)
+        cleanup = self.method("104-cleanup")
+        self.assertIn("不得删除尝试登记", cleanup)
+        self.assertIn("本人未准备的认领", cleanup)
+
     def test_outreach_native_keeps_the_original_order_and_once_only_authority(self):
         for suffix in ("104-preflight", "104-send-dm", "104-write-back", "104-cleanup"):
             source = self.method(suffix)

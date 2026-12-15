@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-write-back
 description: 交出原订单状态的独立读回。用于写回真实发送结果或接手已发未回写 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.2.13
+  version: 1.2.14
   activity_ref: douyin_lead_outreach.write_back
   activity_version: 4.1.8
   validation: awaiting-real-run
@@ -56,6 +56,8 @@ metadata:
 ## 操作
 
 **原生执行**
+
+原单若由业务库认领，用原尝试回执关联本人准备行、原飞书记录和正文摘要。仅发件气泡已核实且无失败提示时，飞书同一行回填实际发件号、批准话术及版本、真实触达时间、已发送和已触达。无送达证据时“成功触达”填“待确认”，不覆盖已确认的结果。业务库按本人准备版本、动作、线索和原单条件更新 send_status、status、script_version 和 reached_at，须恰好一行。分别重新读取比对同一时间、版本与结果。一侧成功另一侧失败时保留成功侧回执及尝试登记，只补缺失侧，禁止再发。
 
 从本次冻结输入与发送 Activity 的真实交件核原 Task/run、公司、租户、同一原飞书订单和 PG 关联 Lead。本 Activity 只使用本轮已授权、来源可核实的飞书官方 API、PostgreSQL 客户端和本次原始证据，独立读同一尝试的持久占位、命令回执和发送前后原件。仅当原订单、原动作、实际账号、目标、准确正文摘要与发后结果一致时，按当前状态及记录版本条件写回；动作未决时保留原单保护，继续只读并报告 `unknown`。ADB 成功退出、子 Agent 自报或前一轮历史结果都不能作为写回依据。
 
