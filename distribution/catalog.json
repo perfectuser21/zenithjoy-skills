@@ -1469,7 +1469,7 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/heartbeat.py",
           "source": "engine-pr-watchdog/scripts/heartbeat.py",
-          "sha256": "028b9327f830eaecce8626210823e1cbfd828dbf108770d71836551f789da697",
+          "sha256": "9a97db8bbf8935fcf560543727dbbc3de7151fed16489ebd80a1ef56ff4d6b98",
           "mode": "100644"
         },
         {
@@ -1878,7 +1878,7 @@
         {
           "path": "engine-pr-watchdog/scripts/heartbeat.py",
           "source": "engine-pr-watchdog/scripts/heartbeat.py",
-          "sha256": "028b9327f830eaecce8626210823e1cbfd828dbf108770d71836551f789da697",
+          "sha256": "9a97db8bbf8935fcf560543727dbbc3de7151fed16489ebd80a1ef56ff4d6b98",
           "mode": "100644"
         },
         {
