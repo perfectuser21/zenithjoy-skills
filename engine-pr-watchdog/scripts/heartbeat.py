@@ -20,11 +20,17 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def timestamp(value):
-    normalized = re.sub(r'([+-]\d{2})$', r'\1:00', value.replace('Z', '+00:00'))
-    result = datetime.fromisoformat(normalized)
-    if result.tzinfo is None:
-        raise ValueError('缺少时区')
-    return result
+    match = re.fullmatch(
+        r'([0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2})'
+        r'(?:\.([0-9]{1,6}))?(Z|[+-][0-9]{2}(?::[0-5][0-9])?)', value)
+    if not match:
+        raise ValueError('无效的带时区租约时间')
+    instant, fraction, offset = match.groups()
+    if offset == 'Z':
+        offset = '+00:00'
+    elif len(offset) == 3:
+        offset += ':00'
+    return datetime.fromisoformat(instant + '.' + (fraction or '').ljust(6, '0') + offset)
 
 
 HTTP_TIMEOUT = 5
