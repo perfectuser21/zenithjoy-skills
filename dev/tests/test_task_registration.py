@@ -214,6 +214,13 @@ class CodingPathwayTest(unittest.TestCase):
         self.assertFalse((SKILL.parent / 'steps/autonomous-research-proxy.md').exists())
         self.assertNotIn('superpowers', (ROOT / 'engine-worktree/SKILL.md').read_text().lower())
 
+    def test_claimed_owner_activates_before_freezing_the_play(self):
+        body = SKILL.read_text()
+        self.assertLess(body.index('单独 PATCH'), body.index('result.coding_pathway_selection'))
+        self.assertIn('in_progress', body.split('单独 PATCH')[1].split('result.coding_pathway_selection')[0])
+        self.assertFalse((SKILL.parent / 'references/harness-bridge.md').exists())
+        self.assertNotIn('harness-mode', (SKILL.parent / 'feature.yaml').read_text())
+
     def test_direct_entry_preserves_intent_and_delivery(self):
         entry, delivery = SKILL.read_text().split('## PrepPRD 落地', 1)
         for phrase in ('已知文件', '用户可观察的结果', '只读调查', '已登记的 PLAY'):

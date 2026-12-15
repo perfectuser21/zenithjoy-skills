@@ -51,7 +51,8 @@ fi
 1. 用 `bash scripts/read-poteto-play.sh --mode` 读取固定版本的 [Poteto Mode](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode) 并依其判据选择路线。按本节指引选出适用资源，每次先用同一脚本读取原文再执行。脚本路径相对本 Skill 目录。
 2. 现状、故障或归属不清时用 `investigation` 沿真实入口追查。技能编写或修改按 `authoring-a-skill` 及中心仓的团队 `skill-creator`。提问没有说清方法或验收时用 `--skill sharpen` 保持范围并加深，记录取证材料与客观通过条件。可由实验解决的选择用 `prototype`，在与生产源码隔离的试验目录观察实际结果。跨域、多阶段、无人值守或无合适专门 PLAY 的工作用 `--skill figure-it-out`，先写下可证伪目标、规模、风险和按证据推进的阶段。按本次问题需要选用，范围清楚时直接选实施 PLAY。
 3. 纯调查交付带证据的结论或推荐，到此收尾。调查确认有改动需求时，仅在原授权覆盖时切回实施 PLAY。缺陷选 `bug-fix`，新增或改变行为选 `feature`，等行为重整选 `refactoring`。性能等专门任务按固定版本目录匹配。实施前读取选定 PLAY 或 `figure-it-out` 的原文，将原步骤加入本次待办。实验能解决的实施取舍按 P-Stack 证据落定，实验无法决定且影响产品方向、范围或偏好的选择交用户。已有授权覆盖的可逆工作照原 PLAY 推进。
-4. 恢复时沿用同一任务登记的 PLAY 与版本，从首个缺少证据的步骤接上。没有既有登记时，待范围、授权和 DoD 明确且任务认领后，向 `result.coding_pathway_selection` 写入 `playbook`（短名）、`source_revision`（上游完整 SHA）、`intent`（文本）、`acceptance`（逐条 DoD 原文）、`actor`（任务 owner）并读回。在无已知任务的会话里，完成下方归位后再写这份记录。固定版本读取失败时保留具体错误，恢复后用同一来源继续。
+4. 本人成功领取的有头任务若仍为 `queued`，先向 `/api/brain/tasks/<task-id>` 单独 PATCH `{"status":"in_progress"}`，读回 `in_progress` 和本人执行权后再登记剧本。不要把启动与冻结选择合在一次请求里。已在运行的单沿用当前状态，派发单由原调度器管理。
+5. 恢复时沿用同一任务登记的 PLAY 与版本，从首个缺少证据的步骤接上。没有既有登记时，待范围、授权和 DoD 明确且任务认领后，向 `result.coding_pathway_selection` 写入 `playbook`（短名）、`source_revision`（上游完整 SHA）、`intent`（文本）、`acceptance`（逐条 DoD 原文）、`actor`（任务 owner）并读回。在无已知任务的会话里，完成下方归位后再写这份记录。固定版本读取失败时保留具体错误，恢复后用同一来源继续。
 
 PLAY 引用的 P-Stack 原则或支持技能用同一脚本 `--skill <名称>` 读取，引用的参考文档用 `--reference <名称>`。按已选 PLAY 及授权决定是否委派。委派时用 `--worker` 取同版本 Worker 规则，保存后把绝对路径传给子 Agent。PLAY 指向上游脚本时用 `--script <相对路径>` 读取固定版本。Cursor 专属工具按其职责使用当前客户端可用的等效入口，保留实际模型、执行者和验证证据。
 
