@@ -101,7 +101,7 @@ class WatchdogLeaseTest(unittest.TestCase):
         self.assertEqual(history['claim_epoch'], epoch)
 
     def test_invalid_fraction_or_missing_timezone_stops_before_renewal(self):
-        for suffix in ('.1234567+00', '.12345', '.+00', '.12x45+00'):
+        for suffix in ('.1234567+00', '.12345', '.+00', '.12x45+00', '.12345+00:70'):
             with self.subTest(suffix=suffix):
                 self.receipt['claim_epoch'] = self.epoch.replace('.123456+00', suffix)
                 result = self.observe()
