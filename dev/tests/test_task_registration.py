@@ -171,8 +171,7 @@ class CodingPathwayTest(unittest.TestCase):
         self.assertNotIn('所有交互点 → Research Subagent 代答', body)
         self.assertNotIn('Golden Path 确认后', body)
         self.assertIn('执行者自选的依据记在任务里', body)
-        for decision in ('修法', '改动方向', '功能方向'):
-            self.assertIn(f'用户实际拍板{decision}时', body)
+        self.assertIn('用户实际拍板修法、改动方向或功能方向时', body)
 
     def test_selects_one_versioned_poteto_play_before_execution(self):
         source = SKILL.read_text()
@@ -209,7 +208,19 @@ class CodingPathwayTest(unittest.TestCase):
         for legacy in ('GAN 对抗', 'Research Subagent', 'superpowers:', 'brainstorming',
                        'subagent-driven-development', 'writing-plans', 'Challenger sub-agent'):
             self.assertFalse(legacy in body, f'当前入口仍含旧流程 {legacy}')
-        feature_path = body.split('### 路径 C：大功能', 1)[1].split('## Walking Skeleton', 1)[0]
+        feature_path = body.split('## 第零步 Phase 1', 1)[1]
+        for legacy in ('三条执行路径', '路径 A', '路径 B', '路径 C', 'Harness Pipeline', 'new-task.mjs'):
+            self.assertNotIn(legacy, SKILL.read_text(), legacy)
+        self.assertFalse((SKILL.parent / 'steps/autonomous-research-proxy.md').exists())
+        self.assertNotIn('superpowers', (ROOT / 'engine-worktree/SKILL.md').read_text().lower())
+
+    def test_direct_entry_preserves_intent_and_delivery(self):
+        entry, delivery = SKILL.read_text().split('## PrepPRD 落地', 1)
+        for phrase in ('已知文件', '用户可观察的结果', '只读调查', '已登记的 PLAY'):
+            self.assertIn(phrase, entry, phrase)
+        for phase in ('autopilot-full', 'opening-a-pr', 'babysit', 'shipping', '原任务执行者'):
+            self.assertIn(phase, delivery, phase)
+        feature_path = entry + delivery
         self.assertIn('figure-it-out', feature_path)
         self.assertIn('feature', feature_path)
         for governance in ('engine-worktree', 'engine-ship', 'engine-pr-watchdog', 'handoff'):
