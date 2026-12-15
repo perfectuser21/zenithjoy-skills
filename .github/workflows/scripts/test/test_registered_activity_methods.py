@@ -127,6 +127,15 @@ class RegisteredActivityMethods(unittest.TestCase):
         for evidence in ("无需视频帧", "连续音轨", "有效播放时长", "断音", "转写原文"):
             self.assertIn(evidence, method)
 
+    def test_cloud_recorder_keeps_managed_adb_and_forward_only(self):
+        method = self.method("102-qualification")
+        for token in ("--force-adb-forward", "禁止回退到 reverse", "--audio-codec=flac",
+                      "--no-audio-playback", "--require-audio", ".mka", "adb start-server",
+                      "受管进程", "原端口", "仅停止本单录音", "不改密钥"):
+            with self.subTest(token=token):
+                self.assertIn(token, method)
+        self.assertNotIn("--no-adb-start-server", method)
+
     def test_qualification_uses_native_speed_and_only_playback_audio(self):
         method = self.method("102-qualification")
         for token in ("抖音原生", "1.5 倍", "恢复原倍速", "--no-video", "--no-window",

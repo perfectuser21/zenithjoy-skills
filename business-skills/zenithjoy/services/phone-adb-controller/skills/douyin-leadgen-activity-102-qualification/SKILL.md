@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.9.38
+  version: 0.9.39
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.14
@@ -54,6 +54,12 @@ metadata:
 按冻结的 `scope.qualification_input.coverage` 和合同核对 `max_capture_sessions`、`capture_max_seconds`、`max_asr_calls`、`asr_max_request_seconds`，逐项扣除本轮已用次数与时长，核对本单剩余额度、租约与剩余时间。未知请求先查原回执。除非授权明确限用免费额度，不把查询云账户免费余额设为前置条件。在本单已有费用授权与预算内直接提交一次核实的音频，不发送探测请求。服务拒绝时按实际错误区分地域、鉴权、限额或其他原因，保留脱敏回执，不重发。
 
 **现场纯音频取证**
+
+云手机沿已成功的 scrcpy 3.3.4 录音方式执行。录前核对本单分配的受管 ADB 地址、原端口、受管进程和完整 adb_serial，确认同一设备状态为 `device`。仅让录音进程使用原客户端（`ADB`）并继承该服务器端点，显式选中本单设备，不试默认端口或其他设备。该版会请求 `adb start-server`，没有禁止自启的选项。只在原服务已运行且上述信息一致时开始，不另行启动或替换 ADB。
+
+云手机必须用 `--force-adb-forward` 正向转发，禁止回退到 reverse。此选项只选连接方向。配合下方纯音频选项，用 `--audio-codec=flac` 把播放音轨录入 Matroska 音频文件（`.mka`），用 `--no-audio-playback` 关闭本地回放，手机端仍按抖音原生 1.5 倍播放。核实原件是单条 FLAC 音轨，再按原流程核对覆盖并切片转写。
+
+若出现协议错误、受管进程变化、设备离线或未授权，仅停止本单录音，保全原件和脱敏日志，交主 Agent 复核原连接。不能仅凭 reverse 清理报错推断故障原因。原连接未恢复则交设备维护，不改密钥、不代确认授权、不重连设备、不重启或清理共享服务。以下重试均须先复核原受管连接和本单租约。
 
 若同一应用报告多条 `started`，先在录前比较目标播放、暂停和恢复时的音轨身份、AudioFlinger 活跃混音轨与帧推进，结合原生进度核实实际音源。状态标签或相同 UID 都不足以证明是否混音。若确认仅有本应用残留播放，且本单已独占设备、有权关闭应用、无其他在途操作，可在录前关闭并重开抖音，核实本人账号、原 VID、倍速和单一音源，不清除数据。音源仍不明时不录。录制覆盖区间内不做暂停试验。
 
