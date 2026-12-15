@@ -1,8 +1,8 @@
 ---
 name: engine-worktree
-version: 16.1.2
-updated: 2026-12-05
-description: Cecelia /dev 接力链 1/2。确保工作在独立 git worktree 的 cp-* 分支（GP锚定闭环刀6b：经 GP_ANCHOR env 把锚写进 .dev-mode）。用于自主接力执行（Superpowers using-git-worktrees 是交互式的）。
+version: 16.1.3
+updated: 2026-12-15
+description: Cecelia /dev 接力链 1/2。确保工作在独立 git worktree 的 cp-* 分支（GP锚定闭环刀6b：经 GP_ANCHOR env 把锚写进 .dev-mode）。隔离后回到原任务选定的 P-Stack 剧本。
 trigger: /dev 为当前开发任务准备独立工作树
 ---
 

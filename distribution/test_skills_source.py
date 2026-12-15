@@ -238,7 +238,9 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(restored.read_bytes(), (root / "dev/SKILL.md").read_bytes())
         reader = restored.parent / "scripts/read-poteto-play.sh"
         self.assertEqual(reader.read_bytes(), (root / "dev/scripts/read-poteto-play.sh").read_bytes())
-        self.assertIn("coding_workflow", restored.read_text())
+        self.assertNotIn("coding_workflow", restored.read_text())
+        for marker in ("read-poteto-play.sh --mode", "coding_pathway_selection", "autopilot-full"):
+            self.assertIn(marker, restored.read_text())
         self.assertNotIn("packages/engine/", restored.read_text())
         self.assertFalse((restored.parent / "steps").exists())
         release = restored.parent.parent
