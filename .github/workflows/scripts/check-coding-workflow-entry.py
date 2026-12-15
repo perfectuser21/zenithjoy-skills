@@ -36,10 +36,12 @@ def current_dev():
     text = (ROOT / 'dev/SKILL.md').read_text().split('---', 2)[2]
     blocks = re.findall(r'```(?:bash|json)\n(.*?)```', text, re.S)
     assert not any('coding_workflow' in block or 'coding-workflow/new-task.mjs' in block for block in blocks), '当前命令仍调用退役自主编码'
-    rows = requests(section(text, '### 路径 C：', '\n## '))
+    assert '三条执行路径' not in text and 'read-poteto-play.sh --mode' in text
+    registration = section(text, '## 有头任务登记示例', '\n## ')
+    rows = requests(registration)
     headed = [row for row in rows if row.get('task_type') == 'dev']
-    assert headed and headed[0]['payload']['headed_manual'] == 'true'
-    assert '/claim' in text and 'codex_dev' in text
+    assert len(headed) == 1 and headed[0]['payload']['headed_manual'] == 'true'
+    assert '/claim' in registration and 'codex_dev' in text
     assert 'engine-ship' in text and 'engine-pr-watchdog' in text
 
 

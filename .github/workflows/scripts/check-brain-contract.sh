@@ -16,7 +16,7 @@ err() { echo "❌ $1"; FAIL=1; }
 ok()  { echo "✅ $1"; }
 
 # ── 契约 1：编码入口有头接力，旧自主 coding/harness 已退役 ──
-# 来源：cecelia #6356（2026-10-12）。检查当前路径 C 的命令块，
+# 来源：cecelia #6356（2026-10-12）。检查统一入口的有头任务登记命令块，
 # 不允许历史 changelog 中的字符串充当点火模板已更新的证据。
 if python3 .github/workflows/scripts/check-coding-workflow-entry.py; then
   ok "编码入口与旧 harness 废弃标注一致"
