@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.7.17
+  version: 0.7.18
   activity_ref: douyin_lead_outreach.cleanup
   activity_version: 3.5.9
   validation: awaiting-real-run
@@ -62,6 +62,8 @@ metadata:
 ## 操作
 
 **原生执行**
+
+业务库认领只允许按原单、当前版本、动作和所有者条件释放本人未准备的认领，须证实没有尝试、在途操作或可能已发的迹象，提交后独立读回。不得删除尝试登记。已准备、已发送、结果未知或单侧回写时保留保护，列明下一次只读核对的证据位置。业务单保护与设备锁分别收尾。
 
 读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
 
