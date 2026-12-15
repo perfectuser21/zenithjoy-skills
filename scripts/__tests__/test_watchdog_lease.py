@@ -90,6 +90,24 @@ class WatchdogLeaseTest(unittest.TestCase):
                                   {'claimer': self.actor, 'claim_epoch': self.epoch})])
         self.assertEqual(json.loads(self.file.read_text()), self.receipt)
 
+    def test_short_postgres_fraction_renews_with_exact_original_epoch(self):
+        epoch = self.epoch.replace('.123456+00', '.12345+00')
+        self.receipt['claim_epoch'] = epoch
+        result = self.observe()
+        self.assertEqual(result.returncode, 13, result.stderr)
+        self.assertEqual([c[2] for c in self.calls if c[0] == 'POST'],
+                         [{'claimer': self.actor, 'claim_epoch': epoch}])
+        history = json.loads(Path(str(self.file) + '.heartbeat').read_text())
+        self.assertEqual(history['claim_epoch'], epoch)
+
+    def test_invalid_fraction_or_missing_timezone_stops_before_renewal(self):
+        for suffix in ('.1234567+00', '.12345', '.+00', '.12x45+00'):
+            with self.subTest(suffix=suffix):
+                self.receipt['claim_epoch'] = self.epoch.replace('.123456+00', suffix)
+                result = self.observe()
+                self.assertEqual(result.returncode, 12, result.stderr)
+        self.assertFalse(self.calls)
+
     def test_read_only_modes_legacy_claim_and_terminal_do_not_write(self):
         for mode in ['check','threads-only']:
             self.observe(mode=mode)
