@@ -12,7 +12,7 @@ outreach=$(ssh xian-m4 'crontab -l 2>/dev/null | grep -c outreach-tick' 2>/dev/n
 leads7=$(ssh xian-m4 'n=0; for f in $(find ~ -maxdepth 1 -name "night-*.tsv" -mtime -7 2>/dev/null); do n=$((n+$(grep -c "^LEAD" "$f"))); done; echo $n' 2>/dev/null || echo 0)
 lastrun=$(ls "$D" 2>/dev/null | grep -oE 'leadgen-[0-9]{8}' | sort | tail -1 | grep -oE '[0-9]{8}')
 lastrun_ts=$(date -j -f %Y%m%d "$lastrun" +%s 2>/dev/null || echo "")
-scr_last=$(git -C "$REPO" log -1 --format=%ct origin/main -- openclaw/clawd-media/skills/douyin-leadgen-phone/scripts/douyin-phone-adb.zsh)
+scr_last=$(git -C "$REPO" log -1 --diff-filter=AM --format=%ct origin/main -- openclaw/clawd-media/skills/douyin-leadgen-phone/scripts/douyin-phone-adb.zsh)
 stage="S0"; [[ $cmds -ge 10 ]] && stage="S2"; [[ -n "$lastrun" ]] && stage="S3"; [[ $cron -ge 1 && $leads7 -ge 1 ]] && stage="S4"; [[ $outreach -ge 1 ]] && stage="S5"
 frozen=$(( (now - scr_last) / 86400 ))
 printf "%-10s %-4s  原语=%s  合同run最后=%s(%s)  cron=%s 触达cron=%s  近7天LEAD=%s  脚本最后改动=%s天前%s\n" \
