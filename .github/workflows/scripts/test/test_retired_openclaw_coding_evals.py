@@ -1,5 +1,8 @@
 import hashlib
 import json
+import shlex
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,6 +11,32 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 class RetiredOpenClawCodingEvals(unittest.TestCase):
+    def test_board_ignores_archive_move_for_last_edit(self):
+        script = ROOT / "leadgen-team-tick/scripts/board_v0.sh"
+        query = next(line for line in script.read_text().splitlines()
+                     if line.startswith("scr_last=$("))
+        args = shlex.split(query.removeprefix("scr_last=$(").removesuffix(")"))
+        self.assertEqual(args[:4], ["git", "-C", "$REPO", "log"])
+        with tempfile.TemporaryDirectory() as repo:
+            def git(*cmd):
+                return subprocess.check_output(
+                    ["git", "-C", repo, "-c", "user.name=test", "-c",
+                     "user.email=test@example.invalid", *cmd], text=True).strip()
+
+            git("init", "-q")
+            path = Path(repo) / "openclaw/clawd-media/skills/douyin-leadgen-phone/scripts/douyin-phone-adb.zsh"
+            self.assertEqual(args[-1], str(path.relative_to(repo)))
+            path.parent.mkdir(parents=True)
+            path.write_text("original")
+            git("add", ".")
+            tree = git("write-tree")
+            before = git("commit-tree", tree, "-m", "original")
+            git("mv", args[-1], "archive")
+            after = git("commit-tree", git("write-tree"), "-p", before, "-m", "archive")
+            git("update-ref", "refs/remotes/origin/main", after)
+            self.assertIn("--format=%ct", args)
+            self.assertEqual(git(*(arg.replace("%ct", "%H") for arg in args[3:])), before)
+
     def test_runtime_archived_without_losing_skills_or_support_files(self):
         self.assertFalse((ROOT / "openclaw").exists())
         self.assertFalse((ROOT / "openclaw").is_symlink())
