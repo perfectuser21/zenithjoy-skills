@@ -591,7 +591,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
                      "逐层返回", "旧坐标作废", "不得重放", "连续 2 屏无新增即停",
                      "重开动作回执", "同一 VID", "不得入库"):
             self.assertIn(text, method, text)
-        for text in ("同片同批", "不得扩大配额", "只传差量", "不轮询子线程"):
+        for text in ("同片同批", "不得扩大配额", "只传差量", "不轮询子线程", "最早介入时间", "不按固定短周期唤醒"):
             self.assertIn(text, workflow, text)
 
     def test_rpa_context_boundaries_in_installed_methods(self):
