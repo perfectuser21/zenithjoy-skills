@@ -594,6 +594,9 @@ class CommanderRecoveryContractTests(unittest.TestCase):
                 body = path.read_text()
                 self.assertIn("按字段", body)
                 self.assertIn("保留完整原件", body)
+                if path.parent.name.endswith("-cleanup"):
+                    for term in ("关闭应用", "返回桌面", "分别保存", "退出码", "不为补证重放"):
+                        self.assertIn(term, body)
                 if "adb -P" in body or "screencap" in body:
                     for term in ("候选编号", "同一行", "页面变化即失效", "截图"):
                         self.assertIn(term, body)
@@ -602,6 +605,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
                 body = (self.root / entry / "SKILL.md").read_text()
                 self.assertIn("候选编号", body)
                 self.assertIn("每次成功成本", body)
+                self.assertIn("逐动作回执", body)
 
     def test_activity_role_and_recovery_handoffs(self):
         for number, evidence in [(101, "模型流"), (102, "ASR_RESPONSE_HAVE_NO_WORDS"),
