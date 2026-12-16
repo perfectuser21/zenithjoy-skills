@@ -1,6 +1,6 @@
 ---
 name: workflow-authoring
-description: 当用户要求创建、注册或更新 workflow，或把已经跑通的做法固化为可复用流程时使用。适用于 OpenClaw 对话入口；只执行既有业务流程或一般概念问答不触发。
+description: 当用户要求创建、注册或更新 workflow，或把已经跑通的做法固化为可复用流程时使用。只执行既有业务流程或一般概念问答不触发。
 ---
 
 # 创建与更新工作流
@@ -11,9 +11,7 @@ description: 当用户要求创建、注册或更新 workflow，或把已经跑�
 
 用户说“创建／更新 workflow”即进入此流程。复用本会话已有请求身份；后续补充、重试和恢复沿用同一 task_id。只追问实际缺少的目标或验收条件，已有授权持续有效。
 
-使用本 skill 同目录的 `scripts/client.mjs`（Node.js 22+）。环境变量 `CECELIA_API_BASE_URL` 默认 `http://localhost:5221/api/brain`。敏感 API 使用 `CECELIA_INTERNAL_TOKEN`，按组织凭据规则从 1Password 注入环境，绝不把凭据写入 JSON、输出或命令参数。执行前确认脚本路径与 API 在同一执行机可达；网关文件路径不能直接交给远端节点。
-
-OpenClaw 使用 Codex 隔离执行器时，原生 `bash` 可能位于另一个执行环境。调用本流程的 Brain API 和本地脚本时优先使用 `gateway_exec`，让请求 JSON、调用器、凭据缓存和 `localhost:5221` 留在同一网关宿主；先按该工具定义填写参数。若文件不可见或 localhost 不通，检查执行主机并切换到网关工具，不把这类内部路径问题交给用户补资料。只有确认当前工具与网关同机时才直接用原生终端。
+在本机终端直接用 Node.js 22+ 运行本技能的 `scripts/client.mjs`。`CECELIA_API_BASE_URL` 默认指向 `http://localhost:5221/api/brain`。调用敏感 API 时按组织凭据规则从 1Password 将 `CECELIA_INTERNAL_TOKEN` 注入环境，绝不把凭据写入 JSON、输出或命令参数。执行前检查本机脚本和请求文件可读、Brain API 可达。若失败，先核对执行主机、文件路径和 API 地址。
 
 将请求保存为 JSON，再调用：
 
@@ -23,7 +21,9 @@ node <本skill绝对路径>/scripts/client.mjs status --task-id <返回的task_i
 node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stage <当前阶段> --output <阶段输出JSON绝对路径>
 ```
 
-请求字段：`request_key`（当前入站消息稳定ID，仅字母数字及`_.:-`）、`operation`（create/update）、`goal`、`actor`（当前实际执行者）。更新还须 `workflow_id`、`expected_version`（当前工作流版本，如`1.0.0`）。脚本先登记任务并认领；只有返回真实 task_id 才继续。
+请求字段：`request_key`（当前入站消息稳定ID，仅字母数字及`_.:-`）、`operation`（create/update）、`goal`、`actor`（当前实际执行者）。更新还须 `workflow_id`、`expected_version`（当前工作流版本，如`1.0.0`）。新建任务时脚本写入 `payload.source=workflow-authoring`，保留稳定的 `source_id=workflow-authoring:<request_key>`。只有取得真实 task_id 才继续。
+
+恢复旧单时先用 `status` 查看阶段。若已有任务但初始化中断，用原请求执行 `start --request <原请求JSON绝对路径> --task-id <原task_id>`。沿用原任务身份和历史来源，不重建任务或改写来源。
 
 ## 六个骨干活动
 
@@ -47,13 +47,13 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 - `key`：稳定英文标识；`name`：中文名称；`capability_id`：有父价值流的既有能力UUID。
 - `channel`、`form`、`version`：渠道、执行形态和三段数字版本（例如`1.0.0`）。更新必须升版；回退到旧内容也发布新版本并重新验证。
 - `source:{ref,revision}`：定义的仓库路径及固定commit/SHA256。禁止使用`main`或`latest`充当固定版本。
-- `runtime:{skill_id,entrypoint}`：已登记的整体OpenClaw调用skill及实际入口。
+- `runtime:{skill_id,entrypoint}`：已登记的工作流技能及实际调用入口。逐项核实入口当前可用，旧登记不能证明执行器仍在运行。
 - `activities:[{key,name,executor_kind,implementation,acceptance}]`：有序骨干活动。`executor_kind`为agent/code/human；`implementation:{kind,ref,version,skill_id?}`；kind为skill时必须引用真实skill_id；acceptance为非空字符串数组。
 - 共享活动另带`reuse_activity_id`和`reuse_contract_sha256`，不得复制共享活动真身。共享引用底座未就绪时如实记录缺口。
 
 compose返回`definition_sha256`。所有后续产出必须针对这个精确指纹。候选skill可以先按`planned`登记，发布前必须实际存在并转为active；引用需要变动时重新形成定义和验证。
 
-本管理workflow自身也用相同定义和登记入口。`scripts/self-definition.mjs --capability-id <真实UUID> --skill-id <真实UUID> --revision <skill来源commit>`生成六活动定义；先完成本身的整链验收，再登记，不因它是管理流程而豁免。
+本管理流程的 `scripts/self-definition.mjs` 仅用于复现已冻结的兼容定义。保留已登记的身份和版本，不把旧入口当作当前执行器。变更执行入口须按更新流程升版，针对新定义完成独立整链验收后才能重新登记。
 
 ## 验证回执
 

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shlex
 import subprocess
 import tempfile
@@ -57,6 +58,67 @@ class RetiredOpenClawCodingEvals(unittest.TestCase):
     def test_retired_coding_pipeline_has_no_openclaw_eval_files(self):
         root = ROOT / "openclaw/clawd-dev/skills"
         self.assertEqual(sorted(root.glob("coding-*/eval.json")), [])
+
+
+class WorkflowAuthoringTests(unittest.TestCase):
+    skill = ROOT / "workflow-authoring/SKILL.md"
+    task_id = "12345678-1234-4321-8888-123456789abc"
+
+    def start(self, *args):
+        # 走真实命令行解析，在进程内截获所有请求，隔离生产 API。
+        script = """
+            import { main } from './workflow-authoring/scripts/client.mjs';
+            const [id, ...args] = process.argv.slice(1);
+            const calls = [];
+            globalThis.fetch = async (url, {method, body}) => {
+                const path = new URL(url).pathname;
+                calls.push([method, path, body && JSON.parse(body)]);
+                const row = {id, status:'in_progress',
+                    payload:{workflow_authoring:true, source:'openclaw'}};
+                return {ok:true, json:async () => path === '/tasks/' + id ? row : {id}};
+            };
+            const result = await main(args);
+            process.stdout.write(JSON.stringify({result, calls}));
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            request = Path(directory) / "request.json"
+            request.write_text(json.dumps(dict(request_key="msg:42", operation="create",
+                                               goal="创建测试流程", actor="test")))
+            output = subprocess.check_output(
+                ["node", "--input-type=module", "-e", script, self.task_id,
+                 "start", "--request", str(request), *args], cwd=ROOT,
+                env={"PATH": os.environ["PATH"], "CECELIA_API_BASE_URL": "http://test.invalid"})
+        run = json.loads(output)
+        self.assertEqual(run["result"]["task_id"], self.task_id)
+        return run["calls"]
+
+    def test_new_task_source_and_identity(self):
+        method, path, body = self.start()[0]
+        self.assertEqual((method, path), ("POST", "/tasks"))
+        self.assertEqual(body["source_id"], "workflow-authoring:msg:42")
+        self.assertEqual(body["payload"]["source"], "workflow-authoring")
+
+    def test_resume_legacy_task_without_recreating_or_rewriting(self):
+        calls = self.start("--task-id", self.task_id)
+        self.assertEqual([(method, path) for method, path, _ in calls], [
+            ("GET", f"/tasks/{self.task_id}"),
+            ("POST", f"/tasks/{self.task_id}/claim"),
+            ("POST", f"/workflow-authoring/runs/{self.task_id}/init"),
+        ])
+
+    def test_local_instructions(self):
+        guide = self.skill.read_text().lower()
+        for retired in ("gateway_exec", "openclaw", "网关"):
+            self.assertFalse(retired in guide, retired)
+        self.assertIn("payload.source", guide)
+        self.assertIn("start --request", guide)
+
+    def test_distributed_guide_digest(self):
+        catalog = json.loads((ROOT / "distribution/catalog.json").read_text())
+        files = catalog["profiles"]["cecelia"]["files"]
+        self.assertEqual([item["sha256"] for item in files
+                          if item["source"] == "workflow-authoring/SKILL.md"],
+                         [hashlib.sha256(self.skill.read_bytes()).hexdigest()])
 
 
 if __name__ == "__main__":
