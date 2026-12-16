@@ -582,6 +582,27 @@ class CatalogTests(unittest.TestCase):
 
 
 class CommanderRecoveryContractTests(unittest.TestCase):
+    def test_rpa_context_boundaries_in_installed_methods(self):
+        activities, workflows, _, _ = self.skills()
+        for path in workflows:
+            with self.subTest(workflow=path.parent.name):
+                body = path.read_text()
+                for term in ("交件事件", "租约", "独立核验", "原件引用"):
+                    self.assertIn(term, body)
+        for path in activities:
+            with self.subTest(activity=path.parent.name):
+                body = path.read_text()
+                self.assertIn("按字段", body)
+                self.assertIn("保留完整原件", body)
+                if "adb -P" in body or "screencap" in body:
+                    for term in ("候选编号", "同一行", "页面变化即失效", "截图"):
+                        self.assertIn(term, body)
+        for entry in ("skill-creator", "workflow-authoring", "skill-distill"):
+            with self.subTest(entry=entry):
+                body = (self.root / entry / "SKILL.md").read_text()
+                self.assertIn("候选编号", body)
+                self.assertIn("每次成功成本", body)
+
     def test_activity_role_and_recovery_handoffs(self):
         for number, evidence in [(101, "模型流"), (102, "ASR_RESPONSE_HAVE_NO_WORDS"),
                                  (103, "表内交付"), (104, "补写回执")]:
