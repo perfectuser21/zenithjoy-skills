@@ -582,6 +582,18 @@ class CatalogTests(unittest.TestCase):
 
 
 class CommanderRecoveryContractTests(unittest.TestCase):
+
+    def test_102_return_and_cost_contract(self):
+        activities, workflows, _, _ = self.skills()
+        method = next(p for p in activities if p.parent.name.endswith("102-collection")).read_text()
+        workflow = next(p for p in workflows if p.parent.name.endswith("-102")).read_text()
+        for text in ("仅回显变化行", "排除作者", "首屏无新行不等于结束", "原页面栈",
+                     "逐层返回", "旧坐标作废", "不得重放", "连续 2 屏无新增即停",
+                     "重开动作回执", "同一 VID", "不得入库"):
+            self.assertIn(text, method, text)
+        for text in ("同片同批", "不得扩大配额", "只传差量", "不轮询子线程", "最早介入时间", "不按固定短周期唤醒"):
+            self.assertIn(text, workflow, text)
+
     def test_rpa_context_boundaries_in_installed_methods(self):
         activities, workflows, _, _ = self.skills()
         for path in workflows:
@@ -978,7 +990,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         expected_versions = {
             "douyin-leadgen-activity-101-collect-videos": "0.13.35",
             "douyin-leadgen-activity-102-cleanup": "0.11.28",
-            "douyin-leadgen-activity-102-collection": "0.10.37",
+            "douyin-leadgen-activity-102-collection": "0.10.38",
             "douyin-leadgen-activity-102-dedup": "0.8.40",
             "douyin-leadgen-activity-102-preflight": "0.12.23",
             "douyin-leadgen-activity-102-qualification": "0.9.40",
@@ -990,8 +1002,8 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-write-back": "1.2.15",
             "douyin-leadgen-101": "0.12.70",
             "wf-douyin_video_discovery": "0.12.56",
-            "douyin-leadgen-102": "0.13.97",
-            "wf-douyin_video_processing": "0.12.83",
+            "douyin-leadgen-102": "0.13.98",
+            "wf-douyin_video_processing": "0.12.84",
             "douyin-leadgen-103": "0.22.33",
             "wf-douyin_comment_scoring": "0.20.28",
             "douyin-leadgen-104": "0.9.39",
