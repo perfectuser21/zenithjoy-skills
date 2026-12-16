@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.9.38: 区分业务库认领、飞书原单复核与单次发送回执"
-  version: 0.9.38
+  change_summary: "0.9.39: 按交件事件推进，按字段核验原件"
+  version: 0.9.39
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -20,7 +20,7 @@ metadata:
 
 按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。先区分首次发送、补写回执和只读验收。账号标识不可见时换原生入口核对，仍缺证据则保留未知，不能推定匹配或不匹配。已发送只补授权范围内缺失的原单回执。可能已发送时先查原会话和登记，禁止再点发送。只读验收分别报告历史事实和本轮验证结果，不把历史气泡算作本次实发。
 
-主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 从同租户正本和本轮原件独立核验后再交接。
+主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 等交件事件，按最早租约和截止预留续期与收尾时间。正常执行不轮询子线程或复读现场文件。异常、续期或接近截止时主动介入。交件按原件引用从同租户正本和本轮原件独立核验，缺项只补相关证据，再交接。
 
 主 Agent 读取 Worker 提供的 `workflow-run-input.json`，沿用本次 Task/run、冻结输入、截止和 `resources`。按活动表逐项启动子 Agent，显式指定 `fork_turns=none`，交对应 Skill 绝对路径、冻结输入路径、业务与清理截止、当前目标和前序真实交件。预检或发送受阻也要进入清理，只归还本轮可确认的资源。
 
@@ -56,10 +56,10 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.4.22` |
-| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.6.10` |
-| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.2.14` |
-| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.7.18` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.4.23` |
+| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.6.11` |
+| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.2.15` |
+| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.7.19` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)。每个Activity使用自己的完整方法；只消费前驱持久结果，不要求回读本目录或旧手册。
 
