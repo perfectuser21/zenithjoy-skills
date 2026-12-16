@@ -582,6 +582,31 @@ class CatalogTests(unittest.TestCase):
 
 
 class CommanderRecoveryContractTests(unittest.TestCase):
+    def test_rpa_context_boundaries_in_installed_methods(self):
+        activities, workflows, _, _ = self.skills()
+        for path in workflows:
+            with self.subTest(workflow=path.parent.name):
+                body = path.read_text()
+                for term in ("交件事件", "租约", "独立核验", "原件引用"):
+                    self.assertIn(term, body)
+        for path in activities:
+            with self.subTest(activity=path.parent.name):
+                body = path.read_text()
+                self.assertIn("按字段", body)
+                self.assertIn("保留完整原件", body)
+                if path.parent.name.endswith("-cleanup"):
+                    for term in ("关闭应用", "返回桌面", "分别保存", "退出码", "不为补证重放"):
+                        self.assertIn(term, body)
+                if "adb -P" in body or "screencap" in body:
+                    for term in ("候选编号", "同一行", "页面变化即失效", "截图"):
+                        self.assertIn(term, body)
+        for entry in ("skill-creator", "workflow-authoring", "skill-distill"):
+            with self.subTest(entry=entry):
+                body = (self.root / entry / "SKILL.md").read_text()
+                self.assertIn("候选编号", body)
+                self.assertIn("每次成功成本", body)
+                self.assertIn("逐动作回执", body)
+
     def test_activity_role_and_recovery_handoffs(self):
         for number, evidence in [(101, "模型流"), (102, "ASR_RESPONSE_HAVE_NO_WORDS"),
                                  (103, "表内交付"), (104, "补写回执")]:
@@ -951,26 +976,26 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertLess(send_method.index("原子登记一次尝试"), send_method.index(tap))
         self.assertIn("禁止再次点击", send_method)
         expected_versions = {
-            "douyin-leadgen-activity-101-collect-videos": "0.13.34",
-            "douyin-leadgen-activity-102-cleanup": "0.11.27",
-            "douyin-leadgen-activity-102-collection": "0.10.36",
-            "douyin-leadgen-activity-102-dedup": "0.8.39",
-            "douyin-leadgen-activity-102-preflight": "0.12.22",
-            "douyin-leadgen-activity-102-qualification": "0.9.39",
-            "douyin-leadgen-activity-103-mark-leads": "0.19.21",
-            "douyin-leadgen-activity-103-scoring": "0.19.23",
-            "douyin-leadgen-activity-104-cleanup": "0.7.18",
-            "douyin-leadgen-activity-104-preflight": "1.4.22",
-            "douyin-leadgen-activity-104-send-dm": "1.6.10",
-            "douyin-leadgen-activity-104-write-back": "1.2.14",
-            "douyin-leadgen-101": "0.12.69",
-            "wf-douyin_video_discovery": "0.12.55",
-            "douyin-leadgen-102": "0.13.96",
-            "wf-douyin_video_processing": "0.12.82",
-            "douyin-leadgen-103": "0.22.32",
-            "wf-douyin_comment_scoring": "0.20.27",
-            "douyin-leadgen-104": "0.9.38",
-            "wf-douyin_lead_outreach": "0.9.30",
+            "douyin-leadgen-activity-101-collect-videos": "0.13.35",
+            "douyin-leadgen-activity-102-cleanup": "0.11.28",
+            "douyin-leadgen-activity-102-collection": "0.10.37",
+            "douyin-leadgen-activity-102-dedup": "0.8.40",
+            "douyin-leadgen-activity-102-preflight": "0.12.23",
+            "douyin-leadgen-activity-102-qualification": "0.9.40",
+            "douyin-leadgen-activity-103-mark-leads": "0.19.22",
+            "douyin-leadgen-activity-103-scoring": "0.19.24",
+            "douyin-leadgen-activity-104-cleanup": "0.7.19",
+            "douyin-leadgen-activity-104-preflight": "1.4.23",
+            "douyin-leadgen-activity-104-send-dm": "1.6.11",
+            "douyin-leadgen-activity-104-write-back": "1.2.15",
+            "douyin-leadgen-101": "0.12.70",
+            "wf-douyin_video_discovery": "0.12.56",
+            "douyin-leadgen-102": "0.13.97",
+            "wf-douyin_video_processing": "0.12.83",
+            "douyin-leadgen-103": "0.22.33",
+            "wf-douyin_comment_scoring": "0.20.28",
+            "douyin-leadgen-104": "0.9.39",
+            "wf-douyin_lead_outreach": "0.9.31",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)

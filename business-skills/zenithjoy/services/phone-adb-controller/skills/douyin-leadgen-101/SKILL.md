@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.12.69: 保留原业务说明并对齐部署段落格式"
-  version: 0.12.69
+  change_summary: "0.12.70: 按交件事件推进，按字段核验原件"
+  version: 0.12.70
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -20,7 +20,7 @@ metadata:
 
 按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。模型流中断时，先核原子线程、最后一次设备回执与目标视频的入库记录。原线程还在恢复时不要并行重开同一视频。已写入就补独立读回，未写入则保留已确认的链接和证据，从首个缺项继续。区分尝试数、重复数与实际新增数。
 
-主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 从同租户正本和本轮原件独立核验后再交接。
+主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、数据源和凭据引用，不传密钥。主 Agent 等交件事件，按最早租约和截止预留续期与收尾时间。正常执行不轮询子线程或复读现场文件。异常、续期或接近截止时主动介入。交件按原件引用从同租户正本和本轮原件独立核验，缺项只补相关证据，再交接。
 
 从冻结公司配置核公司、租户、line、政策版本与目标账号。使用授权 PostgreSQL 客户端查正本与条件写入，提交后独立读回。保存本轮真实原件和回执。缺同租户访问、原子条件或读回能力时交 `blocked/tool_unavailable`。只写本次发现的视频和指标。
 
@@ -60,9 +60,9 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.22` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.34` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.27` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.12.23` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.13.35` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.11.28` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
