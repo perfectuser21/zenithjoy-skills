@@ -769,7 +769,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-cleanup/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-102-cleanup/SKILL.md",
-          "sha256": "6cfea6e8f58506cb67df6ac089eecb1a4faf446d3ba33ded1377b82436423b01",
+          "sha256": "4750455f7957b44e66e9de168bf3c2eeaea4dfc9dfc2638cd53b04d477e428b6",
           "mode": "100644"
         },
         {
@@ -811,7 +811,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-104-cleanup/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-104-cleanup/SKILL.md",
-          "sha256": "7204dae7477afad234c6520962c404f8053c7368af58496ade5d70181725ea01",
+          "sha256": "43d9fccea086669c459661b3e1ae90fbf6cd1fcd9248488cb1ef8a1c6ef8ef0b",
           "mode": "100644"
         },
         {
@@ -1715,7 +1715,7 @@
         {
           "path": "packages/workflows/skills/workflow-authoring/SKILL.md",
           "source": "workflow-authoring/SKILL.md",
-          "sha256": "82477ca966afb00062ed33e9b08aa9b55eebdd6f819ab3fbccd70d3905368a51",
+          "sha256": "798bfef9ae7e55cf61b04b886e01ffa9c766b4f65967dda43692bf9302ef2748",
           "mode": "100644"
         },
         {
