@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "capabilities": {
+    "android.ui-tree": {
+      "sha256": "ac063ec4afe30bc596bb00c30f83698578a3a318f298f26dd0ed061222e71044",
+      "tests": [
+        {
+          "input": {
+            "xml": "<hierarchy><node text=\"甲\" bounds=\"[0,0][20,20]\"/></hierarchy>"
+          },
+          "expected": {
+            "nodes": [
+              {
+                "text": "甲",
+                "desc": "",
+                "id": "",
+                "class": "",
+                "bounds": [
+                  0,
+                  0,
+                  20,
+                  20
+                ],
+                "center": [
+                  10,
+                  10
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "input": {
+            "xml": "<hierarchy><node/>"
+          },
+          "error": true
+        }
+      ]
+    },
+    "records.dedup": {
+      "sha256": "c3d1fc961f5a706ba45209b8262b969d17ac48503439f4f0cb4a1016ffcae4c0",
+      "tests": [
+        {
+          "input": {
+            "keys": [
+              "甲",
+              "乙",
+              "乙"
+            ],
+            "known": [
+              "甲"
+            ]
+          },
+          "expected": {
+            "fresh": [
+              1
+            ],
+            "duplicates": [
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "input": {
+            "keys": [
+              " "
+            ],
+            "known": []
+          },
+          "error": true
+        }
+      ]
+    },
+    "douyin.comment-rows": {
+      "sha256": "e51c3f1b31a99ad31a25ad989d1316651c7169c7ec72802887d4efb62d3d7b32",
+      "tests": [
+        {
+          "input": {
+            "xml": "<hierarchy><node bounds=\"[0,90][100,150]\" text=\"\" content-desc=\"甲,提问,08-14, · 京,回复按钮\"><node content-desc=\"甲的头像\" bounds=\"[4,100][24,120]\"/></node><node text=\"\" content-desc=\"甲,作者,答,复,今天, · 沪,回复 按钮\" bounds=\"[0,0][100,80]\"><node content-desc=\"甲的头像\" bounds=\"[5,10][25,30]\"/></node></hierarchy>",
+            "width": 100
+          },
+          "expected": {
+            "rows": [
+              {
+                "nick": "甲",
+                "body": "答,复",
+                "date": "今天",
+                "region": "沪",
+                "author": true,
+                "tap": [
+                  15,
+                  20
+                ]
+              },
+              {
+                "nick": "甲",
+                "body": "提问",
+                "date": "08-14",
+                "region": "京",
+                "author": false,
+                "tap": [
+                  14,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "input": {
+            "xml": "<hierarchy><node text=\"\" content-desc=\"甲,作者,答,复,今天, · 沪,回复 按钮\" bounds=\"[0,0][100,80]\"><node content-desc=\"甲的头像\" bounds=\"[5,10][25,30]\"/><node content-desc=\"甲的头像\" bounds=\"[5,10][25,30]\"/></node></hierarchy>",
+            "width": 100
+          },
+          "expected": {
+            "rows": [
+              {
+                "nick": "甲",
+                "body": "答,复",
+                "date": "今天",
+                "region": "沪",
+                "author": true,
+                "tap": null
+              }
+            ]
+          }
+        },
+        {
+          "input": {
+            "xml": "<hierarchy><node text=\"\" content-desc=\"甲,作者,答,复,今天, · 沪,回复 按钮\" bounds=\"[0,0][100,80]\"><node content-desc=\"甲的头像\" bounds=\"[5,10][25,81]\"/></node></hierarchy>",
+            "width": 100
+          },
+          "expected": {
+            "rows": [
+              {
+                "nick": "甲",
+                "body": "答,复",
+                "date": "今天",
+                "region": "沪",
+                "author": true,
+                "tap": null
+              }
+            ]
+          }
+        },
+        {
+          "input": {
+            "xml": "<hierarchy><node bounds=\"[10,90][100,150]\" text=\"\" content-desc=\"甲,提问,08-14, · 京,回复按钮\"><node content-desc=\"甲的头像\" bounds=\"[4,100][24,120]\"/></node></hierarchy>",
+            "width": 100
+          },
+          "expected": {
+            "rows": []
+          }
+        },
+        {
+          "input": {
+            "xml": "<hierarchy><node text=\"\" content-desc=\"甲,作者,答,复,今天, · 沪,回复 按钮\" bounds=\"[0,0][100,80]\"><node content-desc=\"甲的头像\" bounds=\"[5,10][25,30]\"/></node>",
+            "width": 100
+          },
+          "error": true
+        }
+      ]
+    }
+  }
+}
