@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-write-back
 description: 交出原订单状态的独立读回。用于写回真实发送结果或接手已发未回写 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.3.0
+  version: 1.4.0
   activity_ref: douyin_lead_outreach.write_back
   activity_version: 4.1.8
   validation: awaiting-real-run
@@ -31,7 +31,7 @@ metadata:
 {"shared_capabilities":["records.dedup"]}
 ```
 
-只在本单授权与冻结声明交集内复用受信宿主的稳定版。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
+只在本单授权与冻结声明交集内复用受信宿主的稳定版。先 run 批查，异常需修复时才 show。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
 
 在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>`。核对原件，保留版本与回执。结果异常由 Agent 现场接管，先查输入和现场。确认方法缺陷时用 `node "$CECELIA_CAPABILITY_CLI" show <id>` 读源码，仅修标准输入输出间的只读 JSON 转换，用 `node "$CECELIA_CAPABILITY_CLI" propose <id> <相对候选.py> <相对输入.json>` 交独立验收。不直接运行候选。
 

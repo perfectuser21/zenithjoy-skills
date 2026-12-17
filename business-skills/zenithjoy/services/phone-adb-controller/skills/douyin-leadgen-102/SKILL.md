@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.14.0: 限定只读复用和现场接管"
-  version: 0.14.0
+  change_summary: "0.15.0 按需批查并复用同轮只读结果"
+  version: 0.15.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -23,7 +23,7 @@ metadata:
 {"shared_capabilities":["android.ui-tree","records.dedup","douyin.comment-rows"]}
 ```
 
-只交接受信宿主提供的只读能力。以本单授权、冻结工作流与当前活动声明的交集为限。核对每次调用的版本、原件与结果，异常交原活动 Agent 接管。修复须独立验收再复用，不能据此扩大权限或重放写入。
+只交接受信宿主提供的只读能力。同一原件、参数与版本只解析一次，交接摘要和原件引用，主 Agent 独立核证时按需取字段，不重复展开整树。以本单授权、冻结工作流与当前活动声明的交集为限。核对每次调用的版本、原件与结果，异常交原活动 Agent 接管。修复须独立验收再复用，不能据此扩大权限或重放写入。
 
 按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。主 Agent 交接本单实际 ADB 端口、序列号和原件位置，确认录音进程实际使用预检的 ADB 服务端口，不能只核序列号。资格步骤先核同片、连续音轨和单轮物理边界；文字完整性在转写后检查，不把人工预听作为调用百炼的前提。百炼返回 ASR_RESPONSE_HAVE_NO_WORDS 时，核对请求与 WAV 摘要、播放源、有效音量和覆盖区间。未识别出词不等于已证实无语音。仅在有可纠正的原因且有剩余额度时复试；仍无可靠文字则按本单政策处理，依据不足保留 unknown。已核实的有效旧判按原政策复用，不重复评分。
 
@@ -79,11 +79,11 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.13.0` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.9.0` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.10.0` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.11.0` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.12.0` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.0` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.10.0` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.11.0` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.12.0` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 

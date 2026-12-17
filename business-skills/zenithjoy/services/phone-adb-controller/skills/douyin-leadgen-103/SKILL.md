@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.23.0: 限定只读复用和现场接管"
-  version: 0.23.0
+  change_summary: "0.24.0 按需批查并复用同轮只读结果"
+  version: 0.24.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -23,7 +23,7 @@ metadata:
 {"shared_capabilities":["records.dedup"]}
 ```
 
-只交接受信宿主提供的只读能力。以本单授权、冻结工作流与当前活动声明的交集为限。核对每次调用的版本、原件与结果，异常交原活动 Agent 接管。修复须独立验收再复用，不能据此扩大权限或重放写入。
+只交接受信宿主提供的只读能力。同一原件、参数与版本只解析一次，交接摘要和原件引用，主 Agent 独立核证时按需取字段，不重复展开整树。以本单授权、冻结工作流与当前活动声明的交集为限。核对每次调用的版本、原件与结果，异常交原活动 Agent 接管。修复须独立验收再复用，不能据此扩大权限或重放写入。
 
 按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。评分交接前核实本单是表内交付还是还需外部配送。把公司、评论、评分版本、原件引用和配送授权范围交给标记步骤。已提交评分只读回，不为补交件重新评分。表内交付独立核实线索及授权的待配送记录；要求外部配送时还须核对原表回执。待配送不能记成已送达，未授权时不得触发自动外发。
 
@@ -75,8 +75,8 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.20.0` |
-| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.20.0` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.21.0` |
+| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.21.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 

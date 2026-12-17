@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.13.0
+version: 0.14.0
 changelog:
+  - "同步同轮只读结果复用方法。"
   - "同步只读能力范围与接管方法。"
   - "同步按字段读取与交件核验的方法版本。"
   - "同步工作流固定段落格式。"
