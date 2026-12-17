@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-cleanup
 description: 归位触达现场并保留未决发送。用于触达收尾、失败后保护订单或接手同一收尾 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 0.8.0
+  version: 0.9.0
   activity_ref: douyin_lead_outreach.cleanup
   activity_version: 3.5.9
   validation: awaiting-real-run
@@ -31,7 +31,7 @@ metadata:
 {"shared_capabilities":["android.ui-tree","records.dedup"]}
 ```
 
-只在本单授权与冻结声明交集内复用受信宿主的稳定版。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。手机当前树用 `android.ui-tree`（`{"xml":"…"}`）提取节点，边界与中心点只作候选，换页即失效。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
+只在本单授权与冻结声明交集内复用受信宿主的稳定版。先 run 批查，异常需修复时才 show。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。手机当前树用 `android.ui-tree` 批查完整标签，如 `{"xml":"…","labels":["我","分享"],"screen":[720,1280]}`，按实屏填宽高。只在 count 为 1 且 center 非空时核对候选与控件归属，换页即失效。旧版不支持或标签不明时用 `{"xml":"…"}` 本地筛选，信息不足看截图，禁止盲点。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
 
 在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>`。核对原件，保留版本与回执。结果异常由 Agent 现场接管，先查输入和现场。确认方法缺陷时用 `node "$CECELIA_CAPABILITY_CLI" show <id>` 读源码，仅修标准输入输出间的只读 JSON 转换，用 `node "$CECELIA_CAPABILITY_CLI" propose <id> <相对候选.py> <相对输入.json>` 交独立验收。不直接运行候选。
 

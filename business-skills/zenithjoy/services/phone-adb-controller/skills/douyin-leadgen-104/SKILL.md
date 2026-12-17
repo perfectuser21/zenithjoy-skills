@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.10.0: 限定只读复用和现场接管"
-  version: 0.10.0
+  change_summary: "0.11.0 按需批查并复用同轮只读结果"
+  version: 0.11.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -23,7 +23,7 @@ metadata:
 {"shared_capabilities":["android.ui-tree","records.dedup"]}
 ```
 
-只交接受信宿主提供的只读能力。以本单授权、冻结工作流与当前活动声明的交集为限。核对每次调用的版本、原件与结果，异常交原活动 Agent 接管。修复须独立验收再复用，不能据此扩大权限或重放写入。
+只交接受信宿主提供的只读能力。同一原件、参数与版本只解析一次，交接摘要和原件引用，主 Agent 独立核证时按需取字段，不重复展开整树。以本单授权、冻结工作流与当前活动声明的交集为限。核对每次调用的版本、原件与结果，异常交原活动 Agent 接管。修复须独立验收再复用，不能据此扩大权限或重放写入。
 
 按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。先区分首次发送、补写回执和只读验收。账号标识不可见时换原生入口核对，仍缺证据则保留未知，不能推定匹配或不匹配。已发送只补授权范围内缺失的原单回执。可能已发送时先查原会话和登记，禁止再点发送。只读验收分别报告历史事实和本轮验证结果，不把历史气泡算作本次实发。
 
@@ -63,10 +63,10 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.5.0` |
-| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.7.0` |
-| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.3.0` |
-| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.8.0` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.6.0` |
+| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.8.0` |
+| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.4.0` |
+| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.9.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)。每个Activity使用自己的完整方法；只消费前驱持久结果，不要求回读本目录或旧手册。
 

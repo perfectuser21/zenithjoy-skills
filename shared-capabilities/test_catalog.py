@@ -65,6 +65,28 @@ class CapabilityTests(unittest.TestCase):
         data = {"known": ["id2"], "keys": ["id1", "id2", "id1", "ID1", "id3"]}
         self.assertEqual(self.invoke("records.dedup", data), {"fresh": [0, 3, 4], "duplicates": [1, 2]})
 
+    def test_lookup(self):
+        item = '<node text="我" bounds="[1,2][5,8]"/>'
+        parent = '<node bounds="[0,0][8,10]" clickable="true">{}</node>'
+        def check(xml, labels=None, screen=None, error=False):
+            return self.invoke("android.ui-tree", {
+                "xml": "<hierarchy>" + xml + "</hierarchy>",
+                "labels": ["我", "分享"] if labels is None else labels,
+                "screen": [8, 10] if screen is None else screen,
+            }, error)
+        box = parent.format(item)
+        found = check(box)
+        self.assertEqual(found["matches"]["我"], {"count": 1, "center": [4, 5]})
+        self.assertEqual(found["matches"]["分享"], {"count": 0, "center": None})
+        self.assertEqual(check(box * 2)["matches"]["我"], {"count": 2, "center": None})
+        self.assertEqual(check(box.replace('text=', 'content-desc="我" text=')), found)
+        for invalid in [item, box.replace("5,8", "3,4"), box.replace("8,10", "9,10"), box.replace("clickable", 'enabled="false" clickable'),
+                        box.replace('text="我"', 'text="我的收藏"'), box.replace("clickable", 'visible-to-user="false" clickable')]:
+            self.assertIsNone(check(invalid)["matches"]["我"]["center"])
+        check(box, labels=[], error=True)
+        check(box, labels=["我", "我"], error=True)
+        check(box, screen=[True, 10], error=True)
+
     def test_nested_nodes(self):
         xml = ('<hierarchy><node bounds="[1,1][1,1]"><node resource-id="item" '
                'class="Button" content-desc="选择" bounds="[3,2][10,11]"/></node></hierarchy>')

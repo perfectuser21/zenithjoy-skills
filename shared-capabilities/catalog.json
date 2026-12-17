@@ -2,7 +2,7 @@
   "schema": 1,
   "capabilities": {
     "android.ui-tree": {
-      "sha256": "ac063ec4afe30bc596bb00c30f83698578a3a318f298f26dd0ed061222e71044",
+      "sha256": "0350115cedd237f1a2429ae01da284c33d5dbfdafdf65197c9899e877d1b399d",
       "tests": [
         {
           "input": {
@@ -34,6 +34,49 @@
             "xml": "<hierarchy><node/>"
           },
           "error": true
+        },
+        {
+          "input": {
+            "xml": "<hierarchy><node text=\"分享\" clickable=\"true\" bounds=\"[0,0][8,10]\"/></hierarchy>",
+            "labels": [
+              "分享"
+            ],
+            "screen": [
+              8,
+              10
+            ]
+          },
+          "expected": {
+            "matches": {
+              "分享": {
+                "count": 1,
+                "center": [
+                  4,
+                  5
+                ]
+              }
+            }
+          }
+        },
+        {
+          "input": {
+            "xml": "<hierarchy><node text=\"分享\" clickable=\"true\" bounds=\"[0,0][8,10]\"/><node text=\"分享\" clickable=\"true\" bounds=\"[0,0][8,10]\"/></hierarchy>",
+            "labels": [
+              "分享"
+            ],
+            "screen": [
+              8,
+              10
+            ]
+          },
+          "expected": {
+            "matches": {
+              "分享": {
+                "count": 2,
+                "center": null
+              }
+            }
+          }
         }
       ]
     },

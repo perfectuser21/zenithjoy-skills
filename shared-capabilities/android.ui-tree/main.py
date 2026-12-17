@@ -5,8 +5,51 @@ import sys
 import xml.etree.ElementTree as ET
 
 
+def lookup(root, labels, screen):
+    """按屏幕尺寸和完整语义标签筛选。只报告候选，绝不控制设备。"""
+    if (not isinstance(labels, list) or not 1 <= len(labels) <= 32
+            or any(not isinstance(x, str) or not x.strip() or len(x) > 128 for x in labels)
+            or len(set(labels)) != len(labels) or not isinstance(screen, list)
+            or len(screen) != 2 or any(type(x) is not int or x <= 0 for x in screen)):
+        raise ValueError
+    width, height = screen
+    matches = {label: {"count": 0, "center": None} for label in labels}
+    stack = [(root, None, True)]
+    while stack:
+        node, target, enabled = stack.pop()
+        if node.get("visible-to-user") == "false":
+            continue
+        enabled = enabled and node.get("enabled") != "false"
+        if node.tag == "node":
+            bounds = rectangle(node)
+            if node.get("clickable") == "true":
+                target = bounds
+            for label in {node.get("text"), node.get("content-desc")} & matches.keys():
+                hit = matches[label]
+                hit["count"] += 1
+                hit["center"] = None
+                if hit["count"] != 1 or not enabled or not bounds or not target:
+                    continue
+                x, y, u, v = target
+                left, top, right, bottom = bounds
+                if (x <= left < right <= u <= width and y <= top < bottom <= v <= height
+                        and left <= (x + u) // 2 < right and top <= (y + v) // 2 < bottom):
+                    hit["center"] = [(x + u) // 2, (y + v) // 2]
+        stack.extend((child, target, enabled) for child in node)
+    return {"matches": matches}
+
+
+def rectangle(node):
+    bounds = re.fullmatch(r"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]", node.get("bounds", ""))
+    if bounds:
+        left, top, right, bottom = map(int, bounds.groups())
+        if left < right and top < bottom:
+            return left, top, right, bottom
+    return None
+
+
 def extract(data):
-    if not isinstance(data, dict) or set(data) != {"xml"}:
+    if not isinstance(data, dict) or set(data) not in ({"xml"}, {"xml", "labels", "screen"}):
         raise ValueError
     xml = data["xml"]
     if not isinstance(xml, str) or "<!DOCTYPE" in xml or "\x00" in xml:
@@ -19,14 +62,14 @@ def extract(data):
         if parent.get("visible-to-user") == "false":
             for child in parent:
                 child.set("visible-to-user", "false")
+    if "labels" in data:
+        return lookup(root, data["labels"], data["screen"])
     nodes = []
     for node in root.iter("node"):
-        bounds = re.fullmatch(r"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]", node.get("bounds", ""))
-        if bounds is None or node.get("visible-to-user") == "false":
+        bounds = rectangle(node)
+        if not bounds or node.get("visible-to-user") == "false":
             continue
-        left, top, right, bottom = map(int, bounds.groups())
-        if left >= right or top >= bottom:
-            continue
+        left, top, right, bottom = bounds
         nodes.append({
             "text": node.get("text", ""), "desc": node.get("content-desc", ""),
             "id": node.get("resource-id", ""), "class": node.get("class", ""),
