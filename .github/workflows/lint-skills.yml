@@ -63,6 +63,9 @@ jobs:
           python3 scripts/__tests__/test_managed_clone_cleanup.py
           python3 -m unittest discover -s scripts/__tests__ -p 'test_*watchdog*.py'
 
+      - name: 共享只读能力输入与输出回归
+        run: python3 -I -S shared-capabilities/test_catalog.py
+
       - name: Pinned business skill loader regression
         run: python3 distribution/test_skills_source.py
 

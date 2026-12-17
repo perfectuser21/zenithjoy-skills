@@ -2,7 +2,7 @@
 name: multi-platform-publish
 description: 用 Codex 执行 ZenithJoy 九平台发布；按平台、图文、视频、长文或想法选择已有手机手册、浏览器脚本或公众号 API。用于发布任务、发布队列和迁移后的发布检查。
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # 九平台发布
@@ -34,6 +34,17 @@ python3 scripts/publish_catalog.py plan --platform wechat --type article --chann
 固定运行不得用 `ZENITHJOY_WORKSPACE_ROOT` 切换业务仓，也不得用 `ZENITHJOY_SKILLS_ROOT` 覆盖手册。`SKILLS_SOURCE_DIR` 仅指定只读 Git 对象缓存（默认业务仓 `.skills-source`），必须事先具备锁定完整 SHA；计划不联网、不读取缓存工作区中的开发修改。缺缓存或缺 commit 时先按业务仓正常安装流程安装固定版本，再重做只读计划。仅独立无锁探索工作区沿用相邻 `zenithjoy-skills` / `~/.agents/skills` 查找及上述开发路径覆盖；探索结果不代表正式发布版本。CI 索引检查、固定来源验证与真实发布验收分别留证。
 
 ## 执行
+
+<!-- shared-capabilities -->
+```json
+{"shared_capabilities":["android.ui-tree","records.dedup"]}
+```
+
+只在本单授权与冻结声明交集内复用受信宿主的稳定版。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。手机当前树用 `android.ui-tree`（`{"xml":"…"}`）提取节点，边界与中心点只作候选，换页即失效。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
+
+在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>`。核对原件，保留版本与回执。结果异常由 Agent 现场接管，先查输入和现场。确认方法缺陷时用 `node "$CECELIA_CAPABILITY_CLI" show <id>` 读源码，仅修标准输入输出间的只读 JSON 转换，用 `node "$CECELIA_CAPABILITY_CLI" propose <id> <相对候选.py> <相对输入.json>` 交独立验收。不直接运行候选。
+
+`pending:true` 仅供本单试用。用 run 复测同一输入，对照原件独立核实本轮业务结果与回执，确认正确才用 `node "$CECELIA_CAPABILITY_CLI" accept <id> <候选版本sha256> <相对输入.json>` 接纳，再核对版本。未核实禁止接纳，未通过保留稳定版，按反馈在原预算内复修。无受信入口或仍失败按原方法继续，缺证交未决。禁止重放写入、发送或发布，结果未知只查原动作。
 
 任务已有 Brain id 就沿用；否则自动登记任务并认领，再执行，不要求用户手动填表或先定整条流程。Brain 地址沿用环境 `BRAIN_URL`，未设时用 `http://100.79.41.61:5221`。完成后回写事实、证据、actor 和交接。
 
