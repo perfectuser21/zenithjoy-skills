@@ -610,8 +610,9 @@ class CommanderRecoveryContractTests(unittest.TestCase):
                     self.assertIn("交集", body)
                     self.assertIn("只传已授权的原生工具、只读能力、", body)
                 else:
-                    for command in ("run", "show", "propose"):
+                    for command in ("run", "show", "propose", "accept"):
                         self.assertIn(f'node "$CECELIA_CAPABILITY_CLI" {command} ', body)
+                    self.assertLess(body.index("pending:true"), body.index('node "$CECELIA_CAPABILITY_CLI" accept '))
                     for term in ("只读", "独立验收", "原件", "禁止重放", "稳定版"):
                         self.assertIn(term, body)
                 if path != publish:

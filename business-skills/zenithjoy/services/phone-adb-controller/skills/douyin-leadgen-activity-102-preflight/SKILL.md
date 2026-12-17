@@ -27,7 +27,9 @@ metadata:
 
 只在本单授权与冻结声明交集内复用受信宿主的稳定版。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。手机当前树用 `android.ui-tree`（`{"xml":"…"}`）提取节点，边界与中心点只作候选，换页即失效。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
 
-在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>`。核对原件，保留版本与回执。结果异常由 Agent 现场接管，先查输入和现场。确认方法缺陷时用 `node "$CECELIA_CAPABILITY_CLI" show <id>` 读源码，仅修标准输入输出间的只读 JSON 转换，用 `node "$CECELIA_CAPABILITY_CLI" propose <id> <相对候选.py> <相对输入.json>` 交独立验收。通过后再用 run 核原件。不直接运行候选。未通过保留稳定版，按反馈在原预算内复修。无受信入口或仍失败按原方法继续，缺证交未决。禁止重放写入、发送或发布，结果未知只查原动作。
+在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>`。核对原件，保留版本与回执。结果异常由 Agent 现场接管，先查输入和现场。确认方法缺陷时用 `node "$CECELIA_CAPABILITY_CLI" show <id>` 读源码，仅修标准输入输出间的只读 JSON 转换，用 `node "$CECELIA_CAPABILITY_CLI" propose <id> <相对候选.py> <相对输入.json>` 交独立验收。不直接运行候选。
+
+`pending:true` 仅供本单试用。用 run 复测同一输入，对照原件独立核实本轮业务结果与回执，确认正确才用 `node "$CECELIA_CAPABILITY_CLI" accept <id> <候选版本sha256> <相对输入.json>` 接纳，再核对版本。未核实禁止接纳，未通过保留稳定版，按反馈在原预算内复修。无受信入口或仍失败按原方法继续，缺证交未决。禁止重放写入、发送或发布，结果未知只查原动作。
 
 按本单完整 `binding_key` 确认设备登记表及其摘要，查锁、释放和读回沿用取得锁时的同一登记表。禁止仅凭同名 profile 选表或判空闲。
 
