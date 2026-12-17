@@ -583,6 +583,48 @@ class CatalogTests(unittest.TestCase):
 
 class CommanderRecoveryContractTests(unittest.TestCase):
 
+    def test_frozen_read_only_capability_scope_and_repair(self):
+        import re
+        activities, workflows, _, _ = self.skills()
+        publish = self.root / "business-skills/zenithjoy/.agents/skills/multi-platform-publish/SKILL.md"
+        scopes = {}
+        marker = "<!-- shared-capabilities -->"
+        for path in activities + workflows + [publish]:
+            name = path.parent.name
+            with self.subTest(skill=name):
+                body = path.read_text()
+                self.assertEqual(body.count(marker), 1, name)
+                block = body.split(marker)[1]
+                match = re.match(r"\n```json\n(.*?)\n```", block, re.S)
+                self.assertIsNotNone(match)
+                expected = ["records.dedup"]
+                if "103" not in name and not name.endswith("-write-back"):
+                    expected.insert(0, "android.ui-tree")
+                if name in ("douyin-leadgen-102", "douyin-leadgen-activity-102-collection"):
+                    expected.append("douyin.comment-rows")
+                self.assertEqual(json.loads(match[1]), {"shared_capabilities": expected})
+                for capability in expected:
+                    self.assertTrue((self.root / "shared-capabilities" / capability / "main.py").is_file())
+                scopes[name] = set(expected)
+                if path in workflows:
+                    self.assertIn("交集", body)
+                    self.assertIn("只传已授权的原生工具、只读能力、", body)
+                else:
+                    for command in ("run", "show", "propose"):
+                        self.assertIn(f'node "$CECELIA_CAPABILITY_CLI" {command} ', body)
+                    for term in ("只读", "独立验收", "原件", "禁止重放", "稳定版"):
+                        self.assertIn(term, body)
+                if path != publish:
+                    self.assertNotIn("只用本单授权的原生工具。", body)
+                    self.assertIn("不调用自写业务脚本", body)
+                if path in activities:
+                    self.assertTrue(body.rstrip().endswith('{"agent_recovery":{"max_additional_turns":1}}\n```'))
+        self.assertEqual(len(scopes), 17)
+        for path in workflows:
+            manifest = json.loads((path.parent / "references/activity-methods.json").read_text())
+            used = set().union(*(scopes[row["skill_name"]] for row in manifest["activities"]))
+            self.assertEqual(scopes[path.parent.name], used)
+
     def test_102_return_and_cost_contract(self):
         activities, workflows, _, _ = self.skills()
         method = next(p for p in activities if p.parent.name.endswith("102-collection")).read_text()
@@ -988,26 +1030,26 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertLess(send_method.index("原子登记一次尝试"), send_method.index(tap))
         self.assertIn("禁止再次点击", send_method)
         expected_versions = {
-            "douyin-leadgen-activity-101-collect-videos": "0.13.35",
-            "douyin-leadgen-activity-102-cleanup": "0.11.28",
-            "douyin-leadgen-activity-102-collection": "0.10.38",
-            "douyin-leadgen-activity-102-dedup": "0.8.40",
-            "douyin-leadgen-activity-102-preflight": "0.12.23",
-            "douyin-leadgen-activity-102-qualification": "0.9.40",
-            "douyin-leadgen-activity-103-mark-leads": "0.19.22",
-            "douyin-leadgen-activity-103-scoring": "0.19.24",
-            "douyin-leadgen-activity-104-cleanup": "0.7.19",
-            "douyin-leadgen-activity-104-preflight": "1.4.23",
-            "douyin-leadgen-activity-104-send-dm": "1.6.11",
-            "douyin-leadgen-activity-104-write-back": "1.2.15",
-            "douyin-leadgen-101": "0.12.70",
-            "wf-douyin_video_discovery": "0.12.56",
-            "douyin-leadgen-102": "0.13.98",
-            "wf-douyin_video_processing": "0.12.84",
-            "douyin-leadgen-103": "0.22.33",
-            "wf-douyin_comment_scoring": "0.20.28",
-            "douyin-leadgen-104": "0.9.39",
-            "wf-douyin_lead_outreach": "0.9.31",
+            "douyin-leadgen-activity-101-collect-videos": "0.14.0",
+            "douyin-leadgen-activity-102-cleanup": "0.12.0",
+            "douyin-leadgen-activity-102-collection": "0.11.0",
+            "douyin-leadgen-activity-102-dedup": "0.9.0",
+            "douyin-leadgen-activity-102-preflight": "0.13.0",
+            "douyin-leadgen-activity-102-qualification": "0.10.0",
+            "douyin-leadgen-activity-103-mark-leads": "0.20.0",
+            "douyin-leadgen-activity-103-scoring": "0.20.0",
+            "douyin-leadgen-activity-104-cleanup": "0.8.0",
+            "douyin-leadgen-activity-104-preflight": "1.5.0",
+            "douyin-leadgen-activity-104-send-dm": "1.7.0",
+            "douyin-leadgen-activity-104-write-back": "1.3.0",
+            "douyin-leadgen-101": "0.13.0",
+            "wf-douyin_video_discovery": "0.13.0",
+            "douyin-leadgen-102": "0.14.0",
+            "wf-douyin_video_processing": "0.13.0",
+            "douyin-leadgen-103": "0.23.0",
+            "wf-douyin_comment_scoring": "0.21.0",
+            "douyin-leadgen-104": "0.10.0",
+            "wf-douyin_lead_outreach": "0.10.0",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
