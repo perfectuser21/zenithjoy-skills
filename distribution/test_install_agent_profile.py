@@ -27,6 +27,19 @@ class ProfileTest(unittest.TestCase):
     def install(self, apply=True):
         return installer.install(self.src, self.home, apply)
 
+    def test_installed_batch_recovery_rules(self):
+        self.install()
+        rules = self.rules.read_text()
+        for clause in (
+            "同一批次跨来源共用预算",
+            "独立复核原始证据",
+            "换方法重派未完成部分",
+            "未决项不能计为空批",
+            "如实报告验收冲突",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, rules)
+
     def test_preview_install_and_change(self):
         self.assertTrue(self.install(False))
         self.assertFalse(self.rules.exists())
