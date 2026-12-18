@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.13.0 限定跨来源核验同一批订单，缺绑定只复核原单"
-  version: 0.13.0
+  change_summary: "0.14.0 按企业工作台绑定区分 PostgreSQL 事实和 Notion、飞书交付"
+  version: 0.14.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -14,7 +14,11 @@ metadata:
 
 # Workflow 104 · 线索触达与写回
 
-`douyin_lead_outreach` 是 Workflow，独立消费本公司资格合格、外部配送已确认且未发送的原订单队列；沿订单读取已提交的103评分来源，无需启动或等待整批103。发送仍以本次任务已有明确授权为前提。
+`douyin_lead_outreach` 是 Workflow，独立消费本公司资格合格且未发送（飞书另须外部配送已确认）的原订单队列；沿订单读取已提交的103评分来源，无需启动或等待整批103。发送仍以本次任务已有明确授权为前提。
+
+按冻结的 tenant_id、company_id 唯一读取 enabled 的 tenant_company_profiles.runtime_config.workspace.platform。仅认 notion 或 feishu。仅未配置平台且同租户公司有明确旧飞书绑定时沿用飞书。Notion 核 customer_workspaces 同租户、公司、平台、父页 workspace.parent_id 和 structure_ready，核父页下 workspace.data_sources.leads、workspace.data_sources.outreach 数据源 UUID。配置冲突或身份不明停止业务操作，不跨平台补缺。
+
+订单和发送事实以 PG 为准。按同公司、业务线核 leadgen_bridge_outbox.id、lead_id、comment_id 与 payload.qualification 的 tenant_id、company_id。Notion 线索记录标识为 lead_id，触达记录标识和订单标识均为 outbox.id。仅在合同允许时，Notion 的 lead_record_id 和 record_id 取 PG outbox.id。旧 exact 若只接收飞书原单则停止，不伪造 ID。投影不能证明授权或未发送。只读筛选时缺 Notion 投影单列缺口，不影响同批 PG 核验和选单。双侧回执要求在 Notion 路径核 PG 订单、关联线索及尝试账。
 
 ## 通用底座 1.0
 
@@ -31,7 +35,7 @@ metadata:
 
 主 Agent 读取 Worker 提供的 `workflow-run-input.json`，沿用本次 Task/run、冻结输入、截止和 `resources`。按活动表逐项启动子 Agent，显式指定 `fork_turns=none`，交对应 Skill 绝对路径、冻结输入路径、业务与清理截止、当前目标和前序真实交件。预检或发送受阻也要进入清理，只归还本轮可确认的资源。
 
-设备租约由预检从 Brain 取得，连同本机锁的原回执交接，后续沿用。按本单授权用 PostgreSQL 客户端和飞书官方 API 读写记录，由发送子 Agent 在共享账中原子登记一次尝试，保存原始设备证据并独立读回。工具及其实际调用方式来自本次启动的授权资源。未提供时报告具体缺少的读写、持久化或证据能力。订单、策略、额度、收件人与发送判定都按子 Agent 自己的 Activity Skill 处理。
+设备租约由预检从 Brain 取得，连同本机锁的原回执交接，后续沿用。按本单授权用 PostgreSQL 客户端和所选平台官方 API 读写记录，由发送子 Agent 在共享账中原子登记一次尝试，保存原始设备证据并独立读回。工具及其实际调用方式来自本次启动的授权资源。未提供时报告具体缺少的读写、持久化或证据能力。订单、策略、额度、收件人与发送判定都按子 Agent 自己的 Activity Skill 处理。
 
 手机 Activity 从冻结的 `managed-device-assignment/v1` 读取本轮 `adb_port` 和 `adb_serial`，沿用预检取得的本人锁。每步由子 Agent 通过 `adb -P <adb_port> -s <adb_serial>` 读当前 `uiautomator dump` 控件树，缺本步信息时用 `screencap -p` 看当前截图。手机操作由子 Agent 根据原件直接通过 ADB 执行，随后看新页面。最后一次发送点击同样由发送子 Agent 直接执行。写回只读写原订单与关联线索。
 
@@ -63,10 +67,10 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.8.0` |
-| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.8.0` |
-| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.4.0` |
-| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.9.0` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.9.0` |
+| `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.9.0` |
+| `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.5.0` |
+| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.10.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)。每个Activity使用自己的完整方法；只消费前驱持久结果，不要求回读本目录或旧手册。
 
@@ -76,7 +80,7 @@ metadata:
 
 本入口的 `company_queue` 是只读选单任务。下文实发所需的写权限、双锁和额度占位不适用于只读选单。选单结果单列在 `summary`，未执行的活动不造交件。若合同要求全部实发活动，则如实报告选单结果和整单验收缺口。只交预检子 Agent 核对，返回候选或未选原因后收尾，不启动发送和业务写回。不得把候选当实发授权。
 
-只读选单时，主 Agent 先核预检交回的有序 PG 主键、检查上限和已检查清单，再按原批次核对两端 ID 和精确匹配证据。缺少飞书关联的原单仍占检查名额。恢复只补同批缺证，拒收批外候选，不在另一端另取一批。逐单分列已排除、未决、未查及入选，达到上限仍无匹配就报告本批未选原因，不能推断全公司无单。
+只读选单时，主 Agent 先核预检交回的有序 PG 主键、检查上限和已检查清单，飞书再按原批次核对两端 ID 和精确匹配证据。缺少飞书关联的原单仍占检查名额。恢复只补同批缺证，拒收批外候选，不在另一端另取一批。逐单分列已排除、未决、未查及入选，达到上限仍无匹配就报告本批未选原因，不能推断全公司无单。
 
 指定单不换人。只读任务仅核历史事实，分别报告核实项和未知项，不进发送或业务写回，按实际持锁情况清理。历史核验不计本次发送。仅当任务与合同均允许只读结单时按核验结果结单，否则报告验收范围不符。仅公司队列模式可在预检阶段顺序筛选；报告筛过的数量、排除原因和唯一入选订单。全部已发和存在未决分别报告，未决不算空队列。
 
@@ -93,7 +97,7 @@ metadata:
 
 ## 实现与状态
 
-本方法需要本轮实际获得的通用原订单和线索读写能力、共享设备锁、一次性原子登记能力与可独立读回的原始证据。一次性登记须能按当前账号和授权额度同时作持久占位，不依赖 Agent 本地文件或自报。缺任一能力时提交原件、具体缺口和 `blocked/tool_unavailable`。本 Skill 不作为这些能力已经部署或已通过实体发送验收的凭据。
+实发需要本轮实际获得的通用原订单和线索读写能力、共享设备锁、一次性原子登记能力与可独立读回的原始证据。一次性登记须能按当前账号和授权额度同时作持久占位，不依赖 Agent 本地文件或自报。缺任一能力时提交原件、具体缺口和 `blocked/tool_unavailable`。本 Skill 不作为这些能力已经部署或已通过实体发送验收的凭据。
 
 ## 宿主恢复能力声明
 

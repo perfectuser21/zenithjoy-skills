@@ -912,6 +912,24 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
+    def test_company_workspace_selection_is_explicit_per_agent(self):
+        for name in ("103", "104", "activity-103-mark-leads", "activity-104-preflight",
+                     "activity-104-send-dm", "activity-104-write-back", "activity-104-cleanup"):
+            body = (self.base / f"skills/douyin-leadgen-{name}/SKILL.md").read_text()
+            with self.subTest(name=name):
+                for term in ("workspace.platform", "notion", "feishu", "tenant_id", "company_id"):
+                    self.assertIn(term, body)
+        for name, table in (("103-mark-leads", "leads"), ("104-write-back", "outreach")):
+            body = (self.base / f"skills/douyin-leadgen-activity-{name}/SKILL.md").read_text()
+            self.assertIn("data_sources." + table, body)
+            self.assertIn("记录标识", body)
+
+        wrapper = (self.base / "commander/skills/wf-douyin_lead_outreach/SKILL.md").read_text()
+        self.assertIn("notion 固定 PG outbox.id", wrapper)
+        self.assertIn("只读筛选，不领取", wrapper)
+        mark = (self.base / "skills/douyin-leadgen-activity-103-mark-leads/SKILL.md").read_text()
+        self.assertIn("置 confirmed 并推进同一条评论为已分拣", mark)
+
     def test_same_batch_empty_scoring_and_bounded_selection(self):
         rules = {
             "103": ("实际委派 `mark_leads` 核验空输入", "不得代填标记交件"),
@@ -948,7 +966,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
         import re
         activity, _, _, _ = self.skills()
-        expected = {'101-collect-videos': '5.6.12', '102-preflight': '2.6.12', '102-dedup': '3.3.18', '102-qualification': '3.6.14', '102-collection': '2.8.16', '102-cleanup': '2.6.14', '103-scoring': '2.10.9', '103-mark-leads': '3.10.9', '104-preflight': '5.3.9', '104-send-dm': '6.2.4', '104-write-back': '4.1.8', '104-cleanup': '3.5.9'}
+        expected = {'101-collect-videos': '5.6.12', '102-preflight': '2.6.12', '102-dedup': '3.3.18', '102-qualification': '3.6.14', '102-collection': '2.8.16', '102-cleanup': '2.6.14', '103-scoring': '2.10.9', '103-mark-leads': '3.11.0', '104-preflight': '5.3.9', '104-send-dm': '6.3.0', '104-write-back': '4.2.0', '104-cleanup': '3.5.9'}
         for path in activity:
             with self.subTest(method=path.parent.name):
                 actual = re.search(r"^  activity_version: (\S+)$", path.read_text(), re.M)[1]
@@ -1063,20 +1081,20 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-dedup": "0.10.0",
             "douyin-leadgen-activity-102-preflight": "0.14.0",
             "douyin-leadgen-activity-102-qualification": "0.11.0",
-            "douyin-leadgen-activity-103-mark-leads": "0.21.0",
+            "douyin-leadgen-activity-103-mark-leads": "0.22.0",
             "douyin-leadgen-activity-103-scoring": "0.23.0",
-            "douyin-leadgen-activity-104-cleanup": "0.9.0",
-            "douyin-leadgen-activity-104-preflight": "1.8.0",
-            "douyin-leadgen-activity-104-send-dm": "1.8.0",
-            "douyin-leadgen-activity-104-write-back": "1.4.0",
+            "douyin-leadgen-activity-104-cleanup": "0.10.0",
+            "douyin-leadgen-activity-104-preflight": "1.9.0",
+            "douyin-leadgen-activity-104-send-dm": "1.9.0",
+            "douyin-leadgen-activity-104-write-back": "1.5.0",
             "douyin-leadgen-101": "0.14.0",
             "wf-douyin_video_discovery": "0.14.0",
             "douyin-leadgen-102": "0.15.0",
             "wf-douyin_video_processing": "0.14.0",
-            "douyin-leadgen-103": "0.26.0",
-            "wf-douyin_comment_scoring": "0.24.0",
-            "douyin-leadgen-104": "0.13.0",
-            "wf-douyin_lead_outreach": "0.13.0",
+            "douyin-leadgen-103": "0.27.0",
+            "wf-douyin_comment_scoring": "0.25.0",
+            "douyin-leadgen-104": "0.14.0",
+            "wf-douyin_lead_outreach": "0.14.0",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
