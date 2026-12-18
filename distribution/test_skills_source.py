@@ -1061,9 +1061,9 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-102": "0.15.0",
             "wf-douyin_video_processing": "0.14.0",
             "douyin-leadgen-103": "0.25.0",
-            "wf-douyin_comment_scoring": "0.22.0",
+            "wf-douyin_comment_scoring": "0.23.0",
             "douyin-leadgen-104": "0.12.0",
-            "wf-douyin_lead_outreach": "0.11.0",
+            "wf-douyin_lead_outreach": "0.12.0",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
