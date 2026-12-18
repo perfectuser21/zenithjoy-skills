@@ -975,6 +975,19 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         profile = body.index("沿其头像进入原生主页", start)
         self.assertGreater(body.index("返回同一视频的同一条评论", profile), profile)
 
+    def test_queue_scope_and_partial_handoffs(self):
+        cases = {
+            "103": ["单条未决不终止整批", "全批未决不算空队列"],
+            "activity-103-scoring": ["按评论 ID 去重", "未决行保留待分拣", "继续下一条", "不得扩到池外"],
+            "104": ["指定单不换人", "历史核验不计本次发送"],
+            "activity-104-preflight": ["仅在授权公司队列内", "已发且回执齐全", "首张合格单", "认领后不得换单"],
+        }
+        for name, rules in cases.items():
+            body = (self.base / f"skills/douyin-leadgen-{name}/SKILL.md").read_text()
+            for rule in [*rules, "company_queue"]:
+                with self.subTest(skill=name, rule=rule):
+                    self.assertIn(rule, body)
+
     def test_bounded_collection_delivers_verified_samples_without_marking_video_exhausted(self):
         collection = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
         flow = (self.base / "skills/douyin-leadgen-102/SKILL.md").read_text()
@@ -1038,18 +1051,18 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-preflight": "0.14.0",
             "douyin-leadgen-activity-102-qualification": "0.11.0",
             "douyin-leadgen-activity-103-mark-leads": "0.21.0",
-            "douyin-leadgen-activity-103-scoring": "0.21.0",
+            "douyin-leadgen-activity-103-scoring": "0.22.0",
             "douyin-leadgen-activity-104-cleanup": "0.9.0",
-            "douyin-leadgen-activity-104-preflight": "1.6.0",
+            "douyin-leadgen-activity-104-preflight": "1.7.0",
             "douyin-leadgen-activity-104-send-dm": "1.8.0",
             "douyin-leadgen-activity-104-write-back": "1.4.0",
             "douyin-leadgen-101": "0.14.0",
             "wf-douyin_video_discovery": "0.14.0",
             "douyin-leadgen-102": "0.15.0",
             "wf-douyin_video_processing": "0.14.0",
-            "douyin-leadgen-103": "0.24.0",
+            "douyin-leadgen-103": "0.25.0",
             "wf-douyin_comment_scoring": "0.22.0",
-            "douyin-leadgen-104": "0.11.0",
+            "douyin-leadgen-104": "0.12.0",
             "wf-douyin_lead_outreach": "0.11.0",
         }
         for path in activity + workflows + wrappers:
