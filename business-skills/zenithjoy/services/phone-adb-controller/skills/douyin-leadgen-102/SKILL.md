@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.0 按需批查并复用同轮只读结果"
-  version: 0.15.0
+  change_summary: "0.15.1 交接前主动续期并从原断点继续"
+  version: 0.15.1
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -36,6 +36,8 @@ metadata:
 由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表逐个启动子 Agent，每次明确指定 `fork_turns=none`。启动指令须交代当前 Activity 名称与目标、实际冻结的 Activity Skill 绝对路径、`workflow-run-input.json` 绝对路径、`run.deadline_ms` 与 `run.cleanup_deadline_ms`，以及当前 Activity 所需的前序真实交件原件引用。子 Agent 据此读取自己的方法、冻结输入和实际前序交件，在本轮截止和资源范围内现场执行。主 Agent 核对真实返回后再启动下一项。
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
+
+持有视频时，在每次交接前和等待期间用数据库时间复核最新认领回执。领取或续期满 8 分钟前安排唤醒，若预计本步加核验和收尾将越过到期点则提前介入。转入采集时剩余不足 10 分钟，先续再交。让当前执行者停在安全断点并确认无在途写入，交原判重子 Agent 按同单续期规则核验。确认新期限后将新回执交给执行者及收尾步骤，从原断点继续，不重做已完成的转写、判定或提交。等待回复不能睡过介入点。续期未确认时先核实原动作，不能仅凭余量不足判失败。若确实无法续且剩余时间不足以安全完成，趁有效尽早按收尾规则归还，保留断点和阻碍证据。
 
 主 Agent 在预检后核对本次分配的 `source_sha256` 与受管来源，从该来源核实公司、租户、业务线、政策 ID 和版本。将同版政策原件引用随预检、判重结果交给资格子 Agent，录前从同租户分配的 `context.credentials.provider_env_files` 核实唯一获授权的 DashScope 服务引用，交接本单批准的百炼地域、模型、端点及录音和转写剩余预算的依据。只交引用，不展开文件内容。缺少交件时先从本单冻结分配及已授权配置补查，不让下一个子 Agent 自行猜版本或地域。活动内可恢复的现场问题由当前子 Agent 在原预算内继续处理，不重新认领。
 
@@ -80,7 +82,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.0` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.10.0` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.10.1` |
 | `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.11.0` |
 | `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.12.0` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.0` |

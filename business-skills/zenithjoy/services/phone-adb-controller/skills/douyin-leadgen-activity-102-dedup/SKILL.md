@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.10.0
+  version: 0.10.1
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.18
@@ -66,6 +66,8 @@ metadata:
 认领前逐项只读核实原值与租约。保留数据库原类型和空值语义。需要比较时间时在 PostgreSQL 内使用原始时间，或按含时区、微秒的原值无损传递，不用客户端毫秒时间回比。只读检查不替代事务内的条件更新。
 
 历史 `harvest_batch` 可能在释放后保留。对照原任务同一 VID 的视频释放回执与当前行，以数据库 `snapshot_at` 和 `updated_at` 核 15 分钟租约。仅待判定或待采评论且资格为 pending 或 matched 的候选可新领。本轮有效认领直接读回恢复，归属未明或仍在处理中不新领。用条件 `UPDATE` 按公司范围、line、精确 VID 和原行 video_url、discovery_metrics、process_status、harvest_batch、judgment_status 比较原处理状态、原批次及资格状态，在同一事务中核租约仍可领取，按冻结合同及真实表约束写 `process_status` 为 `处理中:<run_id>`、`harvest_batch` 为本轮 run_id，由数据库刷新 `updated_at`。只接受恰好一行生效。未过期的其他 owner 不触碰。独立 `SELECT` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、脱敏的参数化语句与逐项比对结果、条件更新回执和本次读回。
+
+同单续期。续期与首次认领分开留痕，不重放领取。仅在本单合同允许、原设备锁与业务时限有效、无并发写入且仍需继续时，独立查最新行并核对原任务、公司、租户、政策版本、line、行 ID、VID 与本轮回执。在同一事务中锁定该行，复核上述范围及 video_url、discovery_metrics、judgment_status 均与最新已核交件一致，process_status 为 处理中:<run_id>、harvest_batch 为同一 run_id、时间戳等于原 updated_at。锁定后按数据库实时时钟确认仍未过期（当前时间早于原 updated_at 加 15 分钟），带上述条件只刷新 updated_at 为数据库实时时间，不改业务字段。仅一行命中才提交，否则回滚。提交后独立读回同一行及归属，核对新时间严格晚于原值、与更新回执一致且租约有效，交出新到期时间和原件引用。超时或回执不明先查原事务与当前行，不盲重试，只有确认未生效且仍满足条件才再尝试。过期、换主或归属不明时禁止续期、重领或释放，交回主 Agent 核查。
 
 调用前以实际 Activity 截止核剩余时间，PG 事务的完成时限须在本轮剩余时间内。每个 VID 的认领条件更新只提交一次；超时、空回包或冲突时先独立读取同一 VID 和原 Task/run 归属，确认未知时保留未决，不重发认领。PG 权限不支持同一记录的比较更新时交 `blocked/tool_unavailable`。
 
