@@ -984,7 +984,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         }
         for name, rules in cases.items():
             body = (self.base / f"skills/douyin-leadgen-{name}/SKILL.md").read_text()
-            for rule in rules:
+            for rule in [*rules, "company_queue"]:
                 with self.subTest(skill=name, rule=rule):
                     self.assertIn(rule, body)
 
