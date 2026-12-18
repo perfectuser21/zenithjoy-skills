@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-send-dm
 description: 交出一次可核验的批准私信发送结果。用于执行已授权单次私信或接手同一触达 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.8.0
+  version: 1.9.0
   activity_ref: douyin_lead_outreach.send_dm
-  activity_version: 6.2.4
+  activity_version: 6.3.0
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出一次可核验的批准私信发送结果
 
-仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.2.4`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.send_dm`，业务合同版本 `6.3.0`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -53,12 +53,16 @@ metadata:
 
 沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 
+按冻结的 tenant_id、company_id 唯一读取 enabled 的 tenant_company_profiles.runtime_config.workspace.platform。仅认 notion 或 feishu。仅未配置平台且同租户公司有明确旧飞书绑定时沿用飞书。Notion 核 customer_workspaces 同租户、公司、平台、父页 workspace.parent_id 和 structure_ready，核父页下 workspace.data_sources.leads、workspace.data_sources.outreach 数据源 UUID。配置冲突或身份不明停止业务操作，不跨平台补缺。
+
+订单和发送事实以 PG 为准。按同公司、业务线核 leadgen_bridge_outbox.id、lead_id、comment_id 与 payload.qualification 的 tenant_id、company_id。Notion 线索记录标识为 lead_id，触达记录标识和订单标识均为 outbox.id。仅在合同允许时，Notion 的 lead_record_id 和 record_id 取 PG outbox.id。旧 exact 若只接收飞书原单则停止，不伪造 ID。投影不能证明授权或未发送。只读任务不得执行本步。
+
 ## 输入与交付
 
 - 输入 `Lead`：`douyin_id`、`profile_url`、`intent_grade`、`repeat_hits`、`status`。
 - 输入 `Account`：`profile`、`sender_id`、`dm_paused`、`daily_cap`。
 - 输入 `Device`：`serial`、`lock_holder`。
-- 输入 `OutreachOrder`：原canonical合格未发送订单、批准话术快照及原资格证据。有界测试另输入 `OutreachScope`：本run冻结的唯一飞书 record_id、原comment_id、公司及来源身份。
+- 输入 `OutreachOrder`：原canonical合格未发送订单、批准话术快照及原资格证据。飞书有界测试另输入 `OutreachScope`：本run冻结的唯一飞书 record_id、原comment_id、公司及来源身份。Notion 仅用合同明确允许的冻结 PG 原单。未匹配则拒发，不领取旁单。
 - 输入 `RecipientQualification`：原订单关联的公司资格、103 评分存档与原生身份快照。
 - 更新 `OutreachOrder`：`lead_record_id`、`douyin_id`、`sender_id`、`script_id`、`message`、`result`。
 
@@ -70,12 +74,12 @@ metadata:
 
 **原生执行**
 
-1. 读取 Worker 提供的 `workflow-run-input.json` 和预检原件。核对本轮 Task/run、公司、租户、机器、绑定与截止，沿冻结的 `managed-device-assignment/v1` 使用同一 ADB 连接和本人双锁。用获授权的飞书官方 API 与 PostgreSQL 客户端重新读原飞书订单、PG 关联 Lead 和同一 102/103 来源。核完整发件号、收件号、批准的准确正文、版本和摘要，核本次发送授权、窗口、暂停和额度。保留订单版本、原动作标识、权威读回。已有已发或已消费未决动作时只查该动作，禁止点击或另找订单。
-2. 先确定认领依据。仅在本单决定或生效政策明确指定业务库认领时，按租户、公司、业务线、原评论和来源运行查 leadgen_bridge_outbox 的合格且已确认配送，沿 lead_id 与 feishu_record_id 唯一关联 leadgen_leads 和原飞书记录。核对完整账号、主页、待触达、未发送及空触达时间。以该行版本（如 xmin）及这些条件对同一待发送原单做条件认领，绑定本次动作和所有者。只接受恰好一行提交成功并独立读回，按新版本和本人归属转 prepared，再独立核实。零行、冲突或结果未知只查原动作。无此授权时，仍须原订单源支持原子版本条件更新才能按上述步骤认领和准备，禁止先读后覆盖。
+1. 读取 Worker 提供的 `workflow-run-input.json` 和预检原件。核对本轮 Task/run、公司、租户、机器、绑定与截止，沿冻结的 `managed-device-assignment/v1` 使用同一 ADB 连接和本人双锁。用获授权的 PostgreSQL 客户端重新读 PG 原单、关联 Lead 和同一 102/103 来源。飞书另用官方 API 核实原飞书订单。核完整发件号、收件号、批准的准确正文、版本和摘要，核本次发送授权、窗口、暂停和额度。保留订单版本、原动作标识、权威读回。已有已发或已消费未决动作时只查该动作，禁止点击或另找订单。
+2. 先确定认领依据。仅在本单决定或生效政策明确指定业务库认领时，按租户、公司、业务线、原评论和来源运行查 leadgen_bridge_outbox 的合格原单，沿 lead_id 唯一关联 leadgen_leads。仅飞书另须确认配送及 feishu_record_id 唯一匹配原飞书记录。核对完整账号、主页、待触达、未发送及空触达时间。以该行版本（如 xmin）及这些条件对同一待发送原单做条件认领，绑定本次动作和所有者。只接受恰好一行提交成功并独立读回，按新版本和本人归属转 prepared，再独立核实。零行、冲突或结果未知只查原动作。Notion 无业务库认领授权即停。飞书无此授权时，仍须原订单源支持原子版本条件更新才能按上述步骤认领和准备，禁止先读后覆盖。
 
-   业务库认领时，飞书用于核验和授权回写。保存原单字段和 last_modified_time，必要时请求自动字段。时间戳不能代替条件写入。已有 prepared 不重复准备，只有证明同一动作、本人持有、未尝试且无在途操作才继续。认领和准备不消耗发送额度。
+   飞书路径采用业务库认领时，飞书用于核验和授权回写。保存原单字段和 last_modified_time，必要时请求自动字段。时间戳不能代替条件写入。已有 prepared 不重复准备，只有证明同一动作、本人持有、未尝试且无在途操作才继续。认领和准备不消耗发送额度。
 3. 现场逐步操作手机。每次用同一 `adb -P <adb_port> -s <adb_serial>` 执行 `shell -T uiautomator dump /sdcard/window.xml`，只读本次新生成的 XML。空树、旧文件、页面未空闲或信息不足时立即用截图核对，通过 `exec-out screencap -p` 直接查看当前原图。一次操作后重新观察。本人主页保留能核完整发件号的 `sender`。进入同一会话，留空草稿和已有气泡的 `baseline`。通过本轮获准的通用输入操作录入准确正文，读回内容，但此时不发送。保留准确草稿的 `draft`。从同一会话打开对方头像，读出完整抖音号并保存 `recipient`。返回同一会话，核准确草稿及唯一发送按钮，保存 `returned`。图片或树需实际查看；任何一项无法核实即停在当前状态。
-4. 在尝试登记前再读飞书，核原记录 ID、修改时间、状态和全部原字段，任一变化立即停止。复核暂停、冷却及额度。按本单已批准的共享额度账（如 managed_action_reservations）在同一事务中串行核算公司与账号当日占用，验证本人准备版本和授权截止，按原单及批准动作防重。业务库认领时用准备行版本绑定飞书快照摘要。两库不能同时提交。若飞书复查失败，保留占位并停止。发送前核设备锁、前台、返回页面证据、唯一按钮及批准正文。用本轮获授权的 PostgreSQL 事务在共享账中原子登记一次尝试，在同一个原子操作内，按原单当前版本核公司、账号、收件人、正文摘要及授权，核授权和发送窗口未过期，并在该公司和账号实际共用的额度账上预留同一次尝试。登记须独立读回，并明确本进程首次占有唯一尝试；本地文件、历史占位回执、未知回复或任一不一致均不能授权点击。读回登记后马上核同一设备与屏幕，无页面漂移且原飞书快照再次核实不变时，子 Agent 从当前唯一发送按钮的边界选择实际点，直接执行一次 `adb -P <adb_port> -s <adb_serial> shell -T input tap <x> <y>`。不使用循环、不补第二次；已登记后发现页面、账号、锁或截止变化，保留原授权保护并报告未决。
+4. 在尝试登记前再读 PG 原单，飞书另复查原表，核原记录 ID、修改时间、状态和全部原字段，任一变化立即停止。复核暂停、冷却及额度。按本单已批准的共享额度账（如 managed_action_reservations）在同一事务中串行核算公司与账号当日占用，验证本人准备版本和授权截止，按原单及批准动作防重。飞书路径用业务库认领时以准备行版本绑定飞书快照摘要。两库不能同时提交。若该路径飞书复查失败，保留占位并停止。发送前核设备锁、前台、返回页面证据、唯一按钮及批准正文。用本轮获授权的 PostgreSQL 事务在共享账中原子登记一次尝试，在同一个原子操作内，按原单当前版本核公司、账号、收件人、正文摘要及授权，核授权和发送窗口未过期，并在该公司和账号实际共用的额度账上预留同一次尝试。登记须独立读回，并明确本进程首次占有唯一尝试；本地文件、历史占位回执、未知回复或任一不一致均不能授权点击。读回登记后马上核同一设备与屏幕，无页面漂移且 PG 原单再次核实符合尝试条件（飞书路径另核原飞书快照不变）时，子 Agent 从当前唯一发送按钮的边界选择实际点，直接执行一次 `adb -P <adb_port> -s <adb_serial> shell -T input tap <x> <y>`。不使用循环、不补第二次；已登记后发现页面、账号、锁或截止变化，保留原授权保护并报告未决。
 5. 记录原始命令执行回执，读取同一会话的发后原件及平台提示。对照 `baseline`，只有新出现且能绑定同一账户、同一会话及准确正文的发件气泡才能提出 `sent`；明确平台限制可提出 `restricted` 或 `rate_limited`。ADB 退出成功本身不能证明发送。失联、缺原件或不能确定时标 `unknown`，以后只独立读回同一动作和同一会话，禁止再次点击。保留尝试登记与读回、发送前后和平台原件，交写回 Activity。发送事实不代表送达或已读。
 
 若可用工具只有读取原单、缺少可独立读回的通用原子尝试登记、额度占用或原始取证能力，保留原件和具体缺口，交 `blocked/tool_unavailable`。未获本轮授权的真实收件人不得作为验收目标。

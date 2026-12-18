@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.26.0 核实空批与未决，按真实结果交接"
-  version: 0.26.0
+  change_summary: "0.27.0 按企业工作台绑定区分 PostgreSQL 事实和 Notion、飞书交付"
+  version: 0.27.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -27,7 +27,9 @@ metadata:
 
 按活动 ID 使用本单绑定的 agent_type。补证优先续接原子线程，确需接替时沿用同一步的角色、证据和剩余预算。评分交接前核实本单是表内交付还是还需外部配送。把公司、评论、评分版本、原件引用和配送授权范围交给标记步骤。已提交评分只读回，不为补交件重新评分。表内交付独立核实线索及授权的待配送记录；要求外部配送时还须核对原表回执。待配送不能记成已送达，未授权时不得触发自动外发。
 
-评分已提交但配送未决时，交接同公司原评分和原采集回执，只核证据，不重复评分。向标记子 Agent 交接本单外部配送授权范围及原表依据。公司档案的通用 CRM 路由不能单独证明配送目标。核实本单受管业务线分配、同公司已确认配送原单与飞书表标识，三者一致且无政策冲突时才沿用原表。
+按本单 tenant_id、company_id 和业务线核对启用的企业档案，冻结配置版本及 runtime_config.workspace.platform。notion 只用该企业绑定的线索库，feishu 沿用已核实的飞书目标。未配置时仅允许原有明确绑定的飞书旧单。未知平台、跨企业、版本漂移不得猜选、切换或双写。PG 线索、订单与工作台展示分别验收，不因缺飞书 ID 拒绝 Notion 企业的 PG 交接。只读或内部单不发起外部配送。
+
+评分已提交但配送未决时，交接同公司原评分和原采集回执，只核证据，不重复评分。向标记子 Agent 交接本单外部配送授权范围及原表依据。公司档案的通用 CRM 路由不能单独证明配送目标。仅飞书路径核实本单受管业务线分配、同公司已确认配送原单与飞书表标识，三者一致且无政策冲突时才沿用原表。
 
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、只读能力、数据源和凭据引用，不传密钥。主 Agent 等交件事件，按最早租约和截止预留续期与收尾时间。正常执行不轮询子线程或复读现场文件。异常、续期或接近截止时主动介入。交件按原件引用从同租户正本和本轮原件独立核验，缺项只补相关证据，再交接。
 
@@ -35,7 +37,7 @@ metadata:
 
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
-评分和标记不占手机。主、子 Agent 通过冻结公司政策、获授权的 PostgreSQL 客户端及飞书官方 API逐条读回。评分由对应子 Agent 在原文和冻结政策下作出，标记只消费已有评分及真实来源。服务缺失或未知时保留原件与具体状态。
+评分和标记不占手机。主、子 Agent 通过冻结公司政策、获授权的 PostgreSQL 客户端及所选工作台的官方 API 逐条读回。评分由对应子 Agent 在原文和冻结政策下作出，标记只消费已有评分及真实来源。服务缺失或未知时保留原件与具体状态。
 
 将本单同一公司的产品、画像、竞品资料及评分规则的实际来源交给评分子 Agent。按评论 ID 交接原采集 Task/run、批次、评论与视频记录和获授权的原件引用。原行未附点击细节时，先由评分子 Agent 追溯同次采集归档，主 Agent 独立读回。
 
@@ -71,7 +73,7 @@ metadata:
 
 主 Agent 对本单目标负责。子 Agent 报错时，先核对目标差距、最后一次成功的原件、实际副作用、剩余时间与额度。能恢复就要求原子 Agent 换一种可验证的办法，从首个未完成处继续，核实结果再交接。原执行已停且合同允许时才可接替。不要并发争用资源、盲目重复或另开任务重置预算。
 
-已有评分但配送回执不明时，先在原订单锁内核实归属、配送登记和飞书原表。原表已有唯一匹配就只补核对和回写。身份缺证的评论不得评分或配送，按合同继续其他合格项。
+已有评分但配送回执不明时，先在原订单锁内核实归属、配送登记和原动作所属工作台的原表。原表已有唯一匹配就只补核对和回写。身份缺证的评论不得评分或配送，按合同继续其他合格项。
 
 未达目标时，主 Agent 必须核实硬性阻碍的证据。仅在授权、租约、额度或截止不允许继续，或核实必要条件确实无法满足且安全替代方法已用尽时，才结束受影响的动作。继续其余获准且独立的工作，按合同收尾。正常业务判定按原标准交付，不为达标放宽证据或改变结论。
 
@@ -84,7 +86,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.0` |
-| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.21.0` |
+| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.22.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 

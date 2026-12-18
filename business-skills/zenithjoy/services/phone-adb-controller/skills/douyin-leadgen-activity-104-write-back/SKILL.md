@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-write-back
 description: 交出原订单状态的独立读回。用于写回真实发送结果或接手已发未回写 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.4.0
+  version: 1.5.0
   activity_ref: douyin_lead_outreach.write_back
-  activity_version: 4.1.8
+  activity_version: 4.2.0
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,7 @@ metadata:
 
 # 交出原订单状态的独立读回
 
-仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.1.8`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.write_back`，业务合同版本 `4.2.0`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -49,6 +49,10 @@ metadata:
 
 由写回子 Agent 沿本轮已确认的实际业务回执和原订单，完成写回和独立读回。
 
+按冻结的 tenant_id、company_id 唯一读取 enabled 的 tenant_company_profiles.runtime_config.workspace.platform。仅认 notion 或 feishu。仅未配置平台且同租户公司有明确旧飞书绑定时沿用飞书。Notion 核 customer_workspaces 同租户、公司、平台、父页 workspace.parent_id 和 structure_ready，核父页下 workspace.data_sources.leads、workspace.data_sources.outreach 数据源 UUID。配置冲突或身份不明停止业务操作，不跨平台补缺。
+
+订单和发送事实以 PG 为准。按同公司、业务线核 leadgen_bridge_outbox.id、lead_id、comment_id 与 payload.qualification 的 tenant_id、company_id。Notion 线索记录标识为 lead_id，触达记录标识和订单标识均为 outbox.id。仅在合同允许时，Notion 的 lead_record_id 和 record_id 取 PG outbox.id。旧 exact 若只接收飞书原单则停止，不伪造 ID。投影不能证明授权或未发送。只读任务不得执行本步。
+
 ## 输入与交付
 
 - 输入 `Lead`：`douyin_id`、`profile_url`、`intent_grade`、`repeat_hits`、`status`。
@@ -56,7 +60,7 @@ metadata:
 - 输入 `Device`：`serial`、`lock_holder`。
 - 输入 `OutreachOrder`：`lead_record_id`、`result`。
 - 更新 `OutreachOrder`：`lead_record_id`、`douyin_id`、`sender_id`、`script_id`、`message`、`result`。
-- 输出 `Lead`：`status`、`send_status`、`script_version`、`feishu_record_id`、`reached_at`。`sender_id/script_id` 保留为原OutreachOrder事实，不伪造PG Lead同名列；`script_version` 对应本次原单批准话术版本。
+- 输出 `Lead`：`status`、`send_status`、`script_version`、飞书路径的 `feishu_record_id`、`reached_at`。`sender_id/script_id` 保留为原OutreachOrder事实，不伪造PG Lead同名列；`script_version` 对应本次原单批准话术版本。
 
 公司、task/run、截止、源码及执行权从本次已授权任务上下文读取；正式宿主同时核对原冻结绑定。缺字段保持缺失并报告，不从示例或其他租户补。
 
@@ -66,27 +70,27 @@ metadata:
 
 **原生执行**
 
-原单若由业务库认领，用原尝试回执关联本人准备行、原飞书记录和正文摘要。仅发件气泡已核实且无失败提示时，飞书同一行回填实际发件号、批准话术及版本、真实触达时间、已发送和已触达。无送达证据时“成功触达”填“待确认”，不覆盖已确认的结果。业务库按本人准备版本、动作、线索和原单条件更新 send_status、status、script_version 和 reached_at，须恰好一行。分别重新读取比对同一时间、版本与结果。一侧成功另一侧失败时保留成功侧回执及尝试登记，只补缺失侧，禁止再发。
+原单若由业务库认领，用原尝试回执关联本人准备行、PG 原单和正文摘要。仅发件气泡已核实且无失败提示时才写成功。飞书路径在原行回填实际发件号、批准话术及版本、真实触达时间、已发送和已触达。无送达证据时“成功触达”填“待确认”，不覆盖已确认的结果。业务库按本人准备版本、动作、线索和原单条件更新 send_status、status、script_version 和 reached_at，须恰好一行。分别重新读取比对同一时间、版本与结果。一侧成功另一侧失败时保留成功侧回执及尝试登记，只补缺失侧，禁止再发。
 
-从本次冻结输入与发送 Activity 的真实交件核原 Task/run、公司、租户、同一原飞书订单和 PG 关联 Lead。本 Activity 只使用本轮已授权、来源可核实的飞书官方 API、PostgreSQL 客户端和本次原始证据，独立读同一尝试的持久占位、命令回执和发送前后原件。仅当原订单、原动作、实际账号、目标、准确正文摘要与发后结果一致时，按当前状态及记录版本条件写回；动作未决时保留原单保护，继续只读并报告 `unknown`。ADB 成功退出、子 Agent 自报或前一轮历史结果都不能作为写回依据。
+从本次冻结输入与发送 Activity 的真实交件核原 Task/run、公司、租户、同一 PG 原单和 PG 关联 Lead。本 Activity 只使用本轮已授权、来源可核实的所选平台官方 API、PostgreSQL 客户端和本次原始证据，独立读同一尝试的持久占位、命令回执和发送前后原件。仅当原订单、原动作、实际账号、目标、准确正文摘要与发后结果一致时，按当前状态及记录版本条件写回；动作未决时保留原单保护，继续只读并报告 `unknown`。ADB 成功退出、子 Agent 自报或前一轮历史结果都不能作为写回依据。
 
-以同一尝试的发送前后原件核对新增的本人发件气泡和批准正文。仅确认已发时按原合同写入真实触达时间，保留原身份、话术版本、结果和原动作证据引用。`restricted` 或 `rate_limited` 只按合同记录实际限制，不写成功或触达时间。分别独立读回原飞书订单和 PG 关联 Lead。已写成功的一侧只读回，缺项仅在版本核对通过后补同一条记录。结果不明时先读原记录，不能重复触机或新建订单。保存受控原件的运行目录内相对路径，交 `outputs.OutreachOrder` 和 `outputs.Lead`。Lead 的 `script_version` 对应原单批准版本，等级如需核对只读同来源 `comment.intent_grade`。
+以同一尝试的发送前后原件核对新增的本人发件气泡和批准正文。仅确认已发时按原合同写入真实触达时间，保留原身份、话术版本、结果和原动作证据引用。`restricted` 或 `rate_limited` 只按合同记录实际限制，不写成功或触达时间。独立读回 PG 原单、关联 Lead 和发送事实。飞书另核原飞书订单。Notion 在 PG 确认后按上述标识精确查询两个数据源，仅向唯一匹配且核实归属的原页条件同步已核实字段，读回页面 ID、标识和结果。缺页、多匹配或不可核验时报告投影缺口，保留 PG 事实，不新建、不重发。已写成功的一侧只读回，缺项仅在版本核对通过后补同一条记录。结果不明时先读原记录，不能重复触机或新建订单。保存受控原件的运行目录内相对路径，交 `outputs.OutreachOrder` 和 `outputs.Lead`。Lead 的 `script_version` 对应原单批准版本，等级如需核对只读同来源 `comment.intent_grade`。
 
 若本轮无可用的通用条件写入或独立读回能力，交未完成的具体一侧、当前版本与已有原件，保持同一尝试的状态与保护。
 
 ## 成功条件
 
-原动作身份、订单、账号、目标及批准正文摘要一致，发送事实、原Feishu订单及PG关联Lead字段均可独立读回。未知发送不写成功，写回回复丢失只读回，不重发。
+原动作身份、订单、账号、目标及批准正文摘要一致，发送事实、PG 原单、所选平台回执及 PG 关联 Lead字段均可独立读回。未知发送不写成功，写回回复丢失只读回，不重发。
 
 ## 副作用
 
-只经授权的飞书官方 API 和 PostgreSQL 客户端更新并读回同一原订单、发送状态和关联线索；不再取单或操作手机发送。
+只经授权的所选平台官方 API 和 PostgreSQL 客户端更新并读回同一原订单、发送状态和关联线索；不再取单或操作手机发送。
 
 ## 结果与验收
 
 业务交付的一级键为`outputs.OutreachOrder`（对象）、`outputs.Lead`（对象）。逐项按合同字段交真实业务值。
 
-用同一原订单的 record_id、原动作标识、正文哈希及受管发送的实际结果核写回；用关联 Lead 的真实 id、状态、send_status、script_version 和触达时间读回。Lead 行没有 intent_grade 列；如合同须核资格，等级应从原 comment.intent_grade 与同一原审批/订单原件核对。写回不发消息，不补评分。仍无可确认发送原件时保持原订单保护和未决状态，不以空时间、旧等级或已有 Lead 推断已发、送达或已读。
+用同一原订单的 outbox.id（飞书另核 record_id）、原动作标识、正文哈希及受管发送的实际结果核写回；用关联 Lead 的真实 id、状态、send_status、script_version 和触达时间读回。Lead 行没有 intent_grade 列；如合同须核资格，等级应从原 comment.intent_grade 与同一原审批/订单原件核对。写回不发消息，不补评分。仍无可确认发送原件时保持原订单保护和未决状态，不以空时间、旧等级或已有 Lead 推断已发、送达或已读。
 
 `evidence` 按冻结合同的作用域和角色分组。每个叶值只引用本轮实际归档的原件相对路径；哈希和状态文字只用于核对原件。
 
