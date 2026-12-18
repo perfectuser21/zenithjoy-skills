@@ -86,6 +86,8 @@ jobs:
 
       - name: 抖音只读图片回传与放锁顺序契约回归
         run: python3 .github/workflows/scripts/test/test_douyin_read_cleanup_order.py
+      - name: 核对抖音回访入口和活动分发
+        run: python3 .github/workflows/scripts/test/test_inbox_distribution.py
       - name: 校验工作流实际分发的独立 Activity 方法
         run: python3 .github/workflows/scripts/test/test_registered_activity_methods.py
 
