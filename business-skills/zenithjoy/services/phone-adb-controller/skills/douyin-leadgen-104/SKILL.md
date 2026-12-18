@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.12.0 区分授权队列与限定单，隔离单项未决"
-  version: 0.12.0
+  change_summary: "0.13.0 限定跨来源核验同一批订单，缺绑定只复核原单"
+  version: 0.13.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -63,7 +63,7 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.7.0` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.8.0` |
 | `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.8.0` |
 | `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.4.0` |
 | `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.9.0` |
@@ -75,6 +75,8 @@ metadata:
 每次获授权开启下一轮时，取新单前先核本次范围内的未决订单、尝试、额度和双侧回执。认领后悬空达 40 分钟是核查信号，不自动释放、不重新发送。只有明确尚未准备、未尝试、归本人并符合释放条件的认领可交收尾。已准备、已发送或状态未知时保留保护，先核原动作。已发只补获准的缺失回执，不能证明是否发出时留待复核。
 
 本入口的 `company_queue` 是只读选单任务。下文实发所需的写权限、双锁和额度占位不适用于只读选单。选单结果单列在 `summary`，未执行的活动不造交件。若合同要求全部实发活动，则如实报告选单结果和整单验收缺口。只交预检子 Agent 核对，返回候选或未选原因后收尾，不启动发送和业务写回。不得把候选当实发授权。
+
+只读选单时，主 Agent 先核预检交回的有序 PG 主键、检查上限和已检查清单，再按原批次核对两端 ID 和精确匹配证据。缺少飞书关联的原单仍占检查名额。恢复只补同批缺证，拒收批外候选，不在另一端另取一批。逐单分列已排除、未决、未查及入选，达到上限仍无匹配就报告本批未选原因，不能推断全公司无单。
 
 指定单不换人。只读任务仅核历史事实，分别报告核实项和未知项，不进发送或业务写回，按实际持锁情况清理。历史核验不计本次发送。仅当任务与合同均允许只读结单时按核验结果结单，否则报告验收范围不符。仅公司队列模式可在预检阶段顺序筛选；报告筛过的数量、排除原因和唯一入选订单。全部已发和存在未决分别报告，未决不算空队列。
 

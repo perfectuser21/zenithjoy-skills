@@ -917,7 +917,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "103": ("实际委派 `mark_leads` 核验空输入", "不得代填标记交件"),
             "activity-103-scoring": ("可评分数与上游待处理数分列", "成功查询且合法队列为零", "空 ID 清单"),
             "104": ("按原批次核对两端 ID", "拒收批外候选", "未决不算空队列"),
-            "activity-104-preflight": ("冻结首批 PG 主键", "缺飞书记录 ID 也计入", "禁止在飞书重新排序取单"),
+            "activity-104-preflight": ("冻结首批 PG 主键", "缺飞书记录 ID 也计入", "禁止在飞书重新排序取单", "首张合格候选立即停查"),
         }
         for name, clauses in rules.items():
             with self.subTest(name=name):
@@ -1064,19 +1064,19 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-preflight": "0.14.0",
             "douyin-leadgen-activity-102-qualification": "0.11.0",
             "douyin-leadgen-activity-103-mark-leads": "0.21.0",
-            "douyin-leadgen-activity-103-scoring": "0.22.0",
+            "douyin-leadgen-activity-103-scoring": "0.23.0",
             "douyin-leadgen-activity-104-cleanup": "0.9.0",
-            "douyin-leadgen-activity-104-preflight": "1.7.0",
+            "douyin-leadgen-activity-104-preflight": "1.8.0",
             "douyin-leadgen-activity-104-send-dm": "1.8.0",
             "douyin-leadgen-activity-104-write-back": "1.4.0",
             "douyin-leadgen-101": "0.14.0",
             "wf-douyin_video_discovery": "0.14.0",
             "douyin-leadgen-102": "0.15.0",
             "wf-douyin_video_processing": "0.14.0",
-            "douyin-leadgen-103": "0.25.0",
-            "wf-douyin_comment_scoring": "0.23.0",
-            "douyin-leadgen-104": "0.12.0",
-            "wf-douyin_lead_outreach": "0.12.0",
+            "douyin-leadgen-103": "0.26.0",
+            "wf-douyin_comment_scoring": "0.24.0",
+            "douyin-leadgen-104": "0.13.0",
+            "wf-douyin_lead_outreach": "0.13.0",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)

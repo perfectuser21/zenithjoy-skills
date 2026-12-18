@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.23.0
+version: 0.24.0
 changelog:
+  - "核实空批与未决，按真实结果交接"
   - "同步按限定名单或公司队列逐条隔离未决评分。"
   - "同步同轮只读结果复用方法。"
   - "同步只读能力范围与接管方法。"
