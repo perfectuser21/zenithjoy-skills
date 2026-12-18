@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.25.0 区分授权队列与限定单，隔离单项未决"
-  version: 0.25.0
+  change_summary: "0.26.0 核实空批与未决，按真实结果交接"
+  version: 0.26.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -40,6 +40,10 @@ metadata:
 将本单同一公司的产品、画像、竞品资料及评分规则的实际来源交给评分子 Agent。按评论 ID 交接原采集 Task/run、批次、评论与视频记录和获授权的原件引用。原行未附点击细节时，先由评分子 Agent 追溯同次采集归档，主 Agent 独立读回。
 
 收到 `business.scope.input_mode=company_queue` 时，向评分 Agent 原样交接绑定、顺序与上限，要求先核公司再选批。不得改写成显式部分采集或采样批次。
+
+公司队列查得可评分零条时，独立核对同次 PG 查询的范围、资格条件及结果，分列尚未满足条件的上游积压。确认为空就保留 scoring 的 `skipped` 原件，按合同实际委派 `mark_leads` 核验空输入。只传该批空清单、冻结范围和查询证据，不补取历史评论。恢复时已有评分交件就从缺失的标记核验继续，不重选批次。
+
+标记子 Agent 确认本批无可消费 ID 后，核实其真实 `skipped` 交件和零写入依据。两步均有可核实交件、合同允许空批且收尾通过才报 `completed`，摘要注明无评分、无标记、无配送。空批本身不算阻塞。合同不接受空批或无法完成标记核验时报告具体验收缺口，不得代填标记交件。
 
 单条未决不终止整批。先交接有序范围、处理上限和截止。要求子 Agent 分列已核实、未决、尚未处理的 ID 和原因，核对无遗漏、无重叠。恢复时沿用原批次与已核结果，不从队首重评。全批未决不算空队列，报具体待复核原因；仅部分达标按原合同报告缺口。
 
@@ -79,7 +83,7 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.22.0` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.0` |
 | `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.21.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
