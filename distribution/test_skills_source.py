@@ -912,6 +912,18 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
+    def test_company_workspace_selection_is_explicit_per_agent(self):
+        for name in ("103", "104", "activity-103-mark-leads", "activity-104-preflight",
+                     "activity-104-send-dm", "activity-104-write-back", "activity-104-cleanup"):
+            body = (self.base / f"skills/douyin-leadgen-{name}/SKILL.md").read_text()
+            with self.subTest(name=name):
+                for term in ("workspace.platform", "notion", "feishu", "tenant_id", "company_id"):
+                    self.assertIn(term, body)
+        for name, table in (("103-mark-leads", "leads"), ("104-write-back", "outreach")):
+            body = (self.base / f"skills/douyin-leadgen-activity-{name}/SKILL.md").read_text()
+            self.assertIn("data_sources." + table, body)
+            self.assertIn("记录标识", body)
+
     def test_same_batch_empty_scoring_and_bounded_selection(self):
         rules = {
             "103": ("实际委派 `mark_leads` 核验空输入", "不得代填标记交件"),
