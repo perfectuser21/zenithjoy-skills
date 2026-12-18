@@ -693,6 +693,10 @@ class CommanderRecoveryContractTests(unittest.TestCase):
 
     def skills(self):
         activity = sorted((self.base / "skills").glob("douyin-leadgen-activity-*/SKILL.md"))
+        # 105 的单次只读核查由 test_inbox_distribution 独立验收，不适用 101–104 的发送与恢复约定。
+        inbox = self.base / "skills/douyin-leadgen-activity-105-review/SKILL.md"
+        self.assertIn(inbox, activity)
+        activity.remove(inbox)
         workflows = [self.base / f"skills/douyin-leadgen-{n}/SKILL.md" for n in range(101, 105)]
         wrappers = [p for p in (self.base / "commander/skills").glob("wf-douyin_*/SKILL.md")
                     if p.parent.name != "wf-douyin_video_publish"]

@@ -1,0 +1,11 @@
+{
+  "workflow_key": "douyin_inbox_review",
+  "activities": [
+    {
+      "activity_ref": "douyin_inbox_review.review",
+      "skill_name": "douyin-leadgen-activity-105-review",
+      "skill_version": "0.1.0",
+      "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-105-review/SKILL.md"
+    }
+  ]
+}

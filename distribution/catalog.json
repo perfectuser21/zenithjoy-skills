@@ -253,6 +253,13 @@
           "status": "business-compatibility"
         },
         {
+          "path": "services/phone-adb-controller/skills/douyin-leadgen-105/SKILL.md",
+          "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-105/SKILL.md",
+          "name": "douyin-leadgen-105",
+          "execution_directory": "services/phone-adb-controller/skills/douyin-leadgen-105",
+          "status": "business-compatibility"
+        },
+        {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-101-collect-videos/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-101-collect-videos/SKILL.md",
           "name": "douyin-leadgen-activity-101-collect-videos",
@@ -335,6 +342,13 @@
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-104-write-back/SKILL.md",
           "name": "douyin-leadgen-activity-104-write-back",
           "execution_directory": "services/phone-adb-controller/skills/douyin-leadgen-activity-104-write-back",
+          "status": "business-compatibility"
+        },
+        {
+          "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-105-review/SKILL.md",
+          "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-105-review/SKILL.md",
+          "name": "douyin-leadgen-activity-105-review",
+          "execution_directory": "services/phone-adb-controller/skills/douyin-leadgen-activity-105-review",
           "status": "business-compatibility"
         },
         {
@@ -761,6 +775,18 @@
           "mode": "100644"
         },
         {
+          "path": "services/phone-adb-controller/skills/douyin-leadgen-105/SKILL.md",
+          "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-105/SKILL.md",
+          "sha256": "97e8ca9da87500d027ebba26ee326e97ed81445c77257a858e7b6156dc95138a",
+          "mode": "100644"
+        },
+        {
+          "path": "services/phone-adb-controller/skills/douyin-leadgen-105/references/activity-methods.json",
+          "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-105/references/activity-methods.json",
+          "sha256": "363e46e3cf974be542ecba81facab066c57b60af3a07024b853bf9885a26e27e",
+          "mode": "100644"
+        },
+        {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-101-collect-videos/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-101-collect-videos/SKILL.md",
           "sha256": "303ce9228c2904aa3f80c2df3a7fba17ccf926bf40aff92ccb0b61863a902b9d",
@@ -830,6 +856,12 @@
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-104-write-back/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-104-write-back/SKILL.md",
           "sha256": "306d5d322b1dd426c48b249f53915f4905267ca95f449124345024da90a7bf0f",
+          "mode": "100644"
+        },
+        {
+          "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-105-review/SKILL.md",
+          "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-105-review/SKILL.md",
+          "sha256": "0f3a432e4e4c349f571238d6b94c882f56595f4ce8678b231ee39a644afe87d5",
           "mode": "100644"
         },
         {
