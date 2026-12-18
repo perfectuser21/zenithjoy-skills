@@ -428,6 +428,13 @@ class RegisteredActivityMethods(unittest.TestCase):
                     for required in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>", "uiautomator dump", "screencap -p"):
                         self.assertIn(required, native)
 
+    def test_discovery_pool_is_explicit_bounded_and_counts_new_vids(self):
+        body = self.method("101-collect-videos")
+        for token in ("search_filters.pool", "最多点赞", "内容形式选视频", "零评论不点开",
+                      "连续两屏无新卡", "只有新增 VID", "近 30 天", "按屏号和槽位", "max_candidates"):
+            self.assertIn(token, body)
+        self.assertNotIn("每次唯一关键词、单首屏", body)
+
     def test_recovery_and_sampling_decisions_in_installed_instructions(self):
         cases = {
             "101": ("同公司、同业务线已启用", "未测词", "有效线索数", "缺口除以 0.3 再除以 4 向上取整", "最多 12 词", "已完成的词", "运营分单"),

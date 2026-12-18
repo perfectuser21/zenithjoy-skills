@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.14.0
+version: 0.15.0
 changelog:
   - "同步同轮只读结果复用方法。"
   - "同步只读能力范围与接管方法。"
@@ -43,7 +43,7 @@ description: "抖音视频发现 wf_run 陪跑说明：显式加载本次冻结�
 
 交接只报告实际运行、逐活动/Step核验、清理及业务读回；代码退出0、合同可加载或 planned登记均不等于业务PASS。未知外部副作用先取合法读回，不能补造证据或重放动作。
 
-判读数量时读取本次冻结的 `discovery_input`：schema 1 严格限首屏卡片数，超额零候选动作；schema 2 显式 `max_attempts` 才允许首屏较多时处理前 N 槽位。实际显示、尝试、唯一保存和新增数分别读回；重复/失败/缺身份消耗尝试，不为凑数量建议新 run 或翻屏。schema 2 无失败/缺口且 `attempt_limit_reached` 仅本次采样完成，`all_results_scanned=false` 不能说搜尽；执行未知仍阻断，不以新方法洗旧 strict 失败。完整输入约束取业务 Skill 的本次版本。
+显式 business.search_filters.pool 的新版合同按新增目标、累计尝试、屏数和截止独立核验，允许跨屏，只有已提交读回的新增 VID 计目标。以下首屏限制只适用于旧单。判读数量时读取本次冻结的 `discovery_input`：schema 1 严格限首屏卡片数，超额零候选动作；schema 2 显式 `max_attempts` 才允许首屏较多时处理前 N 槽位。实际显示、尝试、唯一保存和新增数分别读回；重复/失败/缺身份消耗尝试，不为凑数量建议新 run 或翻屏。schema 2 无失败/缺口且 `attempt_limit_reached` 仅本次采样完成，`all_results_scanned=false` 不能说搜尽；执行未知仍阻断，不以新方法洗旧 strict 失败。完整输入约束取业务 Skill 的本次版本。
 
 陪跑者只根据真实事件提供指导或停止建议，不代替执行者操作、不批准发送、不改状态。执行权限、截止、停止事实由原运行机制管理；验收交给独立通用Checker，指导或abort请求本身不是已停止证明。
 
