@@ -1094,7 +1094,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-101": "0.14.0",
             "wf-douyin_video_discovery": "0.14.0",
             "douyin-leadgen-102": "0.15.1",
-            "wf-douyin_video_processing": "0.14.0",
+            "wf-douyin_video_processing": "0.14.1",
             "douyin-leadgen-103": "0.27.0",
             "wf-douyin_comment_scoring": "0.25.0",
             "douyin-leadgen-104": "0.14.0",
