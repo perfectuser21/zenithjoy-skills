@@ -924,6 +924,12 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             self.assertIn("data_sources." + table, body)
             self.assertIn("记录标识", body)
 
+        wrapper = (self.base / "commander/skills/wf-douyin_lead_outreach/SKILL.md").read_text()
+        self.assertIn("notion 固定 PG outbox.id", wrapper)
+        self.assertIn("只读筛选，不领取", wrapper)
+        mark = (self.base / "skills/douyin-leadgen-activity-103-mark-leads/SKILL.md").read_text()
+        self.assertIn("置 confirmed 并推进同一条评论为已分拣", mark)
+
     def test_same_batch_empty_scoring_and_bounded_selection(self):
         rules = {
             "103": ("实际委派 `mark_leads` 核验空输入", "不得代填标记交件"),

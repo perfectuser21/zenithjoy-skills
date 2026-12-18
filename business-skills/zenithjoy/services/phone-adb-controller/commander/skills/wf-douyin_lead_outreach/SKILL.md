@@ -34,7 +34,7 @@ description: "抖音线索触达 wf_run 陪跑说明：显式加载本次冻结�
 
 只处理104 canonical ready队列的已批准触达与写回。保持原prepared、一次发送、全池去重、账号及原生目标身份、批准正文、风险和ratecaps；暂停未解除不发送。已发送或结果未知先按原状态机读回，不重复POST、不释放prepared重发，不用裸private-message-send或旧outreach-tick代替正式入口。
 
-普通 `company_queue` 入口按公司资格队列领取；单条授权验收须显式 `LEADGEN_OUTREACH_MODE=exact` 并提供私有 `LEADGEN_OUTREACH_SCOPE_FILE`，冻结飞书记录、comment及来源。精确输入缺失或不符不得退回普通队列。
+普通 `company_queue` 入口只读筛选，不领取、不发送、不写单；单条授权验收须显式 `LEADGEN_OUTREACH_MODE=exact` 并提供私有 `LEADGEN_OUTREACH_SCOPE_FILE`，按 workspace.platform 冻结原订单、comment 及来源。notion 固定 PG outbox.id，feishu 另核原飞书记录。旧入口不支持该身份时停止，不代填。精确输入缺失或不符不得退回普通队列。
 
 交接只报告实际运行、逐活动/Step核验、清理及业务读回；代码退出0、合同可加载或 planned登记均不等于业务PASS。未知外部副作用先取合法读回，不能补造证据或重放动作。
 
