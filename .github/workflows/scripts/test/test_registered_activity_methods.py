@@ -450,6 +450,16 @@ class RegisteredActivityMethods(unittest.TestCase):
                 for phrase in phrases:
                     self.assertIn(phrase, installed)
 
+    def test_102_renews_before_collection_and_proves_current_owner(self):
+        parent = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
+        for phrase in ("交接前和等待期间", "剩余不足 10 分钟", "原判重子 Agent", "从原断点继续"):
+            self.assertIn(phrase, parent)
+        renewal = self.method("102-dedup").split("同单续期。", 1)[-1].split("\n\n", 1)[0]
+        for phrase in ("处理中:<run_id>", "harvest_batch", "原 updated_at", "仍未过期",
+                       "只刷新 updated_at", "独立读回", "新时间严格晚于原值",
+                       "不盲重试", "过期、换主或归属不明时禁止续期"):
+            self.assertIn(phrase, renewal)
+
     def test_zero_public_comment_total_excluded_before_every_claim_route(self):
         body = self.method("102-dedup")
         before_claim = body.split("用条件 `UPDATE`", 1)[0]
