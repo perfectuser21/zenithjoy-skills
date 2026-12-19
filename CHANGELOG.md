@@ -1,3 +1,8 @@
+## [2026-12-19] 千川单品反馈闭环
+
+新增 qianchuan-loop 和 qianchuan-feedback，分步核验快照、测试名额和库存保护。
+
+
 ## [2026-12-19] 千川混剪与库存核对
 
 新增 qianchuan-remix 和 qianchuan-inventory。按单品快照生成去重对照组，验收成片，独立核算计划库存与拒审复核名单。

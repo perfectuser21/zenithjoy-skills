@@ -1,0 +1,3 @@
+interface:
+  display_name: "反馈活动"
+  short_description: "千川混剪反馈活动。校验单品快照、区分拒审和无曝光、计算四类复测配额并筛选库存人工复核项。离线只读。"
