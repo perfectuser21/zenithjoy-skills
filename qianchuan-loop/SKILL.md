@@ -2,7 +2,7 @@
 name: qianchuan-loop
 description: 运行千川单品混剪反馈工作流。从完整素材快照到下一批测试名额、库存保护和回执。适合巡检、复盘和计划补片。
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # 单品投放反馈循环
@@ -34,3 +34,7 @@ python3 ../qianchuan-feedback/scripts/feedback.py < snapshot.json
 ## 补量前复核
 
 按 qianchuan-inventory 分列投放中视频、商品视频占用和窗口可添加数，向 qianchuan-feedback 传 capacity。available_slots 为 null 时重查，禁止用列表倒推。保留完整对照组，奇数余位只放独立获准的单条测试。每批后重新读取，上传到账户库不代表已加入计划。
+
+## 主管交接
+
+回答今日消耗、昨日同期、小时增量、近七天趋势或试错成本时，先按[经营复盘与试错成本](../qianchuan-feedback/SKILL.md#经营复盘与试错成本)核实各窗口。只有含今天的七天快照时，今日栏标为缺单日数据。复盘只提交观察、假设和验收条件，不能据此自动放宽目标或加预算。
