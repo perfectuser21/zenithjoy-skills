@@ -1,0 +1,36 @@
+"""核对实际分发给主、子 Agent 的独立方法。"""
+import unittest
+
+import test_registered_activity_methods as registered
+
+
+class CollectionBatch(unittest.TestCase):
+    def setUp(self):
+        installed = registered.RegisteredActivityMethods()
+        self.workflow = installed.source(f"{registered.CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
+        self.collect = installed.method("102-collection")
+
+    def test_local_renewal_requires_a_single_owner_and_fresh_readback(self):
+        rule = next((p for p in self.workflow.split("\n\n") if "lock-refresh" in p), "")
+        for term in ("Worker", "不并发续期", "收尾前", "registered-<run_id>", "lease_version",
+                     "lock=held", "stale=false", "age < ttl", "过期", "独立读回"):
+            self.assertIn(term, rule)
+        before, after = rule.split("lock-refresh", 1)
+        self.assertIn("lock-status", before)
+        self.assertIn("lock-status", after)
+
+    def test_click_needs_own_receipt_before_reading_the_next_page(self):
+        rule = next((p for p in self.collect.split("\n\n") if "点击退出码" in p), "")
+        for term in ("头像", "下一条命令", "原回执", "不得重放", "未决", "不得入库"):
+            self.assertIn(term, rule)
+
+    def test_shortfall_is_local_and_verified_rows_survive(self):
+        for rule in (self.workflow, self.collect):
+            with self.subTest(method=rule.splitlines()[1]):
+                for term in ("指定评论", "下一位", "未决不占", "已读回"):
+                    self.assertIn(term, rule)
+        self.assertIn("前序异常", self.workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()
