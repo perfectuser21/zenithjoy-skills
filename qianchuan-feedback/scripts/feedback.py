@@ -32,6 +32,17 @@ def number(value):
     return (type(value) is int or (type(value) is float and math.isfinite(value))) and value >= 0
 
 
+def video_slots(capacity, scope, total):
+    if not isinstance(capacity, dict) or capacity.get('fresh') is not True or capacity.get('scope') != scope:
+        return None
+    used, selected, available = (capacity.get(k) for k in ('used', 'selected', 'available'))
+    if not all(type(n) is int for n in (used, selected, available)):
+        return None
+    if selected != 0 or not total <= used <= 500 or used + available != 500:
+        return None
+    return available
+
+
 def decide(snapshot):
     if not isinstance(snapshot, dict) or snapshot.get('fresh') is not True:
         raise ValueError('缺失或过期快照')
@@ -70,17 +81,18 @@ def decide(snapshot):
         elif audit not in PENDING:
             raise ValueError('未知审核状态')
     review = sorted(review)[:max(0, total - 100)] if approved >= 100 else []
-    size = min(limit, 500 - total)
+    slots = video_slots(snapshot.get('capacity'), scope, total)
+    size = min(limit, slots or 0)
     actions = [
         f'采集完成，核对 {total} 条唯一素材',
         f'分析完成，过审 {approved} 条，其中有曝光 {shown} 条、有消耗 {spent} 条，拒审 {rejected} 条',
-        f'分配 {size} 个测试名额，仅供规划' if size else '分配暂停，无可用名额',
+        '视频容量待核对，暂停分配' if slots is None else f'分配 {size} 个测试名额，仅供规划',
         '库存保底保护中，暂停清理' if approved < 100 or total <= 100 else
         f'库存核对完成，待人工复核 {len(review)} 条，不自动删除',
     ]
     return dict(total=total, approved=approved, rejected=rejected, shown=shown, spent=spent,
                 zero_views=approved-shown, protected_ids=sorted(protected), review_ids=review,
-                allocation=allocate(stage, size), actions=actions)
+                available_slots=slots, allocation=allocate(stage, size), actions=actions)
 
 
 if __name__ == '__main__':

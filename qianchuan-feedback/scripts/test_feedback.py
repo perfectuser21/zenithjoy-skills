@@ -12,6 +12,8 @@ def sample(n=101):
                  orders=0, net=0, protected=False, age_hours=72) for i in range(n)]
     rows[-1]['audit'] = '审核不通过'
     return dict(scope=dict(account='1', plan='2', product='3'), total=n,
+                capacity=dict(scope=dict(account='1', plan='2', product='3'),
+                              fresh=True, used=n, selected=0, available=500-n),
                 fresh=True, stage='early', limit=200, rows=rows)
 
 
@@ -56,6 +58,20 @@ class Feedback(unittest.TestCase):
                 self.assertEqual(sum(result['allocation'].values()), min(200,500-n))
                 if stage == 'cold':
                     self.assertEqual(result['allocation']['derive'], 0)
+
+    def test_video_slots(self):
+        s = sample(490)
+        cap = dict(s['capacity'], used=491, available=9)
+        def seats(c):
+            return sum(decide(dict(s, capacity=c))['allocation'].values())
+        self.assertEqual(seats(cap), 9)
+        for patch in [dict(scope={}), dict(fresh=False), dict(available=10),
+                      dict(used=489, available=11), dict(selected=1), dict(selected=False),
+                      dict(used=500, available=0), dict(used=501, available=-1)]:
+            self.assertEqual(seats(dict(cap, **patch)), 0)
+        del s['capacity']
+        self.assertEqual(sum(decide(s)['allocation'].values()), 0)
+        self.assertIn('待核对', decide(s)['actions'][2])
 
     def test_invalid(self):
         s = sample()
