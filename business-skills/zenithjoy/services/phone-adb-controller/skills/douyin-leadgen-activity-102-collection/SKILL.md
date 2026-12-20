@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.1
+  version: 0.12.2
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
-  activity_version: 2.8.16
+  activity_version: 2.8.17
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 交出持久化且身份可验证的评论
 
-仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.16`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
+仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.17`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -51,13 +51,60 @@ metadata:
 
 ## 通用底座 1.0 直连设备
 
-正式派单时核主 Agent 交来的本次任务身份、受管分配、预检租约及同 VID 的真实 `matched` 资格回执。用同一设备的 `adb -P <adb_port> -s <adb_serial>` 现场操作。树用 `shell -T uiautomator dump /sdcard/window.xml`，成功后再用 `shell -T cat /sdcard/window.xml`；当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。
+正式派单时核主 Agent 交来的本次任务身份、受管分配、预检租约及同 VID 的真实 `matched` 资格回执。用同一设备的 `adb -P <adb_port> -s <adb_serial>` 现场操作。当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。
+
+首屏一次批查本屏所需标签和候选行。下例只读观察，可在本单私有工作目录保存为 `observe.py`，用 `python3 observe.py <受管端口> <完整序列号> <本次唯一文件名.xml> <剩余毫秒>`，标准输入传本屏完整标签 JSON 数组。按原顺序返回唯一匹配的零基 node 序号和原件摘要，缺失或歧义为 null。编号只供查原件，不可直接点击。
+
+```python
+# observe-screen
+import hashlib, json, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+try:
+    port, serial, path, ms = sys.argv[1:]
+    deadline = time.monotonic() + int(ms) / 1000
+    if not 0 < int(port) <= 65535 or not re.fullmatch(r"[A-Za-z0-9._:\[\]%-]+", serial):
+        raise ValueError
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.xml", path) or os.path.lexists(path):
+        raise ValueError
+    labels = json.load(sys.stdin)
+    if not isinstance(labels, list) or not all(isinstance(x, str) and x.strip() for x in labels):
+        raise ValueError
+    cmd = """f=$(mktemp /data/local/tmp/tree.XXXXXX) || exit 1
+trap 'rm -f "$f"' EXIT
+trap 'exit 1' HUP INT TERM
+uiautomator dump "$f" >/dev/null && test -s "$f" && cat "$f" """
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ValueError
+    raw = subprocess.run(["adb", "-P", port, "-s", serial, "shell", "-n", "-T", cmd],
+                         capture_output=True, check=True, timeout=remaining).stdout
+    root = ET.fromstring(raw)
+    nodes = list(root.iter("node"))
+    if root.tag != "hierarchy" or not nodes:
+        raise ValueError
+    hits = {x: [] for x in labels}
+    for i, node in enumerate(nodes):
+        for x in {node.get("text"), node.get("content-desc")}:
+            if x in hits:
+                hits[x].append(i)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+        out.write(raw)
+    print(json.dumps({"sha256": hashlib.sha256(raw).hexdigest(),
+                      "matches": [hits[x][0] if len(hits[x]) == 1 else None for x in labels]}))
+except Exception:
+    sys.exit("观察失败，核对本次原件与剩余预算")
+```
+
+未知标签可传 `[]`。在同一次工具调用内仅在观察成功后，从该份原件按节点归属就地提取本步必需的昵称、抖音号、链接或比较身份，保留原件供独立复核。口令不入参，输出仅含编号、比对结果和摘要，不为未知读数重复 dump。可将同一份新树交已授权的共享能力批查。文件新建不证明界面已刷新，须核前台、页面锚点和动作后的预期变化。失败、空树、过期或歧义由 Agent 查当前原图补证，不沿用旧树或坐标。每次只把一个已核准动作、立即封存的独立回执和随后一次新观察合并在一次工具调用中，回执不全就停，不串行盲点。返回同片面板的新树核清原行后，兼作同屏下一候选的定位依据，重新核对头像边界。
 
 当前设备通道已授权且支持粘贴时，保存本轮实际复制成功证据。确认未提交的空搜索编辑框确实获得焦点后，用同一连接的 `adb shell -T input keyevent 279` 粘贴一次。随后读当前树，必要时看当前截图，核完整链接与同次复制的对象、保留实际证据，然后清理本轮草稿。按键成功、无变化或旧链接都不能证明拿到目标链接，不提交包含链接的搜索。
 
 进评论区、到评论者本人主页、分享名片、复制后回评论区各是独立动作。每次页面变化重新读当前树，读不到关键入口或身份再看当前原图。
 
 截图可用于确定当前唯一可操作位置。进入目标页面后重新先读树，以实际取得的主页身份树和返回对应评论之树保留可核验原件。纯截图可指引动作但无法取得正式业务验收支持的身份原件时，保留截图和实际缺口，该条不计为已经入库核验；继续处理本轮范围内的下一条可核评论。
+
+首人前一次核实际列类型、约束和参数化写入计划，按本屏已核稳定键批量查重，缺键待身份核实后补查。本单复用语句，逐条绑定新值、核四证、条件提交并在提交后独立读回。
 
 用 `SELECT` 按本公司和精确 VID 核 `zenithjoy.leadgen_videos` 同 VID、公司/line、持久 URL、标题、matched 资格及本轮有效租约。依下文完成实际评论、原生主页、分享名片和返回同一评论的取证。只打开本轮实际核得的该抖音 HTTPS 主页链接。优先用精确平台评论 ID；无 ID 时按冻结合同以 `昵称|抖音号|正文前20字` 拼接 `dedup_key`，取已核的 nickname、完整 douyin_id 和 comment_body 原文前20字，不足取全文。保留完整正文和动作原件，不把此键当平台 ID。用 `INSERT` 保存评论字段与原始证据，按 `(line_key, dedup_key)` 防重。冲突时在授权范围内查原行，核同 VID、完整正文和身份，前缀相同不足以认定同一评论。插入前锁定视频行，在同一事务中核 Video 的精确 VID、matched 与本轮租约。只有接口确能执行该条件时才写。取得提交回执所载真实 PG ID 后，另用 `SELECT` 按主键 独立读本轮评论真身，核批次、正文、身份、原视频与证据。历史或未知结果只按可验证回执处理；本轮读回为空时保留未决，不重发。
 
