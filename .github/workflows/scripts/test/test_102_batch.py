@@ -1,4 +1,11 @@
 """核对实际分发给主、子 Agent 的独立方法。"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import test_registered_activity_methods as registered
@@ -35,6 +42,54 @@ class CollectionBatch(unittest.TestCase):
         installed = registered.RegisteredActivityMethods()
         self.workflow = installed.source(f"{registered.CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
         self.collect = installed.method("102-collection")
+
+    def test_single_snapshot_is_fresh_private_and_unambiguous(self):
+        marker = "```python\n# observe-screen\n"
+        self.assertIn(marker, self.collect.split("## 通用底座")[1][:1800])
+        code = self.collect.split(marker, 1)[1].split("\n```", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 模拟设备端执行原命令，失败时仍在目标文件中放入可解析的旧树。
+            adb = root / "adb"
+            adb.write_text("""#!/bin/sh
+[ "$#:$1:$2:$3:$4:$5:$6:$7" = '8:-P:5550:-s:phone:1234:shell:-n:-T' ] || exit 2
+echo call >> calls
+cmd=$(printf '%s' "$8" | sed 's|/data/local/tmp/|./device/|g')
+uiautomator() {
+    [ "$1" = dump ] || return 2
+    printf '%s' "$TREE" > "$2"
+    echo status
+    return "$RC"
+}
+eval "$cmd"
+""")
+            adb.chmod(0o700)
+            (root / "device").mkdir()
+            tree = '<hierarchy><node text="秘密"/><node text="重"/><node content-desc="重"/></hierarchy>'
+
+            def observe(xml, rc=0, name="screen.xml", budget="3000"):
+                result = subprocess.run(
+                    [sys.executable, "-c", code, "5550", "phone:1234", name, budget],
+                    cwd=root, input='["秘密","重","缺"]', text=True, capture_output=True,
+                    env=dict(os.environ, PATH=tmp + ":/usr/bin:/bin", TREE=xml, RC=str(rc)),
+                    timeout=5)
+                self.assertNotIn("秘密", result.stdout + result.stderr)
+                self.assertEqual(list((root / "device").iterdir()), [])
+                return result
+
+            target = root / "screen.xml"
+            for xml, rc in [(tree, 1), ("<hierarchy/>", 0), (tree[:-1], 0)]:
+                self.assertNotEqual(observe(xml, rc).returncode, 0)
+                self.assertFalse(target.exists())
+            self.assertNotEqual(observe(tree, budget="0").returncode, 0)
+            self.assertNotEqual(observe(tree, name="../escape.xml").returncode, 0)
+            result = observe(tree)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {
+                "sha256": hashlib.sha256(tree.encode()).hexdigest(), "matches": [0, None, None]})
+            self.assertNotEqual(observe(tree.replace("秘密", "新")).returncode, 0)
+            self.assertEqual(target.read_text(), tree)
+            self.assertEqual((root / "calls").read_text().splitlines(), ["call"] * 4)
 
     def test_local_renewal_requires_a_single_owner_and_fresh_readback(self):
         rule = next((p for p in self.workflow.split("\n\n") if "lock-refresh" in p), "")
