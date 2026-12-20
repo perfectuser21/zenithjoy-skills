@@ -5,6 +5,18 @@ import test_registered_activity_methods as registered
 
 
 class QualificationAudio(unittest.TestCase):
+    def test_playback_cannot_consume_stop_commands_or_delay_timer(self):
+        # dfde4a39：adb 读走 heredoc 的后续命令，返回成功却没执行停录。
+        body = registered.RegisteredActivityMethods().method("102-qualification")
+        rule = next((line for line in body.splitlines() if "adb shell -n -T" in line), "")
+        for term in ("独立文件", "-c", "heredoc", "</dev/null", "独立停录保护",
+                     "不等 adb 返回", "进程退出", "解码"):
+            self.assertIn(term, rule)
+        self.assertLess(rule.index("独立停录保护"), rule.index("启动播放"))
+        self.assertLess(rule.index("进程退出"), rule.index("解码"))
+        self.assertIn("不设固定短超时", body)
+        self.assertIn("实际有效播放", body)
+
     def test_slow_screenshot_cannot_stop_the_recorder(self):
         # 3577ce89：第 78 秒同步取图超时触发收尾，原件只有 81.542 秒。
         body = registered.RegisteredActivityMethods().method("102-qualification")
