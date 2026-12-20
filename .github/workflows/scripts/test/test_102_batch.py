@@ -4,6 +4,20 @@ import unittest
 import test_registered_activity_methods as registered
 
 
+class QualificationAudio(unittest.TestCase):
+    def test_slow_screenshot_cannot_stop_the_recorder(self):
+        # 3577ce89：第 78 秒同步取图超时触发收尾，原件只有 81.542 秒。
+        body = registered.RegisteredActivityMethods().method("102-qualification")
+        rule = next((line for line in body.splitlines() if "静默录音" in line), "")
+        for step in ("核实起点", "启动播放", "不截图", "不读控件树", "不点击", "独立计时",
+                     "停录", "确认退出", "核实终点", "截图超时"):
+            self.assertIn(step, rule)
+        self.assertLess(rule.index("启动播放"), rule.index("停录"))
+        self.assertLess(rule.index("确认退出"), rule.index("核实终点"))
+        for guard in ("不能用估算替代实测", "断音", "剩余额度", "unknown"):
+            self.assertIn(guard, body)
+
+
 class CollectionBatch(unittest.TestCase):
     def setUp(self):
         installed = registered.RegisteredActivityMethods()
