@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.1 交接前主动续期并从原断点继续"
-  version: 0.15.1
+  change_summary: "0.15.2 采集换人、部分成果与本机锁交接"
+  version: 0.15.2
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -31,13 +31,15 @@ metadata:
 
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，现场观察后逐步执行。双方不调用自写业务脚本、业务代理或预置执行器。只传已授权的原生工具、只读能力、数据源和凭据引用，不传密钥。主 Agent 等交件事件，按最早租约和截止预留续期与收尾时间。正常执行不轮询子线程或复读现场文件。按设备锁、视频认领、业务截止和收尾余量算出最早介入时间。支持消息提前唤醒时，一次等待到该时间或工具允许的上限，取较早者，不按固定短周期唤醒。子 Agent 在交件、异常或租约变化时主动通知。租约不明先查清，禁止睡过续期点。异常、续期或接近截止时主动介入。交件按原件引用从同租户正本和本轮原件独立核验，缺项只补相关证据，再交接。
 
-同片同批已授权多条时，在一个采集 Activity 内逐条独立取证、去重和读回。只传差量、累计数量和原件引用。不要为每条重启整单或重复资格判定。不得扩大配额、串单复用或省略单条身份核验。单条任务仍只采一条。
+同片同批已授权多条时，在一个采集 Activity 内逐条独立取证、去重和读回。只传差量、累计数量和原件引用。不要为每条重启整单或重复资格判定。不得扩大配额、串单复用或省略单条身份核验。单条任务仍只采一条。数量目标按已读回且通过验收的评论计，未决不占成果名额，尝试和耗时照计。单人缺证且无在途动作或不明写入时，让原采集子 Agent 在同片范围内继续核下一位。指定评论或指定人不替换。前序异常、已核成果和收尾结果分列，未达标仍保留已核 ID、批次及原件引用，不把部分成果当完成交件。
 
 由启动指令交来 `workflow-run-input.json` 时，主 Agent 从中取得本次任务、运行编号、输入和截止。按下表逐个启动子 Agent，每次明确指定 `fork_turns=none`。启动指令须交代当前 Activity 名称与目标、实际冻结的 Activity Skill 绝对路径、`workflow-run-input.json` 绝对路径、`run.deadline_ms` 与 `run.cleanup_deadline_ms`，以及当前 Activity 所需的前序真实交件原件引用。子 Agent 据此读取自己的方法、冻结输入和实际前序交件，在本轮截止和资源范围内现场执行。主 Agent 核对真实返回后再启动下一项。
 
 子 Agent 使用 Codex 当前可用的工具，按 Activity Skill 现场选择操作。业务读写沿用本单的账号、设备、租户和目标范围。同一个动作结果未知时，先读回原动作的状态。
 
-持有视频时，在每次交接前和等待期间用数据库时间复核最新认领回执。领取或续期满 8 分钟前安排唤醒，若预计本步加核验和收尾将越过到期点则提前介入。转入采集时剩余不足 10 分钟，先续再交。让当前执行者停在安全断点并确认无在途写入，交原判重子 Agent 按同单续期规则核验。确认新期限后将新回执交给执行者及收尾步骤，从原断点继续，不重做已完成的转写、判定或提交。等待回复不能睡过介入点。续期未确认时先核实原动作，不能仅凭余量不足判失败。若确实无法续且剩余时间不足以安全完成，趁有效尽早按收尾规则归还，保留断点和阻碍证据。
+交接、等待、决定停止采集及收尾前，按本机锁、中央租约和视频认领中最早的期限安排核验。逐项核实 Worker 是否已接管续期。已接管只核有效读回，不并发续期，缺证停在安全断点交还 Worker。未接管且原配置授权时，预计下一步与核验、归位可能跨过本机锁期限，先协调唯一获权执行者在到期前刷新，不凭估时放弃。确认无在途操作，核中央设备、任务、原 `lease_version` 仍有效；沿原登记表、锁路径及 profile 查 `lock-status`，仅限 `lock=held`、`stale=false`、`age < ttl` 且 owner 精确为 `registered-<run_id>`。用同一入口执行 `lock-refresh registered-<run_id>`，保存回执，再用 `lock-status` 独立读回同一持有者和延后的有效期，交新证据从断点继续。过期、换主或归属不明不刷新、不补领；结果未知只查原动作，停用相关资源并交还。刷新不延长业务截止或其他租约。
+
+持有视频时，在每次交接前和等待期间用数据库时间复核最新认领回执。领取或续期满 8 分钟前安排唤醒，若预计本步加核验和收尾将越过到期点则提前介入。转入采集时剩余不足 10 分钟，先续再交。若 Worker 已接管，按上文核验。否则让当前执行者停在安全断点并确认无在途写入，交原判重子 Agent 按同单续期规则核验。确认新期限后将新回执交给执行者及收尾步骤，从原断点继续，不重做已完成的转写、判定或提交。等待回复不能睡过介入点。续期未确认时先核实原动作，不能仅凭余量不足判失败。若确实无法续且剩余时间不足以安全完成，趁有效尽早按收尾规则归还，保留断点和阻碍证据。
 
 主 Agent 在预检后核对本次分配的 `source_sha256` 与受管来源，从该来源核实公司、租户、业务线、政策 ID 和版本。将同版政策原件引用随预检、判重结果交给资格子 Agent，录前从同租户分配的 `context.credentials.provider_env_files` 核实唯一获授权的 DashScope 服务引用，交接本单批准的百炼地域、模型、端点及录音和转写剩余预算的依据。只交引用，不展开文件内容。缺少交件时先从本单冻结分配及已授权配置补查，不让下一个子 Agent 自行猜版本或地域。活动内可恢复的现场问题由当前子 Agent 在原预算内继续处理，不重新认领。
 
@@ -84,7 +86,7 @@ metadata:
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.0` |
 | `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.10.1` |
 | `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.11.0` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.12.0` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.12.1` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
