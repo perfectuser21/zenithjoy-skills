@@ -66,6 +66,9 @@ jobs:
       - name: 共享只读能力输入与输出回归
         run: python3 -I -S shared-capabilities/test_catalog.py
 
+      - name: Workspace Dependabot 固定公开来源回归
+        run: python3 distribution/test_bootstrap_fetch.py -k workspace_bot
+
       - name: Pinned business skill loader regression
         run: python3 distribution/test_skills_source.py
 
