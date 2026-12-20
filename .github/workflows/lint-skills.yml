@@ -90,6 +90,8 @@ jobs:
         run: python3 .github/workflows/scripts/test/test_inbox_distribution.py
       - name: 校验工作流实际分发的独立 Activity 方法
         run: python3 .github/workflows/scripts/test/test_registered_activity_methods.py
+      - name: 核对 102 批采、独立动作回执与本机锁刷新
+        run: python3 .github/workflows/scripts/test/test_102_batch.py
 
       - name: Lint 全部 skill
         run: python3 .github/workflows/scripts/lint-skills.py
