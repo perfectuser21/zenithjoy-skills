@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-revision=2f87c854fe3e2fcda44ca86b46ede35aad3c46b7
+lock="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)/pstack.lock.json"
+revision=$(python3 -I -S - "$lock" <<'PYTHON'
+import json, re, sys
+with open(sys.argv[1]) as source:
+    manifest = json.load(source)
+if manifest.get("repository") != "cursor/plugins" or not re.fullmatch("[0-9a-f]{40}", manifest.get("revision", "")):
+    sys.exit("Invalid P-Stack lock")
+print(manifest["revision"])
+PYTHON
+)
 root="https://raw.githubusercontent.com/cursor/plugins/$revision/pstack/skills"
 slug='^[a-z][a-z0-9-]{0,63}$'
 script_path='^([a-z0-9][a-z0-9.-]*/)*[a-z0-9][a-z0-9.-]*$'
@@ -12,6 +21,11 @@ invalid() {
 }
 
 case "${1:-}" in
+    --revision)
+        [[ $# -eq 1 ]] || invalid
+        echo "$revision"
+        exit 0
+        ;;
     --mode)
         [[ $# -eq 1 ]] || invalid
         target=poteto-mode/SKILL.md

@@ -1,12 +1,15 @@
 """Verify the actual shared reader and its fixed upstream source."""
 import os
+import json
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
 READER = Path(__file__).resolve().parents[1] / "scripts/read-poteto-play.sh"
-REVISION = "2f87c854fe3e2fcda44ca86b46ede35aad3c46b7"
+LOCK = json.loads((READER.parents[1] / "pstack.lock.json").read_text())
+REVISION = LOCK["revision"]
 ROOT = ("https://raw.githubusercontent.com/cursor/plugins/"
         f"{REVISION}/pstack/skills")
 
@@ -20,6 +23,61 @@ class PotetoSourceTest(unittest.TestCase):
             return subprocess.run(["bash", str(READER), *args], capture_output=True, text=True,
                                   env={**os.environ, "HOME": directory,
                                        "PATH": directory + os.pathsep + os.environ["PATH"]})
+
+    def test_revision_is_read_from_the_installed_release(self):
+        result = self.read("--revision")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, REVISION + "\n")
+
+    def test_upgrade_and_resume_use_separate_release_locks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            dev = base / "dev"
+            shutil.copytree(READER.parent.parent, dev)
+            def git(*args):
+                return subprocess.check_output(["git", "-C", tmp, *args], text=True).strip()
+
+            git("init", "-q")
+            git("remote", "add", "origin", "https://github.com/cursor/plugins.git")
+            play = base / "pstack/skills/poteto-mode"
+            directory = play / "playbooks"
+            directory.mkdir(parents=True)
+            for name in LOCK["playbooks"]:
+                (directory / f"{name}.md").write_text(name)
+            for name in ("worker.md", "SKILL.md"):
+                (play / name).write_text(name)
+            for skill in ("sharpen", "unslop"):
+                (play.parent / skill).mkdir()
+                (play.parent / skill / "SKILL.md").write_text("abc")
+            def commit():
+                git("add", "pstack")
+                git("-c", "core.hooksPath=/dev/null", "-c", "user.email=test@example.org", "-c", "user.name=Test",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+                git("update-ref", "refs/remotes/origin/main", "HEAD")
+                return git("rev-parse", "HEAD")
+
+            def update(revision):
+                return subprocess.run(["python3", str(dev / "scripts/update-pstack.py"), tmp, revision],
+                                      capture_output=True, text=True)
+
+            revision = commit()
+            result = update(revision)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            lock = dev / "pstack.lock.json"
+            expected = lock.read_bytes()
+            self.assertEqual(json.loads(expected)["resources"]["pstack/skills/sharpen/SKILL.md"]["size"], 3)
+            self.assertEqual(json.loads(expected)["playbooks"]["shipping"],
+                             git("hash-object", str(directory / "shipping.md")))
+            self.assertEqual(subprocess.check_output(
+                ["bash", str(dev / "scripts/read-poteto-play.sh"), "--revision"], text=True).strip(), revision)
+            self.assertEqual(self.read("--revision").stdout.strip(), REVISION)
+            (directory / "shipping.md").unlink()
+            for invalid in ("HEAD", commit()):
+                self.assertNotEqual(update(invalid).returncode, 0)
+                self.assertEqual(lock.read_bytes(), expected)
+            lock.write_text('{"revision":"HEAD"}')
+            self.assertNotEqual(subprocess.call(["bash", str(dev / "scripts/read-poteto-play.sh"),
+                                                  "--revision"], stderr=subprocess.DEVNULL), 0)
 
     def test_all_inputs_use_the_same_immutable_revision(self):
         routes = {

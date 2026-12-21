@@ -12,7 +12,7 @@ class PlayHandoffTest(unittest.TestCase):
 
         self.assertNotIn('Skill({"skill":"superpowers:brainstorming"})', handoff)
         self.assertIn('result.coding_pathway_selection', handoff)
-        self.assertIn('2f87c854fe3e2fcda44ca86b46ede35aad3c46b7', handoff)
+        self.assertIn('dev/pstack.lock.json', handoff)
         self.assertIn('同一条 Brain Task', handoff)
         self.assertIn('下一项尚未验收的步骤', handoff)
         self.assertIn('claim', handoff)

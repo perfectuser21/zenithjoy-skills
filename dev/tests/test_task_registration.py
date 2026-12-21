@@ -73,6 +73,10 @@ class TaskRegistrationTest(unittest.TestCase):
                     env['DEV_CLAIM_JSON'] = json.dumps({'claimer': 'headed:test-owner', 'lease_seconds': 14400})
                     env['TMPDIR'] = str(fixture)
                     block += '\nprintf "%s" "$WATCHDOG_CLAIM_RECEIPT" > lease-path'
+                if mode in ('supervised', 'full', 'managed'):
+                    env.update(PSTACK_FULL_DELIVERY='1', PSTACK_RUNTIME_CLI=str(SKILL),
+                               PSTACK_SUPERVISED='1' if mode == 'supervised' else '0',
+                               CODEX_MANAGED_ARGS_FILE='managed' if mode == 'managed' else '')
                 if mode == 'git-error':
                     bindir = fixture / 'bin'; bindir.mkdir()
                     fake = bindir / 'git'; fake.write_text('#!/bin/sh\nexit 91\n'); fake.chmod(0o755)
@@ -138,6 +142,15 @@ class TaskRegistrationTest(unittest.TestCase):
         trace = self.execute_example('dev', 'leased')
         self.assertEqual(trace[1]['body'], {'claimer':'headed:test-owner', 'lease_seconds':14400})
 
+    def test_full_delivery_leases_only_for_new_supervisors(self):
+        for mode in ('full', 'managed', 'supervised'):
+            claim = self.execute_example('dev', mode)[1]['body']
+            if mode == 'full':
+                self.assertEqual(claim['lease_seconds'], 3600)
+                self.assertEqual(claim['on_lease_expire'], 'requeue')
+            else:
+                self.assertNotIn('lease_seconds', claim)
+
     def test_untrusted_routing_context_never_sends_any_request(self):
         for task_type in ('dev',):
             for mode in ('git-error', 'missing-branch', 'fake-sha', 'wrong-repo'):
@@ -179,7 +192,8 @@ class CodingPathwayTest(unittest.TestCase):
         self.assertIn('Intent', entry)
         self.assertIn('DoD', entry)
         self.assertIn('coding_pathway_selection', entry)
-        self.assertRegex(entry, r'cursor/plugins/(?:tree|blob)/[0-9a-f]{40}/pstack')
+        self.assertIn("dev/pstack.lock.json", entry)
+        self.assertIn("read-poteto-play.sh --revision", entry)
         for play in ('bug-fix', 'feature', 'refactoring'):
             self.assertIn(play, entry)
         self.assertNotIn('systematic-debugging →', source)
