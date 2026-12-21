@@ -1,9 +1,11 @@
 ---
 name: engine-worktree
-version: 16.1.3
-updated: 2026-12-15
+version: 16.1.4
+updated: 2026-12-21
 description: Cecelia /dev 接力链 1/2。确保工作在独立 git worktree 的 cp-* 分支（GP锚定闭环刀6b：经 GP_ANCHOR env 把锚写进 .dev-mode）。隔离后回到原任务选定的 P-Stack 剧本。
 trigger: /dev 为当前开发任务准备独立工作树
+changelog:
+  - "16.1.4: 用同一发行清单解析固定剧本版本。"
 ---
 
 > **CRITICAL LANGUAGE RULE**: 所有输出简体中文。
@@ -36,4 +38,4 @@ GP_ANCHOR="<PrepPRD拍板的锚>" bash scripts/dev/worktree/worktree-manage.sh i
 
 工作树检查通过后，把路径和已核实的分支交还给调用方 `/dev`。继续同一条 Brain Task，沿用该任务已登记的 claim。在 `result.coding_pathway_selection` 读取已选 PLAY 和来源版本，继续该 PLAY 的下一项尚未验收的步骤。
 
-P-Stack 的 PLAY 定义见中央 `/dev` 固定的[上游版本](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode)。已登记来源的任务按原记录续跑。缺少 PLAY 记录时，由调用方按中央入口规则在当前任务解析并记录选择。后续执行仍须遵守仓库规定的 DevGate 和操作所需的真实授权。
+P-Stack 的 PLAY 定义见中央 `/dev` 固定的上游版本（见同发行的 `dev/pstack.lock.json`）。已登记来源的任务按原记录续跑。缺少 PLAY 记录时，由调用方按中央入口规则在当前任务解析并记录选择。后续执行仍须遵守仓库规定的 DevGate 和操作所需的真实授权。

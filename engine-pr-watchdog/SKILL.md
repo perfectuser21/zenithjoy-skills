@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 4.0.5
-updated: 2026-12-11
+version: 4.0.6
+updated: 2026-12-21
 description: 按 Babysit 模式观察指定 PR、审查与 CI，为原负责人交接阻塞和就绪状态，精确验真已交付候选的合并终态。
 trigger: Babysit 指定 PR、检查审查线程，或在受保护交付后读回该 PR 的终态。
 changelog:
+  - "4.0.6: 沿用同发行固定剧本及有租约的监督接续。"
   - "4.0.5: 登记仓合并后核对分支保护、共享 PR 和原 HEAD，按 Git 租约回收远端分支并读回。"
   - "4.0.4: 登记仓受限时用同候选的 GitHub 原生汇总、Actions 作业和提交状态核对完整准入。"
   - "4.0.3: 登记仓无原生检查时读取生效保护规则、审查和同候选独立验收，再决定就绪及收尾。"
@@ -25,8 +26,8 @@ changelog:
 
 ## 职责
 
-使用固定版本 P-Stack 的 [Babysit](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/babysit.md)。
-有头原负责人使用当次领取产生的私有 `WATCHDOG_CLAIM_RECEIPT`。只有 `drive` 在前台核实原单和开放 PR 后按原租期续约。有界轮询返回 `PENDING` 或 `OPEN` 后，仍在执行的原会话核对原任务与交付授权，自动进入下一轮。已失去认领时读回现状并交还原单。
+使用固定版本 P-Stack 的 Babysit（见同发行的 `dev/pstack.lock.json`）。
+有头原负责人使用当次领取产生的私有 `WATCHDOG_CLAIM_RECEIPT`。只有 `drive` 在前台核实原单和开放 PR 后按原租期续约。有界轮询返回 `PENDING` 或 `OPEN` 后，持有有效回执的原会话或其独占监督进程核对原任务与交付授权，自动进入下一轮。已失去认领时读回现状并交还原单。
 
 开始前第一行声明 `drive`、`threads-only` 或 `check`。一次只观察一个已授权 PR，范围来自调用方或
 engine-ship 已读回的原工作候选。审批和合并权由原任务与仓库保护规则决定。
@@ -86,7 +87,7 @@ try:
         raise ValueError("Skill 头部格式无效")
     header = frontmatter[1]
     if (re.findall(r"^name:\s*(.+?)\s*$", header, re.M) != ["engine-pr-watchdog"]
-            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["4.0.5"]):
+            or re.findall(r"^version:\s*(.+?)\s*$", header, re.M) != ["4.0.6"]):
         raise ValueError("实际加载 Skill 名称或版本不符")
     release = skill.parent.parent
     script = release / "scripts" / "ci-poll.sh"
@@ -239,7 +240,7 @@ printf '%s\n' "$FAILURE_LOG" | tail -200
 
 ## Step 4: 将基线漂移或就绪状态交回原 owner
 
-按固定 [Autopilot-full](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/autopilot-full.md)
+按固定 Autopilot-full（见同发行的 `dev/pstack.lock.json`）
 执行受授权工作时，由同一个原候选 owner 从代码推进到合并。发生冲突或基线过期时，owner 核对 trunk
 新增调用方、依赖和工作流改动，按需要在自己的分支上更新。推送时 lease 固定到自己最后发布或正式接手的
 SHA。发现其他执行者推送后交给根任务协调。登记新候选后恢复当次 CI、独立核验和轮询。

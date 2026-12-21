@@ -1,13 +1,16 @@
 ---
 name: dev
-version: 23.0.0
-updated: 2026-12-15
+version: 23.1.0
+updated: 2026-12-21
 description: "用固定 P-Stack 处理自然语言编程需求、调查、评审和交付。读取 Poteto Mode 和适用剧本，保留原任务执行权与仓库保护。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, 评审, 交付
 changelog:
+  - "23.1.0: 统一 P-Stack 版本清单，为授权交付接入原单监督与接续。"
   - "23.0.0: 由固定 P-Stack 剧本统一决定开发步骤，团队入口提供执行权限、记录和验证。"
 ---
 所有输出使用简体中文。
+
+维护发行时，在中心仓运行 `python3 dev/scripts/update-pstack.py <已获取 origin/main 的 cursor/plugins 仓库> <完整提交>`，加 `--check` 可只读核对清单。连同下游兼容测试通过后再发布，保留历史发行供旧单继续。
 
 ## 技能任务先路由中心仓
 
@@ -17,10 +20,15 @@ changelog:
 
 ## 第零步 Phase 0：已知任务先核对执行权
 
-已知 task ID 时先处理所有权，再开始新一轮调查。Brain 派发由原 dispatcher 持有运行身份，使用启动参数的同一 task ID 和 `BRAIN_API_URL` 读回任务及当前运行标识。有头会话尚未认领时立即 claim：
+已知 task ID 时先处理所有权，再开始新一轮调查。Brain 派发由原 dispatcher 持有运行身份，使用启动参数的同一 task ID 和 `BRAIN_API_URL` 读回任务及当前运行标识。有头会话尚未认领时立即 claim。已授权完整交付、客户端可用且无需受管隔离时，在领取前设置 `export PSTACK_FULL_DELIVERY=1`。仅限开 PR、评审或已有 dispatcher 时不启用。
 
 ```bash
 CLAIM_BODY=${DEV_CLAIM_JSON:-}
+export PSTACK_RUNTIME_CLI="${PSTACK_RUNTIME_CLI:-$HOME/.local/bin/pstack-runtime.mjs}"
+if [[ -z "$CLAIM_BODY" && "${PSTACK_FULL_DELIVERY:-}" == 1 && "${PSTACK_SUPERVISED:-}" != 1 &&
+      -z "${CODEX_MANAGED_ARGS_FILE:-}" && "$PSTACK_RUNTIME_CLI" == /* && -f "$PSTACK_RUNTIME_CLI" ]]; then
+  CLAIM_BODY='{"claimer":"interactive-dev-skill","lease_seconds":3600,"on_lease_expire":"requeue"}'
+fi
 [[ -n "$CLAIM_BODY" ]] || CLAIM_BODY='{"claimer":"interactive-dev-skill"}'
 WATCHDOG_CLAIM_RECEIPT=$(mktemp "$(cd -- "${TMPDIR:-/tmp}" && pwd -P)/pstack-owner-claim.XXXXXXXX") || exit 12
 if ! curl -fsS -X POST "localhost:5221/api/brain/tasks/<task-id>/claim" -H "Content-Type: application/json" \
@@ -48,7 +56,7 @@ fi
 
 已知文件、仓库、地图命中、任务类型或自动生成的标题只能帮助定位。即使收到标为 PRD 的描述，也要核对它的来源、现状、用户可观察的结果和可证伪的验收条件。只给了一句话时，从代码、真实行为和上下文补齐缺口。证据不足先做只读调查。目标明确时按原稿直接选择适用剧本，避免重复调查。仅咨询或评审时遵守原请求的读写边界。
 
-1. 用 `bash scripts/read-poteto-play.sh --mode` 读取固定版本的 [Poteto Mode](https://github.com/cursor/plugins/tree/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode) 并依其判据选择路线。按本节指引选出适用资源，每次先用同一脚本读取原文再执行。脚本路径相对本 Skill 目录。
+1. 用 `bash scripts/read-poteto-play.sh --mode` 读取固定版本的 Poteto Mode（见同发行的 `dev/pstack.lock.json`） 并依其判据选择路线。按本节指引选出适用资源，每次先用同一脚本读取原文再执行。脚本路径相对本 Skill 目录。用 `bash scripts/read-poteto-play.sh --revision` 核实版本。恢复任务时若版本与原单不符，先切回原单固定的技能发行及其读取器，若历史读取器不支持 `--revision`，直接核对其脚本内固定的 revision。禁止用新版替换已登记的 PLAY。
 2. 现状、故障或归属不清时用 `investigation` 沿真实入口追查。技能编写或修改按 `authoring-a-skill` 及中心仓的团队 `skill-creator`。提问没有说清方法或验收时用 `--skill sharpen` 保持范围并加深，记录取证材料与客观通过条件。可由实验解决的选择用 `prototype`，在与生产源码隔离的试验目录观察实际结果。跨域、多阶段、无人值守或无合适专门 PLAY 的工作用 `--skill figure-it-out`，先写下可证伪目标、规模、风险和按证据推进的阶段。按本次问题需要选用，范围清楚时直接选实施 PLAY。
 3. 纯调查交付带证据的结论或推荐，到此收尾。调查确认有改动需求时，仅在原授权覆盖时切回实施 PLAY。缺陷选 `bug-fix`，新增或改变行为选 `feature`，等行为重整选 `refactoring`。性能等专门任务按固定版本目录匹配。实施前读取选定 PLAY 或 `figure-it-out` 的原文，将原步骤加入本次待办。实验能解决的实施取舍按 P-Stack 证据落定，实验无法决定且影响产品方向、范围或偏好的选择交用户。已有授权覆盖的可逆工作照原 PLAY 推进。
 4. 本人成功领取的有头任务若仍为 `queued`，先向 `/api/brain/tasks/<task-id>` 单独 PATCH `{"status":"in_progress"}`，读回 `in_progress` 和本人执行权后再登记剧本。不要把启动与冻结选择合在一次请求里。已在运行的单沿用当前状态，派发单由原调度器管理。
@@ -273,7 +281,15 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 
 将 PrepPRD 要点及可验证验收项记录在当前开发任务。上述 sprint_dir 适用于已有该工作记录格式的仓库。原话、意图和验收证据继续随原任务传递。
 
-授权覆盖完整交付时先读取同版 `autopilot-full`，在实施前明确每个 PR 的原负责人、独立验证者及交付权限。原任务执行者持续跟进评审、失败修复、同一候选的 CI 和真实效果。中断后核对原单、当前 HEAD、基线及最近有效证据，从缺失的步骤继续。用户只要评审或明确限定到开 PR 时遵循该边界。
+### 完整交付与中断恢复
+
+授权覆盖完整交付时先读取同版 `autonomous-run` 与 `autopilot-full`，在实施前明确每个 PR 的原负责人、独立验证者及交付权限。原任务执行者持续跟进评审、失败修复、同一候选的 CI 和真实效果。中断后核对原单、当前 HEAD、基线及最近有效证据，从缺失的步骤继续。用户只要评审或明确限定到开 PR 时遵循该边界。
+
+原单已登记 PLAY、PrepPRD 和工作树后，用以下方式选择唯一执行者。
+
+- Brain 派发、已有受管隔离环境或 `PSTACK_SUPERVISED=1` 时在本次运行内执行，禁止二次启动。用户停止或失去执行权时停止写入，不另建任务。
+- 已启用完整交付、有可信 CLI、持有本人本次领取的 0600 私有 `WATCHDOG_CLAIM_RECEIPT` 且包含有效 `lease_until` 与 `claim_epoch` 时，在目标 worktree 设置 `PSTACK_RUNTIME=codex` 或 `cursor` 并导出。原会话暂停写入，运行 `node "$PSTACK_RUNTIME_CLI" start "$TASK_ID"` 完成交棒。以 `node "$PSTACK_RUNTIME_CLI" status "$TASK_ID"` 核实运行状态，交棒后只做监督。启动结果不明时读回原单和运行身份，避免双写。收到停止指令立即运行 `node "$PSTACK_RUNTIME_CLI" stop "$TASK_ID"` 并确认。
+- 无可用监督时，仍持有执行权的会话在前台执行并如实说明可持续范围。等待 CI、Review、部署和真实验收时按原版剧本选择事件与心跳，保存决策、证据、下一次检查条件。无法后台唤醒时在当前会话继续轮询，租约到期前续租。中断后只由核验通过的执行者从原单接续。
 
 从已选 PLAY 的下一步继续。在原授权和仓库规则内，按 P-Stack 的 `opening-a-pr`、`babysit` 和 `shipping` 原文完成开 PR、看护与合并。用 `engine-ship` 将合并前已验证的原 DoD 绑定到实际候选，读回 `coding_pathway_stage_verification`，再按同 release 的 `engine-pr-watchdog` 观察指定 PR 与完整候选提交。
 
@@ -380,6 +396,11 @@ except (ValueError, TypeError, AttributeError):
     sys.exit(12)
 ') || exit 12
 CLAIM_BODY=${DEV_CLAIM_JSON:-}
+export PSTACK_RUNTIME_CLI="${PSTACK_RUNTIME_CLI:-$HOME/.local/bin/pstack-runtime.mjs}"
+if [[ -z "$CLAIM_BODY" && "${PSTACK_FULL_DELIVERY:-}" == 1 && "${PSTACK_SUPERVISED:-}" != 1 &&
+      -z "${CODEX_MANAGED_ARGS_FILE:-}" && "$PSTACK_RUNTIME_CLI" == /* && -f "$PSTACK_RUNTIME_CLI" ]]; then
+  CLAIM_BODY='{"claimer":"interactive-dev-skill","lease_seconds":3600,"on_lease_expire":"requeue"}'
+fi
 [[ -n "$CLAIM_BODY" ]] || CLAIM_BODY='{"claimer":"interactive-dev-skill"}'
 WATCHDOG_CLAIM_RECEIPT=$(mktemp "$(cd -- "${TMPDIR:-/tmp}" && pwd -P)/pstack-owner-claim.XXXXXXXX") || exit 12
 if ! curl -fsS -X POST "localhost:5221/api/brain/tasks/$TASK_ID/claim" -H "Content-Type: application/json" \
