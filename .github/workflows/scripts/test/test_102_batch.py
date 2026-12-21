@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 
 import test_registered_activity_methods as registered
 
@@ -92,7 +93,8 @@ eval "$cmd"
             self.assertEqual((root / "calls").read_text().splitlines(), ["call"] * 4)
 
     def test_local_renewal_requires_a_single_owner_and_fresh_readback(self):
-        rule = next((p for p in self.workflow.split("\n\n") if "lock-refresh" in p), "")
+        preflight = registered.RegisteredActivityMethods().method("102-preflight")
+        rule = next((p for p in preflight.split("\n\n") if "lock-refresh" in p), "")
         for term in ("Worker", "不并发续期", "收尾前", "registered-<run_id>", "lease_version",
                      "lock=held", "stale=false", "age < ttl", "过期", "独立读回"):
             self.assertIn(term, rule)
@@ -111,6 +113,74 @@ eval "$cmd"
                 for term in ("指定评论", "下一位", "未决不占", "已读回"):
                     self.assertIn(term, rule)
         self.assertIn("前序异常", self.workflow)
+
+
+class MethodOwnership(unittest.TestCase):
+    def test_workflows_delegate_concrete_operations(self):
+        installed = registered.RegisteredActivityMethods()
+        for number in range(101, 105):
+            body = installed.source(f"{registered.CONTROLLER}/skills/douyin-leadgen-{number}/SKILL.md")
+            with self.subTest(number=number):
+                for operation in ("adb -P", "uiautomator dump", "screencap -p", "lock-refresh",
+                                  "runtime_config.workspace.platform", "leadgen_bridge_outbox",
+                                  "缺口除以", "有剩余额度时复试"):
+                    self.assertFalse(operation in body, operation)
+                if number == 104:
+                    self.assertIn("模拟", body)
+
+    def test_shortfall_and_single_submission(self):
+        installed = registered.RegisteredActivityMethods()
+        discovery = installed.method("101-collect-videos")
+        for phrase in ("actual_new", "target_new", "未满不等同失败"):
+            self.assertIn(phrase, discovery)
+        self.assertNotIn("新摘要的 WAV 重提", installed.method("102-qualification"))
+
+
+class QualificationGuard(unittest.TestCase):
+    def setUp(self):
+        body = registered.RegisteredActivityMethods().method("102-qualification")
+        marker = "```python\n# qualification-guard-v1\n"
+        self.assertTrue(marker in body, "资格方法缺少离线核验资产")
+        self.guard = {}
+        exec(body.split(marker, 1)[1].split("\n```", 1)[0], self.guard)
+
+    def test_slice_matches_one_verified_cycle_or_long_prefix(self):
+        check = self.guard["check_slice"]
+        with tempfile.TemporaryDirectory() as tmp:
+            def wav(name, pcm):
+                path = str(Path(tmp) / name)
+                with wave.open(path, "wb") as stream:
+                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
+                    stream.writeframes(pcm)
+                return path
+
+            cycle = b"\x10\x02" * 8000 + b"\x80\x03" * 8000
+            raw = wav("raw.wav", cycle * 3)
+            clip = wav("clip.wav", cycle)
+            bounds = dict(duration_ms=1500, left=16000, right=32000, speed=1.5)
+            self.assertTrue(check(raw, clip, start=16000, end=32000, **bounds))
+            shifted = wav("shift.wav", cycle[8000:] + cycle[:8000])
+            self.assertFalse(check(raw, shifted, start=20000, end=36000, **bounds))
+            self.assertFalse(check(raw, shifted, start=16000, end=32000, **bounds))
+            for change in (dict(speed=1), dict(left=None), dict(duration_ms=3000)):
+                self.assertFalse(check(raw, clip, start=16000, end=32000, **{**bounds, **change}))
+            silence = wav("silent.wav", bytes(96000))
+            self.assertFalse(check(silence, wav("empty.wav", bytes(32000)), start=16000, end=32000, **bounds))
+            self.assertTrue(check(wav("long.wav", cycle * 125), wav("prefix.wav", cycle * 120),
+                                  start=0, end=1920000, left=0, right=1920000, duration_ms=190000, speed=1.5))
+
+    def test_errors_never_grant_a_second_submission(self):
+        classify = self.guard["classify"]
+        for stage in ("prepare", "connect", "submit", "response", "decode", "persist", "readback"):
+            with self.subTest(stage=stage):
+                self.assertEqual(classify(stage, "unknown", "", 1), "reconcile")
+                self.assertEqual(classify(stage, "not_sent", "ref", 1),
+                                 "recover" if stage in ("prepare", "connect") else "reconcile")
+                self.assertEqual(classify(stage, "sent", "ref", 0),
+                                 "resume_local" if stage in ("decode", "persist", "readback") else "reconcile")
+        for budget in (0, True, 2):
+            self.assertEqual(classify("connect", "not_sent", "ref", budget), "blocked")
+        self.assertEqual(classify("prepare", "not_sent", "", 1), "blocked")
 
 
 if __name__ == "__main__":
