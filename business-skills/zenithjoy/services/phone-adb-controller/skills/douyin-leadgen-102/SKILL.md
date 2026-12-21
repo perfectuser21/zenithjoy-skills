@@ -81,7 +81,7 @@ metadata:
 
 主 Agent 逐条核实提交回执、PG 独立读回和身份原件。只有三者正文逐字一致、身份与视频配对可核、同一 102 批次且账号绑定及 102/103 冻结公司、租户、line、版本、政策与评分规则一致的 ID 才进入已核子集。未决单列，实际提交数与已核数分报。4 写 3 核 1 待核时保留已核 3 条和未决断点，不把待核项交 103，不把 partial 报成完成。
 
-- 正式采样必须指定 102 的 `source_run`，核成功终态、合格的 reconciliation、完整spans 及 qualification/collection 精确交接。未完成或失败时保留已核成果，禁止改状态或切换普通 API 绕过正式凭证。
+- 正式采样必须指定 102 的 `source_run`，核成功终态、合格的 reconciliation、完整spans 及 qualification/collection 精确交接。保留已核成果。未完成或失败来源不能靠改状态放行，也不得切换普通 API 绕过正式凭证。
 - 普通 API 显式 `committed_partial_ids` 限调用方指定的 1～50 条精确评论 ID，`source_run=null`，逐条交原批次映射。受管 `business.scope.input_mode=committed_partial_ids` 仅限冻结的单个精确 ID 和对应 `sources`，不得套用批量上限或换人。两者不要求整个 102 完成，不扩大默认队列或修改视频状态与租约。
 - 交接不授予评分。保留采集原值，`observed` 仅表示原件留存。103 仍须逐条独立核验上游、身份和入库。合同要求持久化 verified 时不可用临时回执代替，未知凭证不得评分。
 
