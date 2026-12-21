@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.2
+  version: 0.12.0
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.16
+  activity_version: 3.6.17
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -15,7 +15,7 @@ metadata:
 
 # 交出有证据的视频资格结论
 
-仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.16`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
+仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.17`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
 
 ## 合同、执行提案与独立验收
 
@@ -84,13 +84,73 @@ metadata:
    **静默录音优先于逐步观察。** 录前核实起点、同片及倍速。音轨就绪后单独启动播放，直到停录前不截图、不读控件树、不点击、不向手机轮询。由本机独立计时，观察录音进程、音轨和租约。按授权范围预留启停余量，到点停录，确认退出后才暂停播放器、核实终点并恢复倍速。截图超时只重查录后状态，取图不得控制录音进程的退出。记录停录和暂停的时间差，扣除停录后继续播放的部分。短片以自然终点或已核实的循环边界截取，长片只取授权前缀。
 4. 用同一时钟记录音轨就绪、播放开始、播放结束的实际观测时间，与连续音轨的解码时间戳对齐。优先用录前录后同片播放器的原生进度或已有播放事件核实从授权起点到终点的连续播放，排除失效的媒体会话、拖动预览和缓冲。时间条隐藏时，已核实从头启动、保持原生倍速且连续播放的，可用同源音频首尾重复确认同片自然循环边界，核对重复间隔与有效播放时长，保留余量并只提取一轮。单一周期峰、文件够长或点击成功都不足以证明覆盖。进度与音轨已确认完整时直接核验切片，不再等循环。发现断音、跳转、换片、混音或起止不明时，在同次录制预算内优先恢复并核实完整一轮。若仍不足，先核原件、进程退出和剩余额度，获准重录才重新从起点播放，否则交 unknown，指出缺失区间。
 5. 无论成功或失败，及时停止自己的进程并确认已退出。仍持锁且同片时从原生菜单恢复原倍速并读回。失锁或到截止即停，交原值、PID、当前状态与未决项给 cleanup，禁止越权操作。
-6. 用 ffprobe 核真实文件仅一条可解码音轨、无视频流，保存格式、采样率和真实时长。用 ffmpeg 从同一纯音频原件按已核边界提取本次音频，以 `-vn -ac 1 -ar 16000 -c:a pcm_s16le` 生成单声道 PCM WAV。再用 ffprobe 验 WAV 的音轨、采样率及实际时长，用 ffmpeg 完整解码并核非静音。按实际工具、参数、原音频 `recording_path`、WAV `audio_path`、起止、退出状态、`duration_seconds`、两份 SHA256（原音频 SHA-256 和 WAV 的 `audio_sha256`） 建立证据清单，绑定 Task/run、VID、租约和原生进度原件。
-   **先验切片，再用百炼额度。** 同一原件已有多轮时，优先选起止都能实测的完整中间轮。比较相邻轮的开声、尾音与波形重复点，用原生进度和实测周期交叉核对。起点保留首音，终点在本轮尾音结束后、下一轮开声前。核对 WAV 实长、首尾短段和相邻轮对应位置；若跨过实测一轮、重复片头或截掉尾音，先从同一原件重新切片并复验，不提交有疑问的片段。静音、相关峰或估算秒数都不能单独证明完整；没有明显间隙时核对连续波形与原生回绕位置，不硬减固定秒数。
+6. 用 ffprobe 核真实文件仅一条可解码音轨、无视频流，保存格式、采样率和真实时长。用 ffmpeg 对同一纯音频原件以 `-vn -ac 1 -ar 16000 -c:a pcm_s16le` 一次完整解码为单声道 PCM WAV，保留解码文件、摘要和时间轴。按独立实测的样本下标左闭右开直接复制本次候选到另一 WAV，不再重采样。再用 ffprobe 验 WAV 的音轨、采样率及实际时长，用 ffmpeg 完整解码并核非静音。按实际工具、参数、原音频 `recording_path`、WAV `audio_path`、起止、退出状态、`duration_seconds`、两份 SHA256（原音频 SHA-256 和 WAV 的 `audio_sha256`） 建立证据清单，绑定 Task/run、VID、租约和原生进度原件。
+   **先验切片，再用百炼额度。** 对短片，同一原件已有多轮时，优先选起止都能实测的完整中间轮。比较相邻轮的开声、尾音与波形重复点，用原生进度和实测周期交叉核对。起点保留首音，终点在本轮尾音结束后、下一轮开声前。核对 WAV 实长、首尾短段和相邻轮对应位置；若跨过实测一轮、重复片头或截掉尾音，先从同一原件重新切片并复验，不提交有疑问的片段。静音、相关峰或估算秒数都不能单独证明完整；没有明显间隙时核对连续波形与原生回绕位置，不硬减固定秒数。
 
-7. 当前子 Agent 用获授权的百炼官方 API 直接提交该 WAV，模型限定 `qwen-audio-3.0-asr-flash`。按本轮批准的官方请求格式传音频，不传画面、公司政策或其他数据。保留真实请求时间、模型、服务返回的 `request_id`、状态、原始回执、文本和用量；在本轮证据中关联 WAV 摘要与任务身份，不向服务响应补写字段。失败、超时、模型不符、无有效原文或凭证无法核对时保留未决，不换模型或盲目重发。
-8. 先检查转写原文是否有明显重复、缺段或截断，有疑点先复听对应音频，不能靠标题或画面补字。将尾词时标映回原件，对照相邻轮的末句和开声时间。若确认切片有误，保留原请求、响应及纠偏依据，先在原件上纠偏复验。仅在前次请求已有终态、同单仍有明确授权及剩余额度和有效租约时，才用新摘要的 WAV 重提并关联两次请求。额度用尽不再调用，交主 Agent 已核区间、冲突与证据。对照目标音频、转写和原政策给出 verdict、reason、quote、policy_quote。在同公司、line、VID 及本轮有效租约内用条件 `UPDATE` 比较最新原行的 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch`、`judgment_status`、`judgment_config`、`transcript`（含 null），按真实字段保存判断与原文，关联百炼原始回执及公司政策原件。独立读回原行、同版政策、决策运行、真实状态、转写及引用。冲突或未知只查原行；不能把缺证写为 rejected。
+   长片按原生进度和解码时间轴核实从片头到原内容第 180 秒，不能沿用短片的尾音规则。调用下方离线核验前，独立确认同片、倍速、连续性、原生起止与音轨多点锚定；候选起止不能兼作边界证据。核验不通过、异常或原件不明即停在计费前，先从原件复核。仅在授权与冻结声明内复用版本化只读工具；现场修正须在隔离目录用脱敏样本复验正反例并独立核对，记录版本、摘要及差异，不改冻结包，不触发业务操作。
+
+7. 在原授权和计次范围内，当前子 Agent 直接调用百炼官方 API，模型限定 `qwen-audio-3.0-asr-flash`。关闭客户端自动重试和重定向。按 Task/run、VID 与原动作核对已用额度及在途记录，确保唯一执行者，先持久留存请求意图及已核 WAV 摘要。只按批准格式单次提交该 WAV，不传画面、政策或其他数据。记录请求时间、模型、实际 `request_id`、状态、原始回执、文本和用量，关联音频与动作身份，不向服务响应补写字段。原件按授权私存，交件只给脱敏引用。换切片、重启、换人均不产生新额度。
+
+   逐段保留准备 `prepare`、连接 `connect`、提交 `submit`、响应 `response`、解析 `decode`、落库 `persist`、读回 `readback` 的实际进度。失败立即保存失败阶段、时间、脱敏异常类别、最后成功点、提交状态及依据、可核原件引用及摘要、已用额度、剩余预算和已提交结果；未到的阶段不补造。留证失败同样交未决。未核清时保留 pending 和 unknown 资格，不报成功或空集。禁止吞异常、返回空文本冒充成功或回显密钥。
+
+   - 只有准备或连接阶段的原件明确证明本动作未发送（明确未提交，`not_sent`），无在途且原授权、租约、时间和预算仍足，才可修复本地原因，从原断点恢复首次提交。
+   - 结果未知只对账（`unknown`）。请求可能已发、超时断线、状态冲突或仅缺请求号时，核原请求、服务回执及实际持久结果，未核清不重发。确认已提交（`sent`）即保留结果，不因服务报错、模型不符或无有效原文再次调用。
+   - 已有可信响应时，解析失败仅重读原件；落库或读回异常先对账原事务和原行，已提交只补读回，未决禁止补写。只有明确未写入且原授权仍有效才可继续缺失的写入。不重做已完成判定。分类结果不代表业务成功或写入授权。
+
+8. 检查转写原文有无明显重复、缺段或截断。有疑点时复听对应音频，将尾词时标映回原件，对照相邻轮的末句和开声时间。发现切错时保留原请求、响应、冲突和纠偏证据，交 unknown，不再提交。遇 `ASR_RESPONSE_HAVE_NO_WORDS`，核请求、WAV 摘要、音源、有效音量和覆盖。未识别出词不能证明无语音。只有真实 no_speech 且冻结政策明确允许时才按该政策处理，否则保留 unknown。
+
+对照目标音频、转写和原政策给出 verdict、reason、quote、policy_quote。在同公司、line、VID 及本轮有效租约内用条件 `UPDATE` 比较最新原行的 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch`、`judgment_status`、`judgment_config`、`transcript`（含 null），按真实字段保存判断与原文，关联百炼原始回执及公司政策原件。独立读回原行、同版政策、决策运行、真实状态、转写及引用。冲突或未知只查原行；不能把缺证写为 rejected。
 
 公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。已确认当前设备通道允许且支持粘贴时，可从未提交且焦点已核实的搜索输入框读回本轮剪贴板结果。用当前受管连接的前后详情原件核对同一 VID。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
+
+### 离线复核与异常分流 v1
+
+在本轮隔离目录复用下列 Python 3 片段。只读取已授权本地文件和脱敏事实，不接设备、凭据或服务。现场修正时保留原版与差异，用相同正反例隔离复验。
+
+- `source` 是整段一次解码的 PCM WAV，`clip` 是从它按样本截出的待验 WAV。用同一时钟把已核实的原生起播、回绕或结束事件映射到解码时间戳，以相邻轮开声、尾音和中段多个不同波形窗口分别复测周期，保留对应样本位置和偏差。无回绕时用同片起止事件和连续音轨复核。记录独立边界 `[left,right)`，长片右界取原内容第 180 秒。候选实际切点 `[start,end)` 不得反填边界。
+- `duration_ms` 为独立核实的原内容时长，按最近毫秒取整。播放器整秒读数只作旁证。以原生 1.5 倍换算，每毫秒对应 32/3 个样本，短片只容许毫秒取整误差，长片精确取 1,920,000 个样本。若只有粗读数、边界不唯一或时钟漂移无法排除，先补证。返回 False 时禁止提交，保存失败项并复核。通过只证明样本与给定边界一致且非全零，仍须核音源、连续性、首尾及授权。
+- 每次异常先按原动作保留阶段 `stage`、脱敏错误类别、时间、提交状态及依据、原件引用 `evidence` 与摘要、已取得的请求标识和结果，再分流。拿不到明确未发证明时传 `unknown`，超时或没有请求标识不能作未发证明。`remaining` 是核实后本单剩余许可次数。所有返回值均为恢复建议，不代表成功或提交授权。
+
+```python
+# qualification-guard-v1
+import wave
+from pathlib import Path
+
+
+def check_slice(source, clip, *, duration_ms, start, end, left, right, speed):
+    if any(type(v) is not int for v in (duration_ms, start, end, left, right)):
+        return False
+    if speed != 1.5 or duration_ms <= 0 or not 0 <= left < right or (start, end) != (left, right):
+        return False
+    count = end - start
+    if duration_ms >= 180000:
+        if count != 1920000:
+            return False
+    elif abs(3 * count - 32 * duration_ms) > 16:
+        return False
+    try:
+        with wave.open(str(Path(source)), "rb") as raw, wave.open(str(Path(clip)), "rb") as cut:
+            if any(w.getparams()[:3] != (1, 2, 16000) for w in (raw, cut)):
+                return False
+            if end > raw.getnframes() or cut.getnframes() != count:
+                return False
+            raw.setpos(start)
+            pcm = cut.readframes(count + 1)
+            return len(pcm) == 2 * count and pcm == raw.readframes(count) and any(pcm)
+    except (OSError, EOFError, ValueError, TypeError, wave.Error):
+        return False
+
+
+def classify(stage, submission, evidence, remaining):
+    proof = isinstance(evidence, str) and evidence.strip()
+    if submission == "not_sent" and stage in ("prepare", "connect"):
+        return "recover" if proof and type(remaining) is int and remaining == 1 else "blocked"
+    if submission == "sent" and stage in ("decode", "persist", "readback") and proof:
+        return "resume_local"
+    return "reconcile"
+```
+
+例：原片 1500 毫秒，实测第二轮为 `[16000,32000)`，切成 `[20000,36000)` 虽等长仍跨轮，必须从原件重切。准备或连接失败且确证未发、有额度时 `recover` 只恢复准备，`blocked` 交缺口。提交或等回包时断线、状态冲突或未知一律 `reconcile`，只查原动作。已收回包后解析、保存或读回失败，`resume_local` 只复用原结果，写入未决先对账，不重写、不重发。
 
 ## 现场执行
 
@@ -100,7 +160,7 @@ metadata:
 
 ## 输入与交付
 
-输入本人已领取VID/规范链接、来源、公司冻结资格政策及版本、设备与实际账号上下文、录音、百炼及数据授权、本次明确覆盖范围和截止。覆盖是全片还是获授权的前N秒，以本次合同为准；不从旧手册自动套“前5分钟=全文”或默认3倍速。
+输入本人已领取VID/规范链接、来源、公司冻结资格政策及版本、设备与实际账号上下文、录音、百炼及数据授权、本次明确覆盖范围和截止。目标为原内容前 180 秒，不足则完整一轮。原生 1.5 倍播放时，180 秒对应约 120 秒有效播放，不做离线加速。冻结授权不足或覆盖要求冲突时先交主 Agent 核实，不擅自缩短或扩大范围。
 
 输出每VID `matched/rejected/unknown`、真实理由/政策、cached或fresh、原判断run、当前原生身份与音频/转写证据、持久判定读回。只有有效资格结果能交采集。
 
@@ -113,7 +173,7 @@ metadata:
 3. 按上文核同片、原生倍速与播放进度，取得纯音频和 WAV，核原生恢复结果。只把核实的同片音频提交百炼。无语音按冻结政策处理，不用标题或旧稿填补。
 4. 当前 Activity Agent 对照公司政策、转写原文及同片证据作唯一判定。交逐字引文、依据和持久读回。缺材料保持 unknown。
 
-动态 101 交接可只冻结 VID、全片许可、捕获和 ASR 上限及各一次额度。原生总时长与本轮完整覆盖、WAV 时长和 ASR 回执相互核对。历史任务可在 `scope.qualification_input.coverage.source_duration_display_seconds` 或顶层 `qualification_coverage_seconds` 冻结来源时长。两处同时给出须相等。`capture_max_seconds` 是捕获上限。原生总时长无法核实、同片身份或完整覆盖未获证实、超捕获或 ASR 额度时，保留 unknown。
+动态 101 交接即使允许全片，也按上述目标核对原生总时长、授权区间的完整覆盖、WAV 时长和 ASR 回执。历史任务可在 `scope.qualification_input.coverage.source_duration_display_seconds` 或顶层 `qualification_coverage_seconds` 冻结来源时长。两处同时给出须相等。`capture_max_seconds` 是捕获上限。原生总时长无法核实、同片身份或完整覆盖未获证实、超捕获或 ASR 额度时，保留 unknown。
 
 ## 成功条件
 

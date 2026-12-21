@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.22.0
+  version: 0.22.1
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
-  activity_version: 3.11.0
+  activity_version: 3.11.1
   validation: awaiting-real-run
   decision_ref: 8331c673-1113-4a04-a5dd-54ec76a916fe
   method_role: single-activity
@@ -15,7 +15,7 @@ metadata:
 
 # 交出原生身份核实的线索与配送状态
 
-仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.11.0`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。依原评分回执核对单次评分身份与本单业务范围。
+仅执行 `douyin_comment_scoring.mark_leads`，使用业务合同版本 `3.11.1`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。依原评分回执核对单次评分身份与本单业务范围。
 
 ## 合同、执行提案与独立验收
 
@@ -74,11 +74,13 @@ metadata:
 
 ## 操作
 
-用 `SELECT` 读取 `comment` 存储中的原评分及稳定身份。子 Agent 依据原评分、身份原件和冻结政策判断资格。对照原评论的评论 ID、来源视频、公司及原评分回执确定本轮可处理行。
+用 `SELECT` 读取 `comment` 存储中的原评分及稳定身份。子 Agent 依据原评分、身份原件和冻结政策判断资格。逐条核对同租户、公司、业务线的原 102 采集提交、评论 ID、同一视频及资格、原生身份和本次交接的评分入库回执与独立读回。单项缺证仅隔离该项，继续其余独立记录。共享授权或租户冲突则停办受影响范围，不将缺证当成排除。
 
 沿用原评分，旧行不得重评或改级。不相关的原行按原值条件更新为已分拣，交 `not_applicable`。不相关和资格排除均不建线索或配送意图。相关且资格通过的 A、B、C 级，在同一事务内按业务线和完整抖音号新建或复用线索，按业务线和评论 ID 唯一关联 `zenithjoy.leadgen_bridge_outbox`。同一评论恢复时不重复计数。事务失败整体回滚，提交后独立核对原评论、线索、配送行主键、来源、资格和 `payload_sha256`。
 
 **核对原表与冻结字段**
+
+公司档案通用 CRM 路由不能单独证明配送目标。仅飞书路径核实本单受管业务线分配、同公司已确认配送原单与飞书表标识，三者一致且无政策冲突时才沿用原表。不因缺飞书 ID 拒绝 Notion 企业的 PG 交接。
 
 先核本单授权。恢复单从 `scope.prior_scoring_task_id` 核原任务和同一评论的持久评分，通过 Brain `GET /api/brain/strategic-decisions?limit=50` 在成功响应的 `data` 中按完整 `scope.delivery_decision_id` 唯一匹配。核主理人、决定原文、有效状态、公司、评论、原表、次数与既往消耗。编号本身不授权。未授权或无法核实的配送不写外部原表，交 `held` 和缺口。配送授权不含发送私信。
 

@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.14.0
+  version: 0.14.1
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
-  activity_version: 2.6.12
+  activity_version: 2.6.13
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,7 @@ metadata:
 
 # 取得采集设备与账号执行上下文
 
-执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.12`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
+执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.13`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
 
 ## 执行上下文与工具边界
 
@@ -66,6 +66,8 @@ metadata:
 先读 Brain 的 `GET /api/brain/device-locks`，核对应 `device_name` 的当前持有者和有效期。空闲时调用 `POST /api/brain/device-locks/acquire`，用受管分配的物理 `device_name`、本任务 UUID 作为 `locked_by`，并附本轮 `task_id`、`run_id` 与 `host` 留审计。租约必须覆盖本轮操作和清理且不得超过正式允许的持有范围。调用方填写的字段只用于审计，授权依据是已核对的冻结分配。确认取得并读回同一设备、owner、有效期与中央 `lease_version`；已持锁只沿用本轮可证明的版本。遇到他人持有、取得未知或只读事实缺失时停止在该步。
 
 中央租约确认后，以同一宿主既有本地设备锁的 `lock-status` 读归属。需要领取时用已核来源的同一锁入口，在冻结的 `profile` 上执行 `lock-acquire-new`，owner 为 `registered-<run_id>`，再读回。已有同一轮 owner 则读回后沿用原回执。沿用原设备锁路径；本地共享锁被其他 owner 持有或入口不可核对时，不启动设备操作。保留已确认取得的中央租约并准确交清理。
+
+交接、等待、决定停止采集及收尾前，按本机锁、中央租约和视频认领中最早的期限安排核验。逐项核实 Worker 是否已接管续期。已接管只核有效读回，不并发续期，缺证停在安全断点交还 Worker。未接管且原配置授权时，预计下一步与核验、归位可能跨过本机锁期限，按主 Agent 指派，原预检作为唯一获权执行者在到期前刷新。确认无在途操作，核中央设备、任务、原 `lease_version` 仍有效；沿原登记表、锁路径及 profile 查 `lock-status`，仅限 `lock=held`、`stale=false`、`age < ttl` 且 owner 精确为 `registered-<run_id>`。用同一入口执行 `lock-refresh registered-<run_id>`，保存回执，再用 `lock-status` 独立读回同一持有者和延后的有效期，交新证据从断点继续。过期、换主或归属不明不刷新、不补领；结果未知只查原动作，停用相关资源并交还。刷新不延长业务截止或其他租约。
 
 交接中指定唯一清理责任人和实际取得的资源。以运行目录内的原件提供中央物理设备、Task owner 和返回的 `lease_version`，以及本机同一锁路径、`profile`、Run owner 与当前读回。分别标记已取得、明确未取得或未知，交实际参与的动作与未决请求。清理沿同一 profile 以 `lock-release-exact` 释放对应本地 owner，并以 `POST /api/brain/device-locks/release` 传原物理设备、原 Brain owner 与 `expected_lease_version` 释放原版本中央锁，然后读回。没有取得过的资源不释放。版本变化、owner 变化或结果未知时保留证据并报告，不能降级为只凭 owner 释放。
 

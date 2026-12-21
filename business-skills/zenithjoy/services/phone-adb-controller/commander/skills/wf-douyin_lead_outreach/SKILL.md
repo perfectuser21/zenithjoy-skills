@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_lead_outreach
-version: 0.14.0
+version: 0.14.1
 changelog:
+  - "同步工作流与独立活动的恢复方法版本。"
   - "按企业工作台绑定区分 PostgreSQL 事实和 Notion、飞书交付"
   - "限定跨来源核验同一批订单，缺绑定只复核原单"
   - "同步区分指定单与只读队列筛选。"

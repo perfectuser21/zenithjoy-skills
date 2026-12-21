@@ -124,9 +124,22 @@ class MethodOwnership(unittest.TestCase):
                 for operation in ("adb -P", "uiautomator dump", "screencap -p", "lock-refresh",
                                   "runtime_config.workspace.platform", "leadgen_bridge_outbox",
                                   "缺口除以", "有剩余额度时复试"):
-                    self.assertFalse(operation in body, operation)
-                if number == 104:
-                    self.assertIn("模拟", body)
+                    self.assertNotIn(operation, body)
+
+    def test_partial_scoring_and_simulated_outreach(self):
+        installed = registered.RegisteredActivityMethods()
+        prefix = f"{registered.CONTROLLER}/skills/douyin-leadgen-"
+        scoring = installed.source(prefix + "103/SKILL.md")
+        for rule in ("单项缺证", "继续其余独立项", "全批未决不算空队列", "同租户",
+                     "上游提交", "原生身份", "评分已独立读回", "不重复评分"):
+            self.assertIn(rule, scoring)
+        outreach = installed.source(prefix + "104/SKILL.md")
+        for rule in ("发送未知只对账，不重发", "一次性额度", "飞书另核已确认配送", "不串单、不双写"):
+            self.assertIn(rule, outreach)
+        for name in ("preflight", "send-dm", "write-back", "cleanup"):
+            method = installed.method("104-" + name)
+            self.assertIn("模拟只在隔离样本", method)
+            self.assertIn("禁止认领、占额、实发或写回真实记录", method)
 
     def test_shortfall_and_single_submission(self):
         installed = registered.RegisteredActivityMethods()
