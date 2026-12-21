@@ -44,6 +44,24 @@ class CollectionBatch(unittest.TestCase):
         self.workflow = installed.source(f"{registered.CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
         self.collect = installed.method("102-collection")
 
+    def test_partial_handoff_requires_commit_readback_and_original(self):
+        self.assertNotIn("已写入或已独立读回", self.collect)
+        marker = "```python\n# verified-subset-v1\n"
+        self.assertIn(marker, self.collect)
+        scope = {}
+        exec(self.collect.split(marker, 1)[1].split("\n```", 1)[0], scope)
+        subset = scope["verified_subset"]
+        committed = {"4": "甲", "2": "乙，乙，乙", "3": "丙", "1": "丁"}
+        original = {**committed, "2": "乙,乙,乙", "5": "仅见原件"}
+        readback = {**committed, "5": "仅见原件"}
+        self.assertEqual(subset(committed, readback, original), ["4", "3", "1"])
+        self.assertEqual(subset(committed, {"1": "丁", "3": "不同"}, original), ["1"])
+        self.assertEqual(subset(committed, readback, {}), [])
+        self.assertEqual(subset({}, readback, original), [])
+        self.assertEqual(subset({"1": ""}, {"1": ""}, {"1": ""}), [])
+        for rule in ("committed_partial_ids", "source_run=null", "完整spans", "正式凭证"):
+            self.assertIn(rule, self.workflow)
+
     def test_single_snapshot_is_fresh_private_and_unambiguous(self):
         marker = "```python\n# observe-screen\n"
         self.assertIn(marker, self.collect.split("## 通用底座")[1][:1800])
