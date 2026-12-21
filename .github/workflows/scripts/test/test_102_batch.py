@@ -182,6 +182,29 @@ class QualificationGuard(unittest.TestCase):
             self.assertTrue(check(wav("long.wav", cycle * 125), wav("prefix.wav", cycle * 120),
                                   start=0, end=1920000, left=0, right=1920000, duration_ms=190000, speed=1.5))
 
+    def test_native_seconds_are_not_exact_loop_durations(self):
+        check = self.guard["check_slice"]
+        with tempfile.TemporaryDirectory() as tmp:
+            raw, clip = (str(Path(tmp) / name) for name in ("source.wav", "cycle.wav"))
+            cycle = b"\x07\x01" * 32000 + b"\x19\x02" * 1033920 + b"\x34\x03" * 32000
+            for path, data in ((raw, cycle * 2), (clip, cycle)):
+                with wave.open(path, "wb") as w:
+                    w.setparams((1, 2, 16000, 0, "NONE", ""))
+                    w.writeframes(data)
+            bounds = dict(speed=1.5, left=0, right=1097920, start=0, end=1097920)
+            self.assertTrue(check(raw, clip, duration_ms=102930, **bounds))
+            self.assertFalse(check(raw, clip, duration_ms=102000, **bounds))
+            measured = dict(duration_ms=None, display_seconds=102,
+                            loop_periods=(1097920, 1098000, 1098080), **bounds)
+            self.assertTrue(check(raw, clip, **measured))
+            for change in (dict(start=1, end=1097921), dict(end=1097919),
+                           dict(loop_periods=None), dict(loop_periods=(1097920,)),
+                           dict(loop_periods=(1097921, 1098000, 1098080)),
+                           dict(loop_periods=(1097920, 1098000, 1100000)),
+                           dict(display_seconds=103), dict(duration_ms=102000)):
+                with self.subTest(change=change):
+                    self.assertFalse(check(raw, clip, **{**measured, **change}))
+
     def test_errors_never_grant_a_second_submission(self):
         classify = self.guard["classify"]
         for stage in ("prepare", "connect", "submit", "response", "decode", "persist", "readback"):
