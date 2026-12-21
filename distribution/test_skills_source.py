@@ -238,6 +238,8 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(restored.read_bytes(), (root / "dev/SKILL.md").read_bytes())
         reader = restored.parent / "scripts/read-poteto-play.sh"
         self.assertEqual(reader.read_bytes(), (root / "dev/scripts/read-poteto-play.sh").read_bytes())
+        self.assertEqual(subprocess.check_output(["bash", str(reader), "--revision"], text=True).strip(),
+                         json.loads((root / "dev/pstack.lock.json").read_text())["revision"])
         self.assertNotIn("coding_workflow", restored.read_text())
         for marker in ("read-poteto-play.sh --mode", "coding_pathway_selection", "autopilot-full"):
             self.assertIn(marker, restored.read_text())
@@ -280,6 +282,7 @@ class DistributionTests(unittest.TestCase):
         shared = (
             "dev/SKILL.md",
             "dev/scripts/read-poteto-play.sh",
+            "dev/pstack.lock.json",
             "engine-ship/SKILL.md",
             "engine-ship/scripts/record-candidate.py",
             "engine-ship/scripts/candidate_retry.py",

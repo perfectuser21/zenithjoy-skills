@@ -1,5 +1,6 @@
 """Regenerate the installed upstream index from a fetched cursor/plugins main."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -58,11 +59,25 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     data = manifest(args.checkout, args.commit)
+    catalog = LOCK.parents[1] / "distribution/catalog.json"
+    body = json.dumps(data, indent=2) + "\n"
+    if catalog.is_file():
+        profiles = json.loads(catalog.read_text())
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        for profile in ("coding", "cecelia"):
+            entry, = [e for e in profiles["profiles"][profile]["files"] if e["source"] == "dev/pstack.lock.json"]
+            if args.check and entry["sha256"] != digest:
+                raise SystemExit(f"Stale lock digest in {profile}")
+            entry["sha256"] = digest
     if args.check:
-        if data != json.loads(LOCK.read_text()):
+        if body != LOCK.read_text():
             raise SystemExit("P-Stack lock differs from upstream")
     else:
         with tempfile.TemporaryDirectory(dir=LOCK.parent) as tmp:
             candidate = Path(tmp) / LOCK.name
-            candidate.write_text(json.dumps(data, indent=2) + "\n")
+            candidate.write_text(body)
+            if catalog.is_file():
+                updated = Path(tmp) / catalog.name
+                updated.write_text(json.dumps(profiles, ensure_ascii=False, indent=2) + "\n")
+                os.replace(updated, catalog)
             os.replace(candidate, LOCK)

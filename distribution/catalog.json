@@ -1435,19 +1435,25 @@
         {
           "path": ".claude/skills/dev/SKILL.md",
           "source": "dev/SKILL.md",
-          "sha256": "a0300f05c2cc1c105351be1e704ab66703b684ea5c3e5abafa097d02ee53a1b3",
+          "sha256": "a6c1b4801c5b318080babe4c540cf440aa007d83ad46fb88a8c62b4397d2c095",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/dev/pstack.lock.json",
+          "source": "dev/pstack.lock.json",
+          "sha256": "8333feaf4381be79788f47cba9441eb37f0d24d7c63cba54b749f6f168568c34",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/dev/scripts/read-poteto-play.sh",
           "source": "dev/scripts/read-poteto-play.sh",
-          "sha256": "6b7e896ae766ad5af4f91f2466fca09f53ba98c1eaa99d94694eb62fb0c62406",
+          "sha256": "5f7d6663a4a9c6ac98a098060e8b3e0f8c50f84ae81f64d499a5d8c721a56262",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-worktree/SKILL.md",
           "source": "engine-worktree/SKILL.md",
-          "sha256": "34a387f89bfae9104b0ff7062aa90b8eb012357b9858854fc530a55d4c657d02",
+          "sha256": "e2c5e884237d21c5a6ab50eddd913460796a14767565d1a451b393e069e46391",
           "mode": "100644"
         },
         {
@@ -1471,13 +1477,13 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "91a6e3d8bb3add5dadb64294fe7db330966aa6eda1f65641c0b26e1da3e3ca2b",
+          "sha256": "a191245dc0156481ea5838cf0ecc7b63f399cdbd1c894fa6ba0119c4dea08f40",
           "mode": "100644"
         },
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "4164d6f6c2a731f238dc01d06e15f9ec1a0e09055f17a200fe8b1e6bb363c03f",
+          "sha256": "87c023fac1de8baf0fad261cf9d0a15bcaf86a13d1d3cbbc80e1373b95f4487d",
           "mode": "100644"
         },
         {
@@ -1850,13 +1856,19 @@
         {
           "path": "dev/SKILL.md",
           "source": "dev/SKILL.md",
-          "sha256": "a0300f05c2cc1c105351be1e704ab66703b684ea5c3e5abafa097d02ee53a1b3",
+          "sha256": "a6c1b4801c5b318080babe4c540cf440aa007d83ad46fb88a8c62b4397d2c095",
+          "mode": "100644"
+        },
+        {
+          "path": "dev/pstack.lock.json",
+          "source": "dev/pstack.lock.json",
+          "sha256": "8333feaf4381be79788f47cba9441eb37f0d24d7c63cba54b749f6f168568c34",
           "mode": "100644"
         },
         {
           "path": "dev/scripts/read-poteto-play.sh",
           "source": "dev/scripts/read-poteto-play.sh",
-          "sha256": "6b7e896ae766ad5af4f91f2466fca09f53ba98c1eaa99d94694eb62fb0c62406",
+          "sha256": "5f7d6663a4a9c6ac98a098060e8b3e0f8c50f84ae81f64d499a5d8c721a56262",
           "mode": "100644"
         },
         {
@@ -1880,13 +1892,13 @@
         {
           "path": "engine-pr-watchdog/SKILL.md",
           "source": "engine-pr-watchdog/SKILL.md",
-          "sha256": "91a6e3d8bb3add5dadb64294fe7db330966aa6eda1f65641c0b26e1da3e3ca2b",
+          "sha256": "a191245dc0156481ea5838cf0ecc7b63f399cdbd1c894fa6ba0119c4dea08f40",
           "mode": "100644"
         },
         {
           "path": "engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "4164d6f6c2a731f238dc01d06e15f9ec1a0e09055f17a200fe8b1e6bb363c03f",
+          "sha256": "87c023fac1de8baf0fad261cf9d0a15bcaf86a13d1d3cbbc80e1373b95f4487d",
           "mode": "100644"
         },
         {
