@@ -973,7 +973,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
         import re
         activity, _, _, _ = self.skills()
-        expected = {'101-collect-videos': '5.7.0', '102-preflight': '2.6.12', '102-dedup': '3.3.18', '102-qualification': '3.6.16', '102-collection': '2.8.17', '102-cleanup': '2.6.14', '103-scoring': '2.10.9', '103-mark-leads': '3.11.0', '104-preflight': '5.3.9', '104-send-dm': '6.3.0', '104-write-back': '4.2.0', '104-cleanup': '3.5.9'}
+        expected = {'101-collect-videos': '5.7.1', '102-preflight': '2.6.13', '102-dedup': '3.3.19', '102-qualification': '3.6.17', '102-collection': '2.8.18', '102-cleanup': '2.6.15', '103-scoring': '2.10.10', '103-mark-leads': '3.11.1', '104-preflight': '5.3.10', '104-send-dm': '6.3.1', '104-write-back': '4.2.1', '104-cleanup': '3.5.10'}
         for path in activity:
             with self.subTest(method=path.parent.name):
                 actual = re.search(r"^  activity_version: (\S+)$", path.read_text(), re.M)[1]
@@ -1082,26 +1082,26 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertLess(send_method.index("原子登记一次尝试"), send_method.index(tap))
         self.assertIn("禁止再次点击", send_method)
         expected_versions = {
-            "douyin-leadgen-activity-101-collect-videos": "0.16.0",
-            "douyin-leadgen-activity-102-cleanup": "0.13.0",
-            "douyin-leadgen-activity-102-collection": "0.12.2",
-            "douyin-leadgen-activity-102-dedup": "0.10.1",
-            "douyin-leadgen-activity-102-preflight": "0.14.0",
-            "douyin-leadgen-activity-102-qualification": "0.11.2",
-            "douyin-leadgen-activity-103-mark-leads": "0.22.0",
-            "douyin-leadgen-activity-103-scoring": "0.23.0",
-            "douyin-leadgen-activity-104-cleanup": "0.10.0",
-            "douyin-leadgen-activity-104-preflight": "1.9.0",
-            "douyin-leadgen-activity-104-send-dm": "1.9.0",
-            "douyin-leadgen-activity-104-write-back": "1.5.0",
-            "douyin-leadgen-101": "0.15.0",
-            "wf-douyin_video_discovery": "0.15.0",
-            "douyin-leadgen-102": "0.15.5",
-            "wf-douyin_video_processing": "0.14.5",
-            "douyin-leadgen-103": "0.27.0",
-            "wf-douyin_comment_scoring": "0.25.0",
-            "douyin-leadgen-104": "0.14.0",
-            "wf-douyin_lead_outreach": "0.14.0",
+            "douyin-leadgen-activity-101-collect-videos": "0.16.1",
+            "douyin-leadgen-activity-102-cleanup": "0.13.1",
+            "douyin-leadgen-activity-102-collection": "0.12.3",
+            "douyin-leadgen-activity-102-dedup": "0.10.2",
+            "douyin-leadgen-activity-102-preflight": "0.14.1",
+            "douyin-leadgen-activity-102-qualification": "0.12.0",
+            "douyin-leadgen-activity-103-mark-leads": "0.22.1",
+            "douyin-leadgen-activity-103-scoring": "0.23.1",
+            "douyin-leadgen-activity-104-cleanup": "0.10.1",
+            "douyin-leadgen-activity-104-preflight": "1.9.1",
+            "douyin-leadgen-activity-104-send-dm": "1.9.1",
+            "douyin-leadgen-activity-104-write-back": "1.5.1",
+            "douyin-leadgen-101": "0.15.1",
+            "wf-douyin_video_discovery": "0.15.1",
+            "douyin-leadgen-102": "0.16.0",
+            "wf-douyin_video_processing": "0.14.6",
+            "douyin-leadgen-103": "0.27.1",
+            "wf-douyin_comment_scoring": "0.25.1",
+            "douyin-leadgen-104": "0.14.1",
+            "wf-douyin_lead_outreach": "0.14.1",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)

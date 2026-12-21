@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.23.0
+  version: 0.23.1
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
-  activity_version: 2.10.9
+  activity_version: 2.10.10
   validation: awaiting-real-run
   decision_ref: 8331c673-1113-4a04-a5dd-54ec76a916fe
   method_role: single-activity
@@ -15,7 +15,7 @@ metadata:
 
 # 交出按公司原政策持久化的评论评分
 
-仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.9`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。离线校验不等于实机验收。
+仅执行 `douyin_comment_scoring.scoring`，使用业务合同版本 `2.10.10`。方法版本变化不修改Activity身份或公司业务政策。本版按主理人决定 `8331c673-1113-4a04-a5dd-54ec76a916fe` 取消额外模型评分复核；新合同按本决定使用单次评分，不要求额外模型复核。本版以 Activity Agent 作为唯一评分者。离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -66,7 +66,7 @@ metadata:
 
 默认独立消费本公司的合法待评分PG队列；默认队列仍要求视频“评论已采”。不操作手机、不取手机锁，不等整轮102结束。102本批无评论不等于103公司队列为空；只按本任务的真实查询范围报告empty。任务显式限批则严格保持，不能为凑样本换历史bench。
 
-`company_queue` 仅按受管 `binding_key` 核定的公司、租户和业务线读取普通队列。按 `oldest_first` 取入池时间最早的待分拣评论，同时间按 ID 升序，最多 `check_limit` 条（1–50）。冻结本轮 ID 和原来源，逐条核同公司 102 的真实采集记录。缺来源不得猜填，不能取得整批依据时报告缺口。队列参数不授予写入或配送权限。
+`company_queue` 仅按受管 `binding_key` 核定的公司、租户和业务线读取普通队列。按 `oldest_first` 取入池时间最早的待分拣评论，同时间按 ID 升序，最多 `check_limit` 条（1–50）。冻结本轮 ID 和原来源，逐条核同公司 102 的真实采集记录。单条缺来源只隔离该条，不猜填。无法冻结整批范围或确认共享绑定时停止受影响批次并报告缺口。队列参数不授予写入或配送权限。
 
 公司队列的可评分数与上游待处理数分列。仅在授权内统计上游，未查记未知。成功查询且合法队列为零时交 `skipped`，附本次查询时间、绑定、资格筛选条件、顺序、上限、零行原件引用和空 ID 清单，供标记核验。即使仍有视频未完成采集，也不扩大来源、不调用评分、不写库。恢复时复用本批查询凭据和清单。查询失败、来源不明或入选后全部未决不能判空。
 
@@ -104,7 +104,7 @@ metadata:
 
 **提交与读回**
 
-用 `UPDATE` 对同一个 `id` 条件更新。比较实际原行的合同字段与未评分状态，只更新 `relevance`、`intent_grade`、`judgment_reason`、`judgment_config`。把 `audience_id`、`matched_rule`、`comment_signal`、`video_signal`、`exclusion_rule` 和 `reason` 交到 `judgment_config.model_audit.policy_evidence`，连同合同要求的 `material` 与 `company` 实际回执。身份、时戳、摘要依合同附加。更新后另用 `SELECT`，读回原行、公司、政策和本次评分归属。遇比较条件失败或请求结果未知，先按原 ID 查实际状态。
+先在同租户、公司和业务线内核对逐条上游提交回执、独立读回的评论行、视频资格与原生身份。只对待分拣且未评分的同一个 `id` 条件 `UPDATE`。比较实际原行的合同字段与未评分状态，只更新 `relevance`、`intent_grade`、`judgment_reason`、`judgment_config` 并刷新 `updated_at`。恰好一行才提交，零行核竞争，多行回滚。把 `audience_id`、`matched_rule`、`comment_signal`、`video_signal`、`exclusion_rule` 和 `reason` 交到 `judgment_config.model_audit.policy_evidence`，连同合同要求的 `material` 与 `company` 实际回执。身份、时戳、摘要依合同附加。更新后另用 `SELECT`，读回原行、公司、政策和本次评分归属。比较条件失败或请求结果未知只按原 ID 对账，不重评、不重写。没有本轮提交原件和独立读回不得计新增。
 
 评分由当前 Agent 依据本单冻结材料作出。提交前核对证据来源：
 
@@ -112,7 +112,7 @@ metadata:
 - `comment_signal` 引 `comment_body` 的逐字片段。`video_signal` 如填写，只引 `video_title` 的逐字片段，A 必填，B/C 可以用 JSON `null`。两项引文各最多 100 字，转写仅为判断上下文。`reason` 用自己的话说明判由，不复制整条评论。
 - 判为「不相关」时，用冻结的 `unrelated_criterion` 或实际适用的 `exclusion_signals` 逐字支持 `exclusion_rule`，并给评论原文。没有对应人群时，`audience_id`、`matched_rule` 同填 JSON `null`；若引用特定人群，ID 和规则须来自同一冻结项，排除项须来自该人群或全局准则。证据不足时保留未决。
 
-指定单按 Task 冻结的精确评论 ID 和 102 来源运行处理。公司队列按本轮选取后冻结的 ID 与逐条核实的 102 原来源处理，不能自行改动指定单。核该评论已提交且原生作者、同 VID、正文、账号及资格／公司政策与本轮一致。从冻结政策、实际读回的评论正文和同视频上下文选择一次等级与事实依据，未知身份或不相关按适用规则处理。已有本轮本人评分只核原行及回执，不再评分。公司政策、题意证据和排除理由分别保留。
+指定单按 Task 冻结的精确评论 ID 和 102 来源运行处理。公司队列按本轮选取后冻结的 ID 与逐条核实的 102 原来源处理，不能自行改动指定单。核该评论已提交且原生作者、同 VID、正文、账号及资格／公司政策与本轮一致。从冻结政策、实际读回的评论正文和同视频上下文选择一次等级与事实依据，身份未知不得评分或判不相关。已有本轮本人评分只核原行及回执，不再评分。公司政策、题意证据和排除理由分别保留。
 
 交给主 Agent 的 `Comment` 按评论 ID 保留等级、判断依据、原评分及采集 Task/run、政策版本、模型信息与 `score_sha256`。完整审计仍按合同保存和读回。交件不内嵌 `model_audit.company`、`model_audit.material` 或整行原始响应，提供同次审计记录主键和可核实的原件引用。复用旧评分时也遵守这一规则。
 

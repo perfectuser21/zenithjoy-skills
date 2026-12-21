@@ -413,7 +413,7 @@ class RegisteredActivityMethods(unittest.TestCase):
                 self.assertIn(token, operation)
 
     def test_native_workflows_use_independent_activity_skills_and_current_resources(self):
-        for number in (101, 103, 104):
+        for number in (101, 102, 103, 104):
             with self.subTest(workflow=number):
                 index = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{number}/SKILL.md")
                 native = index.split("## 通用底座 1.0", 1)[1].split("\n## ", 1)[0]
@@ -425,8 +425,10 @@ class RegisteredActivityMethods(unittest.TestCase):
                     self.assertIn("不占手机", native)
                     self.assertNotIn("uiautomator", native)
                 else:
-                    for required in ("managed-device-assignment/v1", "adb -P <adb_port> -s <adb_serial>", "uiautomator dump", "screencap -p"):
-                        self.assertIn(required, native)
+                    self.assertIn("managed-device-assignment/v1", native)
+                    operation = self.method("101-collect-videos" if number == 101 else f"{number}-preflight")
+                    for required in ("adb -P <adb_port> -s <adb_serial>", "uiautomator dump", "screencap -p"):
+                        self.assertIn(required, operation)
 
     def test_discovery_pool_is_explicit_bounded_and_counts_new_vids(self):
         body = self.method("101-collect-videos")
@@ -437,8 +439,8 @@ class RegisteredActivityMethods(unittest.TestCase):
 
     def test_recovery_and_sampling_decisions_in_installed_instructions(self):
         cases = {
-            "101": ("同公司、同业务线已启用", "未测词", "有效线索数", "缺口除以 0.3 再除以 4 向上取整", "最多 12 词", "已完成的词", "运营分单"),
-            "activity-101-collect-videos": ("近半年", "最多点赞", "地区不限", "首屏 4 张", "重新打开同一关键词"),
+            "101": ("已完成的词", "运营分单"),
+            "activity-101-collect-videos": ("同公司、同业务线已启用", "未测词", "有效线索数", "缺口除以 0.3 再除以 4 向上取整", "最多 12 词", "近半年", "最多点赞", "地区不限", "首屏 4 张", "重新打开同一关键词"),
             "102": ("主 Agent 复核", "零评论不得进入资格判定", "下一个独立候选"),
             "activity-102-preflight": ("页面评论总量", "已采数量"),
             "activity-102-qualification": ("录音前", "零评论不转写", "百炼", "1.5"),
@@ -446,8 +448,8 @@ class RegisteredActivityMethods(unittest.TestCase):
             "103": ("首个未确认环节", "不重复评分"),
             "activity-103-scoring": ("置信度低于 0.6", "首次提交前", "不默认判 C"),
             "activity-103-mark-leads": ("同人新评论", "重复命中次数", "重复轨迹", "同一评论恢复时不重复计数"),
-            "104": ("下一轮", "40 分钟", "不自动恢复客户暂停"),
-            "activity-104-preflight": ("排除不可用账号", "连续 3 次", "2 小时"),
+            "104": ("下一轮", "不自动恢复客户暂停"),
+            "activity-104-preflight": ("40 分钟", "排除不可用账号", "连续 3 次", "2 小时"),
             "activity-104-send-dm": ("60–120 秒", "连首次在内最多 10 次", "禁止再次点击", "不代表送达"),
             "activity-104-write-back": ("先查再补一次", "已写成功的一侧只读回"),
         }
