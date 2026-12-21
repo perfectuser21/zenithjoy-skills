@@ -2,7 +2,7 @@
 name: qianchuan-loop
 description: 运行千川单品混剪反馈工作流。从完整素材快照到下一批测试名额、库存保护和回执。适合巡检、复盘和计划补片。
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # 单品投放反馈循环
@@ -23,8 +23,8 @@ python3 ../qianchuan-feedback/scripts/feedback.py < snapshot.json
 ## 交接和下一轮
 
 1. 冷启动用 cold。首次有消耗仍按 early 探索。跨独立批次复现且净成交稳定后才考虑 stable、mature。阶段需显式记录，单日排名不触发升级。
-2. 四类名额仅供研究。按[反馈活动的整组补片规则](../qianchuan-feedback/SKILL.md#整组补片)运行 [pair_plan.py](../qianchuan-feedback/scripts/pair_plan.py)。看板和执行共用这份结果，按 produce 上限交给 [混剪技能](../qianchuan-remix/SKILL.md)。按原片编号和历史组合去重，对照组固定开头、结尾和其他卖点，只换一个变量。没有独立授权单条测试时，奇数余位留到下轮。未验证剂量、功效或画面暂不选。配额不能当成已完成数量。
-3. 按 upload 和 join 上限分别核对入库与入计划，有授权才交给 [库存技能](../qianchuan-inventory/SKILL.md)。文件验收、账户库回执、计划内 ID 和审核结果分别记录。涉及预算、入计划或删除时核实范围。未知结果先读回，禁止重复提交。
+2. 四类名额仅供研究。按[反馈活动的整组补片规则](../qianchuan-feedback/SKILL.md#整组补片)运行 [pair_plan.py](../qianchuan-feedback/scripts/pair_plan.py)。看板和执行共用这份结果，按 produce 上限交给 [混剪技能](../qianchuan-remix/SKILL.md)。按原片编号和历史组合去重。只用完整原片，每组仅测片段选择、卖点顺序或数量之一。保留原画面、字幕、口播、音乐及同步关系，只允许统一响度。禁止调用加横幅或重配音画的模板。没有独立授权单条测试时，奇数余位留到下轮。未验证剂量、功效或画面暂不选。配额不能当成已完成数量。
+3. 按 upload 和 join 上限分别核对入库与入计划，有授权才交给 [库存技能](../qianchuan-inventory/SKILL.md)。先按混剪技能核对原片与成片，未验证或不一致的整组隔离，不得上传或加入计划。文件验收、账户库回执、计划内 ID 和审核结果分别记录。涉及预算、入计划或删除时核实范围。未知结果先读回，禁止重复提交。
 4. 下轮用同一计划的最新完整快照重算。用素材 ID 关联累计值，同窗口比较前后差量，跨窗口不相减。过审零曝光保留为未充分测试。修改版与同文件重传分别统计。
 
 ## 监控
