@@ -44,13 +44,26 @@ class CollectionBatch(unittest.TestCase):
         self.workflow = installed.source(f"{registered.CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
         self.collect = installed.method("102-collection")
 
-    def test_partial_handoff_requires_commit_readback_and_original(self):
-        self.assertNotIn("已写入或已独立读回", self.collect)
+    def collection_helpers(self):
         marker = "```python\n# verified-subset-v1\n"
         self.assertIn(marker, self.collect)
         scope = {}
         exec(self.collect.split(marker, 1)[1].split("\n```", 1)[0], scope)
-        subset = scope["verified_subset"]
+        return scope
+
+    def test_reserve_review_and_cleanup_before_next_candidate(self):
+        margin = self.collection_helpers()["remaining_margin"]
+        self.assertEqual(margin(100, 200, 240, 250, 60, 30, 30), 10)
+        self.assertEqual(margin(110, 200, 240, 250, 60, 30, 30), 0)
+        self.assertEqual(margin(100, 200, 210, 250, 60, 30, 30), -10)
+        self.assertEqual(margin(100, 200, 240, 215, 60, 30, 30), -5)
+        for missing in (None, 0, -1, True):
+            self.assertIsNone(margin(100, 200, 240, 250, 60, missing, 30))
+        self.assertIn("复核和收尾", self.workflow)
+
+    def test_partial_handoff_requires_commit_readback_and_original(self):
+        self.assertNotIn("已写入或已独立读回", self.collect)
+        subset = self.collection_helpers()["verified_subset"]
         committed = {"4": "甲", "2": "乙，乙，乙", "3": "丙", "1": "丁"}
         original = {**committed, "2": "乙,乙,乙", "5": "仅见原件"}
         readback = {**committed, "5": "仅见原件"}
