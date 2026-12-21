@@ -109,6 +109,7 @@ metadata:
 
 - `source` 是整段一次解码的 PCM WAV，`clip` 是从它按样本截出的待验 WAV。用同一时钟把已核实的原生起播、回绕或结束事件映射到解码时间戳，以相邻轮开声、尾音和中段多个不同波形窗口分别复测周期，保留对应样本位置和偏差。无回绕时用同片起止事件和连续音轨复核。记录独立边界 `[left,right)`，长片右界取原内容第 180 秒。候选实际切点 `[start,end)` 不得反填边界。
 - `duration_ms` 为独立核实的原内容时长，按最近毫秒取整。播放器整秒读数只作旁证。以原生 1.5 倍换算，每毫秒对应 32/3 个样本，短片只容许毫秒取整误差，长片精确取 1,920,000 个样本。若只有粗读数、边界不唯一或时钟漂移无法排除，先补证。返回 False 时禁止提交，保存失败项并复核。通过只证明样本与给定边界一致且非全零，仍须核音源、连续性、首尾及授权。
+- 短片无精确毫秒时，先核时间条精度和向下取整规则，独立核实同片原生回绕事件，再传 `duration_ms=None`、原生整秒 `display_seconds` 及开声、中段、尾音三个窗口各自实测的样本周期 `loop_periods`。例如显示 102 秒，三个周期为 (1097920, 1098000, 1098080)，可核实 1097920 个样本的一整轮。三项都须落在该显示秒内，实测单轮长度须在三项最小与最大值之间（含端点）。不能用候选、整秒读数或单个周期反填三窗，不能把显示秒乘千当成精确时长。切点偏移一个样本也拒绝。
 - 每次异常先按原动作保留阶段 `stage`、脱敏错误类别、时间、提交状态及依据、原件引用 `evidence` 与摘要、已取得的请求标识和结果，再分流。拿不到明确未发证明时传 `unknown`，超时或没有请求标识不能作未发证明。`remaining` 是核实后本单剩余许可次数。所有返回值均为恢复建议，不代表成功或提交授权。
 
 ```python
@@ -117,13 +118,25 @@ import wave
 from pathlib import Path
 
 
-def check_slice(source, clip, *, duration_ms, start, end, left, right, speed):
-    if any(type(v) is not int for v in (duration_ms, start, end, left, right)):
+def check_slice(source, clip, *, duration_ms, start, end, left, right, speed,
+                display_seconds=None, loop_periods=None):
+    if any(type(v) is not int for v in (start, end, left, right)):
         return False
-    if speed != 1.5 or duration_ms <= 0 or not 0 <= left < right or (start, end) != (left, right):
+    if speed != 1.5 or not 0 <= left < right or (start, end) != (left, right):
         return False
     count = end - start
-    if duration_ms >= 180000:
+    if duration_ms is None:
+        if type(display_seconds) is not int or not 0 <= display_seconds < 180:
+            return False
+        if not isinstance(loop_periods, (tuple, list)) or len(loop_periods) != 3:
+            return False
+        if any(type(p) is not int or p <= 0 or 3 * p // 32000 != display_seconds for p in loop_periods):
+            return False
+        if not min(loop_periods) <= count <= max(loop_periods):
+            return False
+    elif type(duration_ms) is not int or duration_ms <= 0 or display_seconds is not None or loop_periods is not None:
+        return False
+    elif duration_ms >= 180000:
         if count != 1920000:
             return False
     elif abs(3 * count - 32 * duration_ms) > 16:
