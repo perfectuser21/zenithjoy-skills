@@ -236,6 +236,25 @@ class QualificationGuard(unittest.TestCase):
                 with self.subTest(change=change):
                     self.assertFalse(check(raw, clip, **{**measured, **change}))
 
+    def test_transport_diagnostics_preserve_type_without_leaking_message(self):
+        from urllib.error import URLError
+        failure = self.guard["transport_kind"]
+        self.assertEqual(failure(TimeoutError("secret")), "timeout")
+        self.assertEqual(failure(URLError(TimeoutError("secret"))), "url_timeout")
+        self.assertEqual(failure(URLError("secret")), "url_error")
+        self.assertEqual(failure(ConnectionResetError("secret")), "connection_reset")
+        self.assertEqual(failure(ValueError("secret")), "other")
+
+    def test_cleanup_needs_real_takeover_and_separate_device_evidence(self):
+        cleanup = registered.RegisteredActivityMethods().method("102-cleanup")
+        for fact in ("standalone_review_required", "续租不等于接管", "接管回执", "无在途设备动作", "不得重发转写", "不回收旧锁"):
+            self.assertIn(fact, cleanup)
+
+    def test_partial_revalidation_needs_originals_and_successful_source(self):
+        method = registered.RegisteredActivityMethods().method("102-collection")
+        for fact in ("原单补验", "原始提交回执", "不凭 PG 行", "不改写原终态", "正式交接仍需"):
+            self.assertIn(fact, method)
+
     def test_errors_never_grant_a_second_submission(self):
         classify = self.guard["classify"]
         for stage in ("prepare", "connect", "submit", "response", "decode", "persist", "readback"):
