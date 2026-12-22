@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.0
+  version: 0.12.1
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.17
+  activity_version: 3.6.18
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -15,7 +15,7 @@ metadata:
 
 # 交出有证据的视频资格结论
 
-仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.17`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
+仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.18`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
 
 ## 合同、执行提案与独立验收
 
@@ -154,6 +154,17 @@ def check_slice(source, clip, *, duration_ms, start, end, left, right, speed,
         return False
 
 
+def transport_kind(error):
+    from urllib.error import URLError
+    if isinstance(error, URLError):
+        return "url_timeout" if isinstance(error.reason, TimeoutError) else "url_error"
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    if isinstance(error, ConnectionResetError):
+        return "connection_reset"
+    return "other"
+
+
 def classify(stage, submission, evidence, remaining):
     proof = isinstance(evidence, str) and evidence.strip()
     if submission == "not_sent" and stage in ("prepare", "connect"):
@@ -162,6 +173,8 @@ def classify(stage, submission, evidence, remaining):
         return "resume_local"
     return "reconcile"
 ```
+
+现场客户端遇传输异常，用 `transport_kind` 记录脱敏类别和实际阶段，不能仅写 unknown_transport。不记录异常正文、URL 或连接信息。一次调用覆盖连接和提交、无法定位故障阶段时，保留最后已证实阶段和未确认区间，提交状态记 unknown，只对账。异常类型不能证明未发。
 
 例：原片 1500 毫秒，实测第二轮为 `[16000,32000)`，切成 `[20000,36000)` 虽等长仍跨轮，必须从原件重切。准备或连接失败且确证未发、有额度时 `recover` 只恢复准备，`blocked` 交缺口。提交或等回包时断线、状态冲突或未知一律 `reconcile`，只查原动作。已收回包后解析、保存或读回失败，`resume_local` 只复用原结果，写入未决先对账，不重写、不重发。
 
