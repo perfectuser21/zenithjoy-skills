@@ -245,6 +245,13 @@ class QualificationGuard(unittest.TestCase):
         self.assertEqual(failure(ConnectionResetError("secret")), "connection_reset")
         self.assertEqual(failure(ValueError("secret")), "other")
 
+    def test_execution_contract_matches_declared_version(self):
+        for activity in ("qualification", "collection", "cleanup"):
+            with self.subTest(activity=activity):
+                method = registered.RegisteredActivityMethods().method(f"102-{activity}")
+                version = method.split("activity_version: ", 1)[1].splitlines()[0]
+                self.assertIn(f"使用业务合同版本 `{version}`", method)
+
     def test_cleanup_needs_real_takeover_and_separate_device_evidence(self):
         cleanup = registered.RegisteredActivityMethods().method("102-cleanup")
         for fact in ("standalone_review_required", "续租不等于接管", "接管回执", "无在途设备动作", "不得重发转写", "不回收旧锁"):
