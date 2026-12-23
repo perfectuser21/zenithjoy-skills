@@ -14,7 +14,9 @@ class NativeWatchTest(unittest.TestCase):
     def test_only_upstream_drives_delivery(self):
         for name in ('dev', 'engine-ship', 'engine-pr-watchdog'):
             body = (ROOT / name / 'SKILL.md').read_text().split('---', 2)[2]
-            for old in ('MERGE_READY', 'ci-poll.sh', 'WATCHDOG_PHASE', 'gh pr checks'):
+            for old in ('MERGE_READY', 'ci-poll.sh', 'WATCHDOG_PHASE', 'gh pr checks',
+                        'DevGate', 'scripts/facts-check.mjs', 'scripts/check-version-sync.sh',
+                        'scripts/devgate/check-dod-mapping.cjs'):
                 self.assertNotIn(old, body, name)
         for old in ('hooks/watch-pr.sh', 'scripts/ci-poll.sh'):
             self.assertFalse((ROOT / old).exists())

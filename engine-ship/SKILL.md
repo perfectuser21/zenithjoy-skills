@@ -1,62 +1,26 @@
 ---
 name: engine-ship
-version: 19.0.0
+version: 19.0.1
 updated: 2026-12-23
 description: 登记并读回原任务的 PR 候选、事实与验收证据。
-trigger: /dev 原任务登记并读回原任务的 PR 候选、事实与验收证据。
+trigger: /dev 候选登记
 changelog:
-  - "19.0.0: 登记并读回原任务的 PR 候选、事实与验收证据。"
-  - "18.0.0: 将 DoD 和独立验证记入原候选，读回后直接交 Babysit。"
-  - "17.4.3: 同一候选重复交付时复用原冻结时间，并重新核对验收证据与通知结果。"
-  - "17.4.2: 原有头会话把精确租约回执接给 Babysit。"
-  - "17.4.1: 对齐指定候选看护和原任务受保护交付。"
-  - "17.4.0: Toonflow 原任务阶段或完整凭证读回后通知可信工作流重新验核。"
-  - "17.3.0: Workspace 阶段凭证读回后发送当前候选通知，补接 L3 先结束的情况。"
-  - "17.2.5: 只读核对原冻结 original_executor 与现有 claim，拒绝混合身份并保留固定来源版本。"
-  - "17.2.4: 只读识别历史 Feature 的独立开发基线，保留 canonical 来源版本及身份/DoD 校验。"
-  - "17.2.3: 只读识别已冻结的 play/upstream_sha/dod，拒绝缺项或冲突，写后核对原字段。"
-  - "17.2.2: 冻结 executor.actor 只读兼容；顶层/嵌套、claim、候选及凭证身份必须一致，不改冻结选择。"
-  - "17.2.1: 候选凭证记录已经验证的 DoD 子集和待验项目，完整凭证仍要求覆盖原任务所有 DoD。"
+  - "19.0.1: 按原单验收项登记候选，移除跨仓文档与脚本前置要求。"
 ---
 
-所有输出使用简体中文。Task 是事件真身；知识按 Notion 知识库归位，PR 不是已合并交付。
+所有输出使用简体中文。按同发行 `dev` 的原版剧本和目标仓现行门禁验收。这里只登记已开 PR 的原单候选。
 
-## 1. 确认候选与有效门禁
+## 候选证据
 
-在对应仓库的独立 worktree 中完成实际验收，提交全部候选改动并创建 PR。记录真实
-Task UUID、owner/repo、PR 号、完整 40 位 Git HEAD、执行者与可读回证据。
+在仓库外准备 JSON，按实填写，不含凭据或原始日志。
 
-保留目标仓库当前有效 DevGate；Cecelia 的事实、版本、DoD 门使用当前
-`scripts/facts-check.mjs`、`scripts/check-version-sync.sh`、
-`scripts/devgate/check-dod-mapping.cjs`。没有当前测试证据不写“通过”。
-不要调用旧 Engine 目录下的清理、回调或 finalize 脚本来代替这些门。
+- `facts` 为非空事实字符串数组。`evidence` 为非空对象数组，每项含 `path`、`sha256`、`command`、`result` 四个非空字符串。填实际命令与结果。脚本核对本地绝对路径文件的 SHA256，HTTPS 地址只校验格式。
+- `dod_evidence` 将已验收的原单 `acceptance` 原文映射到上述本地文件摘要。只记事实可传 `{}`。同 PR、同 HEAD 可追加，不能替换已有绑定。合并后才可验收的项交 `engine-pr-watchdog`。
+- 按 Shipping 核对 PR 独立结论。本地报告证据另填 `verifier`（未参与编写且不同于 actor）和完整 `head_sha`，`result` 仅 `PASS` 或 `PASS+NOTES` 算通过。基线变化时保留建单基线，在原单追加实际复验的 `base_sha`、`head_sha`、验证者和报告摘要。
 
-不创建 Learning Markdown、handoff 镜像或 CURRENT_STATE 快照来满足交付仪式。
-不运行旧快照生成器，不发送自动 Learning/fire-event 通知。历史文档与冻结证据保留原位。
-需要记录本次经验时，把具体事实与证据写入本 Task；可复用知识另按用户授权写 Notion 真身。
+## 登记并读回
 
-## 2. 写入候选事实并读回
-
-主线前移时先同步并由独立验证者复验。用原单追加复验记录，写明实际对照的完整 `base_sha`、`head_sha` 和验证者，将其本地报告摘要绑定到本次验收项。建单时的基线保留，合并前和读回时均核对复验基线。
-
-先在仓库外准备 JSON 文件，必须含非空 `facts` 字符串数组和非空 `evidence` 对象数组。
-每个证据对象必须有 `path`、`sha256`、`command`、`result` 四个非空字符串字段。
-`path` 为存在的绝对文件路径或 HTTPS URL；`sha256` 为 64 位十六进制。helper 对本地文件
-计算真实 SHA256 并比对。HTTPS 引用仅验证结构，不下载、不代表远端产物或业务效果已验证。
-`command` / `result` 填真实执行命令及结果，helper 不会执行所填命令；不要放凭据或原始日志。
-未知项明确写未证，不能把模型/设备/生产效果填成已经验证。
-
-Poteto 开发任务在同一 JSON 里提供 `dod_evidence`。键是本次已验收的原 DoD 原文，值是
-实际执行产生且已读回的本地产物 SHA256，须出现在 `evidence` 中。仅登记事实时可以传 `{}`。HTTPS 引用仅供查阅。把已核对的独立验证报告作为本地证据，填写
-`verifier`（未参与编写的验证者，区别于 actor）、`head_sha`（当前完整提交）和实际 `result`。
-按 Shipping 核对 PR 上的结论、验证者、基线与当前补丁。仅 `PASS` 或 `PASS+NOTES` 可作为通过证据，
-已登记全部 DoD 时，追加独立报告可传空的 `dod_evidence`，保留原绑定。执行者自测、机器人批准或绿色 CI 均不能代替独立验证。
-
-原单的 `result.ship_candidate` 一并保存事实、证据和 `dod_evidence`。同 PR 和 HEAD 可追加验收项。
-有合并后才能核验的业务结果时，在 watchdog Step 5 记录实际结果。
-
-从**本次实际加载**的 Skill 上下文填写 `LOADED_SKILL_MD`；不猜 Claude/Codex 专属变量，
-不从旧 main、CWD 或其它安装位置回落加载 helper。下面整块在目标候选 worktree 执行。
+在干净的候选工作树执行。`LOADED_SKILL_MD` 填实际加载的本技能绝对路径。沿用原单 Brain 根地址（默认 `http://localhost:5221`），测试只用隔离的本机端口。
 
 ```bash
 # engine-ship candidate receipt
@@ -74,7 +38,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['19.0.0']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['19.0.1']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -95,17 +59,4 @@ python3 "$SHIP_HELPER" \
   --brain-url '<Brain API根地址>'
 ```
 
-正常 Brain 根地址为 `http://localhost:5221`；该端口是生产 Brain 账本代理，仅交付本 Task
-候选事件，不当测试服务。回归只使用本人隔离的 loopback HTTP 端口，不调用真实业务或通知。
-
-helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态和进行中的原 Task 身份，
-已认领 Task 的 actor 必须等于其当前执行者归属。
-同一任务和 PR 重试时，完整提交、负责人、事实、证据和验收绑定均一致才复用原冻结时间。
-重试仍核实当前 GitHub 与 Brain 状态。写入 `result.ship_candidate` 后 GET 精确读回。
-候选登记不更改任务状态，不触发工作流或合并。
-
-任何 API 失败、坏 JSON、身份未知、写失败或读回不一致均返回 12。保留工作树；已发生但未确认
-的写入先读回核对，不重复伪报成功。若 PR 已 MERGED/CLOSED，返回原负责人按 Shipping 核实终态，
-不要在这里猜测或覆盖终态。候选回执成功只代表候选事实已入账，不代表 GitHub CI/部署通过。
-
-helper 在精确读回后将同任务的 `step_4_ship` 标为 done，原单仍为 in_progress。把回执交回原负责人，按固定 /dev 继续。
+脚本核对本地 HEAD、开放 PR、进行中的原单及执行者。精确读回 `result.ship_candidate` 后将本任务 `step_4_ship` 标为 done，原单仍为 in_progress，交回原负责人看护。返回 12 时保留现场，先读回原单和 PR，已关闭或已合并则核实终态。

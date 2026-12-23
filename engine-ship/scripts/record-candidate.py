@@ -15,7 +15,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '19.0.0'
+SKILL_VERSION = '19.0.1'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}

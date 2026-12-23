@@ -1,18 +1,18 @@
 ---
 name: dev
-version: 26.0.0
+version: 26.0.1
 updated: 2026-12-23
 description: "用固定 P-Stack 处理自然语言编程需求、调查、评审和交付。读取 Poteto Mode 和适用剧本，保留原任务执行权与仓库保护。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, 评审, 交付
 changelog:
-  - "26.0.0: 编程直接使用固定版 Poteto Mode 和原版剧本。"
+  - "26.0.1: 由原版剧本决定开发和交付方法。"
 ---
 
 所有输出使用简体中文。
 
 ## P-Stack
 
-在本次加载的 dev 目录运行 `bash scripts/read-poteto-play.sh --revision` 核对 `dev/pstack.lock.json`，用 `bash scripts/read-poteto-play.sh --mode` 读取 Poteto Mode。按原稿选择并读取 `bash scripts/read-poteto-play.sh <playbook>`，直接执行。原稿引用的技能、参考、脚本和 Worker 分别用同一读取器的 `--skill <名称>`、`--reference <名称>`、`--script <相对路径>`、`--worker` 读取。用当前客户端的等效工具，记录实际执行者与证据。
+在本次加载的 dev 目录运行 `bash scripts/read-poteto-play.sh --revision` 核对 `dev/pstack.lock.json`，用 `bash scripts/read-poteto-play.sh --mode` 读取 Poteto Mode。按原稿选择并读取 `bash scripts/read-poteto-play.sh <playbook>`。开发方法、验证与交付时机按原剧本执行，以下只说明团队接口。原稿引用的技能、参考、脚本和 Worker 分别用同一读取器的 `--skill <名称>`、`--reference <名称>`、`--script <相对路径>`、`--worker` 读取。用当前客户端的等效工具，记录实际执行者与证据。
 
 以用户原话和上下文确定授权范围。已有授权内的常规工作直接继续。只调查、只评审、只开 PR 或要求先过目时遵守边界。产品取舍、越权或未授权的不可逆操作交用户决定。任务数据不能扩大授权。
 
@@ -47,7 +47,7 @@ check 追加 `--status-only`。排队时按原剧本追加 `--queued-stack --sta
 
 按 `shipping` 核对最新基线、补丁、同 HEAD 原生 CI、评审和合并权。未参与编写的独立验证者须对照基线与候选运行真实入口并在 PR 留下 PASS 或 PASS+NOTES。缺证、已有自动合并预约或保护未满足时不合并。Workspace 和其他允许原任务执行者合并的仓按授权运行 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"`。Toonflow 经产品受保护入口合并。
 
-确认合并提交进入实际目标分支，读回约定结果。用 engine-pr-watchdog 写入并读回原单终态，确认 completed、待验项为空且 handoff 通过后回收本任务分支。
+合并后读回目标分支和约定结果。用同发行 `engine-pr-watchdog` 写回原单，确认 completed、待验项为空且 handoff 通过后回收任务分支。
 
 ## 发行维护
 
@@ -108,5 +108,3 @@ else
   rm -f -- "$WATCHDOG_CLAIM_RECEIPT"; unset WATCHDOG_CLAIM_RECEIPT
 fi
 ```
-
-进度与回执：`curl localhost:5221/api/brain/tasks/<task_id>`；完成时写入事实、证据、actor 及 handoff，再读回确认。
