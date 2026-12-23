@@ -261,11 +261,7 @@ started: $(TZ=Asia/Shanghai date +%Y-%m-%dT%H:%M:%S+08:00)
 step_4_ship: pending
 gp_anchor: ${GP_ANCHOR:-}
 DEV_MODE_EOF
-            if [[ -n "${GP_ANCHOR:-}" ]]; then
-                echo -e "${GREEN}✅ .dev-mode 已写入（含 gp_anchor: ${GP_ANCHOR}）: .dev-mode.${branch_name}${NC}" >&2
-            else
-                echo -e "${YELLOW}⚠️  GP_ANCHOR 未传，.dev-mode 的 gp_anchor 为空——branch-protect v31 会在首次写码时拦下，请先补锚（echo 'gp_anchor: <锚>' >> ${dev_mode_file}）${NC}" >&2
-            fi
+            echo -e "${GREEN}✅ .dev-mode 已写入: .dev-mode.${branch_name}${NC}" >&2
         fi
 
         # === v23 PR-3: 不再写 .cecelia/dev-active-*.json（已不被 hook 读，dev-mode-tool-guard 已切 lights/）===
