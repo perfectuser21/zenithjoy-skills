@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.14.9
+version: 0.14.10
 changelog:
+  - "同步资格整秒进度核验版本。"
   - "同步资格录音与原生进度核验版本。"
   - "按同一采样量核对上限和实绩。"
   - "同步设备锁收尾责任与核销证据。"

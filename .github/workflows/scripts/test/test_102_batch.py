@@ -28,12 +28,12 @@ class QualificationAudio(unittest.TestCase):
     def test_slow_screenshot_cannot_stop_the_recorder(self):
         # 3577ce89：第 78 秒同步取图超时触发收尾，原件只有 81.542 秒。
         body = registered.RegisteredActivityMethods().method("102-qualification")
-        rule = next((line for line in body.splitlines() if "静默录音" in line), "")
-        for step in ("核实起点", "启动播放", "不截图", "不读控件树", "不点击", "独立计时",
-                     "停录", "确认退出", "核实终点", "截图超时"):
+        rule = body.split("**录前试读，录中被动只读。**", 1)[1].split("**启播后", 1)[0]
+        for step in ("起点", "试读", "控件树", "原生时间条", "不点击", "不暂停", "不录屏",
+                     "独立限时", "截图超时", "不阻塞本机停录保护", "独立计时"):
             self.assertIn(step, rule)
-        self.assertLess(rule.index("启动播放"), rule.index("停录"))
-        self.assertLess(rule.index("确认退出"), rule.index("核实终点"))
+        self.assertLess(rule.index("试读"), rule.index("启播后"))
+        self.assertLess(rule.index("停录退出"), rule.index("复核终点"))
         for guard in ("不能用估算替代实测", "断音", "剩余额度", "unknown"):
             self.assertIn(guard, body)
 
