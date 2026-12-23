@@ -39,6 +39,15 @@ class ReadTest(unittest.TestCase):
         self.assertEqual(len(review["shots"]), 1)
         self.assertFalse((self.pack / "audio.wav").exists())
 
+    def test_audio(self):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=96x96:d=1",
+                        "-f", "lavfi", "-i", "sine=duration=1", self.video], check=True)
+        self.call("scan", self.video, self.pack)
+        self.assertGreater((self.pack / "audio.wav").stat().st_size, 1000)
+        evidence = json.loads((self.pack / "evidence.json").read_text())
+        self.assertTrue(evidence["audio"])
+        self.assertEqual(evidence["opening"], list(range(25)))
+
     def test_vfr(self):
         review = self.clip("negate=enable='gte(n,4)',setpts='PTS+gte(N,3)*2'")
         self.assertEqual([s["start"] for s in review["shots"]], [0, 4])
@@ -60,6 +69,13 @@ class ReadTest(unittest.TestCase):
         self.call(*args, fail=True)
         event["frame"] = 1
         draft.write_text(json.dumps(review))
+        evidence = self.pack / "evidence.json"
+        original = evidence.read_text()
+        forged = json.loads(original)
+        forged["pts"][4] = 1.49
+        evidence.write_text(json.dumps(forged))
+        self.call(*args, fail=True)
+        evidence.write_text(original)
         self.call(*args)
         text = self.output.read_text()
         self.assertIn("1.500", text)
