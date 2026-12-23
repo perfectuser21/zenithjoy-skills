@@ -138,6 +138,16 @@ class WatchdogLeaseTest(unittest.TestCase):
         self.assertEqual(result.returncode,14,result.stderr)
         self.assertFalse(any(c[0]=='POST' for c in self.calls))
 
+    def test_managed_branch_or_run_drift_never_renews(self):
+        self.repo = 'perfectuser21/zenithjoy-toonflow'
+        self.url_pr = f'https://github.com/{self.repo}/pull/{WORKSPACE_PR}'
+        self.task['result']['ship_candidate'].update(repo=self.repo, pr_url=self.url_pr, current_run_id='one')
+        for branch, run in [('cp-different', 'one'), (None, 'one'), ('cp-workspace-actual', 'two')]:
+            self.task['payload'] = dict(branch=branch, current_run_id=run)
+            result = self.observe()
+            self.assertEqual(result.returncode, 14, result.stderr)
+        self.assertFalse(any(c[0] == 'POST' for c in self.calls))
+
     def test_changed_owner_or_epoch_never_renews(self):
         for field, value in [('claimed_by', 'headed:successor'), ('claimed_at', '2026-01-01T10:12:13.124Z'),
                              ('status', 'queued'), ('executor_kind', 'external-worker')]:
