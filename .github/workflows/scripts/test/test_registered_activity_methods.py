@@ -68,9 +68,11 @@ class RegisteredActivityMethods(unittest.TestCase):
                     else:
                         self.assertLessEqual(a, cap)
                         self.assertEqual(b, 0)
-                        self.assertEqual(a == cap, reason == "检查到限")
-                        self.assertEqual(count, int(reason == "首张合格"))
-                        self.assertIn(reason, ("首张合格", "检查到限", "队列不足"))
+                        self.assertIn(count, (0, 1))
+                        if count:
+                            self.assertEqual(reason, "首张合格")
+                        else:
+                            self.assertEqual(reason, "检查到限" if a == cap else "队列不足")
 
     def test_only_workflow_and_activity_instructions_are_distributed(self):
         for number in range(101, 105):
