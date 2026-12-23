@@ -112,7 +112,7 @@ metadata:
 - `source` 是整段一次解码的 PCM WAV，`clip` 是从它按样本截出的待验 WAV。用同一时钟把已核实的原生起播、回绕或结束事件映射到解码时间戳，以相邻轮开声、尾音和中段多个不同波形窗口分别复测周期，保留对应样本位置和偏差。无回绕时用同片起止事件和连续音轨复核。记录独立边界 `[left,right)`，长片右界取原内容第 180 秒。候选实际切点 `[start,end)` 不得反填边界。
 - `speed=1.5` 只核原生设置。优先按同片原生进度映射。传独立总时长 `duration_ms`，只有向下取整的原生整秒时传 `duration_ms=None` 和 `display_seconds`，不要补零。长片须锁定原内容第 180 秒，短片须有自然结束或一轮回绕的原件。仅有整秒读数不能定位切点。
 - 从原件独立取目标 `vid` 和 `anchors`，每项为（原生 VID，原生进度毫秒，解码样本下标）。首项从原生零点开始，至少一个实测中间点，末项为长片 180000、精确短片的原生总毫秒，或整秒短片的自然终点事件 `("ended", 终点原件所示总秒数)`。事件必须与同片总时长显示、尾音及结束位置吻合，不能用暂停或停录代替。只用已有事件与录前录后原件，不能为补点在录制中操作手机。
-- 用同一时钟将事件对齐到音轨 PTS，按各自与解码起点的有效时间差乘 16000 Hz 取最近样本，保留原始精度、时延与误差。独立取起止事件间的有效音轨时差 `elapsed_us`（微秒），不得从候选样本数倒算。逐段核实 PTS、解码帧数与进度一致，无缺包、缓冲、跳转、换片或时钟漂移才传 `continuous=True`。若时间精度不足以唯一定位边界、只靠平均速率外推或证据冲突，交 unknown，禁止退回估算。
+- 用同一时钟将事件对齐到音轨 PTS，按各自与解码起点的有效时间差乘 16000 Hz 取最近样本，保留原始精度、时延与误差。传入起止事件相对同一解码起点的时间戳 `start_us`、`end_us`（微秒），分别取整，不得先求时差再取整或从候选样本数倒算。逐段核实 PTS、解码帧数与进度一致，无缺包、缓冲、跳转、换片或时钟漂移才传 `continuous=True`。若时间精度不足以唯一定位边界、只靠平均速率外推或证据冲突，交 unknown，禁止退回估算。
 - 另有完整短片回绕证据且已独立证实实际匀速 1.5 倍时，可沿用单轮复核。精确时长只容许毫秒取整误差。仅有整秒时传 `duration_ms=None`、`display_seconds` 和开声、中段、尾音三个窗口实测的样本周期 `loop_periods`。三项均须落在显示秒内，单轮长度落在三项范围内。不能用单峰或候选反填，不混用两套证据。任何路径返回 False 或异常都停在计费前，核验通过仍须核音源、实际音量和授权。
 - 每次异常先按原动作保留阶段 `stage`、脱敏错误类别、时间、提交状态及依据、原件引用 `evidence` 与摘要、已取得的请求标识和结果，再分流。拿不到明确未发证明时传 `unknown`，超时或没有请求标识不能作未发证明。`remaining` 是核实后本单剩余许可次数。所有返回值均为恢复建议，不代表成功或提交授权。
 
@@ -128,7 +128,7 @@ def probe_started(advanced, pcm):
 
 def check_slice(source, clip, *, duration_ms, start, end, left, right, speed,
                 display_seconds=None, loop_periods=None, vid=None, anchors=None,
-                continuous=None, elapsed_us=None):
+                continuous=None, start_us=None, end_us=None):
     if any(type(v) is not int for v in (start, end, left, right)):
         return False
     if speed != 1.5 or not 0 <= left < right or (start, end) != (left, right):
@@ -143,8 +143,11 @@ def check_slice(source, clip, *, duration_ms, start, end, left, right, speed,
     else:
         return False
 
-    if any(v is not None for v in (anchors, vid, continuous, elapsed_us)):
-        if type(elapsed_us) is not int or (elapsed_us * 16000 + 500000) // 1000000 != count:
+    if any(v is not None for v in (anchors, vid, continuous, start_us, end_us)):
+        if type(start_us) is not int or type(end_us) is not int or not 0 <= start_us < end_us:
+            return False
+        samples = tuple((us * 16000 + 500000) // 1000000 for us in (start_us, end_us))
+        if samples != (left, right):
             return False
         if not isinstance(vid, str) or not vid.strip() or continuous is not True or loop_periods is not None:
             return False
