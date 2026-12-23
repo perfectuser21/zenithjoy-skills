@@ -106,7 +106,11 @@ def heartbeat(receipt, marker, repo, pr, head, branch, brain):
         candidate = (task.get('result') or {}).get('ship_candidate') or {}
         expected = {'task_id': task_id, 'actor': actor, 'repo': repo, 'pr_number': int(pr),
                     'pr_url': f'https://github.com/{repo}/pull/{pr}', 'head_sha': head, 'pr_state': 'OPEN'}
-        if (task.get('id') != task_id or task.get('status') != 'in_progress'
+        payload = task.get('payload') or {}
+        if ('branch' in payload or repo == 'perfectuser21/zenithjoy-toonflow') and payload.get('branch') != branch:
+            return 'LOST'
+        if (candidate.get('current_run_id') != payload.get('current_run_id')
+                or task.get('id') != task_id or task.get('status') != 'in_progress'
                 or task.get('claimed_by') != actor or task.get('executor_kind') != 'headed-session'
                 or not task.get('claimed_at') or candidate.get('merged') is not False
                 or any(candidate.get(k) != v for k, v in expected.items())):
