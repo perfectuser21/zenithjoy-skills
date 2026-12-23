@@ -191,12 +191,14 @@ sys.exit(0)
                     item.update(verifier='reviewer', head_sha=HEAD, result='PASS')
                 if mode == 'watchdog-later-failure':
                     report['evidence'].append({**item, 'result': 'FAIL'})
-                if mode == 'watchdog-late-review':
+                if mode in ('watchdog-late-review', 'watchdog-failed-dod'):
                     review = base / 'review.txt'
                     review.write_text('approved current head')
                     report['evidence'].append({**item, 'path': str(review),
                                                'sha256': hashlib.sha256(review.read_bytes()).hexdigest()})
                     del item['verifier'], item['head_sha']
+                    if mode == 'watchdog-failed-dod':
+                        item['result'] = 'FAIL'
                 if mode in ('watchdog-webhook-completed', 'watchdog-conflicting-terminal',
                             'watchdog-conflicting-handoff'):
                     current['status'] = 'completed'
@@ -624,7 +626,7 @@ sys.exit(0)
         self.assertNotIn('worktree-remove', calls)
 
     def test_merged_without_independent_validation_or_with_failed_ci_never_completes(self):
-        for mode in ('watchdog-no-verifier', 'watchdog-ci-failure', 'watchdog-later-failure'):
+        for mode in ('watchdog-no-verifier', 'watchdog-ci-failure', 'watchdog-later-failure', 'watchdog-failed-dod'):
             with self.subTest(mode=mode):
                 result, trace, state, calls = self.run_entry(mode, watchdog=True)
                 self.assertIn(result.returncode, (0, 12))

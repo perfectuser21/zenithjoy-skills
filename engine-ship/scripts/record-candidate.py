@@ -228,7 +228,10 @@ def candidate_pending(candidate, selection):
         raise Unknown('候选证据无效')
     criteria = selection['acceptance']
     covered = bindings(candidate, criteria)
-    pending = [criterion for criterion in criteria if criterion not in covered]
+    failures = {item['sha256'].lower() for item in items
+                if item['result'].strip().upper() in ('FAIL', 'FAILED', 'FAILURE', 'ERROR')}
+    pending = [criterion for criterion in criteria
+               if criterion not in covered or covered[criterion] in failures]
     independent = False
     failed = False
     for item in items:

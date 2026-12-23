@@ -66,6 +66,11 @@ class EmptyChecksTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('registered_check_policy', MODULE)
         policy = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(policy)
+        old = {'__typename': 'StatusContext', 'state': 'SUCCESS', 'context': 'poteto/independent-e2e-v1'}
+        native = {**old, 'context': 'build'}
+        self.assertFalse(policy.native_checks_pass([old]))
+        self.assertTrue(policy.native_checks_pass([old, native]))
+        self.assertFalse(policy.native_checks_pass([native, {**old, 'state': 'FAILURE'}]))
         run = '00000000-0000-4000-8000-000000000002'
         for checks in ([], [{'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}]):
             s = Observations()

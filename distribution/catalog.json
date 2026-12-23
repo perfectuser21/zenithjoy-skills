@@ -1465,7 +1465,7 @@
         {
           "path": ".claude/skills/engine-ship/scripts/record-candidate.py",
           "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "3922094e7c6ee030a230302d7e65dade4ccf2938852bec9bf3ca2b1929649fe6",
+          "sha256": "0de418285eae03bf3fe83eceb0dd01eedfc1ce5fbd3805025088177ade1d0373",
           "mode": "100644"
         },
         {
@@ -1495,7 +1495,7 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/registered_check_policy.py",
           "source": "engine-pr-watchdog/scripts/registered_check_policy.py",
-          "sha256": "7deefdddd5ed80d01aedfc148712074b318ab2951d5f046b3c8cf4bfd5b5eafd",
+          "sha256": "bb975e5296e30a6b9646e1c57453a26fed52210e7aa28ad90966446006b42a52",
           "mode": "100644"
         },
         {
@@ -1537,7 +1537,7 @@
         {
           "path": ".claude/skills/scripts/ci-poll.sh",
           "source": "scripts/ci-poll.sh",
-          "sha256": "936d1394a5cfdddabd690505cfb79a139762d90aecd834a77a0bd2184ff89464",
+          "sha256": "d7660e94216d5dee607e8c35ce00b2ff5b3d03b3eb5f6ba5fbe98ae7a892cc57",
           "mode": "100755"
         },
         {
@@ -1880,7 +1880,7 @@
         {
           "path": "engine-ship/scripts/record-candidate.py",
           "source": "engine-ship/scripts/record-candidate.py",
-          "sha256": "3922094e7c6ee030a230302d7e65dade4ccf2938852bec9bf3ca2b1929649fe6",
+          "sha256": "0de418285eae03bf3fe83eceb0dd01eedfc1ce5fbd3805025088177ade1d0373",
           "mode": "100644"
         },
         {
@@ -1910,7 +1910,7 @@
         {
           "path": "engine-pr-watchdog/scripts/registered_check_policy.py",
           "source": "engine-pr-watchdog/scripts/registered_check_policy.py",
-          "sha256": "7deefdddd5ed80d01aedfc148712074b318ab2951d5f046b3c8cf4bfd5b5eafd",
+          "sha256": "bb975e5296e30a6b9646e1c57453a26fed52210e7aa28ad90966446006b42a52",
           "mode": "100644"
         },
         {
@@ -1928,7 +1928,7 @@
         {
           "path": "scripts/ci-poll.sh",
           "source": "scripts/ci-poll.sh",
-          "sha256": "936d1394a5cfdddabd690505cfb79a139762d90aecd834a77a0bd2184ff89464",
+          "sha256": "d7660e94216d5dee607e8c35ce00b2ff5b3d03b3eb5f6ba5fbe98ae7a892cc57",
           "mode": "100755"
         }
       ],

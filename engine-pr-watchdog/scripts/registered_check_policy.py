@@ -199,7 +199,10 @@ def native_checks_pass(checks):
         elif check.get('__typename') == 'StatusContext':
             if check.get('state') != 'SUCCESS':
                 return False
-            passed = True
+            context = check.get('context', '')
+            if not isinstance(context, str):
+                return False
+            passed |= not context.startswith('poteto/')
         else:
             return False
     return passed

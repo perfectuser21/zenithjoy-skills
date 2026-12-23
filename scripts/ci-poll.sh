@@ -183,6 +183,7 @@ def verify(pr, repo, marker, brain, ci_state, managed_flag, snapshot):
     payload = task.get("payload") or {}
     if (task.get("status") != "in_progress" or payload.get("branch") != snapshot.get("headRefName")
             or payload.get("base_sha") != base
+            or candidate.get("current_run_id") != payload.get("current_run_id")
             or not task.get("claimed_by") or candidate.get("actor") != task["claimed_by"]
             or any(candidate.get(key) != value for key, value in expected.items())):
         return "UNKNOWN"
@@ -320,7 +321,11 @@ def classify(data):
         elif kind == "StatusContext":
             state = item.get("state")
             if state == "SUCCESS":
-                states.append("SUCCESS")
+                context = item.get("context", "")
+                if not isinstance(context, str):
+                    return "UNKNOWN"
+                if not context.startswith("poteto/"):
+                    states.append("SUCCESS")
             elif state in {"PENDING", "EXPECTED"}:
                 states.append("PENDING")
             elif state in {"FAILURE", "ERROR"}:

@@ -267,6 +267,19 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
                 self.assertFalse(slept)
                 self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
 
+    def test_workspace_requires_same_run_and_native_success(self):
+        task = workspace_task()
+        task['payload']['current_run_id'] = TASK_ID
+        task['result']['ship_candidate']['current_run_id'] = '56ce83d8-e74f-4fed-9df9-de4662674531'
+        with self.subTest('run'):
+            self.assert_unknown(workspace_snapshot(), watchdog=True, repo=WORKSPACE_REPO,
+                                task=task, managed=True, mode='check')
+        for context in ('poteto/independent-e2e-v1', 'poteto/candidate'):
+            with self.subTest(context=context):
+                old = {'__typename': 'StatusContext', 'state': 'SUCCESS', 'context': context}
+                self.assert_unknown(workspace_snapshot(statusCheckRollup=[old]), watchdog=True,
+                                    repo=WORKSPACE_REPO, task=workspace_task(), managed=True, mode='check')
+
     def test_workspace_mismatched_candidate_does_not_handoff(self):
         for key, value in [('actor', 'other'), ('head_sha', BASE), ('merged', True),
                            ('pr_number', 1), ('task_id', 'other')]:
