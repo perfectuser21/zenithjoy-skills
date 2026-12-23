@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""只记录同一PR/head的候选交付；PR终态留给watchdog。"""
+"""只记录同一PR/head的候选交付。"""
 import argparse
 import datetime
 import hashlib
@@ -15,7 +15,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '18.0.0'
+SKILL_VERSION = '19.0.0'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
@@ -340,7 +340,7 @@ def main(retry):
     if (not isinstance(pr, dict) or type(pr.get('number')) is not int
             or pr['number'] != int(args.pr) or pr.get('url') != url
             or pr.get('headRefOid') != args.head or pr.get('state') != 'OPEN'):
-        raise Unknown('PR身份/head不符或不是OPEN；由watchdog验终态')
+        raise Unknown('PR身份/head不符或不是OPEN；核对实际终态')
     before = request(args.task_id)
     selection = task_context(before, args.task_id, args.repo, args.actor)
     if before.get('status') != 'in_progress':
@@ -389,7 +389,7 @@ def main(retry):
             or (after.get('payload') or {}).get('current_run_id') != run_id):
         raise Unknown('候选回执读回不一致，不能报告交付')
     retry['complete_marker'](mode, mode_bytes, mode_text)
-    print('CANDIDATE_RECORDED: Task事实与证据已读回；尚未合并，继续watchdog')
+    print('CANDIDATE_RECORDED: Task事实与证据已读回；尚未合并')
 
 
 if __name__ == '__main__':
@@ -402,5 +402,5 @@ if __name__ == '__main__':
             main(retry)
     except (Unknown, OSError, ValueError, TypeError, subprocess.SubprocessError, urllib.error.URLError):
         # 不输出原HTTP body/子进程输出/事实正文，以免把敏感上下文带进日志。
-        print('SHIP_UNKNOWN: 候选交付未确认；保留工作树和Task进行中，交watchdog核对', file=sys.stderr)
+        print('SHIP_UNKNOWN: 候选交付未确认；保留工作树和Task进行中', file=sys.stderr)
         sys.exit(12)

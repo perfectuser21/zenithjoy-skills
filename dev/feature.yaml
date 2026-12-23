@@ -1,6 +1,6 @@
 id: dev-skill
 name: 统一开发工作流 (Dev Skill)
-version: 24.0.0
+version: 25.0.0
 type: skill
 trigger: /dev
 priority: P0
@@ -11,9 +11,9 @@ capabilities:
   - task-card-generation
   - code-implementation
   - pr-creation
-  - ci-monitoring
+  - native-watch-pr
   - learning-capture
-  - merge-automation
+  - pstack-shipping
   - pstack-playbooks
 entrypoint: dev/SKILL.md
 contracts:

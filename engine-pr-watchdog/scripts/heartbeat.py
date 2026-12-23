@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -56,7 +57,7 @@ def validate_directory(path):
         raise ValueError('无法在原回执目录保存续约结果')
 
 
-def heartbeat(receipt, marker, repo, pr, head, branch, first, brain):
+def heartbeat(receipt, marker, repo, pr, head, branch, brain):
     validate_directory(receipt.parent)
     with private_receipt(receipt) as file:
         fcntl.flock(file, fcntl.LOCK_EX)
@@ -105,10 +106,6 @@ def heartbeat(receipt, marker, repo, pr, head, branch, first, brain):
         candidate = (task.get('result') or {}).get('ship_candidate') or {}
         expected = {'task_id': task_id, 'actor': actor, 'repo': repo, 'pr_number': int(pr),
                     'pr_url': f'https://github.com/{repo}/pull/{pr}', 'head_sha': head, 'pr_state': 'OPEN'}
-        # Toonflow 专属观察已将 GitHub headRefName、任务分支和受保护检查一起验真。
-        if not branch and (repo != 'perfectuser21/zenithjoy-toonflow'
-                           or (task.get('payload') or {}).get('branch') != branches[0]):
-            return 'LOST'
         if (task.get('id') != task_id or task.get('status') != 'in_progress'
                 or task.get('claimed_by') != actor or task.get('executor_kind') != 'headed-session'
                 or not task.get('claimed_at') or candidate.get('merged') is not False
@@ -123,7 +120,7 @@ def heartbeat(receipt, marker, repo, pr, head, branch, first, brain):
             return 'LOST'
         if remaining <= HTTP_TIMEOUT + CLOCK_MARGIN.total_seconds():
             raise ValueError('距截止时间不足以确认续约')
-        if first or remaining <= seconds / 2:
+        if saved is None or remaining <= seconds / 2:
             body = json.dumps({'claimer': actor, 'claim_epoch': epoch}).encode()
             req = Request(url + '/heartbeat', data=body, headers={'Content-Type': 'application/json'})
             # 先在同一目录取得可写文件，HTTP 成功后原子替换工作回执。
@@ -153,13 +150,21 @@ def heartbeat(receipt, marker, repo, pr, head, branch, first, brain):
 
 if __name__ == '__main__':
     try:
-        receipt, marker, repo, pr, head, branch, round_no, observation, brain = sys.argv[1:]
+        receipt, marker, repo, pr, head, brain = sys.argv[1:]
         path = Path(receipt)
-        if not path.is_absolute():
-            raise ValueError('需要本次原始领单回执的绝对路径')
-        result = heartbeat(path, marker, repo, pr, head, branch, int(round_no) == 0, brain)
-        if result.isdigit() and int(round_no) >= 9 and observation != 'MERGE_READY':
-            result = 'YIELD'
+        if (not path.is_absolute() or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo)
+                or not re.fullmatch('[1-9][0-9]*', pr) or not re.fullmatch('[a-f0-9]{40}', head)):
+            raise ValueError('需要本次原始领单回执和完整候选')
+        current = json.loads(subprocess.check_output(
+            ['gh', 'pr', 'view', pr, '--repo', repo, '--json', 'number,url,state,headRefOid,headRefName'],
+            timeout=HTTP_TIMEOUT))
+        if (current['state'] != 'OPEN' or current['number'] != int(pr) or not current['headRefName']
+                or current['url'] != f'https://github.com/{repo}/pull/{pr}' or current['headRefOid'] != head):
+            raise ValueError('开放候选不符')
+        result = heartbeat(path, marker, repo, pr, head, current['headRefName'], brain)
         print(result)
-    except (OSError, KeyError, ValueError, TypeError, AttributeError) as error:
-        sys.exit('原负责人续租无法确认：' + str(error))
+        if result == 'LOST':
+            sys.exit(14)
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, subprocess.SubprocessError) as error:
+        print('原负责人续租无法确认：' + str(error), file=sys.stderr)
+        sys.exit(12)

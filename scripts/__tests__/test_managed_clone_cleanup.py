@@ -208,6 +208,17 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     branch=json.loads((fixtures/'branch.json').read_text())
                     branch.update(protected=True,protection=materialize(action.branch['protection']))
                     (fixtures/'branch.json').write_text(json.dumps(branch))
+            if mode.startswith('workspace-open'):
+                pr.update(state='OPEN', mergeCommit=None)
+                if mode.endswith('reserved'):
+                    pr['autoMergeRequest'] = {}
+                if mode.endswith('drift'):
+                    pr['baseRefOid'] = 'c' * 40
+                if mode.endswith('run'):
+                    candidate['current_run_id'] = 'different'
+                if mode.endswith('revalidated'):
+                    task['payload']['base_sha'] = 'c' * 40
+                    evidence['base_sha'] = base
             (fixtures / 'pr.json').write_text(json.dumps(pr))
             (fixtures / 'merge.json').write_text(json.dumps(
                 {'sha': merge, 'tree': {'sha': git(source, 'rev-parse', f'{merge}^{{tree}}').stdout.strip()}}))
@@ -308,13 +319,24 @@ os.execv(real,[real,*args])
                        'WORKTREE_BASE':str(managed_root if mode=='registered-aggregate' else fixtures if mode=='registered-wrong-root' else managed),
                        'FIXTURE_BRANCH':BRANCH,'FIXTURE_TIP':default_tip,'FIXTURE_MODE':mode,'FIXTURE_GIT':shutil.which('git'),
                        'GIT_ALLOW_PROTOCOL':'file','WATCHDOG_FACTS_FILE': ''}
-                if mode.startswith('no-checks-open'):
-                    env['BRAIN_API_URL'] = env['BRAIN_URL'] = brain
-                    result=subprocess.run(['bash',str(ROOT/'scripts/ci-poll.sh'),'7',repo_slug,str(marker),'check','babysit',head],
-                                          cwd=fixtures,env=env,text=True,capture_output=True,timeout=8)
-                    expected=(14,'PENDING') if mode.endswith('missing') else (13,'MERGE_READY')
-                    self.assertEqual(result.returncode, expected[0], result.stderr)
-                    self.assertEqual(json.loads(result.stdout)['status'], expected[1], result.stderr)
+                if mode.startswith(('no-checks-open', 'workspace-open')):
+                    flag = ('--observe-workspace' if product == 'workspace' else
+                            '--observe-registered-actions' if '-actions-' in mode else '--observe-registered-empty')
+                    result = subprocess.run(['python3', SKILL.parent/'scripts/record-terminal.py',
+                        '--loaded-skill', SKILL, '--worktree', repository, '--dev-mode', marker, '--repo', repo_slug,
+                        '--pr', '7', '--expected-head', head, '--brain-url', brain, flag],
+                        cwd=fixtures, env=env, text=True, capture_output=True, timeout=8)
+                    if product == 'workspace':
+                        valid = mode.endswith(('ready', 'revalidated'))
+                        self.assertEqual(result.returncode, 0 if valid else 12, result.stderr)
+                        if valid:
+                            self.assertEqual(json.loads(result.stdout)['head_sha'], head)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        if '-actions-' in mode:
+                            self.assertIs(json.loads(result.stdout)['_registered_actions_verified'], not mode.endswith('missing'))
+                        else:
+                            self.assertEqual(result.stdout.strip(), 'READY')
                     self.assertEqual(task['status'],'in_progress')
                     return
                 result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
@@ -386,6 +408,11 @@ os.execv(real,[real,*args])
 
     def test_associated_git_worktree_keeps_its_existing_cleanup(self):
         self.run_step('linked')
+
+    def test_workspace_open_candidate_protection(self):
+        for case in ('ready', 'revalidated', 'drift', 'reserved', 'run'):
+            with self.subTest(case=case):
+                self.run_step('workspace-open-' + case, product='workspace')
 
     def test_registered_empty_checks_finish_only_with_independent_verification(self):
         self.run_step('no-checks-ready',product='registered')

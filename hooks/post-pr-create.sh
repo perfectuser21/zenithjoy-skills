@@ -39,7 +39,7 @@ if ! HEAD_BRANCH=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefName -q 
   if [[ "$REPO" == perfectuser21/zenithjoy-workspace ]]; then
     printf '%s %s\n' \
       "PR #${PR_NUMBER} (${REPO}) 已创建。请使用 gh pr view 核对远端分支。" \
-      "cp-* 分支由 engine-ship 登记原任务候选后交给同一 Workspace 固定版本的 engine-pr-watchdog。" >&2
+      "cp-* 分支由 engine-ship 登记原任务候选后按固定 /dev 继续。" >&2
     exit 2
   fi
   if [[ "$REPO" == perfectuser21/zenithjoy-toonflow ]]; then
@@ -60,7 +60,6 @@ if [[ "$HEAD_BRANCH" == rewrite/* ]]; then
   exit 0
 fi
 
-# 交付判断只认 Git 工作树标记绑定的原 Brain 任务。无标记时保留旧入口。
 read_pstack_owner() {
   local origin listing path line matched marker task_json
   if ! listing=$(git -C "$HOOK_CWD" worktree list --porcelain 2>/dev/null); then
@@ -126,7 +125,7 @@ case "$pstack_status" in
       *)
         printf '%s\n' \
           '使用 /dev 已固定的同一中央版本的 engine-ship 核对并登记完整 HEAD。' \
-          '读回候选后由原负责人按 Babysit 和 Shipping 核对原生 CI 和独立验证。' >&2
+          '读回候选后由原负责人按固定 /dev 的 Babysit（watch-pr） 和 Shipping 核对原生 CI 和独立验证。' >&2
         exit 2
         ;;
     esac
@@ -142,7 +141,7 @@ if [[ "$REPO" == perfectuser21/zenithjoy-workspace && ( "$HEAD_BRANCH" == cp-* |
     "PR #${PR_NUMBER} (${REPO}) 已创建。请在 Workspace 工作树运行 bash scripts/ensure-coding-skills-source.sh，确认仓内固定版本。" \
     '本机无预置源缓存时，从中央技能仓隔离检出 .claude/skills/.skills-source.json 锁定提交，并将 CODING_SKILLS_SOURCE_DIR 指向该检出。' \
     '读取 .claude/skills/engine-ship/SKILL.md，按其中步骤将当前完整 HEAD 的候选登记到原任务并读回。' \
-    '随后读取同版的 .claude/skills/engine-pr-watchdog/SKILL.md，传入原工作树的 DEV_MODE_FILE，并设置 POTETO_WORKSPACE_MANAGED=1。' \
+    '按同版 /dev 的 Babysit（watch-pr）和 Shipping 继续，保留原工作树 DEV_MODE_FILE。' \
     '由原负责人按 Shipping 核对独立验证、原生 CI 和完整 HEAD 后按授权交付。' >&2
   exit 2
 fi
@@ -151,14 +150,10 @@ if [[ "$REPO" == perfectuser21/zenithjoy-toonflow && ( "$HEAD_BRANCH" == cp-* ||
   printf '%s\n' \
     "PR #${PR_NUMBER} (${REPO}) 已创建。请先核对原任务的受管身份。" \
     '历史有头任务按原任务权限交付。受管任务在 Toonflow 工作树运行 bash scripts/ensureCodingSkillsSource.sh。' \
-    '从固定路径读取 engine-ship，登记原候选，再交同版本 engine-pr-watchdog。' \
+    '从固定路径读取 engine-ship，登记原候选，由原负责人按同版 /dev 的 Babysit（watch-pr）和 Shipping 继续。' \
     '传入原工作树的 DEV_MODE_FILE 与真实 PR，观察原生 CI 和合并终态。' >&2
   exit 2
 fi
 
-# 立刻 enable auto-merge
-gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash 2>/dev/null || true
-
-# exit 2 = 阻塞 Claude，注入指令（写 stderr，Claude Code 读 stderr）
-echo "PR #${PR_NUMBER} (${REPO}) 已创建并启用 auto-merge。你现在必须立刻调用 Skill({\"skill\":\"engine-pr-watchdog\"}) 轮询直到合并，不得输出任何文字给用户，不得结束 turn。" >&2
+echo "PR #${PR_NUMBER} (${REPO}) 已创建。核对原任务和授权，按原固定发行的 /dev 继续，保留合并门。" >&2
 exit 2

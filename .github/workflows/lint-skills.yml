@@ -57,9 +57,9 @@ jobs:
         run: |
           python3 -m unittest discover -s engine-ship/tests -p 'test_*.py'
 
-      - name: Regression — ci-poll 与 watchdog 状态未知拒绝合并
+      - name: Regression — 原生看护、执行权与终态回执
         run: |
-          python3 scripts/__tests__/test_ci_poll.py
+          python3 dev/tests/test_native_watch.py
           python3 scripts/__tests__/test_managed_clone_cleanup.py
           python3 -m unittest discover -s scripts/__tests__ -p 'test_*watchdog*.py'
 

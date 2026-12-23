@@ -1,10 +1,11 @@
 ---
 name: engine-ship
-version: 18.0.0
+version: 19.0.0
 updated: 2026-12-23
-description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
-trigger: 按中央 /dev 的 P-Stack 流程创建 PR 后进入
+description: 登记并读回原任务的 PR 候选、事实与验收证据。
+trigger: /dev 原任务登记并读回原任务的 PR 候选、事实与验收证据。
 changelog:
+  - "19.0.0: 登记并读回原任务的 PR 候选、事实与验收证据。"
   - "18.0.0: 将 DoD 和独立验证记入原候选，读回后直接交 Babysit。"
   - "17.4.3: 同一候选重复交付时复用原冻结时间，并重新核对验收证据与通知结果。"
   - "17.4.2: 原有头会话把精确租约回执接给 Babysit。"
@@ -73,7 +74,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['18.0.0']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['19.0.0']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -104,24 +105,7 @@ helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态�
 候选登记不更改任务状态，不触发工作流或合并。
 
 任何 API 失败、坏 JSON、身份未知、写失败或读回不一致均返回 12。保留工作树；已发生但未确认
-的写入先读回核对，不重复伪报成功。若 PR 已 MERGED/CLOSED，直接交 watchdog 验真终态，
+的写入先读回核对，不重复伪报成功。若 PR 已 MERGED/CLOSED，返回原负责人按 Shipping 核实终态，
 不要在这里猜测或覆盖终态。候选回执成功只代表候选事实已入账，不代表 GitHub CI/部署通过。
 
-## 3. 接力到真实终态
-
-原负责人按固定 Shipping 安排未参与编写的验证者对照基线和候选运行真实入口，核对 PR 上的结论。
-候选变动时按剧本重新判断验证覆盖范围，并检查新 HEAD 的实际 CI。
-
-原有头会话把当次实际 claim 留下的私有 `WATCHDOG_CLAIM_RECEIPT` 路径传给 Babysit，供它核对原轮次与原租期。
-
-候选回执读回后立即调用与本 Skill 同一中心 release 的 `engine-pr-watchdog`。它观察指定 PR 的候选、CI、评审和真实终态，向原执行者交回 `MERGE_READY`、失败或漂移。由原任务执行者按选定的 P-Stack 流程处理失败并经仓库准入交付，合并确认后写终态与 handoff。候选状态未知或已关闭仍保留原任务。
-
-helper 在 Task 候选回执精确读回后，才把当前工作树中同 Task 的 `step_4_ship` 标为 done。
-这个本地阶段仅表示“候选已交付”，Task 仍为 in_progress；写入或读回失败保持 pending。
-不创建 Learning 文件来绕开旧门。只有当前执行现场真实加载的门才按当前合同验收；
-磁盘上的旧 hook 不作为恢复旧流程的理由。
-
-handoff 的 `next_steps` 每条保留明确 kind：`resume_headed` / `dispatch_headless` /
-`decision` / `note`。无下一步用 note 明确“完成，无下一步”。不主动创建仓库 Markdown 镜像。
-
-**完成后下一 tool call 必须加载并执行 `engine-pr-watchdog`，使用本次真实 PR、repo 与 Task。**
+helper 在精确读回后将同任务的 `step_4_ship` 标为 done，原单仍为 in_progress。把回执交回原负责人，按固定 /dev 继续。

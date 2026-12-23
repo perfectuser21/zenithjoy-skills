@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""在临时目录还原锁定的上游入口。输出、退出码和观察策略均由原脚本提供。"""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+scripts = Path(__file__).resolve().parent
+lock = json.loads((scripts.parent / "pstack.lock.json").read_bytes())
+reader = scripts / "read-poteto-play.sh"
+if reader.resolve(strict=True) != reader:
+    sys.exit("固定发行读取器路径越界")
+
+with tempfile.TemporaryDirectory(prefix="poteto-") as directory:
+    root = Path(directory)
+    for name, digest in lock["watch_pr"].items():
+        data = subprocess.check_output(["bash", reader, "--script", name])
+        if hashlib.sha256(data).hexdigest() != digest:
+            sys.exit(f"固定资源摘要不符 {name}")
+        target = root / name
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes(data)
+    entry = root / "watch-pr/watch-pr"
+    entry.chmod(0o700)
+    sys.exit(subprocess.call(["bun", entry, *sys.argv[1:]]))

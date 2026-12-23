@@ -49,27 +49,26 @@ GITSTUB
 
 # 正常路径：gh 成功
 run_case "rewrite/* 跳过 auto-merge（停人工 review）" "rewrite/harness-controller-v2" 0 0 no
-run_case "cp-* 守卫不变（auto-merge + exit 2）" "cp-07110000-foo" 0 2 yes
+run_case "cp-* 无原单不预约合并" "cp-07110000-foo" 0 2 no
 
 # gh 失败场景（regression，skills#129 残留修复）：
 # gh 偶发失败 + git 兜底 rewrite/* → 必须跳过，不得 fail-open
 run_case "gh失败+git兜底rewrite/*→跳过auto-merge" "" 1 0 no "rewrite/harness-v3" 0
-# gh 失败 + git 兜底普通分支 → 信息充足，正常 auto-merge
-run_case "gh失败+git兜底cp-*→正常auto-merge" "" 1 2 yes "cp-07120000-foo" 0
+run_case "gh失败+git兜底cp-*→保留合并门" "" 1 2 no "cp-07120000-foo" 0
 # gh 失败 + git 也失败 → fail-closed：保守跳过，不能静默放行
 run_case "gh失败+git也失败→fail-closed跳过" "" 1 0 no "" 1
 
 WORKSPACE=perfectuser21/zenithjoy-workspace
-run_case "Workspace 受管分支登记候选后由原负责人核对独立验证" "cp-workspace-fix" 0 2 no "" 0 "$WORKSPACE" 'ensure-coding-skills-source\.sh.*\.skills-source\.json.*CODING_SKILLS_SOURCE_DIR.*\.claude/skills/engine-ship/SKILL\.md.*\.claude/skills/engine-pr-watchdog/SKILL\.md.*DEV_MODE_FILE.*POTETO_WORKSPACE_MANAGED=1.*独立验证.*完整 HEAD'
+run_case "Workspace 受管分支登记候选后由原负责人核对独立验证" "cp-workspace-fix" 0 2 no "" 0 "$WORKSPACE" 'ensure-coding-skills-source\.sh.*\.skills-source\.json.*CODING_SKILLS_SOURCE_DIR.*\.claude/skills/engine-ship/SKILL\.md.*Babysit.*watch-pr.*Shipping.*DEV_MODE_FILE.*独立验证.*完整 HEAD'
 run_case "Workspace 远端分支读取失败时保留合并门" "" 1 2 no "feature/unrelated" 0 "$WORKSPACE" '核对.*分支'
-run_case "Workspace 非受管开发保留原路径" "feature/unmanaged" 0 2 yes "" 0 "$WORKSPACE"
+run_case "Workspace 非受管开发保留合并门" "feature/unmanaged" 0 2 no "" 0 "$WORKSPACE"
 run_case "Workspace 人工重写不进入候选交接" "rewrite/workspace" 0 0 no "" 0 "$WORKSPACE"
 run_case "Workspace Harness 保留独立执行入口" "cp-harness" 0 0 no "" 0 "$WORKSPACE" 'Brain harness' generator
 
 TOONFLOW=perfectuser21/zenithjoy-toonflow
-run_case "Toonflow 开发分支交给原任务守卫" "cp-toonflow-fix" 0 2 no "" 0 "$TOONFLOW" 'ensureCodingSkillsSource.*engine-ship.*engine-pr-watchdog'
+run_case "Toonflow 开发分支交给原任务守卫" "cp-toonflow-fix" 0 2 no "" 0 "$TOONFLOW" 'ensureCodingSkillsSource.*engine-ship.*Babysit.*watch-pr.*Shipping'
 run_case "Toonflow 远端分支未知时保留合并门" "" 1 2 no "feature/unrelated" 0 "$TOONFLOW" '核对.*分支'
-run_case "Toonflow 非开发分支保留原路径" "feature/unmanaged" 0 2 yes "" 0 "$TOONFLOW"
+run_case "Toonflow 非开发分支保留合并门" "feature/unmanaged" 0 2 no "" 0 "$TOONFLOW"
 run_case "Toonflow 人工重写仍停审" "rewrite/toonflow" 0 0 no "" 0 "$TOONFLOW"
 
 
@@ -145,12 +144,12 @@ STUB
     ship) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
       grep -q "$task" "$tmp/stderr.log" && grep -q 'engine-ship' "$tmp/stderr.log" ;;
     workspace) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
-      grep -q "$task" "$tmp/stderr.log" && grep -q 'POTETO_WORKSPACE_MANAGED=1' "$tmp/stderr.log" ;;
+      grep -q "$task" "$tmp/stderr.log" && grep -q 'watch-pr' "$tmp/stderr.log" ;;
     toonflow) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
       grep -q "$task" "$tmp/stderr.log" && grep -q '原生 CI 和合并终态' "$tmp/stderr.log" ;;
     hold) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" &&
       grep -q '原任务' "$tmp/stderr.log" ;;
-    legacy) [ "$rc" -eq 2 ] && grep -q 'pr merge' "$tmp/calls.log" ;;
+    legacy) [ "$rc" -eq 2 ] && ! grep -q 'pr merge' "$tmp/calls.log" ;;
   esac
   local result=$?
   if [ "$result" -eq 0 ]; then

@@ -48,7 +48,19 @@ def manifest(directory, revision):
             raise SystemExit(f"Missing regular file: {path}")
         sha = entry.split()[2]
         resources[path] = {"sha": sha, "size": int(git("cat-file", "-s", sha))}
-    return {"repository": REPO, "revision": revision, "playbooks": plays,
+    watch = {}
+    for name in ("bootstrap.ts", "bun.lock", "package.json", "watch-pr/watch-pr",
+                 "watch-pr/cli.ts", "watch-pr/github.ts", "watch-pr/policy.ts",
+                 "watch-pr/render.ts", "watch-pr/types.ts"):
+        path = f"{MODE}/scripts/{name}"
+        mode = "100755" if name == "watch-pr/watch-pr" else "100644"
+        entry = git("ls-tree", revision, "--", path)
+        if not entry.startswith(mode + " blob "):
+            raise SystemExit(f"Missing or invalid mode: {path}")
+        data = subprocess.check_output(["git", "--no-replace-objects", "-C", directory,
+                                        "cat-file", "blob", entry.split()[2]])
+        watch[name] = hashlib.sha256(data).hexdigest()
+    return {"watch_pr": watch, "repository": REPO, "revision": revision, "playbooks": plays,
             "playbooks_tree": git("rev-parse", f"{revision}:{MODE}/playbooks"), "resources": resources}
 
 
