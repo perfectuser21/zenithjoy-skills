@@ -43,9 +43,9 @@ def reuse_candidate(previous, patch):
 
 
 def complete_marker(mode, mode_bytes, mode_text):
-    if mode.read_bytes() != mode_bytes:
+    if mode.is_symlink() or mode.read_bytes() != mode_bytes:
         raise ValueError('dev-mode并发改变，未标候选done')
-    updated = re.sub(r'^step_4_ship:\s*pending[ \t]*$', 'step_4_ship: done', mode_text, flags=re.M)
+    updated = re.sub(r'^(step_4_ship:[ \t]*)pending(?=[ \t]*\r?$)', r'\g<1>done', mode_text, flags=re.M)
     if updated != mode_text:
         temporary = None
         try:

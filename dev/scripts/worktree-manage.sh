@@ -112,6 +112,15 @@ cmd_create() {
         exit 1
     fi
 
+    if [[ -n "${TASK_ID:-}" && ! "$TASK_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+        echo "错误: TASK_ID 必须是规范的原单 UUID" >&2
+        exit 1
+    fi
+    if [[ "${GP_ANCHOR:-}" == *$'\n'* || "${GP_ANCHOR:-}" == *$'\r'* ]]; then
+        echo "错误: GP_ANCHOR 必须是单行" >&2
+        exit 1
+    fi
+
     # flock 防止多个 Cecelia 并发创建 worktree 竞争
     local lock_dir
     lock_dir="$(git rev-parse --git-dir 2>/dev/null || echo '/tmp')"
@@ -253,14 +262,16 @@ cmd_create() {
 
         local dev_mode_file="$worktree_path/.dev-mode.${branch_name}"
         if [[ ! -f "$dev_mode_file" ]]; then
-            cat > "$dev_mode_file" <<DEV_MODE_EOF
-dev
-branch: ${branch_name}
-session_id: ${_claude_sid_create:-unknown}
-started: $(TZ=Asia/Shanghai date +%Y-%m-%dT%H:%M:%S+08:00)
-step_4_ship: pending
-gp_anchor: ${GP_ANCHOR:-}
-DEV_MODE_EOF
+            {
+                printf 'dev\nbranch: %s\nsession_id: %s\n' "$branch_name" "$_claude_sid_create"
+                printf 'started: %s\n' "$(TZ=Asia/Shanghai date +%Y-%m-%dT%H:%M:%S+08:00)"
+                if [[ -n "${TASK_ID:-}" ]]; then
+                    printf 'task_id: %s\n' "$TASK_ID"
+                fi
+                if [[ "${GP_ANCHOR:-}" =~ [^[:space:]] ]]; then
+                    printf 'gp_anchor: %s\n' "$GP_ANCHOR"
+                fi
+            } > "$dev_mode_file"
             echo -e "${GREEN}✅ .dev-mode 已写入: .dev-mode.${branch_name}${NC}" >&2
         fi
 
