@@ -15,7 +15,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '19.0.1'
+SKILL_VERSION = '19.1.0'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
@@ -302,6 +302,49 @@ def toonflow_scope_matches(task, pr):
             and pr.get('headRefName') == branch and pr.get('baseRefName') == 'master')
 
 
+def marker_fields(text):
+    fields = {}
+    if re.search(r'\r(?!\n)|[\x00\v\f\x1c-\x1e\x85\u2028\u2029]', text):
+        raise Unknown('标记含不支持的分隔符')
+    for line in text.splitlines():
+        if not re.match(r'^[\s\ufeff]*(task_id|branch|step_4_ship)\b', line, re.I):
+            continue
+        match = re.fullmatch(r'(task_id|branch|step_4_ship):[ \t]*(\S+)[ \t]*', line)
+        if not match or match[1] in fields:
+            raise Unknown('标记字段重复或格式错误')
+        fields[match[1]] = match[2]
+    task_id = fields.get('task_id', '')
+    branch = fields.get('branch')
+    stage = fields.get('step_4_ship')
+    if (str(uuid.UUID(task_id)) != task_id or stage not in (None, 'pending', 'done')
+            or (stage is None and not branch)):
+        raise Unknown('任务、分支或旧阶段无效')
+    return task_id, branch, stage
+
+
+def check_branch(task, selection, branch, repo, strict):
+    payload = task.get('payload') or {}
+    if branch and 'branch' in payload and payload['branch'] != branch:
+        raise Unknown('任务分支不符')
+    if strict and (not selection or not payload.get('repo') or payload.get('branch') != branch
+                   or payload.get('base_repo', repo) != repo):
+        raise Unknown('缺少同仓同分支的冻结任务')
+
+
+def check_checkout(directory, mode, branch, repo, pr):
+    if (not re.fullmatch(r'cp-[A-Za-z0-9][A-Za-z0-9._/-]*', branch)
+            or mode.name not in ('.dev-mode', '.dev-mode.' + branch)
+            or pr.get('headRefName') != branch or pr.get('isCrossRepository') is not False):
+        raise Unknown('标记与同仓 PR 分支不符')
+    git = ['git', '-C', str(directory)]
+    origin = command([*git, 'remote', 'get-url', 'origin'])
+    if (origin not in {prefix + repo + suffix for prefix in
+            ('https://github.com/', 'git@github.com:', 'ssh://git@github.com/') for suffix in ('', '.git')}
+            or command([*git, 'branch', '--show-current']) != branch
+            or command([*git, 'rev-parse', 'HEAD']) != pr['headRefOid']):
+        raise Unknown('工作树与候选仓库、分支或提交不符')
+
+
 def main(retry):
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('loaded-skill', 'task-id', 'repo', 'pr', 'head', 'actor', 'facts-file', 'dev-mode'):
@@ -328,21 +371,26 @@ def main(retry):
         raise Unknown('需要本候选工作树真实dev-mode文件')
     mode_bytes = mode.read_bytes()
     mode_text = mode_bytes.decode('utf-8')
-    if (re.findall(r'^task_id:\s*(.+?)\s*$', mode_text, re.M) != [args.task_id]
-            or re.findall(r'^step_4_ship:\s*(.+?)\s*$', mode_text, re.M) not in (['pending'], ['done'])):
-        raise Unknown('dev-mode的Task或ship候选阶段身份不符')
+    task_id, branch, stage = marker_fields(mode_text)
+    if task_id != args.task_id:
+        raise Unknown('标记不属于原任务')
     request = brain_client(args.brain_url)
     if command(['git', 'rev-parse', 'HEAD']) != args.head or command(['git', 'status', '--porcelain']):
         raise Unknown('当前Git候选HEAD不符或工作树未提交')
     fields = 'number,url,headRefOid,state'
+    if branch:
+        fields += ',headRefName,isCrossRepository'
     pr = json.loads(command(['gh', 'pr', 'view', args.pr, '--repo', args.repo, '--json', fields]))
     url = 'https://github.com/' + args.repo + '/pull/' + args.pr
     if (not isinstance(pr, dict) or type(pr.get('number')) is not int
             or pr['number'] != int(args.pr) or pr.get('url') != url
             or pr.get('headRefOid') != args.head or pr.get('state') != 'OPEN'):
         raise Unknown('PR身份/head不符或不是OPEN；核对实际终态')
+    if branch:
+        check_checkout(Path.cwd(), mode, branch, args.repo, pr)
     before = request(args.task_id)
     selection = task_context(before, args.task_id, args.repo, args.actor)
+    check_branch(before, selection, branch, args.repo, stage is None)
     if before.get('status') != 'in_progress':
         raise Unknown('Task身份/进行中状态无法确认')
     previous = before.get('result') or {}
@@ -357,6 +405,10 @@ def main(retry):
         'head_sha': args.head, 'pr_state': 'OPEN', 'merged': False,
         'facts': report['facts'], 'evidence': report['evidence'],
         'recorded_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    if stage is None:
+        candidate['branch'] = branch
+    if existing and 'branch' in existing and existing['branch'] != candidate.get('branch'):
+        raise Unknown('原候选分支不能更换或省略')
     run_id = (before.get('payload') or {}).get('current_run_id')
     if run_id is not None:
         candidate['current_run_id'] = run_id
@@ -378,6 +430,8 @@ def main(retry):
         candidate['facts'] = append_unique(candidate['facts'], report['facts'])
         candidate['evidence'] = append_unique(candidate['evidence'], report['evidence'])
     result_patch = {'ship_candidate': candidate}
+    if mode.is_symlink() or mode.read_bytes() != mode_bytes:
+        raise Unknown('登记前标记发生变化')
     if not retry['reuse_candidate'](previous, result_patch):
         request(args.task_id, {'result': result_patch})
     after = request(args.task_id)
@@ -388,6 +442,9 @@ def main(retry):
             or after['result'].get(SELECTION_KEY) != previous.get(SELECTION_KEY)
             or (after.get('payload') or {}).get('current_run_id') != run_id):
         raise Unknown('候选回执读回不一致，不能报告交付')
+    check_branch(after, selection, branch, args.repo, stage is None)
+    if branch:
+        check_checkout(Path.cwd(), mode, branch, args.repo, pr)
     retry['complete_marker'](mode, mode_bytes, mode_text)
     print('CANDIDATE_RECORDED: Task事实与证据已读回；尚未合并')
 

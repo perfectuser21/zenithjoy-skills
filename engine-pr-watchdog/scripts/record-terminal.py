@@ -57,7 +57,7 @@ def same_release(loaded):
     module = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
-    if getattr(module, 'SKILL_VERSION', None) != '19.0.1':
+    if getattr(module, 'SKILL_VERSION', None) != '19.1.0':
         raise Unknown('同发行的 engine-ship 版本不符')
     return module, ship_skill
 
@@ -322,6 +322,14 @@ def record_terminal(args, ship):
     terminal_status = 'completed' if state == 'MERGED' else 'failed'
     task, result, candidate, selection = read_candidate(ship, request, task_id, identity,
                                                        terminal_status=terminal_status,task=task)
+    if 'branch' in candidate:
+        mode = Path(args.dev_mode)
+        marker_bytes = mode.read_bytes()
+        bound_id, branch, stage = ship.marker_fields(marker_bytes.decode('utf-8'))
+        if bound_id != task_id or stage is not None or branch != candidate['branch']:
+            raise Unknown('原候选标记不符')
+        ship.check_branch(task, selection, branch, args.repo, True)
+        ship.check_checkout(directory, mode, branch, args.repo, pr)
     managed_toonflow = args.repo == ship.TOONFLOW_REPO and is_managed_toonflow(task)
     registered = is_registered_coding(task)
     if managed_toonflow:
@@ -387,6 +395,8 @@ def record_terminal(args, ship):
     target_status = 'completed' if complete else 'failed' if state == 'CLOSED' else 'in_progress'
     outcome = {'completed': 'MERGED_COMPLETED', 'failed': 'CLOSED_FAILED',
                'in_progress': 'MERGED_PENDING'}[target_status]
+    if 'branch' in candidate and (mode.is_symlink() or mode.read_bytes() != marker_bytes):
+        raise Unknown('终态写入前标记发生变化')
     patch = terminal_patch(task, result, snapshot, target_status)
     result_patch = patch['result']
     if result_patch:

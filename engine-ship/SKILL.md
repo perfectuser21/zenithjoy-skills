@@ -1,11 +1,11 @@
 ---
 name: engine-ship
-version: 19.0.1
+version: 19.1.0
 updated: 2026-12-23
 description: 登记并读回原任务的 PR 候选、事实与验收证据。
 trigger: /dev 候选登记
 changelog:
-  - "19.0.1: 按原单验收项登记候选，移除跨仓文档与脚本前置要求。"
+  - "19.1.0: 支持按任务和分支登记候选，兼容旧交付标记。"
 ---
 
 所有输出使用简体中文。按同发行 `dev` 的原版剧本和目标仓现行门禁验收。这里只登记已开 PR 的原单候选。
@@ -38,7 +38,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['19.0.1']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['19.1.0']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -59,4 +59,6 @@ python3 "$SHIP_HELPER" \
   --brain-url '<Brain API根地址>'
 ```
 
-脚本核对本地 HEAD、开放 PR、进行中的原单及执行者。精确读回 `result.ship_candidate` 后将本任务 `step_4_ship` 标为 done，原单仍为 in_progress，交回原负责人看护。返回 12 时保留现场，先读回原单和 PR，已关闭或已合并则核实终态。
+使用当前工作树的 `.dev-mode` 或 `.dev-mode.<分支>`。每行一个字段，`task_id` 填原单规范 UUID，`branch` 填当前 cp-* 分支。无阶段标记时，脚本核对原单仓库、分支、认领人及冻结选择，并确认 Git origin、当前分支和提交与同仓开放 PR 一致。读回 `result.ship_candidate` 后复核标记，保持原文不变。旧标记保留唯一的 `step_4_ship`，读回成功后仅把 pending 改为 done。重试沿用同一候选，原单仍为 in_progress，交回原负责人看护。
+
+返回 12 时保留现场，先读回原单和 PR，已关闭或已合并则核实终态。
