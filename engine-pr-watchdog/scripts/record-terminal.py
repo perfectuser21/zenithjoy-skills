@@ -329,7 +329,12 @@ def record_terminal(args, ship):
         if bound_id != task_id or stage is not None or branch != candidate['branch']:
             raise Unknown('原候选标记不符')
         ship.check_branch(task, selection, branch, args.repo, True)
-        ship.check_checkout(directory, mode, branch, args.repo, pr)
+        saved = result.get('ship_terminal')
+        retired = (state == 'MERGED' and task.get('status') == 'completed'
+                   and task.get('task_type') == 'codex_dev' and isinstance(saved, dict)
+                   and saved.get('merge_sha') == merge_sha and saved.get('head_sha') == identity['head_sha']
+                   and managed_clone_root(args.repo, task, task_id, directory))
+        ship.check_checkout(directory, mode, branch, args.repo, pr, retired=retired)
     managed_toonflow = args.repo == ship.TOONFLOW_REPO and is_managed_toonflow(task)
     registered = is_registered_coding(task)
     if managed_toonflow:

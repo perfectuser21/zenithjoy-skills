@@ -336,16 +336,22 @@ def check_branch(task, selection, branch, repo, strict):
             raise Unknown('原单仓库归属不符')
 
 
-def check_checkout(directory, mode, branch, repo, pr):
+def check_checkout(directory, mode, branch, repo, pr, *, retired=False):
     if (mode.name not in ('.dev-mode', '.dev-mode.' + branch)
             or pr.get('headRefName') != branch or pr.get('isCrossRepository') is not False):
         raise Unknown('标记与同仓 PR 分支不符')
     git = ['git', '-C', str(directory)]
     origin = command([*git, 'remote', 'get-url', 'origin'])
+    current = command([*git, 'branch', '--show-current'])
+    if retired and not current:
+        ref = command([*git, 'for-each-ref', '--format=%(objectname) %(symref)', 'refs/heads/' + branch])
+        if ref not in ('', pr['headRefOid']):
+            raise Unknown('已分离的任务分支发生变化')
+    elif current != branch:
+        raise Unknown('当前分支不符')
     if (origin not in {prefix + repo + suffix for prefix in
             ('https://github.com/', 'git@github.com:', 'ssh://git@github.com/') for suffix in ('', '.git')}
             or Path(command([*git, 'rev-parse', '--show-toplevel'])).resolve() != directory.resolve()
-            or command([*git, 'symbolic-ref', '--quiet', 'HEAD']) != 'refs/heads/' + branch
             or command([*git, 'rev-parse', 'HEAD']) != pr['headRefOid']):
         raise Unknown('工作树与候选仓库、分支或提交不符')
 

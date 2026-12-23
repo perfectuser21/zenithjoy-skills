@@ -62,6 +62,9 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
                    '--worktree', case.repo, '--dev-mode', case.marker,
                    '--brain-url', f'http://127.0.0.1:{case.server.server_port}']
         case.env['PR'] = json.dumps(self.pr)
+        case.git('switch', '-q', '--detach')
+        result = subprocess.run(command, env=case.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 12)
         case.git('switch', '-q', '-c', 'cp-other')
         result = subprocess.run(command, env=case.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 12)
@@ -120,6 +123,8 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
         case.git('remote', 'set-url', 'origin', 'https://github.com/other/zenithjoy-workspace.git')
         self.run_candidate(12)
         case.git('remote', 'set-url', 'origin', ORIGIN)
+        case.git('switch', '-q', '--detach')
+        self.run_candidate(12)
         case.git('switch', '-q', '-c', 'cp-other')
         self.run_candidate(12)
         self.assertNotIn('PATCH', case.trace)

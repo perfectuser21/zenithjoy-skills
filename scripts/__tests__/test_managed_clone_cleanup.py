@@ -61,7 +61,7 @@ def serve_task(task):
 
 
 class ManagedCloneCleanupTest(unittest.TestCase):
-    def run_step(self, mode, *, product='workspace'):
+    def run_step(self, mode, *, product='workspace', bound=False):
         with tempfile.TemporaryDirectory(prefix='managed-clone-') as temp:
             fixtures = Path(temp).resolve()
             if product == 'registered':
@@ -131,6 +131,9 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                          'actor': 'agent', 'schema_version': 1, 'stage': 'candidate',
                          'pr_state': 'OPEN', 'merged': False, 'evidence': [evidence],
                          'current_run_id': RUN, 'dod_evidence': {'checked': evidence['sha256']}}
+            if bound:
+                marker.write_text(f'task_id: {TASK}\nbranch: {BRANCH}\n')
+                candidate['branch'] = BRANCH
             scope = ['skill_acceptance'] if product == 'workspace' else ['toonflow_managed_coding']
             task = {
                 'id': TASK, 'status': 'in_progress', 'task_type': 'codex_dev', 'claimed_by': 'agent',
@@ -348,7 +351,10 @@ os.execv(real,[real,*args])
                     self.assertTrue(task['result']['ship_terminal']['pending_criteria'])
                     self.assertEqual(git(repository,'rev-parse',f'refs/heads/{BRANCH}').stdout.strip(),head)
                 if mode in ('repeat','remote-readback','remote-ack-lost'):
-                    if mode == 'repeat': self.assertEqual(result.returncode, 0, result.stderr)
+                    if mode == 'repeat':
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        if bound == 'interrupted':
+                            git(repository, 'branch', BRANCH, head)
                     result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
                                             env=env, text=True, capture_output=True, timeout=8)
             retained = mode in ('remote-moved','remote-race','remote-protected','remote-rules','remote-shared-head',
@@ -396,6 +402,9 @@ os.execv(real,[real,*args])
 
     def test_replaying_cleanup_keeps_the_verified_checkout(self):
         self.run_step('repeat')
+        self.run_step('repeat', bound=True)
+        self.run_step('repeat', bound='interrupted')
+        self.run_step('repeat', product='registered', bound=True)
 
     def test_ambiguous_or_incomplete_cleanup_leaves_the_local_branch(self):
         for mode in ('workspace-ci-failed', 'pending', 'wrong-tree', 'dirty', 'another-worktree', 'cross-repo',
