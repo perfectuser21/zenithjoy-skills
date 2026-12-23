@@ -47,40 +47,32 @@ class ToonflowWatchdogTest(unittest.TestCase):
                 task['id'] = RUN
             if mode in ('bad-candidate', 'legacy-other-candidate'):
                 candidate['head_sha'] = BASE
-            if mode in ('signed', 'signed-merged', 'signed-merged-pending', 'stale-seal', 'green-then-merged', 'stale-terminal-readback'):
-                task['result']['independent_e2e'] = {'signature': 'opaque-test-signature'}
-                task['result']['toonflow_coding_qa_verified'] = {
-                    'task_id': TASK, 'repo': REPO, 'pr_url': URL, 'base': BASE, 'head': HEAD,
-                    'run_id': BASE if mode == 'stale-seal' else RUN, 'signature': 'opaque-test-signature'}
-            terminal = mode in ('signed-merged', 'unsigned-merged', 'signed-merged-pending', 'stale-seal', 'stale-terminal-readback')
+            candidate.update(current_run_id=BASE if mode == 'stale-run' else RUN, dod_evidence={})
+            terminal = mode in ('merged', 'ci-failed-merged', 'merged-pending', 'stale-run', 'stale-terminal-readback', 'extra-failed')
             check = {'__typename': 'CheckRun', 'name': 'Toonflow PR regression', 'workflowName': 'Server build', 'status': 'COMPLETED',
                      'conclusion': 'FAILURE' if mode.startswith('ci-failed') else 'SUCCESS'}
             checks = [check]
-            if mode in ('signed', 'signed-merged', 'signed-merged-pending', 'stale-seal', 'stale-terminal-readback'):
-                checks.append({'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'SUCCESS'})
-            if mode == 'qa-failed':
-                checks.append({'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'FAILURE'})
+            if mode == 'extra-failed':
+                checks.append({'__typename': 'StatusContext', 'context': 'build', 'state': 'FAILURE'})
             pr = {'number': 7, 'url': URL, 'state': 'MERGED' if terminal else 'OPEN', 'headRefOid': HEAD,
                   'headRefName': BRANCH, 'baseRefName': 'master', 'baseRefOid': BASE, 'isCrossRepository': False, 'isDraft': False,
                   'autoMergeRequest': {} if mode == 'reserved' else None,
                   'mergeCommit': {'oid': 'c' * 40} if terminal else None, 'mergeStateStatus': 'CLEAN',
-                  'statusCheckRollup': checks}
+                  'reviewDecision': 'APPROVED', 'statusCheckRollup': checks}
             (directory / 'pr.json').write_text(json.dumps(pr))
             if mode == 'green-then-merged':
-                independent = {'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'SUCCESS'}
                 (directory / 'after-sleep.json').write_text(json.dumps({
-                    **pr, 'state': 'MERGED', 'mergeCommit': {'oid': 'c' * 40}, 'statusCheckRollup': [*checks, independent]}))
-            if step == 5 and mode != 'signed-merged-pending':
+                    **pr, 'state': 'MERGED', 'mergeCommit': {'oid': 'c' * 40}, 'reviewDecision': 'APPROVED', 'statusCheckRollup': checks}))
+            if step == 5:
                 artifact = directory / 'proof.log'
                 artifact.write_text('fixture DoD passed\n')
                 path = str(artifact)
                 evidence = {'path': path, 'sha256': hashlib.sha256(artifact.read_bytes()).hexdigest(),
                             'command': 'verify', 'result': 'ok'}
                 candidate['evidence'].append(evidence)
-                task['result']['coding_pathway_verification'] = {
-                    'task_id': TASK, 'actor': 'agent', 'playbook': 'bug-fix', 'source_revision': BASE,
-                    'head_sha': HEAD, 'pr_url': URL, 'verdict': 'pass',
-                    'evidence': [{'criterion': 'verified', 'ref': path, 'sha256': evidence['sha256']}]}
+                evidence.update(verifier='reviewer', head_sha=HEAD, result='PASS')
+                if mode != 'merged-pending':
+                    candidate['dod_evidence'] = {'verified': evidence['sha256']}
 
             receipt = directory / 'claim.json'
             epoch = (datetime.now(timezone.utc) - timedelta(seconds=45)).replace(microsecond=123456)
@@ -174,37 +166,35 @@ fi
             observed_calls = calls.read_text() if calls.exists() else ''
             return result, observed_calls, requests
 
-    def test_waits_on_green_checks_and_even_after_signed_success(self):
-        for mode in ('green', 'signed'):
-            with self.subTest(mode=mode):
-                result, calls, requests = self.run_watchdog(mode)
-                self.assertIn('sleep', calls)
-                self.assertNotIn('pr merge', calls)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
+    def test_waits_on_green_checks_for_product_merge(self):
+        result, calls, requests = self.run_watchdog('green')
+        self.assertIn('sleep', calls)
+        self.assertNotIn('pr merge', calls)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
 
     def test_headed_terminal_drive_returns_to_owner_after_ten_observations(self):
         result, calls, requests = self.run_watchdog('green', lease_kind='headed-session', repeat_wait=True)
         self.assertEqual(result.returncode, 14, result.stderr)
-        self.assertEqual(result.stderr.count('TOONFLOW_WAITING_SIGNATURE'), 10)
+        self.assertEqual(result.stderr.count('TOONFLOW_WAITING_MERGE'), 10)
         self.assertEqual(calls.splitlines().count('sleep'), 9)
         self.assertEqual(len([r for r in requests if r[0] == 'POST']), 1)
 
     def test_terminal_and_disputed_candidates_do_not_renew(self):
-        for mode, expected in [('signed-merged', 0), ('bad-candidate', 12), ('qa-failed', 12)]:
+        for mode, expected in [('merged', 0), ('bad-candidate', 12), ('ci-failed', 10)]:
             with self.subTest(mode=mode):
                 result, _, requests = self.run_watchdog(mode, lease_kind='headed-session')
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertFalse(any(r[0] == 'POST' for r in requests))
 
     def test_external_worker_keeps_dedicated_polling_without_renewal(self):
-        result, calls, requests = self.run_watchdog('signed', lease_kind='external')
+        result, calls, requests = self.run_watchdog('green', lease_kind='external')
         self.assertEqual(result.returncode, 88, result.stderr)
         self.assertIn('sleep', calls)
         self.assertFalse(any(r[0] == 'POST' for r in requests))
 
-    def test_terminal_requires_same_task_seal(self):
-        for mode, expected in [('signed-merged', 0), ('unsigned-merged', 12), ('stale-seal', 12)]:
+    def test_terminal_requires_same_run_and_green_checks(self):
+        for mode, expected in [('merged', 0), ('ci-failed-merged', 12), ('stale-run', 12)]:
             with self.subTest(mode=mode):
                 result, calls, requests = self.run_watchdog(mode)
                 self.assertEqual(result.returncode, expected, result.stderr)
@@ -226,31 +216,31 @@ fi
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('TOONFLOW', result.stderr)
 
-    def test_polls_until_exact_signed_merge(self):
+    def test_polls_until_exact_merge(self):
         result, calls, requests = self.run_watchdog('green-then-merged')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('TOONFLOW_WAITING_SIGNATURE', result.stderr)
+        self.assertIn('TOONFLOW_WAITING_MERGE', result.stderr)
         self.assertIn('sleep', calls)
         self.assertNotIn('pr merge', calls)
         self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')] * 2)
 
     def test_terminal_write_is_read_back_before_cleanup(self):
         task_path = f'/api/brain/tasks/{TASK}'
-        result, calls, requests = self.run_watchdog('signed-merged', step=5)
+        result, calls, requests = self.run_watchdog('merged', step=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('MERGED_COMPLETED', result.stdout)
         self.assertIn('worktree remove', calls)
         self.assertEqual(requests, [('GET', task_path), ('PATCH', task_path), ('GET', task_path)])
-        for mode in ('unsigned-merged', 'stale-terminal-readback'):
+        for mode in ('ci-failed-merged', 'stale-terminal-readback'):
             with self.subTest(mode=mode):
                 result, calls, requests = self.run_watchdog(mode, step=5)
                 self.assertEqual(result.returncode, 12, result.stderr)
                 self.assertNotIn('worktree remove', calls)
-                if mode == 'unsigned-merged':
+                if mode == 'ci-failed-merged':
                     self.assertEqual(requests, [('GET', task_path)])
 
     def test_merged_task_remains_pending_with_incomplete_dod(self):
-        result, calls, requests = self.run_watchdog('signed-merged-pending', step=5)
+        result, calls, requests = self.run_watchdog('merged-pending', step=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('仍有待验收项目', result.stdout)
         self.assertNotIn('worktree remove', calls)
@@ -265,15 +255,13 @@ fi
         self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
 
     def test_terminal_observer_rejects_expected_head_drift(self):
-        result, calls, requests = self.run_watchdog('signed-merged', expected_head=BASE)
+        result, calls, requests = self.run_watchdog('merged', expected_head=BASE)
         self.assertEqual(result.returncode, 12, result.stderr)
         self.assertNotIn('worktree remove', calls)
         self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
 
-
-    def test_terminal_observer_reports_independent_qa_failure(self):
-        result, calls, requests = self.run_watchdog('qa-failed')
+    def test_terminal_rejects_failed_other_check(self):
+        result, calls, requests = self.run_watchdog('extra-failed', step=5)
         self.assertEqual(result.returncode, 12, result.stderr)
-        self.assertIn('TOONFLOW_QA_FAILED', result.stderr)
-        self.assertNotIn('pr merge', calls)
+        self.assertNotIn('worktree remove', calls)
         self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])

@@ -6,7 +6,6 @@ import subprocess
 from urllib.parse import quote
 
 GITHUB_ACTIONS = 15368
-STATUSES = {'poteto/independent-e2e-v1'}
 SHA = re.compile(r'[0-9a-f]{40}')
 
 
@@ -132,9 +131,7 @@ def verify_actions(gh, repo, pr, rollup, required):
     head = pr['headRefOid']
     runs = collection(gh, f'repos/{repo}/actions/runs?head_sha={head}&per_page=100', 'workflow_runs')
     statuses = collection(gh, f'repos/{repo}/commits/{head}/status?per_page=100', 'statuses', head)
-    require(len(statuses) == status_count and len({s['context'] for s in statuses}) == status_count)
-    for status in statuses:
-        require(status['context'] in STATUSES and status['state'] == 'success')
+    require(status_count == 0 and not statuses)
     require(
         runs
         and len({r['id'] for r in runs}) == len(runs)
@@ -177,6 +174,5 @@ def verify_actions(gh, repo, pr, rollup, required):
             )
             jobs[name] = job
     require(len(jobs) == check_count and len({j['id'] for j in jobs.values()}) == check_count)
-    # Only first-party Actions jobs satisfy a required context. Status contexts add evidence only.
     require(set(required) <= jobs.keys() and any(j['conclusion'] == 'success' for j in jobs.values()))
     return runs, jobs, statuses, sources

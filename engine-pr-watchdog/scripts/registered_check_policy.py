@@ -1,11 +1,11 @@
-"""Verify the GitHub policy, PR identity and independent evidence for a registered candidate."""
+"""Verify the GitHub policy, PR identity and task scope for a registered candidate."""
 import json
 import re
 import subprocess
 import uuid
 from urllib.parse import quote, unquote
 
-EMPTY_FIELDS = 'contexts(first:1) { totalCount nodes { __typename ... on StatusContext { context state } } }'
+EMPTY_FIELDS = 'contexts(first:1) { totalCount nodes { __typename } }'
 ACTION_FIELDS = 'state contexts { totalCount checkRunCount statusContextCount }'
 QUERY = """query($owner:String!,$name:String!,$number:Int!,$endCursor:String) {
   repository(owner:$owner,name:$name) { nameWithOwner pullRequest(number:$number) {
@@ -35,12 +35,6 @@ def pages(value):
 
 def empty_status_config(config):
     return isinstance(config,dict) and config.get('contexts')==[] and config.get('checks')==[]
-
-
-def only_qa_context(checks):
-    return checks==[] or (isinstance(checks,list) and len(checks)==1 and isinstance(checks[0],dict)
-        and checks[0].get('__typename')=='StatusContext' and checks[0].get('context')=='poteto/independent-e2e-v1'
-        and checks[0].get('state')=='SUCCESS')
 
 
 def observe(command,repo,pr,*,actions=False):
@@ -116,8 +110,8 @@ def observe(command,repo,pr,*,actions=False):
         action_evidence=verify_actions(gh,repo,pr,rollup,required)
     elif rollup is not None:
         contexts=rollup['contexts']
-        require(type(contexts['totalCount']) is int and contexts['totalCount']==len(contexts['nodes'])
-                and only_qa_context(contexts['nodes']))
+        require(type(contexts['totalCount']) is int and contexts['totalCount']==0
+                and contexts['nodes']==[])
     if pr['state']=='OPEN':
         require(current['merged'] is False and current['mergeable']=='MERGEABLE' and current['mergeStateStatus']=='CLEAN'
                 and current['mergeCommit'] is None and tip==pr['baseRefOid'])
@@ -157,38 +151,43 @@ def is_uuid(value):
         return False
 
 
-def registered_seal_matches(ship, task, identity):
-    result = task.get('result') or {}
+def registered_scope_matches(ship, task, identity):
     payload = task.get('payload') or {}
-    seal, proof = result.get('registered_coding_qa_verified'), result.get('independent_e2e')
-    signature = proof.get('signature') if isinstance(proof, dict) else None
+    candidate = (task.get('result') or {}).get('ship_candidate')
     run_id = payload.get('current_run_id')
-    if not ship.has_text(signature) or not is_uuid(run_id):
-        return False
-    expected = {'task_id': task['id'], 'repo': identity['repo'], 'pr_url': identity['pr_url'],
-                'base': payload.get('base_sha'), 'head': identity['head_sha'],
-                'run_id': run_id, 'signature': signature}
-    return isinstance(seal, dict) and all(seal.get(key) == value for key, value in expected.items())
+    return (is_registered_coding(task) and is_uuid(run_id) and isinstance(candidate, dict)
+            and candidate.get('task_id') == task['id'] and candidate.get('current_run_id') == run_id
+            and payload.get('base_repo') == identity['repo']
+            and all(candidate.get(key) == value for key, value in identity.items()))
 
 
 def registered_pr_ready(ship, task, identity, pr):
     checks = pr.get('statusCheckRollup')
-    restricted=pr.get('_registered_checks_restricted') is True
-    if (pr.get('baseRefOid') != (task.get('payload') or {}).get('base_sha')
+    restricted = pr.get('_registered_checks_restricted') is True
+    payload = task.get('payload') or {}
+    if (not registered_scope_matches(ship, task, identity)
+            or not isinstance(pr.get('baseRefName'), str) or not pr['baseRefName']
+            or not isinstance(pr.get('headRefName'), str) or not pr['headRefName']
+            or payload.get('base_ref') != 'refs/heads/' + pr['baseRefName']
+            or payload.get('branch') != pr['headRefName']
+            or not isinstance(pr.get('baseRefOid'), str) or not SHA.fullmatch(pr['baseRefOid'])
+            or pr['baseRefOid'] != payload.get('base_sha')
             or pr.get('reviewDecision') not in (None, '', 'APPROVED')
-            or (not restricted and not isinstance(checks,list))):
+            or (not restricted and not isinstance(checks, list))):
         return False
-    if restricted or only_qa_context(checks):
-        payload=task['payload']
-        if (not is_registered_coding(task) or not registered_seal_matches(ship,task,identity)
-                or payload.get('base_repo')!=identity['repo'] or payload.get('base_ref')!='refs/heads/'+pr['baseRefName']
-                or payload.get('branch')!=pr['headRefName']):
-            return False
+    if restricted or checks == []:
         try:
             verify=actions_prove_checks if restricted else no_required_checks
             return verify(ship.command,identity['repo'],pr)
         except ship.Unknown:
             return False
+    return native_checks_pass(checks)
+
+
+def native_checks_pass(checks):
+    if not isinstance(checks, list):
+        return False
+    passed = False
     for check in checks:
         if not isinstance(check, dict):
             return False
@@ -196,9 +195,11 @@ def registered_pr_ready(ship, task, identity, pr):
             if (check.get('status') != 'COMPLETED'
                     or check.get('conclusion') not in ('SUCCESS', 'NEUTRAL', 'SKIPPED')):
                 return False
+            passed |= check['conclusion'] == 'SUCCESS'
         elif check.get('__typename') == 'StatusContext':
             if check.get('state') != 'SUCCESS':
                 return False
+            passed = True
         else:
             return False
-    return True
+    return passed

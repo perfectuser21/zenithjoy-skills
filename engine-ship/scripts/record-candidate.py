@@ -15,16 +15,10 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '17.4.3'
+SKILL_VERSION = '18.0.0'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
-CANDIDATE_DISPATCH = {
-    'perfectuser21/zenithjoy-workspace': ('Workspace', 'poteto-workspace-candidate-ready-v1'),
-    TOONFLOW_REPO: ('Toonflow', 'poteto-toonflow-candidate-ready-v1'),
-}
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
-STAGE_KEY = 'coding_pathway_stage_verification'
-FULL_KEY = 'coding_pathway_verification'
 REVISION = re.compile(r'[0-9a-f]{40}')
 DIGEST = re.compile(r'[0-9a-f]{64}')
 POTETO_WHITESPACE = (
@@ -36,10 +30,6 @@ PR_NUMBER = re.compile(r'[1-9][0-9]*')
 
 
 class Unknown(Exception):
-    pass
-
-
-class CandidateWakeUnknown(Unknown):
     pass
 
 
@@ -204,9 +194,7 @@ def coding_selection(task, *, released_claim_actor=None):
             raise Unknown('原任务的 Poteto PLAY、版本或 DoD 无效')
 
     claimed_by = task.get('claimed_by')
-    claim_required = claimed_by is not None or ((original_executor or 'executor' in selection)
-                                                and actor != released_claim_actor)
-    if claim_required and claimed_by != actor:
+    if claimed_by != actor and not (claimed_by is None and actor == released_claim_actor):
         raise Unknown('冻结执行者与当前claim不符')
 
     fields = {key: selection[key if canonical else alias] for key, alias in SELECTION_FIELDS.items()}
@@ -222,74 +210,54 @@ def coding_selection(task, *, released_claim_actor=None):
     return {**fields, 'acceptance': list(criteria), 'actor': actor, 'intent': selection['intent']}
 
 
-def verification_identity(task_id, selection, candidate):
-    if candidate.get('actor') != selection['actor']:
-        raise Unknown('候选执行者与冻结选择不符')
-    return {'task_id': task_id, 'actor': candidate['actor'], 'playbook': selection['playbook'],
-            'source_revision': selection['source_revision'], 'head_sha': candidate['head_sha'],
-            'pr_url': candidate['pr_url']}
-
-
-def bound_evidence(report, criteria):
-    bindings = report.get('dod_evidence')
-    if not isinstance(bindings, dict) or not bindings.keys() <= set(criteria):
+def bindings(report, criteria):
+    values = report.get('dod_evidence')
+    if not isinstance(values, dict) or not values.keys() <= set(criteria):
         raise Unknown('证据必须使用原 DoD 的验收原文作为键')
-    artifacts = {item['sha256'].lower(): item for item in report['evidence']
-                 if not item['path'].startswith('https://')}
-    evidence = []
-    for criterion in criteria:
-        if criterion not in bindings:
+    local = {item['sha256'].lower() for item in report['evidence'] if Path(item['path']).is_absolute()}
+    if any(not isinstance(value, str) or value.lower() not in local for value in values.values()):
+        raise Unknown('DoD 必须绑定已读回校验的本地验收产物')
+    return {key: value.lower() for key, value in values.items()}
+
+
+def candidate_pending(candidate, selection):
+    if candidate.get('actor') != selection['actor'] or not REVISION.fullmatch(candidate.get('head_sha') or ''):
+        raise Unknown('候选执行者或提交无效')
+    items = candidate.get('evidence')
+    if not isinstance(items, list) or not items or not all(map(evidence_item, items)):
+        raise Unknown('候选证据无效')
+    criteria = selection['acceptance']
+    covered = bindings(candidate, criteria)
+    pending = [criterion for criterion in criteria if criterion not in covered]
+    independent = False
+    failed = False
+    for item in items:
+        if 'verifier' not in item and 'head_sha' not in item:
             continue
-        digest = bindings[criterion]
-        if not isinstance(digest, str) or digest.lower() not in artifacts:
-            raise Unknown('DoD 必须绑定已读回校验的本地验收产物')
-        artifact = artifacts[digest.lower()]
-        evidence.append({'criterion': criterion, 'ref': artifact['path'], 'sha256': digest.lower()})
-    return evidence
+        if (not has_text(item.get('verifier')) or item['verifier'].strip() == selection['actor'].strip()
+                or item.get('head_sha') != candidate['head_sha'] or not Path(item['path']).is_absolute()):
+            raise Unknown('独立验证者、候选提交或本地证据不符')
+        if item['result'].strip().upper() not in ('PASS', 'PASS+NOTES'):
+            failed = True
+        independent = True
+    if failed:
+        pending.append('候选独立验证未通过')
+    elif not independent:
+        pending.append('缺少当前候选的独立验证')
+    return pending
 
 
-def verification_receipt(task_id, selection, candidate, evidence):
-    covered = {item['criterion'] for item in evidence}
-    return {**verification_identity(task_id, selection, candidate), 'stage': 'candidate',
-            'verdict': 'recorded', 'evidence': evidence,
-            'pending_criteria': [criterion for criterion in selection['acceptance'] if criterion not in covered]}
-
-
-def coding_verification(stage):
-    if stage['pending_criteria']:
-        raise Unknown('完整凭证必须覆盖原任务的每项 DoD')
-    return {**{key: stage[key] for key in (
-        'task_id', 'actor', 'playbook', 'source_revision', 'head_sha', 'pr_url', 'evidence')},
-        'verdict': 'pass'}
-
-
-def receipt_evidence(task_id, selection, candidate, receipt, *, staged=False):
-    """Match persisted evidence against the original DoD and candidate snapshot."""
-    if candidate.get('actor') != selection['actor']:
-        return None
-    if not isinstance(receipt, dict) or any(receipt.get(key) != value for key, value
-            in verification_identity(task_id, selection, candidate).items()):
-        return None
-    evidence = receipt.get('evidence')
-    if not isinstance(evidence, list):
-        return None
-    artifacts = {(item['path'], item['sha256'].lower()) for item in candidate.get('evidence', [])
-                 if evidence_item(item) and Path(item['path']).is_absolute()}
-    for item in evidence:
-        if (not isinstance(item, dict) or not has_text(item.get('criterion'))
-                or not has_text(item.get('ref')) or not has_text(item.get('sha256'))
-                or (item['ref'], item['sha256']) not in artifacts):
-            return None
-    covered = [item['criterion'] for item in evidence]
-    acceptance = selection['acceptance']
-    if staged:
-        if (receipt.get('stage') != 'candidate' or receipt.get('verdict') != 'recorded'
-                or covered != [criterion for criterion in acceptance if criterion in covered]
-                or receipt.get('pending_criteria') != [criterion for criterion in acceptance if criterion not in covered]):
-            return None
-    elif receipt.get('verdict') != 'pass' or covered != acceptance:
-        return None
-    return evidence
+def update_candidate(candidate, selection, report):
+    candidate_pending(candidate, selection)
+    existing = candidate['dod_evidence']
+    additional = bindings(report, selection['acceptance'])
+    if any(key in existing and existing[key].lower() != digest for key, digest in additional.items()):
+        raise Unknown('同一候选的已验收判据与本次绑定冲突')
+    updated = {**candidate, 'facts': append_unique(candidate['facts'], report['facts']),
+               'dod_evidence': {**existing, **additional},
+               'evidence': append_unique(candidate['evidence'], report['evidence'])}
+    candidate_pending(updated, selection)
+    return updated
 
 
 def task_context(task, task_id, repo, actor, *, terminal_status=None):
@@ -309,7 +277,7 @@ def task_context(task, task_id, repo, actor, *, terminal_status=None):
     return selection
 
 
-def candidate_evidence(existing, additional):
+def append_unique(existing, additional):
     combined = list(existing)
     for item in additional:
         if item not in combined:
@@ -317,13 +285,7 @@ def candidate_evidence(existing, additional):
     return combined
 
 
-def merge_bindings(criteria, existing, additional):
-    by_criterion = {item['criterion']: item for item in additional}
-    by_criterion.update({item['criterion']: item for item in existing})
-    return [by_criterion[criterion] for criterion in criteria if criterion in by_criterion]
-
-
-def toonflow_dispatch_allowed(task, pr):
+def toonflow_scope_matches(task, pr):
     payload = task.get('payload') or {}
     branch = payload.get('branch')
     base = payload.get('base_sha')
@@ -335,25 +297,6 @@ def toonflow_dispatch_allowed(task, pr):
             and isinstance(branch, str) and re.fullmatch(r'cp-[a-z0-9][a-z0-9_-]{0,119}', branch) is not None
             and isinstance(base, str) and REVISION.fullmatch(base) is not None
             and pr.get('headRefName') == branch and pr.get('baseRefName') == 'master')
-
-
-def wake_product_candidate(candidate, product, event_type):
-    repo = candidate['repo']
-    body = {
-        'event_type': event_type,
-        'client_payload': {'repo': repo,
-                           'pr': candidate['pr_number'], 'head': candidate['head_sha']},
-    }
-    try:
-        dispatched = subprocess.run(
-            ['gh', 'api', '--hostname', 'github.com', '--method', 'POST',
-             f'repos/{repo}/dispatches', '--input', '-'],
-            input=json.dumps(body), capture_output=True, text=True, timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        raise CandidateWakeUnknown(product) from None
-    if dispatched.returncode:
-        raise CandidateWakeUnknown(product)
 
 
 def main(retry):
@@ -389,8 +332,6 @@ def main(retry):
     if command(['git', 'rev-parse', 'HEAD']) != args.head or command(['git', 'status', '--porcelain']):
         raise Unknown('当前Git候选HEAD不符或工作树未提交')
     fields = 'number,url,headRefOid,state'
-    if args.repo == TOONFLOW_REPO:
-        fields += ',headRefName,baseRefName'
     pr = json.loads(command(['gh', 'pr', 'view', args.pr, '--repo', args.repo, '--json', fields]))
     url = 'https://github.com/' + args.repo + '/pull/' + args.pr
     if (not isinstance(pr, dict) or type(pr.get('number')) is not int
@@ -413,31 +354,27 @@ def main(retry):
         'head_sha': args.head, 'pr_state': 'OPEN', 'merged': False,
         'facts': report['facts'], 'evidence': report['evidence'],
         'recorded_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    run_id = (before.get('payload') or {}).get('current_run_id')
+    if run_id is not None:
+        candidate['current_run_id'] = run_id
     if existing and existing.get('head_sha') == args.head and existing.get('pr_url') == url:
-        candidate['evidence'] = candidate_evidence(existing['evidence'], report['evidence'])
-    result_patch = {'ship_candidate': candidate}
+        if existing.get('current_run_id') != run_id:
+            raise Unknown('原候选执行身份变化')
+        if not isinstance(existing.get('facts'), list) or not all(map(has_text, existing['facts'])):
+            raise Unknown('原候选事实无效')
+        candidate['facts'] = existing['facts']
+        candidate['evidence'] = existing['evidence']
+        if 'dod_evidence' in existing:
+            candidate['dod_evidence'] = existing['dod_evidence']
     if selection is not None:
-        criteria = selection['acceptance']
-        additions = bound_evidence(report, criteria)
-        old_stage = previous.get(STAGE_KEY)
-        known = receipt_evidence(args.task_id, selection, candidate, old_stage, staged=True)
-        if (known is None and isinstance(old_stage, dict) and old_stage.get('head_sha') == args.head
-                and old_stage.get('pr_url') == url):
-            raise Unknown('已有阶段凭证与同HEAD候选不符')
-        full = receipt_evidence(args.task_id, selection, candidate, previous.get(FULL_KEY))
-        supplied = {item['criterion']: item for item in additions}
-        if any(item['criterion'] in supplied and supplied[item['criterion']] != item
-               for item in (known or []) + (full or [])):
-            raise Unknown('同一候选的已验收判据与本次绑定冲突')
-        evidence = merge_bindings(criteria, known or [], additions)
-        stage = verification_receipt(args.task_id, selection, candidate, evidence)
-        # A complete receipt can accompany the existing stage without rewriting
-        # its pending items. Partial updates may add bindings to the same stage.
-        result_patch[STAGE_KEY] = old_stage if known is not None and not stage['pending_criteria'] else stage
-        if not stage['pending_criteria'] and full is None:
-            result_patch[FULL_KEY] = coding_verification(stage)
+        candidate.setdefault('dod_evidence', {})
+        candidate = update_candidate(candidate, selection, report)
     elif 'dod_evidence' in report:
         raise Unknown('验收证据缺少原任务的 Poteto PLAY')
+    else:
+        candidate['facts'] = append_unique(candidate['facts'], report['facts'])
+        candidate['evidence'] = append_unique(candidate['evidence'], report['evidence'])
+    result_patch = {'ship_candidate': candidate}
     if not retry['reuse_candidate'](previous, result_patch):
         request(args.task_id, {'result': result_patch})
     after = request(args.task_id)
@@ -446,25 +383,8 @@ def main(retry):
             or not isinstance(after.get('result'), dict)
             or any(after['result'].get(key) != value for key, value in result_patch.items())
             or after['result'].get(SELECTION_KEY) != previous.get(SELECTION_KEY)
-            or (FULL_KEY not in result_patch and after['result'].get(FULL_KEY) != previous.get(FULL_KEY))):
+            or (after.get('payload') or {}).get('current_run_id') != run_id):
         raise Unknown('候选回执读回不一致，不能报告交付')
-    dispatch = CANDIDATE_DISPATCH.get(args.repo)
-    if args.repo == TOONFLOW_REPO and not toonflow_dispatch_allowed(after, pr):
-        dispatch = None
-    if selection is not None and (dispatch or args.repo == 'perfectuser21/cecelia'):
-        saved = after['result']
-        staged = receipt_evidence(args.task_id, selection, candidate, saved.get(STAGE_KEY), staged=True)
-        full = receipt_evidence(args.task_id, selection, candidate, saved.get(FULL_KEY))
-        if (staged or full) and dispatch:
-            wake_product_candidate(saved['ship_candidate'], *dispatch)
-        elif staged or full:
-            refresh = subprocess.run(
-                ['gh', 'workflow', 'run', 'poteto-merge-gate.yml', '--repo', args.repo,
-                 '--ref', 'main', '-f', f'pr_number={args.pr}'],
-                capture_output=True, text=True, timeout=10,
-            )
-            if refresh.returncode:
-                raise Unknown('Poteto 合并核验触发未得到 GitHub 确认')
     retry['complete_marker'](mode, mode_bytes, mode_text)
     print('CANDIDATE_RECORDED: Task事实与证据已读回；尚未合并，继续watchdog')
 
@@ -477,9 +397,6 @@ if __name__ == '__main__':
         retry = runpy.run_path(str(helper))
         with retry['worktree_lock']():
             main(retry)
-    except CandidateWakeUnknown as error:
-        print(f'SHIP_UNKNOWN: {error} 候选通知未确认。已保留候选回执，可按同一 PR 和 HEAD 重新交付。', file=sys.stderr)
-        sys.exit(12)
     except (Unknown, OSError, ValueError, TypeError, subprocess.SubprocessError, urllib.error.URLError):
         # 不输出原HTTP body/子进程输出/事实正文，以免把敏感上下文带进日志。
         print('SHIP_UNKNOWN: 候选交付未确认；保留工作树和Task进行中，交watchdog核对', file=sys.stderr)

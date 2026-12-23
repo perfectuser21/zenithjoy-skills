@@ -252,9 +252,14 @@ class CodingPathwayTest(unittest.TestCase):
         prep_and_ship = source.split('## PrepPRD 落地', 1)[1].split('## 哨兵', 1)[0]
         for phrase in ('Cecelia 调用 `engine-worktree`', 'Workspace 和 Toonflow',
                        '已有受管隔离工作目录', 'MERGE_READY', 'WATCHDOG_PHASE=terminal',
-                       '--match-head-commit', '受保护合并服务'):
+                       '--match-head-commit', '独立验证', 'ship_candidate', '目标分支'):
             self.assertIn(phrase, prep_and_ship)
 
+        for skill in ('dev', 'engine-ship', 'engine-pr-watchdog'):
+            body = (SKILL.parent.parent / skill / 'SKILL.md').read_text().split('---', 2)[2]
+            for old in ('coding_pathway_stage_verification', 'coding_pathway_verification',
+                        '独立验签', '独立签名', 'poteto-merge-gate', 'candidate-ready-v1'):
+                self.assertNotIn(old, body, f'{skill} 仍要求 {old}')
         self.assertIn('Workspace 的交付', prep_and_ship)
         workspace = prep_and_ship.split('Workspace 的交付', 1)[1].split('Toonflow 经', 1)[0]
         self.assertIn('原任务执行者', workspace)

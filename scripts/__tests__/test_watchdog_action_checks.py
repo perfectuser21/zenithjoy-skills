@@ -101,6 +101,26 @@ class ActionProofTest(unittest.TestCase):
             with self.subTest(state=state):
                 self.assertTrue(self.ready(ActionFixture(state)))
 
+    def test_native_checks_need_a_success_and_no_failed_or_unknown_checks(self):
+        from registered_check_policy import native_checks_pass
+
+        passed = {'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}
+        skipped = dict(passed, conclusion='SKIPPED')
+        status = {'__typename': 'StatusContext', 'state': 'SUCCESS'}
+        self.assertTrue(native_checks_pass([passed, skipped]))
+        self.assertTrue(native_checks_pass([status]))
+        for checks in (None, [], [skipped], [dict(passed, conclusion='NEUTRAL')], [passed, None],
+                       [passed, dict(status, state='FAILURE')], [passed, dict(passed, status='IN_PROGRESS')],
+                       [status, dict(passed, conclusion='FAILURE')], [passed, {}]):
+            with self.subTest(checks=checks):
+                self.assertFalse(native_checks_pass(checks))
+
+    def test_custom_status_has_no_exemption_when_checks_are_restricted(self):
+        f = ActionFixture()
+        f.statuses = [{'context': 'poteto/independent-e2e-v1', 'state': 'success'}]
+        f.counts.update(totalCount=2, statusContextCount=1)
+        self.assertFalse(self.ready(f))
+
     def test_uncertain_or_different_sources_wait(self):
         for problem in (
             'hidden',

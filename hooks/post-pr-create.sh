@@ -126,7 +126,7 @@ case "$pstack_status" in
       *)
         printf '%s\n' \
           '使用 /dev 已固定的同一中央版本的 engine-ship 核对并登记完整 HEAD。' \
-          '读回候选后由原任务的合并门继续。' >&2
+          '读回候选后由原负责人按 Babysit 和 Shipping 核对原生 CI 和独立验证。' >&2
         exit 2
         ;;
     esac
@@ -143,7 +143,7 @@ if [[ "$REPO" == perfectuser21/zenithjoy-workspace && ( "$HEAD_BRANCH" == cp-* |
     '本机无预置源缓存时，从中央技能仓隔离检出 .claude/skills/.skills-source.json 锁定提交，并将 CODING_SKILLS_SOURCE_DIR 指向该检出。' \
     '读取 .claude/skills/engine-ship/SKILL.md，按其中步骤将当前完整 HEAD 的候选登记到原任务并读回。' \
     '随后读取同版的 .claude/skills/engine-pr-watchdog/SKILL.md，传入原工作树的 DEV_MODE_FILE，并设置 POTETO_WORKSPACE_MANAGED=1。' \
-    '核对所读技能版本分别支持 Workspace 候选通知和独立验签。合并须由该守卫核对签名后按完整 HEAD 执行。' >&2
+    '由原负责人按 Shipping 核对独立验证、原生 CI 和完整 HEAD 后按授权交付。' >&2
   exit 2
 fi
 
@@ -152,7 +152,7 @@ if [[ "$REPO" == perfectuser21/zenithjoy-toonflow && ( "$HEAD_BRANCH" == cp-* ||
     "PR #${PR_NUMBER} (${REPO}) 已创建。请先核对原任务的受管身份。" \
     '历史有头任务按原任务权限交付。受管任务在 Toonflow 工作树运行 bash scripts/ensureCodingSkillsSource.sh。' \
     '从固定路径读取 engine-ship，登记原候选，再交同版本 engine-pr-watchdog。' \
-    '核对守卫支持 Toonflow 独立验签和可信合并观察，传入原工作树的 DEV_MODE_FILE 与真实 PR。' >&2
+    '传入原工作树的 DEV_MODE_FILE 与真实 PR，观察原生 CI 和合并终态。' >&2
   exit 2
 fi
 
