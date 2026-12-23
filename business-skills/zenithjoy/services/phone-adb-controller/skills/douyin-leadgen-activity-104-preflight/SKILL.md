@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.9.1
+  version: 1.9.2
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.10
   validation: awaiting-real-run
@@ -66,6 +66,16 @@ metadata:
 订单和发送事实以 PG 为准。按同公司、业务线核 leadgen_bridge_outbox.id、lead_id、comment_id 与 payload.qualification 的 tenant_id、company_id。Notion 线索记录标识为 lead_id，触达记录标识和订单标识均为 outbox.id。仅在合同允许时，Notion 的 lead_record_id 和 record_id 取 PG outbox.id。旧 exact 若只接收飞书原单则停止，不伪造 ID。投影不能证明授权或未发送。只读筛选时缺 Notion 投影单列缺口，不影响同批 PG 核验和选单。双侧回执要求在 Notion 路径核 PG 订单、关联线索及尝试账。
 
 ## 输入与交付
+
+本单 `company_queue` 必须显式给出整数 `check_limit`（1–50）、`read_only=true` 和 `handoff_limit=1`，不设默认。缺失、越界或冲突在派发前退回，不能转实发。按唯一原单计数，排除和未决也占名额。只读检查到首张合格即停，最多交一张候选。不认领、不占发送额度、不触机、不发送、不写回。分报上限、实际检查、未决、未查、候选和停止原因。指定单只核原单，不套用队列额度。执行前复核，发现错派立即退回。
+
+本单核算示例，数值仅用于演示。
+
+| check_limit | 已检查 | 实发 | 交接候选 | 停止原因 |
+|---|---|---|---|---|
+| 5 | 3 | 0 | 1 | 首张合格 |
+| 10 | 10 | 0 | 0 | 检查到限 |
+| 20 | 7 | 0 | 0 | 队列不足 |
 
 先分用途。取新单前核同范围未决订单、尝试、额度与回执。认领后悬空达 40 分钟只触发核查，不自动释放、不重新发送。`company_queue` 只执行下文只读筛选，按检查数、候选或未选原因和原件引用验收。达到检查上限仅代表本批结束。下文真机操作、双锁、发送许可、写入能力及相应成功条件仅适用于实发预检。只读选单不证明实发预检通过，不伪造设备或发送证据。
 

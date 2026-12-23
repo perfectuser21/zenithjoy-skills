@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.15.2
+version: 0.15.3
 changelog:
+  - "按本单分开核算新增、槽位和屏数。"
   - "同步设备锁收尾责任与核销证据。"
   - "同步工作流与独立活动的恢复方法版本。"
   - "同步同轮只读结果复用方法。"

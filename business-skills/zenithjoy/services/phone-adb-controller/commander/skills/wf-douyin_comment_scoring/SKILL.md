@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.25.1
+version: 0.25.2
 changelog:
+  - "分开核验指定评论和队列检查量。"
   - "同步工作流与独立活动的恢复方法版本。"
   - "按企业工作台绑定区分 PostgreSQL 事实和 Notion、飞书交付"
   - "核实空批与未决，按真实结果交接"
