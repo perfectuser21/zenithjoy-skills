@@ -236,6 +236,43 @@ class QualificationGuard(unittest.TestCase):
                 with self.subTest(change=change):
                     self.assertFalse(check(raw, clip, **{**measured, **change}))
 
+    def test_native_progress_over_nominal_speed(self):
+        check = self.guard["check_slice"]
+        with tempfile.TemporaryDirectory() as tmp:
+            source, clip = (str(Path(tmp) / name) for name in ("raw.wav", "cut.wav"))
+
+            def write(path, count):
+                with wave.open(path, "wb") as stream:
+                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
+                    stream.writeframes(b"\x07\x01" * count)
+
+            write(source, 2100000)
+            for duration, display, frames in ((190000, None, 2057143), (None, 102, 1170000)):
+                with self.subTest(duration=duration):
+                    write(clip, frames)
+                    args = dict(duration_ms=duration, display_seconds=display, start=0, end=frames,
+                                left=0, right=frames, speed=1.5)
+                    self.assertFalse(check(source, clip, **args))
+                    stop = 180000 if duration else "ended"
+                    anchors = (("vid", 0, 0), ("vid", 70000, 800000), ("vid", stop, frames))
+                    args.update(vid="vid", anchors=anchors, continuous=True)
+                    self.assertTrue(check(source, clip, **args))
+                    for change in (dict(vid="other"), dict(continuous=False), dict(anchors=anchors[1:]),
+                                   dict(anchors=anchors[:2] + (("other", stop, frames),)),
+                                   dict(anchors=anchors[:2] + (("vid", stop, frames - 1),)),
+                                   dict(anchors=anchors[:2] + (("vid", 180001, frames),)),
+                                   dict(anchors=anchors[:2] + (("vid", 179999, frames),)),
+                                   dict(end=frames - 1), dict(speed=1)):
+                        with self.subTest(change=change):
+                            self.assertFalse(check(source, clip, **{**args, **change}))
+
+    def test_start_probe(self):
+        probe = self.guard["probe_started"]
+        self.assertTrue(probe(True, b"\x20\x01" * 16000))
+        self.assertFalse(probe(False, b"\x20\x01" * 16000))
+        self.assertFalse(probe(True, bytes(32000)))
+        self.assertFalse(probe(True, b""))
+
     def test_transport_diagnostics_preserve_type_without_leaking_message(self):
         from urllib.error import URLError
         failure = self.guard["transport_kind"]
