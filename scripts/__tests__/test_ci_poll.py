@@ -267,6 +267,25 @@ sys.stdout.write((root/body).read_text() + '\\n' + status)
                 self.assertFalse(slept)
                 self.assertFalse(any(c[:2] == ['pr', 'merge'] for c in calls))
 
+    def test_workspace_revalidated_base(self):
+        task = workspace_task()
+        task['payload']['base_sha'] = '9' * 40
+        c = task['result']['ship_candidate']
+        c['evidence'] = [dict(verifier='reviewer',result='PASS',base_sha=BASE,head_sha=HEAD,
+                              path='/tmp/proof',sha256='a'*64,command='verify')]
+        c['dod_evidence'] = {'acceptance':'a'*64}
+        result, _, _ = self.run_entry([workspace_snapshot()], watchdog=True,
+            repo=WORKSPACE_REPO, task=task, managed=True, sleep_exit=12)
+        self.assertEqual(result.returncode, 13, result.stderr)
+        for invalid in [dict(verifier='worker'),dict(head_sha=BASE),dict(base_sha='8'*40),
+                        dict(result='FAIL'),dict(sha256='b'*64)]:
+            with self.subTest(invalid):
+                old = c['evidence'][0]
+                c['evidence'][0] = {**old,**invalid}
+                self.assert_unknown(workspace_snapshot(), watchdog=True,repo=WORKSPACE_REPO,
+                                    task=task,managed=True,mode='check')
+                c['evidence'][0] = old
+
     def test_workspace_requires_same_run_and_native_success(self):
         task = workspace_task()
         task['payload']['current_run_id'] = TASK_ID

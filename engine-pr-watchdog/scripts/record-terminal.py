@@ -293,6 +293,26 @@ def github_default_branch(ship, repo):
     return branch
 
 
+def verified_base(payload, candidate):
+    """按当前提交的独立对照记录核对基线，保留原始建单版本。"""
+    original = payload.get('base_sha')
+    if not isinstance(original, str) or not re.fullmatch('[0-9a-f]{40}', original):
+        return None
+    hashes = (candidate.get('dod_evidence') or {}).values()
+    for item in reversed(candidate.get('evidence') or []):
+        if 'base_sha' not in item:
+            continue
+        base = item['base_sha']
+        if (isinstance(base, str) and re.fullmatch('[0-9a-f]{40}', base)
+                and item.get('head_sha') == candidate.get('head_sha') and base != candidate.get('head_sha')
+                and item.get('verifier','').strip() not in ('',candidate['actor'].strip())
+                and item.get('result') in ('PASS','PASS+NOTES') and item.get('sha256') in hashes
+                and Path(item.get('path','')).is_absolute()):
+            return base
+        return None
+    return original
+
+
 def record_terminal(args, ship):
     from registered_check_policy import is_registered_coding, native_checks_pass, registered_pr_ready, registered_scope_matches
     task_id, directory = marker(args.worktree, args.dev_mode)
@@ -321,7 +341,7 @@ def record_terminal(args, ship):
             payload = task.get('payload') or {}
             if (pr.get('baseRefName') != 'main' or pr.get('isCrossRepository') is not False
                     or not payload.get('branch') or payload['branch'] != pr.get('headRefName')
-                    or not payload.get('base_sha') or payload['base_sha'] != pr.get('baseRefOid')):
+                    or not pr.get('baseRefOid') or verified_base(payload, candidate) != pr.get('baseRefOid')):
                 raise Unknown('Workspace 原候选分支或基线不符')
         if registered:
             if not registered_scope_matches(ship, task, identity):

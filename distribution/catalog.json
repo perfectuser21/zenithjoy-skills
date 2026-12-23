@@ -1459,7 +1459,7 @@
         {
           "path": ".claude/skills/engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "8bfe0b5ebe8f1242e1c956d27f08949a580554a306a94c460d9c9f40e3722c45",
+          "sha256": "8ed1f9e9e74c7a090196520ac40e81f939d922dedaeff0c96b4b0250995b46c8",
           "mode": "100644"
         },
         {
@@ -1483,7 +1483,7 @@
         {
           "path": ".claude/skills/engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "09716c16b73d31f4a97d409b0112d17762f87769801b26d5c2c4e338d72f3981",
+          "sha256": "870d0548e5e8cdb92c229aa5cba0ce46c9296e74bb6f9d3b32654c49ad174777",
           "mode": "100644"
         },
         {
@@ -1537,7 +1537,7 @@
         {
           "path": ".claude/skills/scripts/ci-poll.sh",
           "source": "scripts/ci-poll.sh",
-          "sha256": "d7660e94216d5dee607e8c35ce00b2ff5b3d03b3eb5f6ba5fbe98ae7a892cc57",
+          "sha256": "c170769fc73235b1141d5488306576c0b25fb11717fe5ec07a7cba094e6b5a0c",
           "mode": "100755"
         },
         {
@@ -1874,7 +1874,7 @@
         {
           "path": "engine-ship/SKILL.md",
           "source": "engine-ship/SKILL.md",
-          "sha256": "8bfe0b5ebe8f1242e1c956d27f08949a580554a306a94c460d9c9f40e3722c45",
+          "sha256": "8ed1f9e9e74c7a090196520ac40e81f939d922dedaeff0c96b4b0250995b46c8",
           "mode": "100644"
         },
         {
@@ -1898,7 +1898,7 @@
         {
           "path": "engine-pr-watchdog/scripts/record-terminal.py",
           "source": "engine-pr-watchdog/scripts/record-terminal.py",
-          "sha256": "09716c16b73d31f4a97d409b0112d17762f87769801b26d5c2c4e338d72f3981",
+          "sha256": "870d0548e5e8cdb92c229aa5cba0ce46c9296e74bb6f9d3b32654c49ad174777",
           "mode": "100644"
         },
         {
@@ -1928,7 +1928,7 @@
         {
           "path": "scripts/ci-poll.sh",
           "source": "scripts/ci-poll.sh",
-          "sha256": "d7660e94216d5dee607e8c35ce00b2ff5b3d03b3eb5f6ba5fbe98ae7a892cc57",
+          "sha256": "c170769fc73235b1141d5488306576c0b25fb11717fe5ec07a7cba094e6b5a0c",
           "mode": "100755"
         }
       ],

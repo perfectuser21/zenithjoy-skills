@@ -181,8 +181,13 @@ def verify(pr, repo, marker, brain, ci_state, managed_flag, snapshot):
     expected = {"task_id": task_id, "repo": repo, "pr_number": pr, "pr_url": url,
                 "head_sha": head, "pr_state": "OPEN", "merged": False}
     payload = task.get("payload") or {}
+    current_base = payload.get("base_sha")
+    if current_base != base or any("base_sha" in i for i in candidate.get("evidence", [])):
+        import runpy
+        module = Path(sys.argv[-1]).resolve().parent.parent / "engine-pr-watchdog/scripts/record-terminal.py"
+        current_base = runpy.run_path(str(module))["verified_base"](payload, candidate)
     if (task.get("status") != "in_progress" or payload.get("branch") != snapshot.get("headRefName")
-            or payload.get("base_sha") != base
+            or current_base != base
             or candidate.get("current_run_id") != payload.get("current_run_id")
             or not task.get("claimed_by") or candidate.get("actor") != task["claimed_by"]
             or any(candidate.get(key) != value for key, value in expected.items())):
@@ -196,10 +201,10 @@ def verify(pr, repo, marker, brain, ci_state, managed_flag, snapshot):
     return head
 
 try:
-    print(verify(int(sys.argv[1]), *sys.argv[2:], json.load(sys.stdin)))
+    print(verify(int(sys.argv[1]), *sys.argv[2:-1], json.load(sys.stdin)))
 except (OSError, ValueError, TypeError, AttributeError, KeyError, subprocess.SubprocessError):
     print("UNKNOWN")
-' "$PR_NUMBER" "$REPO" "$DEV_MODE_FILE" "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}" "$STATE" "$MANAGED_WORKSPACE"
+' "$PR_NUMBER" "$REPO" "$DEV_MODE_FILE" "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}" "$STATE" "$MANAGED_WORKSPACE" "${BASH_SOURCE[0]}"
 }
 
 while true; do
