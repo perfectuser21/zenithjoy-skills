@@ -337,8 +337,7 @@ def check_branch(task, selection, branch, repo, strict):
 
 
 def check_checkout(directory, mode, branch, repo, pr):
-    if (not re.fullmatch(r'cp-[A-Za-z0-9][A-Za-z0-9._/-]*', branch)
-            or mode.name not in ('.dev-mode', '.dev-mode.' + branch)
+    if (mode.name not in ('.dev-mode', '.dev-mode.' + branch)
             or pr.get('headRefName') != branch or pr.get('isCrossRepository') is not False):
         raise Unknown('标记与同仓 PR 分支不符')
     git = ['git', '-C', str(directory)]
@@ -346,7 +345,7 @@ def check_checkout(directory, mode, branch, repo, pr):
     if (origin not in {prefix + repo + suffix for prefix in
             ('https://github.com/', 'git@github.com:', 'ssh://git@github.com/') for suffix in ('', '.git')}
             or Path(command([*git, 'rev-parse', '--show-toplevel'])).resolve() != directory.resolve()
-            or command([*git, 'branch', '--show-current']) != branch
+            or command([*git, 'symbolic-ref', '--quiet', 'HEAD']) != 'refs/heads/' + branch
             or command([*git, 'rev-parse', 'HEAD']) != pr['headRefOid']):
         raise Unknown('工作树与候选仓库、分支或提交不符')
 

@@ -124,6 +124,19 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
         self.run_candidate(12)
         self.assertNotIn('PATCH', case.trace)
 
+    def test_repository_controls_branch_naming(self):
+        case = self.case
+        branch = 'fix-marker'
+        case.git('branch', '-m', branch)
+        case.marker.unlink()
+        case.marker = case.repo / ('.dev-mode.' + branch)
+        case.marker.write_text(MARKER.replace(BRANCH, branch))
+        case.task['payload']['branch'] = branch
+        self.run_candidate(12)
+        self.assertNotIn('PATCH', case.trace)
+        self.pr['headRefName'] = branch
+        self.assertEqual(self.run_candidate()['branch'], branch)
+
     def test_short_repo_does_not_authorize_other_owners(self):
         case = self.case
         case.task['payload']['repo'] = 'zenithjoy-workspace'
