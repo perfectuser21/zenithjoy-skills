@@ -13,7 +13,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '6.0.0'
+SKILL_VERSION = '6.0.1'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
@@ -57,7 +57,7 @@ def same_release(loaded):
     module = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
-    if getattr(module, 'SKILL_VERSION', None) != '19.0.0':
+    if getattr(module, 'SKILL_VERSION', None) != '19.0.1':
         raise Unknown('同发行的 engine-ship 版本不符')
     return module, ship_skill
 

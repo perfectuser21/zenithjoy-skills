@@ -1,30 +1,14 @@
 ---
 name: engine-pr-watchdog
-version: 6.0.0
+version: 6.0.1
 updated: 2026-12-23
 description: 核实原任务租约、受管仓保护和合并终态，写回验收与交接。
-trigger: /dev 原任务核实原任务租约、受管仓保护和合并终态，写回验收与交接。
+trigger: /dev 续租、受管仓核验或终态回写
 changelog:
-  - "6.0.0: 核实原任务租约、受管仓保护和合并终态，写回验收与交接。"
-  - "5.0.0: 看护原生 CI 和审查，合并后从同一候选核对独立验证及业务验收。"
-  - "4.0.6: 沿用同发行固定剧本及有租约的监督接续。"
-  - "4.0.5: 登记仓合并后核对分支保护、共享 PR 和原 HEAD，按 Git 租约回收远端分支并读回。"
-  - "4.0.4: 登记仓受限时用同候选的 GitHub 原生汇总、Actions 作业和提交状态核对完整准入。"
-  - "4.0.3: 登记仓无原生检查时读取生效保护规则、审查和同候选独立验收，再决定就绪及收尾。"
-  - "4.0.2: 原负责人在有界前台跟进中按原认领回执续租。"
-  - "4.0.1: 登记产品仓读回同一运行与候选的独立 QA、CI 和审查，合并结单后按 GitHub 真实默认分支回收精确开发分支。"
-  - "4.0.0: 指定单 PR 与观察模式，按候选提交交还阻塞和就绪状态；受保护交付在 owner 的独立阶段执行。"
-  - "3.7.1: Workspace 与 Toonflow 受管独立仓在合并结单后回收精确本地开发分支，保留验收副本。"
-  - "3.7.0: Toonflow 受管原候选观察独立验签和产品可信合并，核对原任务终态。"
-  - "3.6.0: Workspace 受管候选须读回原任务的独立签名与当前基线，再按完整提交 SHA 合并。"
-  - "3.5.8: 同 release 支持原冻结 original_executor，并验证终态释放 claim 后的同候选回读。"
-  - "3.5.7: 同 release 结单读取历史 Feature，拒绝冲突和错绑，保留原冻结记录。"
-  - "3.5.6: 核对历史冻结字段与完整验收，写后保留原记录并验证字段未变。"
-  - "3.5.5: 冻结 executor.actor 只读兼容；顶层/嵌套、claim、候选及凭证身份必须一致，不改冻结选择。"
-  - "3.5.4: 精确读回候选与 GitHub 终态，合并后仍有待验的 DoD 时保留任务和工作树。"
+  - "6.0.1: 保留续租、仓库保护、终态回执与交接。"
 ---
 
-> **CRITICAL LANGUAGE RULE**: 所有输出简体中文。
+所有输出使用简体中文。
 
 ## 有头原单续租
 
@@ -54,12 +38,7 @@ python3 "$WATCH_DIR/scripts/record-terminal.py" --loaded-skill "$LOADED_SKILL_MD
 
 先按 Shipping 核对 PR 的实际目标分支。合并时读回合并提交已进入该分支，并核对约定的业务交付结果。无法确认时保留原单和工作树。
 
-从与 engine-ship 同一中心 release 加载本 Skill。用原候选的 `PR_NUMBER`、`REPO`、
-`WORKTREE_PATH`、`DEV_MODE_FILE` 和本次实际加载的
-`LOADED_SKILL_MD`。helper 核对 GitHub PR 编号、仓库 URL、终态、完整 head 和合并提交，
-交叉验证工作树 HEAD、原 Task、执行者及已登记的 `ship_candidate`。Toonflow 普通受管合并还核对
-同一原任务、基线、运行和完整 HEAD 的原生回归结果。缺少原候选或核对失败返回 12，
-保留工作树。无任务关联的监控目标仅汇报 GitHub 终态。
+使用与 `engine-ship` 同发行的本技能。脚本核对 PR、合并提交、工作树 HEAD、原单执行者与 `ship_candidate`。无关联任务只汇报 GitHub 终态。返回 12 时保留现场并读回。
 
 ```bash
 if ! TERMINAL_HELPER=$(python3 - "$LOADED_SKILL_MD" <<'PYTHON'
@@ -113,23 +92,10 @@ case "$TERMINAL_OUTCOME" in
 esac
 ```
 
-- `MERGED_PENDING` 写入并读回 `result.ship_terminal`，保留 GitHub 合并事实及未完成 DoD，
-  Task 继续 `in_progress`。停止此 PR 的合并轮询，到待验项目各自的现场取证。跳过 Step 5.5。
-- 受管 Toonflow 的后置业务验收沿用 Brain 受保护入口，读回同一候选后再跑 Step 5。
-- 其他任务的后置 DoD 验收完成后，设置 `WATCHDOG_FACTS_FILE` 为新证据 JSON 的绝对路径，重跑 Step 5。
-  沿用 engine-ship 的 `facts`、`evidence`、`dod_evidence`，追加到同一候选并读回。
-- 编码任务须确认 GitHub `MERGED`、目标分支上的合并结果、同候选 CI、独立验证和全部 DoD，
-  才能写 `completed` 和 `PASS`。
-
-  原 Task 明确为历史兼容的非编码类型时，验真同候选的合并后结单。GitHub `CLOSED` 且未合并时
-  写 `failed` 和 `FAIL`。两种终态读回后才清理。
+- `MERGED_PENDING` 时读回 `result.ship_terminal.pending_criteria`，保留进行中的原单和工作树。补验后将 `WATCHDOG_FACTS_FILE` 指向符合 `engine-ship` 格式的证据 JSON 绝对路径，重跑本步骤。受管 Toonflow 只走 Brain 受保护的后置验收入口。
+- 编码任务须核实合并结果、同候选 CI、审查、独立验证及全部验收项。读回 `completed`、空待验列表和 `PASS` 交接后回收任务分支。未合并关闭则读回 `failed` 和 `FAIL`。回调已结单时补齐终态回执，保留匹配的交接。
 - Workspace、Toonflow 与登记产品受管独立仓仅在合并结单、GitHub 合并树与候选树一致且本地干净时回收精确本地开发分支，保留验收副本。登记仓还须读回同一任务、运行、仓库、PR、基线和候选，以及本仓成功 CI 与批准审查；GitHub 真实默认分支不匹配时保留现场。登记仓结单前还要核实原合并提交已进入默认分支，候选分支无保护规则且未被其他开放 PR 用作源或目标，再以原 HEAD 为期望值删除远端任务分支并读回缺席。远端状态未确认时将待回收项写入原单，保持进行中并保留本地现场。核对后重跑本步骤。
-- GitHub 回调已先完成同一 Task 时，补记缺失的终态回执，保留已有且匹配的 PASS handoff。
 
-### Step 5.5: 补充 handoff 交接单
+### Step 5.5: 补充交接
 
-Step 5 把终态 handoff 写入 `tasks.result.handoff`。有具体交接内容时保留已读回的 verdict，
-填写实际产物、完成项、遗留项和接续说明。任何接续由授权范围决定。每条 `next_steps` 都填明确
-`kind`，有头续接用 `resume_headed`，可独立派发用 `dispatch_headless`，待拍板用
-`decision`，只留痕用 `note`。无下一步写 `{"kind":"note","title":"完成，无下一步"}`。
-交付已要求交接镜像时，沿用 `handoff.js` 的 Markdown 格式。
+有补充内容时保留 `result.handoff` 的已读回 verdict，填写产物、完成项和遗留项。仅按授权填写 `next_steps`，每项注明 `kind`（`resume_headed`、`dispatch_headless`、`decision` 或 `note`）。无下一步写 `{"kind":"note","title":"完成，无下一步"}`。

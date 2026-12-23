@@ -1,6 +1,6 @@
 id: dev-skill
 name: P-Stack 团队入口
-version: 26.0.0
+version: 26.0.1
 type: skill
 trigger: /dev
 priority: P0
