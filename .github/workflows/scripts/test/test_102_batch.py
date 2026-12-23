@@ -211,7 +211,9 @@ class QualificationGuard(unittest.TestCase):
             silence = wav("silent.wav", bytes(96000))
             self.assertFalse(check(silence, wav("empty.wav", bytes(32000)), start=16000, end=32000, **bounds))
             self.assertTrue(check(wav("long.wav", cycle * 125), wav("prefix.wav", cycle * 120),
-                                  start=0, end=1920000, left=0, right=1920000, duration_ms=190000, speed=1.5))
+                                  start=0, end=1920000, left=0, right=1920000, duration_ms=190000, speed=1.5,
+                                  vid="vid", continuous=True, elapsed_us=120000000,
+                                  anchors=(("vid", 0, 0), ("vid", 90000, 960000), ("vid", 180000, 1920000))))
 
     def test_native_seconds_are_not_exact_loop_durations(self):
         check = self.guard["check_slice"]
@@ -253,11 +255,19 @@ class QualificationGuard(unittest.TestCase):
                     args = dict(duration_ms=duration, display_seconds=display, start=0, end=frames,
                                 left=0, right=frames, speed=1.5)
                     self.assertFalse(check(source, clip, **args))
-                    stop = 180000 if duration else "ended"
+                    stop = 180000 if duration else ("ended", 102)
                     anchors = (("vid", 0, 0), ("vid", 70000, 800000), ("vid", stop, frames))
-                    args.update(vid="vid", anchors=anchors, continuous=True)
+                    args.update(vid="vid", anchors=anchors, continuous=True,
+                                elapsed_us=128571438 if duration else 73125000)
                     self.assertTrue(check(source, clip, **args))
+                    if duration:
+                        self.assertTrue(check(source, clip, **{**args, "duration_ms": None, "display_seconds": 190}))
+                    else:
+                        self.assertFalse(check(source, clip, **{**args, "display_seconds": 103}))
                     for change in (dict(vid="other"), dict(continuous=False), dict(anchors=anchors[1:]),
+                                   dict(elapsed_us=None), dict(elapsed_us=120000000),
+                                   dict(anchors=(anchors[0], anchors[-1])),
+                                   dict(anchors=(anchors[0], ("vid", 0, 800000), anchors[-1])),
                                    dict(anchors=anchors[:2] + (("other", stop, frames),)),
                                    dict(anchors=anchors[:2] + (("vid", stop, frames - 1),)),
                                    dict(anchors=anchors[:2] + (("vid", 180001, frames),)),
@@ -272,6 +282,10 @@ class QualificationGuard(unittest.TestCase):
         self.assertFalse(probe(False, b"\x20\x01" * 16000))
         self.assertFalse(probe(True, bytes(32000)))
         self.assertFalse(probe(True, b""))
+        self.assertFalse(probe(True, b"\x01"))
+        body = registered.RegisteredActivityMethods().method("102-qualification")
+        for rule in ("独立保护提前停本单 PID", "不自动重录", "不发百炼", "不因等待或重试顺延"):
+            self.assertIn(rule, body)
 
     def test_transport_diagnostics_preserve_type_without_leaking_message(self):
         from urllib.error import URLError
