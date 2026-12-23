@@ -326,9 +326,14 @@ def check_branch(task, selection, branch, repo, strict):
     payload = task.get('payload') or {}
     if branch and 'branch' in payload and payload['branch'] != branch:
         raise Unknown('任务分支不符')
-    if strict and (not selection or not payload.get('repo') or payload.get('branch') != branch
-                   or payload.get('base_repo', repo) != repo):
-        raise Unknown('缺少同仓同分支的冻结任务')
+    if strict:
+        original = payload.get('repo')
+        if not selection or not original or payload.get('branch') != branch:
+            raise Unknown('缺少同仓同分支的冻结任务')
+        if '/' not in original:
+            original = payload.get('base_repo', 'perfectuser21/' + original)
+        if original != repo or payload.get('base_repo', original) != repo:
+            raise Unknown('原单仓库归属不符')
 
 
 def check_checkout(directory, mode, branch, repo, pr):
@@ -340,6 +345,7 @@ def check_checkout(directory, mode, branch, repo, pr):
     origin = command([*git, 'remote', 'get-url', 'origin'])
     if (origin not in {prefix + repo + suffix for prefix in
             ('https://github.com/', 'git@github.com:', 'ssh://git@github.com/') for suffix in ('', '.git')}
+            or Path(command([*git, 'rev-parse', '--show-toplevel'])).resolve() != directory.resolve()
             or command([*git, 'branch', '--show-current']) != branch
             or command([*git, 'rev-parse', 'HEAD']) != pr['headRefOid']):
         raise Unknown('工作树与候选仓库、分支或提交不符')

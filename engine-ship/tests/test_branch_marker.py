@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 import test_candidate_replay as replay
 
@@ -120,6 +121,27 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
         self.run_candidate(12)
         case.git('remote', 'set-url', 'origin', ORIGIN)
         case.git('switch', '-q', '-c', 'cp-other')
+        self.run_candidate(12)
+        self.assertNotIn('PATCH', case.trace)
+
+    def test_short_repo_does_not_authorize_other_owners(self):
+        case = self.case
+        case.task['payload']['repo'] = 'zenithjoy-workspace'
+        with patch.object(replay, 'REPO', 'different-owner/zenithjoy-workspace'):
+            case.git('remote', 'set-url', 'origin', f'https://github.com/{replay.REPO}.git')
+            self.pr['url'] = f'https://github.com/{replay.REPO}/pull/7'
+            self.run_candidate(12)
+        self.assertNotIn('PATCH', case.trace)
+        case.git('remote', 'set-url', 'origin', ORIGIN)
+        self.pr['url'] = f'https://github.com/{replay.REPO}/pull/7'
+        self.run_candidate()
+
+    def test_nested_directory_cannot_supply_another_marker(self):
+        case = self.case
+        case.repo = case.repo / 'sub'
+        case.repo.mkdir()
+        case.marker = case.repo / case.marker.name
+        case.marker.write_text(MARKER)
         self.run_candidate(12)
         self.assertNotIn('PATCH', case.trace)
 

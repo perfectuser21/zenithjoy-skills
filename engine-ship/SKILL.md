@@ -59,6 +59,6 @@ python3 "$SHIP_HELPER" \
   --brain-url '<Brain API根地址>'
 ```
 
-使用当前工作树的 `.dev-mode` 或 `.dev-mode.<分支>`。每行一个字段，`task_id` 填原单规范 UUID，`branch` 填当前 cp-* 分支。无阶段标记时，脚本核对原单仓库、分支、认领人及冻结选择，并确认 Git origin、当前分支和提交与同仓开放 PR 一致。读回 `result.ship_candidate` 后复核标记，保持原文不变。旧标记保留唯一的 `step_4_ship`，读回成功后仅把 pending 改为 done。重试沿用同一候选，原单仍为 in_progress，交回原负责人看护。
+使用当前工作树根目录的 `.dev-mode` 或 `.dev-mode.<分支>`。每行一个字段，`task_id` 填原单规范 UUID，`branch` 填当前 cp-* 分支。无阶段标记时，脚本核对原单仓库、分支、认领人及冻结选择，并确认 Git origin、当前分支和提交与同仓开放 PR 一致。原单只记仓库短名时，以原单 `base_repo` 为准，未提供时仅接受团队 `perfectuser21` 下的同名仓库。读回 `result.ship_candidate` 后复核标记，保持原文不变。旧标记保留唯一的 `step_4_ship`，读回成功后仅把 pending 改为 done。重试沿用同一候选，原单仍为 in_progress，交回原负责人看护。
 
 返回 12 时保留现场，先读回原单和 PR，已关闭或已合并则核实终态。
