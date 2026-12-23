@@ -28,12 +28,12 @@ class QualificationAudio(unittest.TestCase):
     def test_slow_screenshot_cannot_stop_the_recorder(self):
         # 3577ce89：第 78 秒同步取图超时触发收尾，原件只有 81.542 秒。
         body = registered.RegisteredActivityMethods().method("102-qualification")
-        rule = next((line for line in body.splitlines() if "静默录音" in line), "")
-        for step in ("核实起点", "启动播放", "不截图", "不读控件树", "不点击", "独立计时",
-                     "停录", "确认退出", "核实终点", "截图超时"):
+        rule = body.split("**录前试读，录中被动只读。**", 1)[1].split("**启播后", 1)[0]
+        for step in ("起点", "试读", "控件树", "原生时间条", "不点击", "不暂停", "不录屏",
+                     "独立限时", "截图超时", "不阻塞本机停录保护", "独立计时"):
             self.assertIn(step, rule)
-        self.assertLess(rule.index("启动播放"), rule.index("停录"))
-        self.assertLess(rule.index("确认退出"), rule.index("核实终点"))
+        self.assertLess(rule.index("试读"), rule.index("启播后"))
+        self.assertLess(rule.index("停录退出"), rule.index("复核终点"))
         for guard in ("不能用估算替代实测", "断音", "剩余额度", "unknown"):
             self.assertIn(guard, body)
 
@@ -290,6 +290,57 @@ class QualificationGuard(unittest.TestCase):
             self.assertTrue(self.guard["check_slice"](source, clip, **args))
             for change in (dict(start_us=1000040), dict(end_us=129571458)):
                 self.assertFalse(self.guard["check_slice"](source, clip, **{**args, **change}))
+
+    def test_whole_second_prefix(self):
+        check = self.guard["check_slice"]
+        with tempfile.TemporaryDirectory() as tmp:
+            def wav(name, data):
+                path = str(Path(tmp) / name)
+                with wave.open(path, "wb") as stream:
+                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
+                    stream.writeframes(data)
+                return path
+
+            pcm = b"\x17\x01" * 1000000 + b"\x23\x02" * 1100000
+            source = wav("source.wav", pcm)
+            clip = wav("clip.wav", pcm[32000:4140000])
+            args = dict(duration_ms=None, display_seconds=612, speed=1.5, vid="v", continuous=True,
+                        left=16000, right=2070000, start=16000, end=2070000)
+            self.assertFalse(check(source, clip, **args))
+            points = [("v", 0, 16000, 16100), ("v", 4, 62000, 62500),
+                      ("v", 90, 1040000, 1040500), ("v", 179, 2059000, 2059500),
+                      ("v", 180, 2069500, 2070000)]
+            args.update(seconds=points, authorized=(16000, 2070000))
+            self.assertTrue(check(source, clip, **args))
+            self.assertFalse(check(wav("partial.wav", pcm[:1794048]), clip, **args))
+            self.assertFalse(check(source, wav("wrong.wav", pcm[:4108000]), **args))
+            for change in (dict(seconds=points[:-1]), dict(seconds=points[1:]),
+                           dict(seconds=points[:1] + points[-2:]), dict(vid="other"),
+                           dict(seconds=points[:2] + [("v", 90, 64000, 65000)] + points[3:]),
+                           dict(seconds=points[:2] + [("v", 90, 61000, 65000)] + points[3:]),
+                           dict(seconds=points[:-1] + [("v", 181, 2069500, 2070000)]),
+                           dict(seconds=points[:3] + points[-1:]), dict(continuous=False),
+                           dict(authorized=None), dict(authorized=(16001, 2070000)),
+                           dict(authorized=(16000, 2069999)), dict(authorized=(0, True)),
+                           dict(display_seconds=179), dict(start_us=1000000), dict(anchors=[]),
+                           dict(end=2069999), dict(left=15999), dict(speed=1)):
+                with self.subTest(change=change):
+                    self.assertFalse(check(source, clip, **{**args, **change}))
+
+    def test_whole_second_probe(self):
+        probe = self.guard["probe_started"]
+        pcm = b"\x01\x00" * 63954 + bytes(2 * (96939 - 63954))
+        zero = ("v", 0, 0, 100)
+        points = [zero, ("v", 6, 70000, 70500)]
+        self.assertTrue(probe(False, pcm, vid="v", seconds=points))
+        self.assertFalse(probe(False, bytes(len(pcm)), vid="v", seconds=points))
+        for last in (("other", 6, 70000, 70500), ("v", 0, 70000, 70500),
+                     ("v", 90, 70000, 70500), ("v", 6, 99, 60000), ("v", True, 50000, 51000)):
+            self.assertFalse(probe(False, pcm, vid="v", seconds=[zero, last]))
+        body = registered.RegisteredActivityMethods().method("102-qualification")
+        self.assertNotIn("直到停录前不截图、不读控件树", body)
+        for term in ("被动只读", "原生时间条", "更换观测方法", "authorized", "seconds"):
+            self.assertIn(term, body)
 
     def test_start_probe(self):
         probe = self.guard["probe_started"]
