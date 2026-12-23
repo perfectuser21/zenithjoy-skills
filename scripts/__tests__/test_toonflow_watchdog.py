@@ -23,7 +23,7 @@ BRANCH = 'cp-toonflow-managed'
 
 
 class ToonflowWatchdogTest(unittest.TestCase):
-    def run_watchdog(self, mode, *, step=2, expected_head=HEAD, lease_kind=None, repeat_wait=False):
+    def run_watchdog(self, mode, *, step=2, expected_head=HEAD, lease_kind=None):
         with tempfile.TemporaryDirectory(prefix='toonflow-watchdog-') as temp:
             directory = Path(temp)
             task = {
@@ -60,9 +60,6 @@ class ToonflowWatchdogTest(unittest.TestCase):
                   'mergeCommit': {'oid': 'c' * 40} if terminal else None, 'mergeStateStatus': 'CLEAN',
                   'reviewDecision': 'APPROVED', 'statusCheckRollup': checks}
             (directory / 'pr.json').write_text(json.dumps(pr))
-            if mode == 'green-then-merged':
-                (directory / 'after-sleep.json').write_text(json.dumps({
-                    **pr, 'state': 'MERGED', 'mergeCommit': {'oid': 'c' * 40}, 'reviewDecision': 'APPROVED', 'statusCheckRollup': checks}))
             if step == 5:
                 artifact = directory / 'proof.log'
                 artifact.write_text('fixture DoD passed\n')
@@ -85,11 +82,6 @@ class ToonflowWatchdogTest(unittest.TestCase):
             calls = directory / 'calls'
             for name, code in {
                 'sleep': '''echo sleep >> "$FIXTURE_DIR/calls"
-if [[ "$REPEAT_WAIT" == 1 ]]; then exit 0; fi
-if [[ -f "$FIXTURE_DIR/after-sleep.json" ]]; then
-  mv "$FIXTURE_DIR/after-sleep.json" "$FIXTURE_DIR/pr.json"
-  exit 0
-fi
 exit 88
 ''',
                 'git': 'echo "git $*" >> "$FIXTURE_DIR/calls"\nprintf "%s\\n" "' + HEAD + '"\n',
@@ -143,7 +135,7 @@ fi
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                commands = SKILL.read_text().split(f'## Step {step}:', 1)[1].split('```bash\n', 1)[1].split('```', 1)[0]
+                commands = SKILL.read_text().split(('## 仓库保护' if step == 2 else '## Step 5:'), 1)[1].split('```bash\n', 1)[1].split('```', 1)[0]
                 values = {'LOADED_SKILL_MD': str(SKILL), 'REPO': REPO, 'PR_NUMBER': '7',
                           'WORKTREE_PATH': str(directory), 'DEV_MODE_FILE': str(directory / '.dev-mode'),
                           'BRAIN_URL': f'http://127.0.0.1:{server.server_port}', 'WATCHDOG_FACTS_FILE': '',
@@ -156,8 +148,7 @@ fi
                 result = subprocess.run(['bash', '-c', assignments + '\n' + commands], cwd=directory,
                     env={**os.environ, 'PATH': str(directory) + os.pathsep + os.environ['PATH'],
                          'FIXTURE_DIR': str(directory), 'BRAIN_API_URL': values['BRAIN_URL'], 'PYTHONDONTWRITEBYTECODE': '1',
-                         'WATCHDOG_MODE': 'drive', 'WATCHDOG_PHASE': 'terminal',
-                         'WATCHDOG_CLAIM_RECEIPT': str(receipt) if lease_kind else '', 'REPEAT_WAIT': '1' if repeat_wait else ''},
+                         'WATCHDOG_CLAIM_RECEIPT': str(receipt) if lease_kind else ''},
                     capture_output=True, text=True, timeout=18)
             finally:
                 server.shutdown()
@@ -166,19 +157,14 @@ fi
             observed_calls = calls.read_text() if calls.exists() else ''
             return result, observed_calls, requests
 
-    def test_waits_on_green_checks_for_product_merge(self):
-        result, calls, requests = self.run_watchdog('green')
-        self.assertIn('sleep', calls)
-        self.assertNotIn('pr merge', calls)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
-
-    def test_headed_terminal_drive_returns_to_owner_after_ten_observations(self):
-        result, calls, requests = self.run_watchdog('green', lease_kind='headed-session', repeat_wait=True)
-        self.assertEqual(result.returncode, 14, result.stderr)
-        self.assertEqual(result.stderr.count('TOONFLOW_WAITING_MERGE'), 10)
-        self.assertEqual(calls.splitlines().count('sleep'), 9)
-        self.assertEqual(len([r for r in requests if r[0] == 'POST']), 1)
+    def test_protection_is_a_single_read_only_observation(self):
+        for kind in (None, 'external', 'headed-session'):
+            result, calls, requests = self.run_watchdog('green', lease_kind=kind)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), 'TOONFLOW_WAITING_MERGE')
+            self.assertNotIn('sleep', calls)
+            self.assertNotIn('pr merge', calls)
+            self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
 
     def test_terminal_and_disputed_candidates_do_not_renew(self):
         for mode, expected in [('merged', 0), ('bad-candidate', 12), ('ci-failed', 10)]:
@@ -186,12 +172,6 @@ fi
                 result, _, requests = self.run_watchdog(mode, lease_kind='headed-session')
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertFalse(any(r[0] == 'POST' for r in requests))
-
-    def test_external_worker_keeps_dedicated_polling_without_renewal(self):
-        result, calls, requests = self.run_watchdog('green', lease_kind='external')
-        self.assertEqual(result.returncode, 88, result.stderr)
-        self.assertIn('sleep', calls)
-        self.assertFalse(any(r[0] == 'POST' for r in requests))
 
     def test_terminal_requires_same_run_and_green_checks(self):
         for mode, expected in [('merged', 0), ('ci-failed-merged', 12), ('stale-run', 12)]:
@@ -212,17 +192,8 @@ fi
     def test_legacy_task_observes_without_arming_merge(self):
         result, calls, _ = self.run_watchdog('legacy')
         self.assertNotIn('pr merge', calls)
-        self.assertIn('sleep', calls)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn('TOONFLOW', result.stderr)
-
-    def test_polls_until_exact_merge(self):
-        result, calls, requests = self.run_watchdog('green-then-merged')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('TOONFLOW_WAITING_MERGE', result.stderr)
-        self.assertIn('sleep', calls)
-        self.assertNotIn('pr merge', calls)
-        self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')] * 2)
+        self.assertEqual(result.stdout.strip(), 'LEGACY')
+        self.assertNotIn('sleep', calls)
 
     def test_terminal_write_is_read_back_before_cleanup(self):
         task_path = f'/api/brain/tasks/{TASK}'

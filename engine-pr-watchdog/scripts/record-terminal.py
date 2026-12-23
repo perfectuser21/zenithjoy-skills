@@ -13,7 +13,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '5.0.0'
+SKILL_VERSION = '6.0.0'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
@@ -57,7 +57,7 @@ def same_release(loaded):
     module = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
-    if getattr(module, 'SKILL_VERSION', None) != '18.0.0':
+    if getattr(module, 'SKILL_VERSION', None) != '19.0.0':
         raise Unknown('同发行的 engine-ship 版本不符')
     return module, ship_skill
 
@@ -80,7 +80,7 @@ def verify_pr(ship, args, directory, *, allow_open=False, registered=False):
     if not ship.REPO.fullmatch(args.repo) or not ship.PR_NUMBER.fullmatch(args.pr):
         raise Unknown('需要明确仓库和PR号')
     fields = 'number,url,headRefOid,state,mergeCommit,' + PR_DETAILS
-    if args.repo == ship.TOONFLOW_REPO:
+    if args.repo == ship.TOONFLOW_REPO or args.observe_workspace:
         fields += ',autoMergeRequest'
     command=['gh','pr','view',args.pr,'--repo',args.repo,'--json']
     if registered:
@@ -421,6 +421,23 @@ def record_terminal(args, ship):
     return outcome
 
 
+def observe_workspace(args, ship):
+    task_id, directory = marker(args.worktree, args.dev_mode)
+    request = ship.brain_client(args.brain_url)
+    identity, state, _, pr = verify_pr(ship, args, directory, allow_open=True)
+    task, _, candidate, _ = read_candidate(ship, request, task_id, identity, terminal_status=None)
+    payload = task['payload']
+    if (args.repo != WORKSPACE_REPO or state != 'OPEN' or task['status'] != 'in_progress'
+            or identity['head_sha'] != args.expected_head or task.get('claimed_by') != candidate['actor']
+            or pr.get('baseRefName') != 'main' or pr.get('isCrossRepository') is not False
+            or pr.get('isDraft') is not False or pr['autoMergeRequest'] is not None
+            or not payload.get('branch') or payload['branch'] != pr.get('headRefName')
+            or not pr.get('baseRefOid') or pr['baseRefOid'] == args.expected_head
+            or verified_base(payload, candidate) != pr['baseRefOid']):
+        raise Unknown('Workspace 原任务或候选发生变化')
+    return json.dumps(identity)
+
+
 def observe_registered(args, ship):
     from registered_check_policy import is_registered_coding, registered_pr_ready
     task_id, directory = marker(args.worktree, args.dev_mode)
@@ -449,14 +466,17 @@ def main():
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--brain-url', default='http://localhost:5221')
     parser.add_argument('--facts-file')
-    for name in ('observe-toonflow', 'observe-registered-empty', 'observe-registered-actions'):
-        parser.add_argument('--' + name, action='store_true')
+    observations = parser.add_mutually_exclusive_group()
+    for name in ('observe-workspace', 'observe-toonflow', 'observe-registered-empty', 'observe-registered-actions'):
+        observations.add_argument('--' + name, action='store_true')
     parser.add_argument('--expected-head')
     args = parser.parse_args()
     ship, ship_skill = same_release(args.loaded_skill)
     try:
         ship.loaded_source(str(ship_skill))
-        if args.observe_registered_actions or args.observe_registered_empty:
+        if args.observe_workspace:
+            print(observe_workspace(args, ship))
+        elif args.observe_registered_actions or args.observe_registered_empty:
             print(observe_registered(args, ship))
         else:
             print(observe_toonflow(args, ship) if args.observe_toonflow else record_terminal(args, ship))

@@ -251,7 +251,7 @@ class CodingPathwayTest(unittest.TestCase):
         source = SKILL.read_text()
         prep_and_ship = source.split('## PrepPRD 落地', 1)[1].split('## 哨兵', 1)[0]
         for phrase in ('Cecelia 调用 `engine-worktree`', 'Workspace 和 Toonflow',
-                       '已有受管隔离工作目录', 'MERGE_READY', 'WATCHDOG_PHASE=terminal',
+                       '已有受管隔离工作目录', 'scripts/watch-pr', '--status-only', '--queued-stack',
                        '--match-head-commit', '独立验证', 'ship_candidate', '目标分支'):
             self.assertIn(phrase, prep_and_ship)
 

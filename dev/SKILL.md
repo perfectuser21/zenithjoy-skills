@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 24.0.0
+version: 25.0.0
 updated: 2026-12-23
 description: "用固定 P-Stack 处理自然语言编程需求、调查、评审和交付。读取 Poteto Mode 和适用剧本，保留原任务执行权与仓库保护。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, 评审, 交付
 changelog:
+  - "25.0.0: 原生 watch-pr 负责看护，按 Shipping 交付，团队脚本只核验执行权、仓库保护与回执。"
   - "24.0.0: 原负责人按固定 Shipping 核对独立验证和原生 CI，沿用原单候选交付。"
   - "23.1.0: 统一 P-Stack 版本清单，为授权交付接入原单监督与接续。"
   - "23.0.0: 由固定 P-Stack 剧本统一决定开发步骤，团队入口提供执行权限、记录和验证。"
@@ -43,7 +44,7 @@ else
 fi
 ```
 
-有头调用方已指定租期时，把本次真实领取参数放在 `DEV_CLAIM_JSON`。保留当次成功返回的 `WATCHDOG_CLAIM_RECEIPT` 私有绝对路径，在同一原会话接续 `engine-ship` 和 `engine-pr-watchdog` 时传递。已认领的任务沿用原回执。
+有头调用方已指定租期时，把本次真实领取参数放在 `DEV_CLAIM_JSON`。保留当次成功返回的 `WATCHDOG_CLAIM_RECEIPT` 私有绝对路径，仅在原会话或其独占监督者续租时使用。已认领的任务沿用原回执。
 
 - 返回 200，读回任务原文、上下文和已登记的 PLAY，继续 Phase 1。
 - 返回 409，读回实际 owner、任务和已有 PR。确认由原会话持有时从证据断点续接。由其他执行体持有时保持单一执行权。
@@ -292,11 +293,19 @@ GP-Anchor: none(infra|docs|config|backlog) ← 显式豁免
 - 已启用完整交付、有可信 CLI、持有本人本次领取的 0600 私有 `WATCHDOG_CLAIM_RECEIPT` 且包含有效 `lease_until` 与 `claim_epoch` 时，在目标 worktree 设置 `PSTACK_RUNTIME=codex` 或 `cursor` 并导出。原会话暂停写入，运行 `node "$PSTACK_RUNTIME_CLI" start "$TASK_ID"` 完成交棒。以 `node "$PSTACK_RUNTIME_CLI" status "$TASK_ID"` 核实运行状态，交棒后只做监督。启动结果不明时读回原单和运行身份，避免双写。收到停止指令立即运行 `node "$PSTACK_RUNTIME_CLI" stop "$TASK_ID"` 并确认。
 - 无可用监督时，仍持有执行权的会话在前台执行并如实说明可持续范围。等待 CI、Review、部署和真实验收时按原版剧本选择事件与心跳，保存决策、证据、下一次检查条件。无法后台唤醒时在当前会话继续轮询，租约到期前续租。中断后只由核验通过的执行者从原单接续。
 
-从已选 PLAY 的下一步继续。按固定 `opening-a-pr` 开普通 PR，用同版 `engine-ship` 登记实际候选和已验证的 DoD，读回 `result.ship_candidate`。按 `babysit` 用 `engine-pr-watchdog` 看护指定 PR 和完整 HEAD。
+从已选 PLAY 的下一步继续。按固定 `opening-a-pr` 开普通 PR。同发行 `engine-ship` 只登记候选、证据与已验证的 DoD，读回 `result.ship_candidate`。核对原任务、执行者、运行、分支、基线与完整 HEAD。中断接续沿用原任务的技能发行和锁，旧发行仍用其原入口。
 
-看护交回 `MERGE_READY` 后，原任务执行者按 `shipping` 核对当前补丁的独立验证、同一 HEAD 的原生 CI、审查和最新基线。未参与编写的验证者须对照基线和候选运行真实入口，在 PR 留下 `PASS` 或 `PASS+NOTES`。缺证、失权、保护规则未满足或仅授权开 PR 时保留原单，不发起合并。
+读取同版 `babysit`，先声明模式。GitHub 的 drive 在候选工作树直接运行下列命令。`DEV` 是本次实际加载的 dev/SKILL.md 解析后的物理目录，`REPO` 和 `PR_NUMBER` 来自原候选。需要 Bun、gh 和固定原稿（本地对象或 HTTPS）。启动器按 `pstack.lock.json` 校验上游入口、模块、bootstrap 和 Bun 依赖清单，在临时目录执行原版 `watch-pr/watch-pr`。资源缺失、摘要错误或查询失败时保留现场。
 
-Workspace 的交付及其他允许原任务执行者合并的仓，按授权用 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"` 请求合并。Toonflow 经仓库授权的受保护入口交付。用同版 `WATCHDOG_PHASE=terminal` 观察终态。读回合并提交、目标分支及约定的业务结果，核对待验项为空后再结单、读回交接并回收本任务分支。
+```bash
+"$DEV/scripts/watch-pr" --owner "${REPO%/*}" --repo "${REPO#*/}" --pr "$PR_NUMBER" --timeout 30
+```
+
+check 追加 `--status-only`，退出 0 只表示查询结束，不能据此判定通过。threads-only 只按剧本处理审查线程。有租约时按同版 `engine-pr-watchdog` 的续租说明限制每轮时长。超时先核对身份和候选，再继续原生观察。候选变化按原剧本更新证据。
+
+读取固定 `shipping`。原任务执行者按剧本核对最新基线、补丁、同 HEAD 原生 CI、审查、仓库保护和交付授权。未参与编写的验证者须对照基线和候选运行真实入口，在 PR 留下 `PASS` 或 `PASS+NOTES`。合并前按同版 `engine-pr-watchdog` 核对适用的受管仓约束。原生 READY 本身不授予合并权。缺证、失权、已有自动合并预约、保护规则未满足或仅授权开 PR 时保留原单，不发起合并。
+
+Workspace 的交付及其他允许原任务执行者合并的仓，按授权用 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"` 请求合并。Toonflow 经仓库授权的受保护入口交付。按 Shipping 读回实际状态，排队时向上述原生入口追加 `--queued-stack --stack-prs "$PR_NUMBER"`，多 PR 沿用剧本冻结的完整顺序。确认合并提交已进入实际目标分支，核对约定的业务结果。用同版 `engine-pr-watchdog` 写入并读回终态，待验项为空且 handoff 通过后回收本任务分支。
 
 ---
 

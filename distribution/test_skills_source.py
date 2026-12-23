@@ -257,12 +257,12 @@ class DistributionTests(unittest.TestCase):
             "engine-pr-watchdog/scripts/heartbeat.py",
             "engine-pr-watchdog/scripts/registered_check_policy.py",
             "engine-pr-watchdog/scripts/registered_action_checks.py",
-            "scripts/ci-poll.sh",
+            "dev/scripts/watch-pr",
         )
         for relative in handoff_files:
             with self.subTest(relative=relative):
                 self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
-        self.assertTrue(os.access(release / "scripts/ci-poll.sh", os.X_OK))
+        self.assertTrue(os.access(release / "dev/scripts/watch-pr", os.X_OK))
         read = subprocess.run([sys.executable, str(bootstrap), "cat", "--workspace", str(self.workspace),
                                "--source", str(self.source), "--path", ".claude/skills/dev/SKILL.md"],
                               capture_output=True)
@@ -292,12 +292,12 @@ class DistributionTests(unittest.TestCase):
             "engine-pr-watchdog/scripts/heartbeat.py",
             "engine-pr-watchdog/scripts/registered_check_policy.py",
             "engine-pr-watchdog/scripts/registered_action_checks.py",
-            "scripts/ci-poll.sh",
+            "dev/scripts/watch-pr",
         )
         for relative in shared:
             with self.subTest(relative=relative):
                 self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
-        self.assertTrue(os.access(release / "scripts/ci-poll.sh", os.X_OK))
+        self.assertTrue(os.access(release / "dev/scripts/watch-pr", os.X_OK))
         self.assertEqual(business_lock.read_bytes(), locked)
         self.assertTrue((business / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
         self.assertFalse((release / "packages/workflows/skills").exists())

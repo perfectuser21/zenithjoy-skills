@@ -49,6 +49,13 @@ class PotetoSourceTest(unittest.TestCase):
             for skill in ("sharpen", "unslop"):
                 (play.parent / skill).mkdir()
                 (play.parent / skill / "SKILL.md").write_text("abc")
+            for name in LOCK["watch_pr"]:
+                script = play / "scripts" / name
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_text(name)
+            entry = play / "scripts/watch-pr/watch-pr"
+            entry.chmod(0o755)
+
             def commit():
                 git("add", "pstack")
                 git("-c", "core.hooksPath=/dev/null", "-c", "user.email=test@example.org", "-c", "user.name=Test",
@@ -71,6 +78,9 @@ class PotetoSourceTest(unittest.TestCase):
             self.assertEqual(subprocess.check_output(
                 ["bash", str(dev / "scripts/read-poteto-play.sh"), "--revision"], text=True).strip(), revision)
             self.assertEqual(self.read("--revision").stdout.strip(), REVISION)
+            entry.chmod(0o644)
+            self.assertNotEqual(update(commit()).returncode, 0)
+            entry.chmod(0o755)
             (directory / "shipping.md").unlink()
             for invalid in ("HEAD", commit()):
                 self.assertNotEqual(update(invalid).returncode, 0)
