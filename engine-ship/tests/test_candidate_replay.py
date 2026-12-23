@@ -115,7 +115,42 @@ else: sys.exit(1)
         self.assertEqual(process.returncode, code, out + err)
         return copy.deepcopy(self.task['result'].get('ship_candidate'))
 
-    def test_concurrent_first_delivery_and_stage_retry(self):
+    def test_append_independent_review_after_all_self_tests_without_rebinding(self):
+        self.report['dod_evidence']['二'] = self.b['sha256']
+        before = self.finish(self.process())
+        review = self.artifact(self.facts.parent / 'review')
+        review.update(verifier='independent', head_sha=before['head_sha'], result='PASS')
+        self.report = {'facts': ['独立验证通过'], 'evidence': [review], 'dod_evidence': {}}
+        after = self.finish(self.process())
+        self.assertEqual(after['dod_evidence'], before['dod_evidence'])
+        self.assertEqual(after['evidence'], [self.a, self.b, review])
+        self.assertEqual(after['facts'], ['已验证候选', '独立验证通过'])
+
+    def test_independent_verdict_and_run_belong_to_the_current_candidate(self):
+        run = '33333333-3333-4333-8333-333333333333'
+        self.task['payload']['current_run_id'] = run
+        self.a.update(verifier='reviewer', head_sha=self.git('rev-parse', 'HEAD'), result='PASS+NOTES')
+        candidate = self.finish(self.process())
+        self.assertEqual(candidate['current_run_id'], run)
+        self.assertEqual(candidate['evidence'][0], self.a)
+        self.task['payload']['current_run_id'] = TASK
+        self.finish(self.process(), 12)
+        self.assertEqual(self.trace.count('PATCH'), 1)
+
+    def test_declared_verifier_requires_a_different_actor_exact_head_and_local_artifact(self):
+        for verifier, head, path in [(ACTOR, self.git('rev-parse', 'HEAD'), self.a['path']),
+                                     ('reviewer', 'f'*40, self.a['path']),
+                                     ('reviewer', self.git('rev-parse', 'HEAD'), 'https://example.invalid/proof')]:
+            self.b.update(verifier=verifier, head_sha=head, path=path)
+            self.finish(self.process(), 12)
+        self.assertNotIn('PATCH', self.trace)
+
+    def test_missing_claim_cannot_write_candidate(self):
+        self.task['claimed_by'] = None
+        self.finish(self.process(), 12)
+        self.assertNotIn('PATCH', self.trace)
+
+    def test_concurrent_first_delivery_and_binding_retry(self):
         self.delay = .09
         first, second = self.process(), self.process()
         self.finish(first)
@@ -125,9 +160,9 @@ else: sys.exit(1)
         self.finish(self.process())
         self.assertEqual(self.task['result'], before)
         self.assertEqual(self.trace.count('PATCH'), 1)
-        self.assertEqual(len(self.wake.read_text().splitlines()), 3)
+        self.assertFalse(self.wake.exists())
 
-    def test_material_changes_refreeze_and_new_head_has_its_own_stage(self):
+    def test_material_changes_refreeze_and_new_head_has_its_own_binding(self):
         original = self.finish(self.process())
         self.report['facts'].append('补充事实')
         changed = self.finish(self.process())
@@ -135,7 +170,7 @@ else: sys.exit(1)
         self.report['dod_evidence']['二'] = self.b['sha256']
         complete = self.finish(self.process())
         self.assertNotEqual(complete['recorded_at'], changed['recorded_at'])
-        self.assertEqual(self.task['result'][FULL]['verdict'], 'pass')
+        self.assertEqual(complete['dod_evidence'], self.report['dod_evidence'])
         self.assertEqual(self.finish(self.process()), complete)
         self.report['evidence'].append(self.artifact(self.facts.parent / 'extra'))
         added = self.finish(self.process())
@@ -144,10 +179,11 @@ else: sys.exit(1)
         self.report['dod_evidence'].pop('二')
         new = self.finish(self.process())
         self.assertNotEqual(new['recorded_at'], added['recorded_at'])
-        self.assertEqual(self.task['result'][STAGE]['pending_criteria'], ['二'])
-        self.assertNotEqual(self.task['result'][FULL]['head_sha'], new['head_sha'])
+        self.assertEqual(new['dod_evidence'], {'一': self.a['sha256']})
+        self.assertNotIn(STAGE, self.task['result'])
+        self.assertNotIn(FULL, self.task['result'])
 
-    def test_different_binding_or_actor_cannot_reuse_stage(self):
+    def test_different_binding_or_actor_cannot_reuse_binding(self):
         original = self.finish(self.process())
         self.report['dod_evidence']['一'] = self.b['sha256']
         self.finish(self.process(), 12)
@@ -156,13 +192,13 @@ else: sys.exit(1)
         self.finish(self.process(), 12)
         self.assertEqual(self.trace.count('PATCH'), 1)
 
-    def test_replay_readback_drift_stops_before_second_notification(self):
+    def test_replay_readback_drift_stops_without_notification(self):
         self.finish(self.process())
         self.trace.clear()
         self.mismatch = True
         self.finish(self.process(), 12)
         self.assertEqual(self.trace, ['GET', 'GET'])
-        self.assertEqual(len(self.wake.read_text().splitlines()), 1)
+        self.assertFalse(self.wake.exists())
 
 
 if __name__ == '__main__':

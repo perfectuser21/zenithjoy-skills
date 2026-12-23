@@ -125,11 +125,12 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 git(repository, 'switch', '-c', 'cp-different-local-branch')
             path = str(repository / 'README.md')
             evidence = {'path': path, 'sha256': hashlib.sha256(Path(path).read_bytes()).hexdigest(),
-                        'command': 'verify', 'result': 'ok'}
+                        'command': 'verify', 'result': 'PASS', 'verifier': 'reviewer', 'head_sha': head}
             url = f'https://github.com/{repo_slug}/pull/7'
             candidate = {'task_id': TASK, 'repo': repo_slug, 'pr_number': 7, 'pr_url': url, 'head_sha': head,
                          'actor': 'agent', 'schema_version': 1, 'stage': 'candidate',
-                         'pr_state': 'OPEN', 'merged': False, 'evidence': [evidence]}
+                         'pr_state': 'OPEN', 'merged': False, 'evidence': [evidence],
+                         'current_run_id': RUN, 'dod_evidence': {'checked': evidence['sha256']}}
             scope = ['skill_acceptance'] if product == 'workspace' else ['toonflow_managed_coding']
             task = {
                 'id': TASK, 'status': 'in_progress', 'task_type': 'codex_dev', 'claimed_by': 'agent',
@@ -140,35 +141,20 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     'ship_candidate': candidate,
                     'coding_pathway_selection': {'actor': 'agent', 'playbook': 'bug-fix',
                                                  'source_revision': base, 'intent': 'fix', 'acceptance': ['checked']},
-                    'coding_pathway_verification': {
-                        'task_id': TASK, 'actor': 'agent', 'playbook': 'bug-fix', 'source_revision': base,
-                        'head_sha': head, 'pr_url': url, 'verdict': 'pass',
-                        'evidence': [{'criterion': 'checked', 'ref': path, 'sha256': evidence['sha256']}]},
                 },
             }
             if mode == 'pending':
-                del task['result']['coding_pathway_verification']
+                candidate['dod_evidence'] = {}
             if mode == 'wrong-task-branch':
                 task['payload']['branch'] = 'cp-unrelated'
             checks = [{'__typename': 'CheckRun', 'name': 'Toonflow PR regression', 'workflowName': 'Server build',
-                       'status': 'COMPLETED', 'conclusion': 'SUCCESS'},
-                      {'__typename': 'StatusContext', 'context': 'poteto/independent-e2e-v1', 'state': 'SUCCESS'}]
-            if product == 'toonflow':
-                task['result']['independent_e2e'] = {'signature': 'fixture-seal'}
-                task['result']['toonflow_coding_qa_verified'] = {
-                    'task_id': TASK, 'repo': repo_slug, 'pr_url': url, 'base': base,
-                    'head': head, 'run_id': RUN, 'signature': 'fixture-seal'}
-            if product == 'registered' and mode != 'registered-missing-signature':
+                       'status': 'COMPLETED', 'conclusion': 'SUCCESS'}]
+            if product == 'registered':
                 task['payload']['registered_coding'] = True
-                task['result']['independent_e2e'] = {'signature': 'fixture-seal'}
-                task['result']['registered_coding_qa_verified'] = {
-                    'task_id': TASK, 'repo': repo_slug, 'pr_url': url, 'base': base,
-                    'head': head, 'run_id': RUN, 'signature': 'fixture-seal'}
-            elif product == 'registered':
-                task['payload']['registered_coding'] = True
+            if mode.endswith('no-verifier'):
+                del evidence['verifier'], evidence['head_sha']
             if mode == 'wrong-run':
                 task['payload']['current_run_id'] = '00000000-0000-4000-8000-000000000001'
-                task['result']['registered_coding_qa_verified']['run_id'] = task['payload']['current_run_id']
             if mode == 'wrong-repo':
                 task['payload']['base_repo'] = 'perfectuser21/unrelated'
             pr = {'number': 7, 'url': url, 'state': 'MERGED', 'headRefOid': head, 'mergeCommit': {'oid': merge},
@@ -178,7 +164,7 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                   'statusCheckRollup': checks}
             if mode == 'registered-unapproved':
                 pr['reviewDecision'] = 'REVIEW_REQUIRED'
-            if mode == 'registered-ci-failed':
+            if mode in ('registered-ci-failed', 'workspace-ci-failed'):
                 checks[0]['conclusion'] = 'FAILURE'
             if mode == 'wrong-baseline':
                 pr['baseRefOid'] = 'c' * 40
@@ -192,10 +178,6 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 if mode.startswith('no-checks-open'):
                     pr.update(state='OPEN',mergeable='MERGEABLE',mergeStateStatus='CLEAN',mergeCommit=None)
                     pull.update(state='OPEN',merged=False,mergeable='MERGEABLE',mergeStateStatus='CLEAN',mergeCommit=None)
-                if mode.endswith('signed-only'):
-                    signed={'__typename':'StatusContext','context':'poteto/independent-e2e-v1','state':'SUCCESS'}
-                    pr['statusCheckRollup']=[signed]
-                    pull['commits']['nodes'][0]['commit']['statusCheckRollup']={'contexts':{'totalCount':1,'nodes':[signed]}}
                 if '-actions-' in mode:
                     from test_watchdog_action_checks import ActionFixture
                     from test_watchdog_empty_checks import HEAD, BASE, REPO
@@ -226,7 +208,6 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                     branch=json.loads((fixtures/'branch.json').read_text())
                     branch.update(protected=True,protection=materialize(action.branch['protection']))
                     (fixtures/'branch.json').write_text(json.dumps(branch))
-                if mode.endswith('unsigned'):del task['result']['registered_coding_qa_verified']
             (fixtures / 'pr.json').write_text(json.dumps(pr))
             (fixtures / 'merge.json').write_text(json.dumps(
                 {'sha': merge, 'tree': {'sha': git(source, 'rev-parse', f'{merge}^{{tree}}').stdout.strip()}}))
@@ -328,11 +309,12 @@ os.execv(real,[real,*args])
                        'FIXTURE_BRANCH':BRANCH,'FIXTURE_TIP':default_tip,'FIXTURE_MODE':mode,'FIXTURE_GIT':shutil.which('git'),
                        'GIT_ALLOW_PROTOCOL':'file','WATCHDOG_FACTS_FILE': ''}
                 if mode.startswith('no-checks-open'):
-                    env['BRAIN_URL']=brain
+                    env['BRAIN_API_URL'] = env['BRAIN_URL'] = brain
                     result=subprocess.run(['bash',str(ROOT/'scripts/ci-poll.sh'),'7',repo_slug,str(marker),'check','babysit',head],
                                           cwd=fixtures,env=env,text=True,capture_output=True,timeout=8)
-                    expected=(14,'PENDING') if mode.endswith(('unsigned','missing')) else (13,'MERGE_READY')
-                    self.assertEqual((result.returncode,json.loads(result.stdout)['status']),expected,result.stderr)
+                    expected=(14,'PENDING') if mode.endswith('missing') else (13,'MERGE_READY')
+                    self.assertEqual(result.returncode, expected[0], result.stderr)
+                    self.assertEqual(json.loads(result.stdout)['status'], expected[1], result.stderr)
                     self.assertEqual(task['status'],'in_progress')
                     return
                 result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
@@ -349,7 +331,8 @@ os.execv(real,[real,*args])
                                             env=env, text=True, capture_output=True, timeout=8)
             retained = mode in ('remote-moved','remote-race','remote-protected','remote-rules','remote-shared-head',
                                 'remote-shared-base','remote-failure','remote-unknown','remote-pushurl','remote-rewrite','remote-default-rewritten')
-            retained = retained or (product == 'registered' and mode in ('wrong-repo','wrong-default','wrong-task-branch','wrong-run','registered-wrong-root'))
+            retained = retained or (product == 'registered' and mode in ('wrong-repo','wrong-default','wrong-run','registered-wrong-root'))
+            retained = retained or (product == 'workspace' and mode in ('wrong-task-branch', 'cross-repo'))
             self.assertEqual(result.returncode,12 if retained else 0,result.stderr)
             if product == 'registered':
                 retired = mode in ('no-checks-actions-ready','no-checks-ready','clean','repeat','remote-absent','remote-readback','remote-ack-lost','remote-default-advanced','registered-aggregate')
@@ -361,8 +344,9 @@ os.execv(real,[real,*args])
                 pushes=fixtures/'pushes'
                 self.assertEqual(len(pushes.read_text().splitlines()) if pushes.exists() else 0,
                                  int((retired and mode!='remote-absent') or mode in ('remote-failure','remote-race')))
-            waiting = mode in ('no-checks-actions-missing', 'no-checks-unsigned', 'pending', 'registered-missing-signature',
-                               'registered-unapproved', 'registered-ci-failed', 'wrong-baseline')
+            waiting = mode in ('no-checks-actions-missing', 'no-checks-no-verifier', 'pending', 'registered-no-verifier',
+                               'registered-unapproved', 'registered-ci-failed', 'workspace-ci-failed', 'wrong-baseline')
+            waiting = waiting or (product == 'registered' and mode == 'wrong-task-branch')
             self.assertEqual(task['status'], 'in_progress' if waiting or retained else 'completed')
             if mode == 'linked':
                 self.assertFalse(repository.exists())
@@ -392,7 +376,7 @@ os.execv(real,[real,*args])
         self.run_step('repeat')
 
     def test_ambiguous_or_incomplete_cleanup_leaves_the_local_branch(self):
-        for mode in ('pending', 'wrong-tree', 'dirty', 'another-worktree', 'cross-repo',
+        for mode in ('workspace-ci-failed', 'pending', 'wrong-tree', 'dirty', 'another-worktree', 'cross-repo',
                      'different-local-branch', 'wrong-task-branch', 'symbolic-branch'):
             with self.subTest(mode=mode):
                 self.run_step(mode)
@@ -403,20 +387,20 @@ os.execv(real,[real,*args])
     def test_associated_git_worktree_keeps_its_existing_cleanup(self):
         self.run_step('linked')
 
-    def test_registered_empty_checks_finish_only_with_original_qa(self):
+    def test_registered_empty_checks_finish_only_with_independent_verification(self):
         self.run_step('no-checks-ready',product='registered')
-        self.run_step('no-checks-unsigned',product='registered')
-        for mode in ('no-checks-open-ready','no-checks-open-unsigned','no-checks-open-signed-only'):
+        self.run_step('no-checks-no-verifier',product='registered')
+        for mode in ('no-checks-open-ready','no-checks-open-no-verifier'):
             with self.subTest(mode=mode):self.run_step(mode,product='registered')
 
     def test_restricted_checks_run_through_babysit_and_shipping(self):
         for mode in ('no-checks-actions-ready', 'no-checks-actions-missing', 'no-checks-open-actions-ready',
-                     'no-checks-open-actions-unsigned', 'no-checks-open-actions-missing'):
+                     'no-checks-open-actions-no-verifier', 'no-checks-open-actions-missing'):
             with self.subTest(mode=mode):
                 self.run_step(mode,product='registered')
 
     def test_registered_checkout_keeps_unverified_or_unrelated_branches(self):
-        for mode in ('registered-missing-signature', 'registered-unapproved', 'registered-ci-failed',
+        for mode in ('registered-no-verifier', 'registered-unapproved', 'registered-ci-failed',
                      'wrong-baseline', 'wrong-run', 'wrong-repo', 'wrong-default', 'wrong-task-branch'):
             with self.subTest(mode=mode):
                 self.run_step(mode, product='registered')

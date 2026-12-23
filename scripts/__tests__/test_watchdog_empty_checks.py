@@ -54,13 +54,44 @@ class EmptyChecksTest(unittest.TestCase):
                 with self.subTest(state=state,classic=classic):
                     s=Observations(state);s.branch['protected']=s.branch['protection']['enabled']=classic
                     self.assertTrue(self.ready(s))
-    def test_only_signed_status_cannot_replace_dashboard_ci(self):
+    def test_any_status_is_not_an_empty_rollup(self):
         s=Observations()
         signed={'__typename':'StatusContext','context':'poteto/independent-e2e-v1','state':'SUCCESS'}
         s.pull['commits']['nodes'][0]['commit']['statusCheckRollup']={'contexts':{'nodes':[signed],'totalCount':1}}
-        self.assertTrue(self.ready(s))
+        self.assertFalse(self.ready(s))
         s.branch['protection']['required_status_checks']={'contexts':['ci-passed'],'checks':[{'context':'ci-passed'}]}
         self.assertFalse(self.ready(s))
+
+    def test_original_run_and_branch_without_external_seal(self):
+        spec = importlib.util.spec_from_file_location('registered_check_policy', MODULE)
+        policy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(policy)
+        old = {'__typename': 'StatusContext', 'state': 'SUCCESS', 'context': 'poteto/independent-e2e-v1'}
+        native = {**old, 'context': 'build'}
+        self.assertFalse(policy.native_checks_pass([old]))
+        self.assertTrue(policy.native_checks_pass([old, native]))
+        self.assertFalse(policy.native_checks_pass([native, {**old, 'state': 'FAILURE'}]))
+        run = '00000000-0000-4000-8000-000000000002'
+        for checks in ([], [{'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}]):
+            s = Observations()
+            s.pr.update(statusCheckRollup=checks, reviewDecision=None)
+            identity = {'repo': REPO, 'pr_number': 7, 'pr_url': s.pr['url'], 'head_sha': HEAD}
+            candidate = {**identity, 'task_id': 'task', 'current_run_id': run}
+            task = {'id': 'task', 'task_type': 'codex_dev', 'result': {'ship_candidate': candidate},
+                    'payload': {'registered_coding': True, 'current_run_id': run,
+                                'base_repo': REPO, 'base_sha': BASE, 'base_ref': 'refs/heads/' + BRANCH,
+                                'branch': 'cp-owner'}}
+            self.assertTrue(policy.registered_pr_ready(s, task, identity, s.pr))
+            for key, value in [('current_run_id', '00000000-0000-4000-8000-000000000001'),
+                               ('branch', 'cp-other'), ('base_ref', 'refs/heads/other'),
+                               ('base_sha', HEAD), ('base_repo', 'other/project')]:
+                with self.subTest(key=key, checks=checks):
+                    changed = {**task, 'payload': {**task['payload'], key: value}}
+                    self.assertFalse(policy.registered_pr_ready(s, changed, identity, s.pr))
+
+            task['payload'].pop('base_sha')
+            s.pr.pop('baseRefOid')
+            self.assertFalse(policy.registered_pr_ready(s, task, identity, s.pr))
 
     def test_missing_required_checks_and_unresolved_reviews(self):
         for issue in ('organization','classic','thread','head','base','merge','review','graph','unrecognized','drift','failed','partial'):

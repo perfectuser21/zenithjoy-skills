@@ -13,14 +13,13 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '4.0.6'
+SKILL_VERSION = '5.0.0'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
     'perfectuser21/zenithjoy-toonflow': ('toonflow-managed', 'master'),
 }
 PR_DETAILS = 'isCrossRepository,isDraft,headRefName,baseRefName,baseRefOid,reviewDecision,statusCheckRollup'
-INDEPENDENT_CONTEXT = 'poteto/independent-e2e-v1'
 # The ordinary legacy handoff types below are non-coding in Brain's task-type
 # registry. Unrecognized types still require explicit completion evidence.
 LEGACY_NON_CODING = ('research', 'talk', 'data', 'qa', 'audit', 'review',
@@ -33,10 +32,6 @@ class Unknown(Exception):
 
 
 class ToonflowCIFailed(Exception):
-    pass
-
-
-class ToonflowQAFailed(Exception):
     pass
 
 
@@ -62,8 +57,8 @@ def same_release(loaded):
     module = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
-    if getattr(module, 'STAGE_KEY', None) != 'coding_pathway_stage_verification':
-        raise Unknown('同release的engine-ship helper不支持阶段凭证')
+    if getattr(module, 'SKILL_VERSION', None) != '18.0.0':
+        raise Unknown('同发行的 engine-ship 版本不符')
     return module, ship_skill
 
 
@@ -133,6 +128,8 @@ def read_candidate(ship, request, task_id, identity, *, terminal_status, task=No
         raise Unknown('原Task候选与GitHub终态不匹配')
     selection = ship.task_context(task, task_id, identity['repo'], candidate['actor'],
                                   terminal_status=terminal_status)
+    if candidate.get('current_run_id') != (task.get('payload') or {}).get('current_run_id'):
+        raise Unknown('候选与当前运行不一致')
     return task, result, candidate, selection
 
 
@@ -147,37 +144,27 @@ def toonflow_checks(pr):
         raise Unknown('Toonflow 检查读回异常')
     regression = [check for check in checks if check.get('__typename') == 'CheckRun'
                   and check.get('name') == 'Toonflow PR regression' and check.get('workflowName') == 'Server build']
-    signatures = [check for check in checks if check.get('context') == INDEPENDENT_CONTEXT]
-    if len(regression) > 1 or len(signatures) > 1 or (signatures and signatures[0].get('__typename') != 'StatusContext'):
-        raise Unknown('Toonflow 检查来源不唯一')
-    return (regression[0] if regression else {}, signatures[0].get('state') if signatures else None)
-
-
-def toonflow_seal_matches(ship, task, identity):
-    result = task['result']
-    payload = task['payload']
-    seal, proof = result.get('toonflow_coding_qa_verified'), result.get('independent_e2e')
-    signature = proof.get('signature') if isinstance(proof, dict) else None
-    run_id = payload.get('current_run_id')
-    if not ship.has_text(signature) or not isinstance(run_id, str) or str(uuid.UUID(run_id)) != run_id:
-        return False
-    expected = {'task_id': task['id'], 'repo': identity['repo'], 'pr_url': identity['pr_url'],
-                'base': payload['base_sha'], 'head': identity['head_sha'], 'run_id': run_id, 'signature': signature}
-    return isinstance(seal, dict) and all(seal.get(key) == value for key, value in expected.items())
+    if len(regression) > 1:
+        raise Unknown('Toonflow 回归检查来源不唯一')
+    return regression[0] if regression else {}
 
 
 def assert_toonflow_pr(ship, task, pr):
-    if (not ship.toonflow_dispatch_allowed(task, pr) or pr.get('isCrossRepository') is not False
+    from registered_check_policy import is_uuid
+    if (not ship.toonflow_scope_matches(task, pr)
+            or not is_uuid(task['payload'].get('current_run_id')) or pr.get('isCrossRepository') is not False
             or pr.get('isDraft') is not False or 'autoMergeRequest' not in pr
             or pr['autoMergeRequest'] is not None):
         raise Unknown('Toonflow 原任务范围、同仓 PR 或自动合并预约不匹配')
 
 
-def assert_toonflow_merge(ship, task, identity, pr):
-    regression, signature = toonflow_checks(pr)
-    if (signature != 'SUCCESS' or not toonflow_seal_matches(ship, task, identity)
-            or (regression.get('status'), regression.get('conclusion')) != ('COMPLETED', 'SUCCESS')):
-        raise Unknown('Toonflow 合并终态缺少同一原候选的独立验签或回归证据')
+def assert_toonflow_merge(task, pr):
+    from registered_check_policy import native_checks_pass
+    regression = toonflow_checks(pr)
+    if (pr.get('baseRefOid') != task['payload']['base_sha']
+            or (regression.get('status'), regression.get('conclusion')) != ('COMPLETED', 'SUCCESS')
+            or not native_checks_pass(pr['statusCheckRollup'])):
+        raise Unknown('Toonflow 原候选基线或原生回归证据不符')
 
 
 def observe_toonflow(args, ship):
@@ -197,13 +184,13 @@ def observe_toonflow(args, ship):
         return 'LEGACY'
     assert_toonflow_pr(ship, task, pr)
     if state == 'MERGED':
-        assert_toonflow_merge(ship, task, identity, pr)
+        assert_toonflow_merge(task, pr)
         return 'TOONFLOW_TERMINAL'
     if state == 'CLOSED':
         return 'TOONFLOW_TERMINAL'
     if task.get('status') != 'in_progress' or pr.get('baseRefOid') != task['payload']['base_sha']:
         raise Unknown('Toonflow 原任务状态或 master 基线变化')
-    regression, signature = toonflow_checks(pr)
+    regression = toonflow_checks(pr)
     if regression.get('status') == 'COMPLETED':
         if regression.get('conclusion') in ('FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE'):
             raise ToonflowCIFailed
@@ -211,29 +198,17 @@ def observe_toonflow(args, ship):
             raise Unknown('Toonflow PR regression 无通过证据')
     else:
         return 'TOONFLOW_WAITING_CI'
-    if signature in ('FAILURE', 'ERROR'):
-        raise ToonflowQAFailed
-    if signature != 'SUCCESS' or not toonflow_seal_matches(ship, task, identity):
-        return 'TOONFLOW_WAITING_SIGNATURE'
     return 'TOONFLOW_WAITING_MERGE'
 
 
-def record_full_proof(ship, request, task_id, identity, result, candidate, selection, stage_evidence, path):
-    report = ship.facts_report(path)
-    criteria = selection['acceptance']
-    evidence = ship.merge_bindings(criteria, stage_evidence, ship.bound_evidence(report, criteria))
-    proof = ship.coding_verification(ship.verification_receipt(task_id, selection, candidate, evidence))
-    updated = {**candidate,
-        'evidence': ship.candidate_evidence(candidate['evidence'], report['evidence'])}
-    patch = {'ship_candidate': updated, ship.FULL_KEY: proof}
-    request(task_id, {'result': patch})
+def append_acceptance(ship, request, task_id, identity, result, candidate, selection, path):
+    updated = ship.update_candidate(candidate, selection, ship.facts_report(path))
+    request(task_id, {'result': {'ship_candidate': updated}})
     task, saved, saved_candidate, _ = read_candidate(ship, request, task_id, identity,
                                                     terminal_status='completed')
     if (task.get('status') not in ('in_progress', 'completed') or saved_candidate != updated
-            or saved.get(ship.FULL_KEY) != proof or saved.get(ship.SELECTION_KEY) != result.get(ship.SELECTION_KEY)
-            or saved.get(ship.STAGE_KEY) != result.get(ship.STAGE_KEY)
-            or ship.receipt_evidence(task_id, selection, saved_candidate, proof) is None):
-        raise Unknown('完整验收凭证读回不一致')
+            or saved.get(ship.SELECTION_KEY) != result.get(ship.SELECTION_KEY)):
+        raise Unknown('合并后业务验收读回不一致')
     return task, saved, saved_candidate
 
 
@@ -318,8 +293,28 @@ def github_default_branch(ship, repo):
     return branch
 
 
+def verified_base(payload, candidate):
+    """按当前提交的独立对照记录核对基线，保留原始建单版本。"""
+    original = payload.get('base_sha')
+    if not isinstance(original, str) or not re.fullmatch('[0-9a-f]{40}', original):
+        return None
+    hashes = (candidate.get('dod_evidence') or {}).values()
+    for item in reversed(candidate.get('evidence') or []):
+        if 'base_sha' not in item:
+            continue
+        base = item['base_sha']
+        if (isinstance(base, str) and re.fullmatch('[0-9a-f]{40}', base)
+                and item.get('head_sha') == candidate.get('head_sha') and base != candidate.get('head_sha')
+                and item.get('verifier','').strip() not in ('',candidate['actor'].strip())
+                and item.get('result') in ('PASS','PASS+NOTES') and item.get('sha256') in hashes
+                and Path(item.get('path','')).is_absolute()):
+            return base
+        return None
+    return original
+
+
 def record_terminal(args, ship):
-    from registered_check_policy import is_registered_coding, registered_pr_ready, registered_seal_matches
+    from registered_check_policy import is_registered_coding, native_checks_pass, registered_pr_ready, registered_scope_matches
     task_id, directory = marker(args.worktree, args.dev_mode)
     request = ship.brain_client(args.brain_url)
     task=request(task_id)
@@ -332,32 +327,37 @@ def record_terminal(args, ship):
     if managed_toonflow:
         assert_toonflow_pr(ship, task, pr)
         if state == 'MERGED':
-            assert_toonflow_merge(ship, task, identity, pr)
+            assert_toonflow_merge(task, pr)
     complete, pending = False, []
     if state == 'MERGED' and selection is not None:
-        stored_stage = result.get(ship.STAGE_KEY)
-        stage_evidence = ship.receipt_evidence(task_id, selection, candidate, stored_stage, staged=True)
-        proof = result.get(ship.FULL_KEY)
-        complete = ship.receipt_evidence(task_id, selection, candidate, proof) is not None
-        if registered and (not registered_seal_matches(ship, task, identity)
-                           or not registered_pr_ready(ship, task, identity, pr)):
-            complete = False
-            pending = ['登记仓原候选的独立 QA 签名、本仓 CI 或审查尚未就绪']
-        if not complete and args.facts_file and task.get('status') == 'in_progress':
+        pending = ship.candidate_pending(candidate, selection)
+        if pending and args.facts_file and task.get('status') == 'in_progress':
             if managed_toonflow:
-                raise Unknown('Toonflow 合并后补证须使用 Brain 支持的后置接口')
-            task, result, candidate = record_full_proof(ship, request, task_id, identity, result,
-                candidate, selection, stage_evidence or [], args.facts_file)
-            complete = (not registered or (registered_seal_matches(ship, task, identity)
-                                            and registered_pr_ready(ship, task, identity, pr)))
-        if not complete and not pending:
-            pending = stored_stage['pending_criteria'] if stage_evidence is not None else selection['acceptance']
+                raise Unknown('Toonflow 合并后验收须使用 Brain 支持的后置接口')
+            task, result, candidate = append_acceptance(ship, request, task_id, identity, result,
+                                                        candidate, selection, args.facts_file)
+            pending = ship.candidate_pending(candidate, selection)
+        if args.repo == WORKSPACE_REPO:
+            payload = task.get('payload') or {}
+            if (pr.get('baseRefName') != 'main' or pr.get('isCrossRepository') is not False
+                    or not payload.get('branch') or payload['branch'] != pr.get('headRefName')
+                    or not pr.get('baseRefOid') or verified_base(payload, candidate) != pr.get('baseRefOid')):
+                raise Unknown('Workspace 原候选分支或基线不符')
+        if registered:
+            if not registered_scope_matches(ship, task, identity):
+                raise Unknown('登记仓原任务运行范围不符')
+            if not registered_pr_ready(ship, task, identity, pr):
+                pending.append('登记仓原候选的基线、CI 或审查尚未就绪')
+        elif (pr.get('reviewDecision') not in (None, '', 'APPROVED')
+              or not native_checks_pass(pr.get('statusCheckRollup'))):
+            pending.append('当前候选的原生 CI 或审查尚未就绪')
+        complete = not pending
     elif state == 'MERGED':
         complete = (task.get('task_type') in LEGACY_NON_CODING
             and task.get('work_kind') in NON_CODING_WORK_KINDS
             and (task.get('payload') or {}).get('work_kind') in NON_CODING_WORK_KINDS)
         if not complete:
-            pending = ['缺少原Task的 Poteto PLAY 和完整验收凭证']
+            pending = ['缺少原任务的 P-Stack 剧本和验收证据']
 
     snapshot = {**identity, 'schema_version': 1, 'task_id': task_id, 'actor': candidate['actor'],
                 'pr_state': state, 'merge_sha': merge_sha, 'pending_criteria': pending}
@@ -369,10 +369,9 @@ def record_terminal(args, ship):
         terminal_patch(task, result, snapshot, 'completed')
         latest, latest_result, saved, _ = read_candidate(ship, request, task_id, identity, terminal_status='completed')
         if (latest.get('status') != task.get('status') or saved != candidate or latest.get('payload') != task.get('payload')
-                or any(latest_result.get(k) != result.get(k) for k in (ship.SELECTION_KEY, ship.STAGE_KEY, ship.FULL_KEY,
-                       'ship_terminal','handoff','independent_e2e','registered_coding_qa_verified'))
-                or not registered_seal_matches(ship,latest,identity)):
-            raise Unknown('原任务归属或签名在收尾前变化')
+                or any(latest_result.get(k) != result.get(k) for k in (ship.SELECTION_KEY, 'ship_terminal', 'handoff'))
+                or not registered_scope_matches(ship,latest,identity)):
+            raise Unknown('原任务归属或候选在收尾前变化')
         from managed_branch import retire_managed_branch
         try:
             cleanup_pending = (not managed_clone_root(args.repo, latest, task_id, directory)
@@ -394,7 +393,7 @@ def record_terminal(args, ship):
         request(task_id, patch)
         after, readback, current_candidate, _ = read_candidate(ship, request, task_id, identity,
                                                               terminal_status=target_status)
-        unchanged_fields = (ship.SELECTION_KEY, ship.STAGE_KEY, ship.FULL_KEY, 'handoff')
+        unchanged_fields = (ship.SELECTION_KEY, 'handoff')
         if (after.get('status') != target_status or current_candidate != candidate
                 or any(readback.get(key) != value for key, value in result_patch.items())
                 or any(readback.get(key) != result.get(key) for key in unchanged_fields if key not in result_patch)):
@@ -423,7 +422,7 @@ def record_terminal(args, ship):
 
 
 def observe_registered(args, ship):
-    from registered_check_policy import is_registered_coding, only_qa_context, registered_pr_ready
+    from registered_check_policy import is_registered_coding, registered_pr_ready
     task_id, directory = marker(args.worktree, args.dev_mode)
     request = ship.brain_client(args.brain_url)
     task = request(task_id)
@@ -439,7 +438,7 @@ def observe_registered(args, ship):
         if state == 'OPEN' and pr.get('_registered_checks_restricted'):
             pr['_registered_actions_verified'] = registered_pr_ready(ship, task, identity, pr)
         return json.dumps(pr)
-    if state != 'OPEN' or not only_qa_context(pr.get('statusCheckRollup')):
+    if state != 'OPEN' or pr.get('statusCheckRollup') != []:
         return 'WAIT'
     return 'READY' if registered_pr_ready(ship, task, identity, pr) else 'WAIT'
 
@@ -471,9 +470,6 @@ if __name__ == '__main__':
     except ToonflowCIFailed:
         print('CI_FAILED: Toonflow PR regression 未通过', file=sys.stderr)
         sys.exit(10)
-    except ToonflowQAFailed:
-        print('TOONFLOW_QA_FAILED: 原候选的独立验签状态失败，保留原任务与工作树', file=sys.stderr)
-        sys.exit(12)
     except (Unknown, OSError, ValueError, TypeError, subprocess.SubprocessError, urllib.error.URLError):
         print('CI_UNKNOWN: PR终态或原Task回执未确认，保留工作树', file=sys.stderr)
         sys.exit(12)

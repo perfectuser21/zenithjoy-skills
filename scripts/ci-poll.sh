@@ -14,7 +14,7 @@ WATCHDOG_PHASE="${5:-babysit}"
 EXPECTED_HEAD="${6:-}"
 CHECK_FIELDS=mergeStateStatus,statusCheckRollup
 IDENTITY_FIELDS=number,url,state,headRefName,headRefOid,baseRefName,baseRefOid
-WORKSPACE_SIGNATURE=0
+CHECK_WORKSPACE=0
 TOONFLOW_REPO=perfectuser21/zenithjoy-toonflow
 lease_rounds=0
 poll_seconds=30
@@ -22,7 +22,7 @@ poll_seconds=30
 unknown() { echo "CI_UNKNOWN: $1" >&2; exit 12; }
 command -v python3 >/dev/null 2>&1 || unknown '缺少 JSON 解析器 python3'
 if [[ "$REPO" == perfectuser21/zenithjoy-workspace && ( -f "$DEV_MODE_FILE" || "$MANAGED_WORKSPACE" == 1 ) ]]; then
-  WORKSPACE_SIGNATURE=1
+  CHECK_WORKSPACE=1
   CHECK_FIELDS+=,$IDENTITY_FIELDS,isDraft,isCrossRepository,autoMergeRequest
 fi
 if [[ -n "$WATCHDOG_MODE" ]]; then
@@ -136,15 +136,13 @@ keep_owner_lease() {
   lease_rounds=$((lease_rounds + 1))
 }
 
-check_workspace_signature() {
+check_workspace_candidate() {
   python3 -c '
 import json, re, subprocess, sys
 from pathlib import Path
-from urllib.parse import urlencode
 
 UUID = r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
 SHA = r"[a-f0-9]{40}"
-SIGNED = "poteto/independent-e2e-v1"
 
 def read_brain(url):
     response = subprocess.run(
@@ -182,7 +180,15 @@ def verify(pr, repo, marker, brain, ci_state, managed_flag, snapshot):
     candidate = result.get("ship_candidate") or {}
     expected = {"task_id": task_id, "repo": repo, "pr_number": pr, "pr_url": url,
                 "head_sha": head, "pr_state": "OPEN", "merged": False}
-    if (task.get("status") != "in_progress" or (task.get("payload") or {}).get("branch") != snapshot.get("headRefName")
+    payload = task.get("payload") or {}
+    current_base = payload.get("base_sha")
+    if current_base != base or any("base_sha" in i for i in candidate.get("evidence", [])):
+        import runpy
+        module = Path(sys.argv[-1]).resolve().parent.parent / "engine-pr-watchdog/scripts/record-terminal.py"
+        current_base = runpy.run_path(str(module))["verified_base"](payload, candidate)
+    if (task.get("status") != "in_progress" or payload.get("branch") != snapshot.get("headRefName")
+            or current_base != base
+            or candidate.get("current_run_id") != payload.get("current_run_id")
             or not task.get("claimed_by") or candidate.get("actor") != task["claimed_by"]
             or any(candidate.get(key) != value for key, value in expected.items())):
         return "UNKNOWN"
@@ -192,26 +198,13 @@ def verify(pr, repo, marker, brain, ci_state, managed_flag, snapshot):
         return "RESERVED"
     if snapshot.get("isDraft") is not False or snapshot.get("mergeStateStatus") != "CLEAN":
         return "WAIT"
-    contexts = [item for item in snapshot["statusCheckRollup"] if item.get("context") == SIGNED]
-    if not contexts:
-        return "WAIT"
-    if len(contexts) != 1 or contexts[0].get("__typename") != "StatusContext" or contexts[0].get("state") != "SUCCESS":
-        return "UNKNOWN"
-    query = urlencode({"pr": pr, "head": head, "base": base})
-    status, proof = read_brain(task_url + "/coding-merge-receipt?" + query)
-    if status == "409":
-        return "WAIT"
-    expected_proof = {"task_id": task_id, "repo": repo, "pr": pr, "head": head, "base": base}
-    if (status != "200" or any(proof.get(key) != value for key, value in expected_proof.items())
-            or proof.get("verdict") not in {"PASS", "PASS+NOTES"} or not re.fullmatch(UUID, proof.get("qa_run_id") or "")):
-        return "UNKNOWN"
     return head
 
 try:
-    print(verify(int(sys.argv[1]), *sys.argv[2:], json.load(sys.stdin)))
+    print(verify(int(sys.argv[1]), *sys.argv[2:-1], json.load(sys.stdin)))
 except (OSError, ValueError, TypeError, AttributeError, KeyError, subprocess.SubprocessError):
     print("UNKNOWN")
-' "$PR_NUMBER" "$REPO" "$DEV_MODE_FILE" "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}" "$STATE" "$MANAGED_WORKSPACE"
+' "$PR_NUMBER" "$REPO" "$DEV_MODE_FILE" "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}" "$STATE" "$MANAGED_WORKSPACE" "${BASH_SOURCE[0]}"
 }
 
 while true; do
@@ -284,7 +277,7 @@ else:
   fi
   PRODUCT=other
   if [[ "$REPO" == "$TOONFLOW_REPO" && -n "$WATCHDOG_MODE" ]]; then PRODUCT=toonflow; fi
-  if [[ "$PRODUCT" == other && -n "$WATCHDOG_MODE" && "$WORKSPACE_SIGNATURE" == 0 && -f "$DEV_MODE_FILE" ]]; then PRODUCT=registered_probe; fi
+  if [[ "$PRODUCT" == other && -n "$WATCHDOG_MODE" && "$CHECK_WORKSPACE" == 0 && -f "$DEV_MODE_FILE" ]]; then PRODUCT=registered_probe; fi
   if ! STATE=$(printf '%s' "$SNAPSHOT" | python3 -c '
 import json, sys
 
@@ -301,14 +294,7 @@ def classify(data):
         return "EMPTY"
     if not isinstance(checks, list) or not checks:
         return "UNKNOWN"
-    if (sys.argv[1] == "registered_probe" and len(checks)==1 and isinstance(checks[0],dict)
-            and checks[0].get("__typename")=="StatusContext" and checks[0].get("context")=="poteto/independent-e2e-v1"
-            and checks[0].get("state")=="SUCCESS"):
-        return "SIGNATURE_ONLY"
     if sys.argv[1] == "toonflow":
-        # GitHub 独立验签状态由受保护交付阶段发布。
-        checks = [item for item in checks if not isinstance(item, dict)
-                  or item.get("context") != "poteto/independent-e2e-v1"]
         native = [item for item in checks if isinstance(item, dict)
                   and item.get("__typename") == "CheckRun"
                   and item.get("name") == "Toonflow PR regression"
@@ -340,7 +326,11 @@ def classify(data):
         elif kind == "StatusContext":
             state = item.get("state")
             if state == "SUCCESS":
-                states.append("SUCCESS")
+                context = item.get("context", "")
+                if not isinstance(context, str):
+                    return "UNKNOWN"
+                if not context.startswith("poteto/"):
+                    states.append("SUCCESS")
             elif state in {"PENDING", "EXPECTED"}:
                 states.append("PENDING")
             elif state in {"FAILURE", "ERROR"}:
@@ -366,7 +356,7 @@ except (ValueError, TypeError):
     unknown '检查状态解析失败'
   fi
 
-  if [[ "$STATE" == EMPTY || "$STATE" == SIGNATURE_ONLY ]]; then
+  if [[ "$STATE" == EMPTY ]]; then
     helper="$(dirname "${BASH_SOURCE[0]}")/../engine-pr-watchdog"
     if ! empty=$(python3 "$helper/scripts/record-terminal.py" --observe-registered-empty \
         --loaded-skill "$helper/SKILL.md" --repo "$REPO" --pr "$PR_NUMBER" --expected-head "$EXPECTED_HEAD" \
@@ -374,25 +364,22 @@ except (ValueError, TypeError):
         --brain-url "${BRAIN_API_URL:-${BRAIN_URL:-http://localhost:5221}}"); then
       unknown '无法核实登记仓原单及空检查的保护规则'
     fi
-    case "$empty/$STATE" in
-      LEGACY/SIGNATURE_ONLY) STATE=GREEN ;;
-      READY/*) STATE=GREEN ;;
-      WAIT/*) STATE=PENDING ;;
+    case "$empty" in
+      READY) STATE=GREEN ;;
+      WAIT) STATE=PENDING ;;
       *) STATE=UNKNOWN ;;
     esac
   fi
 
-  if [[ "$WORKSPACE_SIGNATURE" == 1 ]]; then
-    if ! SIGNATURE=$(printf '%s' "$SNAPSHOT" | check_workspace_signature); then
-      unknown '无法读取 Workspace 独立签名'
-    fi
-    case "$SIGNATURE" in
+  if [[ "$CHECK_WORKSPACE" == 1 ]]; then
+    candidate=$(printf '%s' "$SNAPSHOT" | check_workspace_candidate) || unknown '无法读取 Workspace 候选'
+    case "$candidate" in
       LEGACY) ;;
-      WAIT) STATE=WORKSPACE_PENDING ;;
-      RESERVED) unknown 'Workspace 原候选已有 GitHub 自动合并预约，无法保证先验签再合并' ;;
-      *) if [[ "$SIGNATURE" =~ ^[a-f0-9]{40}$ ]]; then
-           if [[ -z "$WATCHDOG_MODE" ]]; then printf '%s\n' "$SIGNATURE"; fi
-         else unknown 'Workspace 独立签名回执或原任务身份不匹配'; fi ;;
+      WAIT) if [[ -z "$WATCHDOG_MODE" ]]; then STATE=PENDING; fi ;;
+      RESERVED) unknown 'Workspace 原候选已有 GitHub 自动合并预约，需由授权 owner 核对' ;;
+      *) if [[ ! "$candidate" =~ ^[a-f0-9]{40}$ ]]; then
+           unknown 'Workspace 候选或原任务身份不匹配'
+         elif [[ -z "$WATCHDOG_MODE" ]]; then printf '%s\n' "$candidate"; fi ;;
     esac
   fi
 
@@ -401,12 +388,12 @@ except (ValueError, TypeError):
       FAILED) report_watchdog CI_FAILED 10 ;;
       BEHIND) report_watchdog BEHIND 11 ;;
       GREEN)
-        if [[ "$MERGE_STATE" == CLEAN || "$PRODUCT/$MERGE_STATE" == toonflow/BLOCKED ]]; then
+        if [[ "$MERGE_STATE" == CLEAN ]]; then
           keep_owner_lease MERGE_READY
           report_watchdog MERGE_READY 13
         fi
         report_watchdog OWNER_APPROVAL 14 ;;
-      PENDING|WORKSPACE_PENDING)
+      PENDING)
         if [[ "$WATCHDOG_MODE" == check ]]; then report_watchdog "$STATE" 14; fi
         keep_owner_lease "$STATE" ;;
     esac
@@ -416,7 +403,6 @@ except (ValueError, TypeError):
     BEHIND) echo 'BEHIND: 分支落后 main' >&2; exit 11 ;;
     GREEN) echo 'CI_GREEN' >&2; exit 0 ;;
     PENDING) echo "$(TZ=Asia/Shanghai date '+%H:%M:%S') CI polling | pending" >&2 ;;
-    WORKSPACE_PENDING) echo "$(TZ=Asia/Shanghai date '+%H:%M:%S') Workspace 候选等待独立签名或合并准入" >&2 ;;
     *) unknown '检查缺失、格式异常或状态不可判定' ;;
   esac
   sleep "$poll_seconds"

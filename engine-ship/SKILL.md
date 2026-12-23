@@ -1,10 +1,11 @@
 ---
 name: engine-ship
-version: 17.4.3
-updated: 2026-12-11
+version: 18.0.0
+updated: 2026-12-23
 description: /dev 创建PR后的候选交付接力。核对实际PR与完整HEAD，将事实、证据、actor写入Brain Task并读回，然后立即交engine-pr-watchdog监控CI和真实合并终态。
 trigger: 按中央 /dev 的 P-Stack 流程创建 PR 后进入
 changelog:
+  - "18.0.0: 将 DoD 和独立验证记入原候选，读回后直接交 Babysit。"
   - "17.4.3: 同一候选重复交付时复用原冻结时间，并重新核对验收证据与通知结果。"
   - "17.4.2: 原有头会话把精确租约回执接给 Babysit。"
   - "17.4.1: 对齐指定候选看护和原任务受保护交付。"
@@ -35,6 +36,8 @@ Task UUID、owner/repo、PR 号、完整 40 位 Git HEAD、执行者与可读回
 
 ## 2. 写入候选事实并读回
 
+主线前移时先同步并由独立验证者复验。用原单追加复验记录，写明实际对照的完整 `base_sha`、`head_sha` 和验证者，将其本地报告摘要绑定到本次验收项。建单时的基线保留，合并前和读回时均核对复验基线。
+
 先在仓库外准备 JSON 文件，必须含非空 `facts` 字符串数组和非空 `evidence` 对象数组。
 每个证据对象必须有 `path`、`sha256`、`command`、`result` 四个非空字符串字段。
 `path` 为存在的绝对文件路径或 HTTPS URL；`sha256` 为 64 位十六进制。helper 对本地文件
@@ -43,15 +46,13 @@ Task UUID、owner/repo、PR 号、完整 40 位 Git HEAD、执行者与可读回
 未知项明确写未证，不能把模型/设备/生产效果填成已经验证。
 
 Poteto 开发任务在同一 JSON 里提供 `dod_evidence`。键是本次已验收的原 DoD 原文，值是
-实际执行产生且已读回的本地产物 SHA256，须出现在 `evidence` 中。仅登记事实时可以传 `{}`，
-合并门至少要求一项有效候选验收。HTTPS 引用可以作为候选事实，仅在取到本地产物并核验后才能
-绑定到 DoD。
+实际执行产生且已读回的本地产物 SHA256，须出现在 `evidence` 中。仅登记事实时可以传 `{}`。HTTPS 引用仅供查阅。把已核对的独立验证报告作为本地证据，填写
+`verifier`（未参与编写的验证者，区别于 actor）、`head_sha`（当前完整提交）和实际 `result`。
+按 Shipping 核对 PR 上的结论、验证者、基线与当前补丁。仅 `PASS` 或 `PASS+NOTES` 可作为通过证据，
+已登记全部 DoD 时，追加独立报告可传空的 `dod_evidence`，保留原绑定。执行者自测、机器人批准或绿色 CI 均不能代替独立验证。
 
-helper 将本次 Task、actor、PLAY 版本、PR 和完整 HEAD 绑定到
-`result.coding_pathway_stage_verification`，记录已验收证据及按原 DoD 顺序排列的
-`pending_criteria`。同 PR 和 HEAD 可追加新核验的验收项，保留已有绑定。全量 DoD 均有真实证据
-时，另写 `result.coding_pathway_verification`。需要合并后验收时，把待验项目交 watchdog 的 Step 5。
-
+原单的 `result.ship_candidate` 一并保存事实、证据和 `dod_evidence`。同 PR 和 HEAD 可追加验收项。
+有合并后才能核验的业务结果时，在 watchdog Step 5 记录实际结果。
 
 从**本次实际加载**的 Skill 上下文填写 `LOADED_SKILL_MD`；不猜 Claude/Codex 专属变量，
 不从旧 main、CWD 或其它安装位置回落加载 helper。下面整块在目标候选 worktree 执行。
@@ -72,7 +73,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['17.4.3']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['18.0.0']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
@@ -99,9 +100,8 @@ python3 "$SHIP_HELPER" \
 helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态和进行中的原 Task 身份，
 已认领 Task 的 actor 必须等于其当前执行者归属。
 同一任务和 PR 重试时，完整提交、负责人、事实、证据和验收绑定均一致才复用原冻结时间。
-重试仍核实当前 GitHub 与 Brain 状态，按既有流程补发待确认的候选通知。
-写入 `result.ship_candidate` 和已验证的 Poteto 凭证，随后 GET 精确读回。不会发送 Task status、generator_done、
-终态 verdict 或 merged=true；因此不会把 PR 尚未合并写成 completed/PASS。
+重试仍核实当前 GitHub 与 Brain 状态。写入 `result.ship_candidate` 后 GET 精确读回。
+候选登记不更改任务状态，不触发工作流或合并。
 
 任何 API 失败、坏 JSON、身份未知、写失败或读回不一致均返回 12。保留工作树；已发生但未确认
 的写入先读回核对，不重复伪报成功。若 PR 已 MERGED/CLOSED，直接交 watchdog 验真终态，
@@ -109,15 +109,8 @@ helper 验真实 Git HEAD/干净树、GitHub PR 的仓库/URL/head/OPEN 状态�
 
 ## 3. 接力到真实终态
 
-Cecelia 的有效阶段凭证或完整凭证精确读回后，helper 只请求 GitHub 从可信 `main` 运行 `poteto-merge-gate.yml`。触发未确认时返回 12，保留原单凭证和 pending 标记；相同 PR 的可信工作流重新读取当前 HEAD。空阶段只登记事实，不发起合并核验。
-
-
-Workspace 的有效阶段凭证或完整凭证精确读回后，helper 复用现有 GitHub 身份发送
-`poteto-workspace-candidate-ready-v1`，载荷仅含仓库、PR 和完整 HEAD。可信工作流重新核对原单和
-当前 L3。Toonflow 的原任务须为 `codex_dev`，且具备 `toonflow_managed_coding` 范围、仓库与 `master` 绑定。
-确认实际 PR 分支后，读回有效凭证并发送 `poteto-toonflow-candidate-ready-v1`。
-通知目标仅限 `perfectuser21/zenithjoy-toonflow`，载荷同样只含仓库、PR 和完整 HEAD。真正的合并准入由 Brain 受保护服务按当前原任务与候选重新核验。历史任务保持候选登记，缺少受管身份的候选不发通知。发送未确认时
-返回 12，保留候选回执和当前 ship 阶段，可用同一 PR 和 HEAD 重投。
+原负责人按固定 Shipping 安排未参与编写的验证者对照基线和候选运行真实入口，核对 PR 上的结论。
+候选变动时按剧本重新判断验证覆盖范围，并检查新 HEAD 的实际 CI。
 
 原有头会话把当次实际 claim 留下的私有 `WATCHDOG_CLAIM_RECEIPT` 路径传给 Babysit，供它核对原轮次与原租期。
 
