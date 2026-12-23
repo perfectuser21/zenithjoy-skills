@@ -5,10 +5,11 @@ description: |
   六层结构按 tree 现行真表核实；提供任务、决策、记录等 Brain API 写入规范。
   Notion 投影由 Brain 正常每5分钟分批自动推送；不是5分钟完成全量，完成以目标页面读回为准。
   触发场景：写 Journey / Step / Feature / Sprint / 任何 Note 类型 / Issue / Learning / Decision 时。
-version: 1.2.1
+version: 1.2.2
 created: 2026-06-01
-updated: 2026-10-15
+updated: 2026-12-23
 changelog:
+  - "1.2.2: 移除旧开发启动文档写入示例。"
   - "1.2.1: 明确Brain真身与Notion知识/内容例外；移除退役harness建单与直接写库指引。"
   - "1.2.0: 删除旧五层及 journeys/golden_path/journey_features 作为现行树的写入示例；六层表与接口先实查，兼容名不作层级依据。"
   - 1.1.0: decisions 写入 judgment category 约定（decisions 27b57469/e035dad8）— 新增「判定点相关决策写法」段：判定点被纠正时经 ❌→Invariant Gate 写 category=invariant；新发现判定假设写 category=judgment；action_receipts 写法示例（migration 315 新表）
@@ -151,16 +152,6 @@ Notion（展示层，只读）
 **Notion**：AI Notes DB
 
 这是最重要的一张表，所有文档走这里，靠 Type 区分：
-
-#### Type: PrepPRD（Sprint 启动前）
-```json
-{
-  "title": "PrepPRD: 小红书绑定",
-  "type": "PrepPRD",
-  "content": "## Golden Path\n1. 用户打开绑定页...",
-  "initiative_id": "sprint-task-uuid"
-}
-```
 
 #### Type: Report（Sprint 完成后，逐点评价）
 ```json

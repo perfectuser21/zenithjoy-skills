@@ -1,6 +1,8 @@
 ---
 name: golden-path-scoping
-version: 1.1.0
+version: 1.1.1
+changelog:
+  - "1.1.1: 开发交给 /dev 读取固定版 P-Stack。"
 created: 2026-07-13
 description: |
   Golden Path 粒度判定器。用户丢来一组功能/能力/想法描述，判定它们到底是【一条 golden path 还是多条】，
@@ -22,7 +24,7 @@ description: |
 
 本 skill 给两把**可复用的尺子**，把这堆东西判定成清晰的层级：哪些合成一条 path，哪些是路上的阶段/能力/加厚。目的是让"路"和"路上的东西"不再混为一谈——**这是团队对齐、拆 sprint、建守卫（smoke）的地基**。
 
-判完之后的自然下一步通常是：给这条 path 配守卫（一条 path 可以有多个分段 smoke）、或走 `/plan` 判层级、或 `/dev` 路径C 开 sprint。
+判完之后的自然下一步通常是：给这条 path 配守卫（一条 path 可以有多个分段 smoke）、或走 `/plan` 判层级、或 `/dev` 按 P-Stack 开发。
 
 ---
 
@@ -149,7 +151,7 @@ Golden Path「<名>」                        ← 尺子①：客户为「<完�
 - 「<某几项>」为什么合成一条：<尺子②同结果>
 
 ## 下一步（可选）
-<配分段 smoke 守卫 / 走 /plan 判层级 / /dev 开 sprint>
+<配分段 smoke 守卫 / 走 /plan 判层级 / /dev 按 P-Stack 开发>
 ```
 
 只对**有争议或容易误判**的项写判定说明，显而易见的不用解释,别啰嗦。

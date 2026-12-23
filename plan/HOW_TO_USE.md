@@ -76,7 +76,7 @@ for t in d[:5]: print(f\"{t['task_type']} | {t['title'][:60]}\")
     |
     +-- OKR 层 --> 讨论 --> 存 DB --> OKR Tick 自动触发秋米拆解
     |
-    +-- Initiative/Task 层 --> /dev --> PRD --> DoD --> Code --> PR --> CI --> Merge
+    +-- Initiative/Task 层 --> /dev --> P-Stack
     |
     +-- 部署 --> bash scripts/rolling-update.sh（零停机蓝绿部署）
 ```
