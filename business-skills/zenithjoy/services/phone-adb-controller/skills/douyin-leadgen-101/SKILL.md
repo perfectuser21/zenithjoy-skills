@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.2 更新收尾责任，按多屏有效新增与真实停止证据交付"
-  version: 0.15.2
+  change_summary: "0.15.3 按本单分开核算新增、槽位和屏数"
+  version: 0.15.3
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -17,6 +17,8 @@ metadata:
 `douyin_video_discovery` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。按公司关键词与真实筛选发现视频；输入数量是上限，不能保证搜到。
 
 ## 通用底座 1.0
+
+单词补池从本单 `business.search_filters.pool` 读取 `target_new` 和 `max_screens`，另核冻结的 `max_attempts`。`target_new` 只限去重新增，`max_attempts` 限新检查槽位，`max_screens` 限屏数。三项不设默认，须为合同范围内的正整数，新增上限不得超过尝试上限。缺失或冲突在派发前退回。按新槽位扣尝试，重叠槽位不重扣。按公司、业务线和 VID 去重，只计本轮提交且独立读回的有效新增。分别交上限、实际尝试、屏数、`actual_new` 和停止原因。
 
 <!-- shared-capabilities -->
 ```json
@@ -58,14 +60,14 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.1` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.1` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.2` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.2` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
 **选词、配额与续跑**
 
-按冻结公司、租户、业务线、政策、授权词序和筛选交接。单词补池交 target_new、max_screens 和 max_attempts，不套用旧批次估算。仅合同支持自动批次时由采集活动选词，逐词核目标与剩余配额。合同只收单词时，交运营分单，列明剩余词和已用配额，不自行追加任务。续跑核对原批次交件，跳过已完成的词，保留失败词的已耗尝试、已入库 VID 和首个待核槽位。
+按冻结公司、租户、业务线、政策、授权词序和筛选交接。单词补池不套用旧批次估算。仅合同支持自动批次时由采集活动选词，逐词核目标与剩余配额。合同只收单词时，交运营分单，列明剩余词和已用配额，不自行追加任务。续跑核对原批次交件，跳过已完成的词，保留失败词的已耗尝试、已入库 VID 和首个待核槽位。
 
 ## 输入与交接
 

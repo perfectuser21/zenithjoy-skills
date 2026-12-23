@@ -1082,26 +1082,26 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertLess(send_method.index("原子登记一次尝试"), send_method.index(tap))
         self.assertIn("禁止再次点击", send_method)
         expected_versions = {
-            "douyin-leadgen-activity-101-collect-videos": "0.16.1",
+            "douyin-leadgen-activity-101-collect-videos": "0.16.2",
             "douyin-leadgen-activity-102-cleanup": "0.13.2",
-            "douyin-leadgen-activity-102-collection": "0.12.4",
+            "douyin-leadgen-activity-102-collection": "0.12.5",
             "douyin-leadgen-activity-102-dedup": "0.10.2",
             "douyin-leadgen-activity-102-preflight": "0.14.1",
             "douyin-leadgen-activity-102-qualification": "0.12.1",
             "douyin-leadgen-activity-103-mark-leads": "0.22.1",
-            "douyin-leadgen-activity-103-scoring": "0.23.1",
+            "douyin-leadgen-activity-103-scoring": "0.23.2",
             "douyin-leadgen-activity-104-cleanup": "0.10.1",
-            "douyin-leadgen-activity-104-preflight": "1.9.1",
+            "douyin-leadgen-activity-104-preflight": "1.9.2",
             "douyin-leadgen-activity-104-send-dm": "1.9.1",
             "douyin-leadgen-activity-104-write-back": "1.5.1",
-            "douyin-leadgen-101": "0.15.2",
-            "wf-douyin_video_discovery": "0.15.2",
-            "douyin-leadgen-102": "0.16.1",
-            "wf-douyin_video_processing": "0.14.7",
-            "douyin-leadgen-103": "0.27.1",
-            "wf-douyin_comment_scoring": "0.25.1",
-            "douyin-leadgen-104": "0.14.1",
-            "wf-douyin_lead_outreach": "0.14.1",
+            "douyin-leadgen-101": "0.15.3",
+            "wf-douyin_video_discovery": "0.15.3",
+            "douyin-leadgen-102": "0.16.2",
+            "wf-douyin_video_processing": "0.14.8",
+            "douyin-leadgen-103": "0.27.2",
+            "wf-douyin_comment_scoring": "0.25.2",
+            "douyin-leadgen-104": "0.14.2",
+            "wf-douyin_lead_outreach": "0.14.2",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)

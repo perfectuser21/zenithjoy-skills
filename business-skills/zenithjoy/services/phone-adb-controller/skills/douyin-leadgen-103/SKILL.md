@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.1 按逐条已提交评分交接与恢复"
-  version: 0.27.1
+  change_summary: "0.27.2 分开核验指定评论和队列检查量"
+  version: 0.27.2
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -17,6 +17,8 @@ metadata:
 `douyin_comment_scoring` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。消费本公司可验证待评/已评队列，不占手机；普通队列可不限定批次，正式采样批次须显式指定来源并通过交接。
 
 ## 通用底座 1.0
+
+受管 `committed_partial_ids` 只核本单指定的单个评论及对应来源，缺证不换人。受管精确模式不接受批量 ID。仅 `company_queue` 读取本单 `check_limit`，限 1–50 的整数，不设默认。缺失、越界或混用模式在派发前退回。每个已检查的唯一评论占一名额，排除和未决也计入，不补位。分报检查上限、实际检查、评分、排除、未决、未查和停止原因。评分数以独立读回为准。
 
 <!-- shared-capabilities -->
 ```json
@@ -71,7 +73,7 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.1` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.2` |
 | `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.22.1` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。

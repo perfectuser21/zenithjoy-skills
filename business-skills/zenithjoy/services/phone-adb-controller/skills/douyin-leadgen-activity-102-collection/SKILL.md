@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.4
+  version: 0.12.5
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.19
@@ -120,7 +120,17 @@ except Exception:
 
 ## 输入与交付
 
-输入已领且有效matched的VID/链接、公司/政策、当前原生账号与租约、qualification回执、`comment_limit`/策略/范围/预算、原历史评论核验工具和提交/读回工具。采样数量来自当前任务；5条是已有实测任务的授权值，不是所有任务默认上限。
+从本单冻结输入读取 `comment_limit`，不设默认。显式采样的 `task_sample.target` 必须与它同源、同值，均为合同允许的正整数。按模式核必填项，缺失、越界、不同源或不相等均在首次派发前退回，不取较小值消解冲突，不触机、不认领、不计费。合同只给上限时不补造采样目标。核对通过后才按授权、分档和剩余额度取最小可采量。大视频分档不得提高小任务上限。已提交待核也占额度，写入未知先对账，不补采凑数。按原目标分报已提交、已核、未决和停止原因。未达标保留已核 ID 和断点，不能报采样完成。例：上限 5、目标 10 或反向均退回。下表后两单分别因身份待核和真实页尾停止，按实际交件。执行前复核，发现错派立即退回。
+
+本单核算示例，数值仅用于演示。
+
+| comment_limit 与 task_sample.target | 已提交 | 提交后待核 | 已核 | 采样结果 |
+|---|---|---|---|---|
+| 5 | 5 | 0 | 5 | quota_reached |
+| 10 | 10 | 2 | 8 | partial |
+| 20 | 12 | 0 | 12 | partial |
+
+输入已领且有效matched的VID/链接、公司/政策、当前原生账号与租约、qualification回执、`comment_limit`/策略/范围/预算、原历史评论核验工具和提交/读回工具。
 
 输出完整评论的原文、原显示时间/地区、昵称、稳定 `douyin_id`、主页/视频链接、真实评论ID或明确近似去重键、line、batch、原生关联证据、`recipient_evidence`、PG ID与读回；另列新增、history_verified、duplicates、coverage及最后成功批次。`comment_ids` 只交本轮逐条提交成功、提交后 PG 独立读回且身份原件交叉核验一致的精确评论 ID。未知身份原件单独留存，不能冒完整可消费行。
 
@@ -183,7 +193,7 @@ def remaining_margin(now, business_end, cleanup_end, lease_end, next_cost, verif
 
 脱敏案例：目标 4 条，已提交 4 条并读回。第 2 条 PG 为「乙，乙，乙」，原件为「乙,乙,乙」，两个逗号的全半角不同。只交第 1、3、4 条的已核 ID，第 2 条保留两侧原件待核，不改正文、不重写。交件为 partial，保留实际 collection/fail 事件。3 条已核成果不丢弃，也不据此放行正式采样。若提交结果未知，只查原动作和原行，不计已提交或已核。
 
-有界采样达标：先分别核本单明确采样目标与冻结 `comment_limit` 上限，达到目标且未超限，并以同 VID、同批次的完整原件和 PG 逐条独立读回后，交 `status=completed`。在 `outputs.Comment` 交本次核实的精确评论，并以 `outputs.Video` 交真实行与有界覆盖；停止原因是 `quota_reached`，按实际注明未穷尽。此分支不更新视频行，不改变视频状态或 `comment_count`，也不因缺少全量结案的写权限而判未完成。例：视频显示 14 条评论，本单限采 1 条，实际同批新增并独立读回 1 条，采样任务即可交付完成；视频仍未穷尽。
+有界采样达标：先核本单明确采样目标与冻结 `comment_limit` 一致，已核数达到目标且未超限，并以同 VID、同批次的完整原件和 PG 逐条独立读回后，交 `status=completed`。在 `outputs.Comment` 交本次核实的精确评论，并以 `outputs.Video` 交真实行与有界覆盖；停止原因是 `quota_reached`，按实际注明未穷尽。此分支不更新视频行，不改变视频状态或 `comment_count`，也不因缺少全量结案的写权限而判未完成。例：视频显示 14 条评论，本单限采 1 条，实际同批新增并独立读回 1 条，采样任务即可交付完成；视频仍未穷尽。
 
 有界采样未达标：未达配额，或同批身份、原件、PG 读回存在缺口，交 `partial` 或 `blocked`，仅列已独立确认的评论。保留真实停止原因、实际批次和未决项。
 

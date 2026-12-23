@@ -27,6 +27,51 @@ class RegisteredActivityMethods(unittest.TestCase):
             text=True,
         )
 
+    def test_frozen_batch_inputs_reach_the_registered_methods(self):
+        cases = {
+            101: ("collect_videos", ("target_new", "max_attempts", "max_screens", "actual_new")),
+            102: ("collection", ("comment_limit", "task_sample.target", "同源、同值", "不相等均在首次派发前退回",
+                                 "不得提高小任务上限", "待核也占额度", "不能报采样完成")),
+            103: ("scoring", ("check_limit", "committed_partial_ids", "单个", "不接受批量 ID", "排除和未决也计入")),
+            104: ("preflight", ("check_limit", "read_only=true", "handoff_limit=1", "不认领",
+                                "不发送、不写回", "首张合格即停")),
+        }
+        for number, (key, required) in cases.items():
+            prefix = f"{CONTROLLER}/skills/douyin-leadgen-{number}/"
+            flow = self.source(prefix + "SKILL.md")
+            index = json.loads(self.source(prefix + "references/activity-methods.json"))
+            activity, = (row for row in index["activities"]
+                         if row["activity_ref"] == f'{index["workflow_key"]}.{key}')
+            method = self.source(activity["skill_path"])
+            for body in (flow, method):
+                with self.subTest(number=number, entry=body.splitlines()[1]):
+                    for term in (*required, "停止原因", "不设默认", "派发前退回"):
+                        self.assertIn(term, body)
+                    self.assertNotRegex(body, r"默认\s*\d+\s*(词|条|张)|数量缺失先从")
+            with self.subTest(number=number):
+                rows = re.findall(r"^\| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\w+) \|$", method, re.M)
+                self.assertEqual([int(row[0]) for row in rows], [5, 10, 20])
+                for limit, first, second, actual, reason in rows:
+                    cap, a, b, count = map(int, (limit, first, second, actual))
+                    if number == 101:
+                        self.assertLessEqual(count, cap)
+                        self.assertEqual(count, a - b)
+                        self.assertEqual(reason, "达到目标" if count == cap else "屏数用尽")
+                    elif number == 102:
+                        self.assertLessEqual(a, cap)
+                        self.assertEqual(count, a - b)
+                        self.assertEqual(reason, "quota_reached" if count == cap else "partial")
+                    elif number == 103:
+                        self.assertLessEqual(a, cap)
+                        self.assertEqual(count, a - b)
+                        self.assertEqual(reason, "检查到限" if a == cap else "队列不足")
+                    else:
+                        self.assertLessEqual(a, cap)
+                        self.assertEqual(b, 0)
+                        self.assertEqual(a == cap, reason == "检查到限")
+                        self.assertEqual(count, int(reason == "首张合格"))
+                        self.assertIn(reason, ("首张合格", "检查到限", "队列不足"))
+
     def test_only_workflow_and_activity_instructions_are_distributed(self):
         for number in range(101, 105):
             prefix = f"{CONTROLLER}/skills/douyin-leadgen-{number}/"
