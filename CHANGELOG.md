@@ -1,3 +1,9 @@
+## [2026-12-23] dev、engine-worktree、db-update、golden-path-scoping — updated
+
+**症状**：已授权开发仍要求另写启动文档和等待确认。
+**根因**：入口、工作树、脚本和评测各自规定开发步骤。
+**修改**：直接执行固定版 P-Stack。移除重复流程与旧入口引用，保留任务执行权、工作树锚点、仓库保护和交付回执。
+
 ## [2026-12-23] dev、engine-ship、engine-pr-watchdog — updated
 
 **症状**：已有原生看护结果，原负责人仍要等团队轮询才可继续。

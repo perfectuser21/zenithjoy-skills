@@ -1,10 +1,11 @@
 ---
 name: engine-worktree
-version: 16.1.4
-updated: 2026-12-21
-description: Cecelia /dev 接力链 1/2。确保工作在独立 git worktree 的 cp-* 分支（GP锚定闭环刀6b：经 GP_ANCHOR env 把锚写进 .dev-mode）。隔离后回到原任务选定的 P-Stack 剧本。
+version: 17.0.0
+updated: 2026-12-23
+description: Cecelia /dev 工作树隔离。确保工作在独立 git worktree 的 cp-* 分支（GP锚定闭环刀6b：经 GP_ANCHOR env 把锚写进 .dev-mode）。隔离后回到原任务选定的 P-Stack 剧本。
 trigger: /dev 为当前开发任务准备独立工作树
 changelog:
+  - "17.0.0: 从目标仓和原任务取得工作树锚点。"
   - "16.1.4: 用同一发行清单解析固定剧本版本。"
 ---
 
@@ -13,11 +14,11 @@ changelog:
 ## 运行
 
 ```bash
-# GP_ANCHOR = PrepPRD「GP-Anchor 声明」段拍板的锚（三形态：<line>/<gp>#stepN、
+# GP_ANCHOR = 按目标仓规则核实的原任务锚点（三形态：<line>/<gp>#stepN、
 # <line>/<gp> keep-green、none(infra|docs|config|backlog)）。
 # branch-protect v31（GP锚定闭环刀6）起 .dev-mode 无合法 gp_anchor 会在首次 Write/Edit
 # 被硬拦——不传 GP_ANCHOR 也能建 worktree，但写码前必须补锚（报错自带指引）。
-GP_ANCHOR="<PrepPRD拍板的锚>" bash scripts/dev/worktree/worktree-manage.sh init-or-check "$TASK_NAME"
+GP_ANCHOR="<已核实的原任务锚点>" bash scripts/dev/worktree/worktree-manage.sh init-or-check "$TASK_NAME"
 ```
 
 该子命令：

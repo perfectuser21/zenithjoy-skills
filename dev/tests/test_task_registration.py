@@ -114,6 +114,8 @@ class TaskRegistrationTest(unittest.TestCase):
         self.assertEqual(payload['branch'], 'cp-owned-registration')
         self.assertEqual(payload['base_sha'], head)
         self.assertTrue(payload['repo_hint']); self.assertTrue(payload['map_scope_hint'])
+        self.assertTrue({'prep_prd', 'prd_content', 'sprint_dir'}.isdisjoint(payload))
+        self.assertTrue({'prep_prd', 'prd_content', 'sprint_dir'}.isdisjoint(payload['payload']))
         self.assertEqual(payload['mutation_intent'], 'write')
         self.assertEqual(payload['change_kind'], 'capability_change')
         self.assertNotIn('orchestrator', payload)
@@ -170,101 +172,51 @@ SKILL = ROOT / 'dev/SKILL.md'
 
 
 class CodingPathwayTest(unittest.TestCase):
-    def test_routine_prepprd_uses_existing_authorization(self):
-        body = SKILL.read_text().split('---', 2)[2]
-        gate = body.split('## PrepPRD（三种格式', 1)[1].split('### 步骤 0', 1)[0]
-        self.assertIn('已有授权覆盖', gate)
-        self.assertIn('无需再确认', gate)
-        for reason in ('用户明确要求先过目', '实质产品取舍', '超出授权范围', '不可逆操作'):
-            self.assertIn(reason, gate)
-        self.assertNotIn('PrepPRD 是唯一的人工确认点', body)
-        self.assertNotIn('用户确认 PrepPRD（说', body)
-        self.assertNotIn('→用户确认PrepPRD→', body)
-        self.assertNotIn('用户对补全版说', body)
-        self.assertNotIn('所有交互点 → Research Subagent 代答', body)
-        self.assertNotIn('Golden Path 确认后', body)
-        self.assertIn('执行者自选的依据记在任务里', body)
-        self.assertIn('用户实际拍板修法、改动方向或功能方向时', body)
+    def test_direct_play_needs_no_intermediate_document(self):
+        sources = [SKILL, ROOT / 'engine-worktree/SKILL.md', SKILL.parent / 'evals/evals.json',
+                   SKILL.parent / 'scripts/worktree-manage.sh', SKILL.parent / 'feature.yaml']
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertNotRegex(source.read_text(), r'(?i)prep[-_ ]?prd|sprint_dir|sprints/|判定点登记表|哨兵|第零步|## Phase|路径[ABC]|GAN对抗|step_1_spec|task-card-generation')
+        for legacy in ('enrich-decide.sh', 'fetch-task-prd.sh', 'fire-learnings-event.sh', 'check-cleanup.sh'):
+            self.assertFalse((SKILL.parent / 'scripts' / legacy).exists())
 
-    def test_selects_one_versioned_poteto_play_before_execution(self):
-        source = SKILL.read_text()
-        entry = source.split('## 第零步 Phase 1', 1)[1].split('## 第零步 Phase 2', 1)[0]
-        self.assertIn('Intent', entry)
-        self.assertIn('DoD', entry)
-        self.assertIn('coding_pathway_selection', entry)
-        self.assertIn("dev/pstack.lock.json", entry)
-        self.assertIn("read-poteto-play.sh --revision", entry)
-        for play in ('bug-fix', 'feature', 'refactoring'):
-            self.assertIn(play, entry)
-        self.assertNotIn('systematic-debugging →', source)
-        self.assertRegex(entry, re.compile(r'恢复.*同一.*PLAY'))
-
-    def test_only_known_tasks_claim_before_intake(self):
-        body = SKILL.read_text().split('---', 2)[2]
-        claim = body.index('## 第零步 Phase 0')
-        intake = body.index('## 第零步 Phase 1')
-        self.assertIn('## Phase 2.6：任务归位', body, '范围明确后才处理归属')
-        placement = body.index('## Phase 2.6：任务归位')
-        self.assertLess(claim, intake)
-        self.assertLess(intake, placement)
-        self.assertNotIn('## 第零步 Phase -1', body)
-        framed = body[intake:placement]
-        self.assertIn('用户原话', framed)
-        self.assertIn('对话上下文', framed)
-        for invocation in ('investigation', '--skill sharpen', 'prototype', '--skill figure-it-out'):
-            self.assertIn(invocation, framed)
-        self.assertNotIn('POST localhost:5221/api/brain/projects', body[:placement])
-        self.assertIn('suggestion=create', body[placement:])
-        self.assertIn('单项工作', body[placement:])
+    def test_play_and_authority_survive_resume(self):
+        body = SKILL.read_text()
+        for required in ('read-poteto-play.sh --mode', 'read-poteto-play.sh --revision',
+                         'dev/pstack.lock.json', 'source_revision', 'playbook', 'intent', 'acceptance',
+                         'actor', '原单', '失权', '只开 PR', '不可逆', '用户原话', '授权范围',
+                         'PSTACK_SUPERVISED=1', '禁止重复认领', '已有受管隔离工作目录'):
+            self.assertIn(required, body)
+        self.assertLess(body.index('单独 PATCH'), body.index('result.coding_pathway_selection'))
+        self.assertIn('in_progress', body.split('单独 PATCH')[1].split('result.coding_pathway_selection')[0])
 
     def test_selected_play_controls_all_paths_without_shadow_workflow(self):
         body = SKILL.read_text().split('---', 2)[2]
         for legacy in ('GAN 对抗', 'Research Subagent', 'superpowers:', 'brainstorming',
                        'subagent-driven-development', 'writing-plans', 'Challenger sub-agent'):
             self.assertFalse(legacy in body, f'当前入口仍含旧流程 {legacy}')
-        feature_path = body.split('## 第零步 Phase 1', 1)[1]
         for legacy in ('三条执行路径', '路径 A', '路径 B', '路径 C', 'Harness Pipeline', 'new-task.mjs'):
             self.assertNotIn(legacy, SKILL.read_text(), legacy)
+        self.assertFalse((SKILL.parent / 'references/harness-bridge.md').exists())
+        self.assertNotIn('harness-mode', (SKILL.parent / 'feature.yaml').read_text())
         self.assertFalse((SKILL.parent / 'steps/autonomous-research-proxy.md').exists())
         self.assertNotIn('superpowers', (ROOT / 'engine-worktree/SKILL.md').read_text().lower())
 
-    def test_claimed_owner_activates_before_freezing_the_play(self):
-        body = SKILL.read_text()
-        self.assertLess(body.index('单独 PATCH'), body.index('result.coding_pathway_selection'))
-        self.assertIn('in_progress', body.split('单独 PATCH')[1].split('result.coding_pathway_selection')[0])
-        self.assertFalse((SKILL.parent / 'references/harness-bridge.md').exists())
-        self.assertNotIn('harness-mode', (SKILL.parent / 'feature.yaml').read_text())
-
-    def test_direct_entry_preserves_intent_and_delivery(self):
-        entry, delivery = SKILL.read_text().split('## PrepPRD 落地', 1)
-        for phrase in ('已知文件', '用户可观察的结果', '只读调查', '已登记的 PLAY'):
-            self.assertIn(phrase, entry, phrase)
-        for phase in ('autopilot-full', 'opening-a-pr', 'babysit', 'shipping', '原任务执行者'):
-            self.assertIn(phase, delivery, phase)
-        feature_path = entry + delivery
-        self.assertIn('figure-it-out', feature_path)
-        self.assertIn('feature', feature_path)
-        for governance in ('engine-worktree', 'engine-ship', 'engine-pr-watchdog', 'handoff'):
-            self.assertIn(governance, feature_path)
-
-    def test_prepprd_and_shipping_follow_the_repository_runtime(self):
-        source = SKILL.read_text()
-        prep_and_ship = source.split('## PrepPRD 落地', 1)[1].split('## 哨兵', 1)[0]
-        for phrase in ('Cecelia 调用 `engine-worktree`', 'Workspace 和 Toonflow',
-                       '已有受管隔离工作目录', 'scripts/watch-pr', '--status-only', '--queued-stack',
-                       '--match-head-commit', '独立验证', 'ship_candidate', '目标分支'):
-            self.assertIn(phrase, prep_and_ship)
+    def test_shipping_follows_the_repository_runtime(self):
+        delivery = SKILL.read_text()
+        for phrase in ('engine-worktree', 'engine-ship', 'engine-pr-watchdog', 'handoff',
+                       'autonomous-run', 'autopilot-full', 'opening-a-pr', 'babysit', 'shipping',
+                       'scripts/watch-pr', '--status-only', '--queued-stack', '独立验证',
+                       'ship_candidate', '目标分支', '原任务执行者', 'gh pr merge',
+                       '--match-head-commit "$EXPECTED_HEAD"', 'Toonflow', 'Workspace'):
+            self.assertIn(phrase, delivery)
 
         for skill in ('dev', 'engine-ship', 'engine-pr-watchdog'):
             body = (SKILL.parent.parent / skill / 'SKILL.md').read_text().split('---', 2)[2]
             for old in ('coding_pathway_stage_verification', 'coding_pathway_verification',
                         '独立验签', '独立签名', 'poteto-merge-gate', 'candidate-ready-v1'):
                 self.assertNotIn(old, body, f'{skill} 仍要求 {old}')
-        self.assertIn('Workspace 的交付', prep_and_ship)
-        workspace = prep_and_ship.split('Workspace 的交付', 1)[1].split('Toonflow 经', 1)[0]
-        self.assertIn('原任务执行者', workspace)
-        self.assertIn('gh pr merge', workspace)
-        self.assertIn('--match-head-commit "$EXPECTED_HEAD"', workspace)
 
     def test_refuses_invalid_upstream_play_identifier(self):
         command = ['bash', str(SKILL.parent / 'scripts/read-poteto-play.sh'), '../bug-fix']

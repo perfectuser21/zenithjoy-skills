@@ -786,20 +786,8 @@ sys.exit(0)
         self.assertEqual(state['result']['ship_candidate']['evidence'][0]['path'],'https://example.invalid/owned-result.json')
         self.assertEqual(len(trace),3)
 
-    def test_legacy_cleanup_no_longer_calls_retired_snapshot(self):
-        # 旧公开CLI当前无注册caller；只执行源码2.6段并隔离其旧边界，不运行整个清理器。
-        text = (ROOT/'dev/scripts/cleanup.sh').read_text()
-        block = text.split('# 2.6 ', 1)[1].split('# 3. ', 1)[0]
-        block = '\n'.join(block.splitlines()[1:])
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root/'scripts').mkdir()
-            script = root/'scripts/write-current-state.sh'
-            script.write_text('#!/bin/sh\necho old-generator-called > "'+str(root/'called')+'"\n')
-            env = {**os.environ,'REPO_ROOT':tmp,'WARNINGS':'0','GREEN':'','YELLOW':'','NC':''}
-            result = subprocess.run(['bash','-euo','pipefail','-c',block],env=env,capture_output=True,text=True)
-            self.assertEqual(result.returncode,0,result.stderr)
-            self.assertFalse((root/'called').exists(), '旧cleanup仍执行退休快照生成器')
+    def test_legacy_cleanup_cannot_write_ship_state_or_snapshots(self):
+        self.assertFalse((ROOT / 'dev/scripts/cleanup.sh').exists())
 
     def test_legacy_callback_cannot_mark_unmerged_task_completed(self):
         with tempfile.TemporaryDirectory() as tmp:
