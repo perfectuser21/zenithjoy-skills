@@ -973,7 +973,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_frozen_opt_in_is_bound_to_new_activity_contract_versions(self):
         import re
         activity, _, _, _ = self.skills()
-        expected = {'101-collect-videos': '5.7.1', '102-preflight': '2.6.13', '102-dedup': '3.3.19', '102-qualification': '3.6.18', '102-collection': '2.8.19', '102-cleanup': '2.6.16', '103-scoring': '2.10.10', '103-mark-leads': '3.11.1', '104-preflight': '5.3.10', '104-send-dm': '6.3.1', '104-write-back': '4.2.1', '104-cleanup': '3.5.10'}
+        expected = {'101-collect-videos': '5.7.1', '102-preflight': '2.6.13', '102-dedup': '3.3.19', '102-qualification': '3.6.19', '102-collection': '2.8.19', '102-cleanup': '2.6.16', '103-scoring': '2.10.10', '103-mark-leads': '3.11.1', '104-preflight': '5.3.10', '104-send-dm': '6.3.1', '104-write-back': '4.2.1', '104-cleanup': '3.5.10'}
         for path in activity:
             with self.subTest(method=path.parent.name):
                 actual = re.search(r"^  activity_version: (\S+)$", path.read_text(), re.M)[1]
@@ -1087,7 +1087,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-102-collection": "0.12.5",
             "douyin-leadgen-activity-102-dedup": "0.10.2",
             "douyin-leadgen-activity-102-preflight": "0.14.1",
-            "douyin-leadgen-activity-102-qualification": "0.12.1",
+            "douyin-leadgen-activity-102-qualification": "0.12.2",
             "douyin-leadgen-activity-103-mark-leads": "0.22.1",
             "douyin-leadgen-activity-103-scoring": "0.23.2",
             "douyin-leadgen-activity-104-cleanup": "0.10.1",
@@ -1096,8 +1096,8 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-write-back": "1.5.1",
             "douyin-leadgen-101": "0.15.3",
             "wf-douyin_video_discovery": "0.15.3",
-            "douyin-leadgen-102": "0.16.2",
-            "wf-douyin_video_processing": "0.14.8",
+            "douyin-leadgen-102": "0.16.3",
+            "wf-douyin_video_processing": "0.14.9",
             "douyin-leadgen-103": "0.27.2",
             "wf-douyin_comment_scoring": "0.25.2",
             "douyin-leadgen-104": "0.14.2",
