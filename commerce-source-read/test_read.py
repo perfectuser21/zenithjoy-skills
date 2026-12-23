@@ -48,6 +48,17 @@ class ReadTest(unittest.TestCase):
         self.assertTrue(evidence["audio"])
         self.assertEqual(evidence["opening"], list(range(25)))
 
+    def test_invalid_observations(self):
+        review = self.clip("null")
+        shot = review["shots"][0]
+        shot.update(initial="黑色画面", camera="固定全景", handoff="定格", packaging="无",
+                    overlay="无", events=[{"frame": 0, "detail": "画面静止"}])
+        for value in ("第99.8秒向左转动", "00:23 转动", "待确认", "无音轨"):
+            with self.subTest(action=value):
+                shot["action"] = value
+                (self.pack / "review.json").write_text(json.dumps(review))
+                self.call("render", self.video, self.pack, self.output, fail=True)
+
     def test_vfr(self):
         review = self.clip("negate=enable='gte(n,4)',setpts='PTS+gte(N,3)*2'")
         self.assertEqual([s["start"] for s in review["shots"]], [0, 4])

@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -86,10 +87,18 @@ def scan(video, folder, threshold):
     save(folder / "review.json", dict(sha256=data["sha256"], shots=shots))
 
 
-def phrase(value):
+TIME = re.compile(r"\d+[:：]\d+|\d+(?:\.\d+)?\s*(?:秒|毫秒|帧|ms\b|s\b)|第[一二三四五六七八九十百零两]+[秒帧]", re.I)
+ABSENT = {"未知", "无", "无音轨"}
+
+
+def phrase(value, *, visual=False, literal=False):
     if (not isinstance(value, str) or not value.strip() or value.splitlines() != [value]
-            or value.strip().lower() in {"待填", "待核验", "todo", "tbd", "...", "…", "?"}):
+            or value.strip().lower() in {"待填", "待确认", "待核验", "todo", "tbd", "...", "…", "?", "？"}):
         raise ValueError("请填写逐镜观察")
+    if visual and value.strip() in ABSENT:
+        raise ValueError("请描述可见状态")
+    if not literal and TIME.search(value):
+        raise ValueError("细动作时间只按事件帧复核")
 
 
 def render(video, folder, output):
@@ -111,9 +120,8 @@ def render(video, folder, output):
                 or not isinstance(shot["events"], list) or not shot["events"]):
             raise ValueError(f"镜{i}缺少实测动作或镜头不符")
         for field in FIELDS:
-            phrase(shot[field])
-        if any(shot[k].strip() in {"未知", "无"} for k in ("initial", "action", "camera")):
-            raise ValueError("请描述可见初态、动作或静止状态和机位")
+            phrase(shot[field], visual=field in {"initial", "action", "camera"},
+                   literal=field in {"sound", "packaging", "overlay"})
         if not data["audio"] and shot["sound"] != "无音轨":
             raise ValueError("无音轨不能添加原声")
         previous = start - 1
@@ -123,10 +131,10 @@ def render(video, folder, output):
             frame = event["frame"]
             if type(frame) is not int or not previous < frame < stop:
                 raise ValueError("动作帧越界或未按时间排序")
-            phrase(event["detail"])
+            phrase(event["detail"], visual=True)
             previous = frame
         parts = [shot[k] for k in ("camera", "initial", "action", "packaging", "handoff", "sound")
-                 if shot[k] not in {"无", "未知", "无音轨"}]
+                 if shot[k].strip() not in ABSENT]
         lines.append(f"镜{i}（{times[start]:.6f}–{times[stop]:.6f}秒）" + "。".join(parts) + "。")
     with output.open("x", encoding="utf-8") as stream:
         stream.write("\n\n".join(lines) + "\n")
