@@ -276,6 +276,19 @@ class QualificationGuard(unittest.TestCase):
                         with self.subTest(change=change):
                             self.assertFalse(check(source, clip, **{**args, **change}))
 
+    def test_nonzero_pts_round_each_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, clip = (str(Path(tmp) / name) for name in ("raw.wav", "cut.wav"))
+            pcm = b"\x80\x01" * 2073144
+            for path, data in ((source, pcm), (clip, pcm[32000:])):
+                with wave.open(path, "wb") as stream:
+                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
+                    stream.writeframes(data)
+            args = dict(duration_ms=190000, start=16000, left=16000, end=2073144, right=2073144,
+                        speed=1.5, continuous=True, vid="vid", elapsed_us=128571458,
+                        anchors=(("vid", 0, 16000), ("vid", 70000, 816000), ("vid", 180000, 2073144)))
+            self.assertTrue(self.guard["check_slice"](source, clip, **args))
+
     def test_start_probe(self):
         probe = self.guard["probe_started"]
         self.assertTrue(probe(True, b"\x20\x01" * 16000))
