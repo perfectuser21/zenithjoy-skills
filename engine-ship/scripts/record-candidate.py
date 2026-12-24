@@ -217,7 +217,7 @@ def coding_selection(task, *, released_claim_actor=None):
 def bindings(report, criteria):
     values = report.get('dod_evidence')
     if not isinstance(values, dict) or not values.keys() <= set(criteria):
-        raise Unknown('证据必须使用原 DoD 的验收原文作为键')
+        raise InvalidReport('请用 dod_evidence 将原验收项原文绑定到对应证据摘要')
     local = {item['sha256'].lower() for item in report['evidence'] if Path(item['path']).is_absolute()}
     if any(not isinstance(value, str) or value.lower() not in local for value in values.values()):
         raise Unknown('DoD 必须绑定已读回校验的本地验收产物')
@@ -236,17 +236,18 @@ def report_links(candidate, covered):
     else:
         return set()
     fields = {'criterion', 'original_sha256', 'report_sha256', 'verifier', 'head_sha', 'base_sha'}
-    reports = set()
+    associations = set()
     for link in links:
         if (not isinstance(link, dict) or set(link) != fields or not all(map(has_text, link.values()))
                 or covered.get(link['criterion']) != link['original_sha256']
                 or link['head_sha'] != candidate['head_sha']):
             raise InvalidReport('独立报告补证与原绑定或候选不符')
         key = (link['report_sha256'], link['verifier'], link['base_sha'])
-        if key in reports:
+        association = (link['criterion'], key)
+        if association in associations:
             raise InvalidReport('独立报告补证重复')
-        reports.add(key)
-    return reports
+        associations.add(association)
+    return {key for _, key in associations}
 
 
 def candidate_pending(candidate, selection, pr_base=None):

@@ -13,7 +13,7 @@ ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().pare
 def requests(text):
     # /dev 的双引号 shell 模板转回 JSON；仅检查点火示例，不匹配历史叙述。
     text = text.replace('\\"', '"')
-    return [json.loads(value) for value in re.findall(r"(?:-d|--data(?:-raw)?)\s+[\"'](\{.*?\})[\"']", text, re.S)]
+    return [json.loads(value) for value in re.findall(r"(?:-d|--data(?:-raw)?)\s+[\"']\s*(\{.*?\})\s*[\"']", text, re.S)]
 
 
 failures = []
@@ -34,7 +34,7 @@ def current_dev():
     assert '三条执行路径' not in text
     for field in ('codex_dev', 'coding_pathway_selection', 'source_revision', 'playbook',
                   'intent', 'acceptance', 'actor', 'ship_candidate'):
-        assert re.search(rf'\b{field}\b', text), f'缺少原单字段 {field}'
+        assert re.search(rf'\b{field}\b', text, re.ASCII), f'缺少原单字段 {field}'
     assert re.search(r'read-poteto-play\.sh\s+--mode\b', text), '缺少 Poteto Mode 读取命令'
 
     headed = []
