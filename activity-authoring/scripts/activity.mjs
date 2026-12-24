@@ -98,6 +98,12 @@ export function check(spec, {order, delivery, readback, judgment}) {
     }
     if (Object.keys(record.output).some(k => !Object.hasOwn(spec.outputs.properties,k))) differences.push(label + '多余字段');
   }
+  for (const k of fields(spec.outputs)) {
+    if (!Object.hasOwn(order?.expected ?? {},k) && Object.hasOwn(delivery?.output ?? {},k)
+      && Object.hasOwn(readback?.output ?? {},k) && !equal(delivery.output[k],readback.output[k])) {
+      differences.push('交件与读回.' + k);
+    }
+  }
   if (spec.semantic) {
     if (!['PASS','FAIL'].includes(judgment?.verdict) || judgment.actor === spec.author
       || judgment.evidence_sha256 !== digest({order,delivery,readback})) missing.push('独立语义判断');
@@ -112,7 +118,7 @@ export function verify(spec, suite, runs) {
   const candidate = draft(spec);
   requireValue(suite.goal === spec.goal && text(suite.ref) && text(suite.actor) && suite.actor !== spec.author
     && suite.fingerprint === candidate.fingerprint, '独立目标或版本不符');
-  const seen = new Set(), results = [];
+  const seen = new Set(), coverage = new Set(), results = [];
   requireValue(Array.isArray(suite.cases) && object(runs), '缺样例或试跑');
   for (const {order, verdict} of suite.cases) {
     requireValue(['PASS','FAIL','UNKNOWN'].includes(verdict) && text(order.id) && !seen.has(order.id) && order.actor === suite.actor
@@ -123,15 +129,16 @@ export function verify(spec, suite, runs) {
     requireValue(run && !Object.hasOwn(run,'order') && run.delivery?.actor !== suite.actor, '缺独立试跑 ' + order.id);
     const result = check(spec,{...run,order});
     requireValue(result.verdict === verdict, '样例结论不符 ' + order.id);
-    if (verdict === 'FAIL') requireValue(!result.missing.length && conforms(run.delivery?.output,spec.outputs)
+    if (verdict === 'PASS') coverage.add('PASS');
+    if (verdict === 'FAIL' && !result.missing.length && conforms(run.delivery?.output,spec.outputs)
       && equal(run.readback?.output,order.expected) && !equal(run.delivery.output,order.expected)
-      && result.differences.every(d => d.startsWith('交件.') || d === '语义'), '需要格式正确且仅交件内容错误的反例');
-    if (verdict === 'UNKNOWN') requireValue(!run.readback && run.delivery?.actor !== order.actor
+      && result.differences.every(d => d.startsWith('交件.') || d === '语义')) coverage.add('FAIL');
+    if (verdict === 'UNKNOWN' && !run.readback && run.delivery?.actor !== order.actor
       && run.delivery?.ref !== order.ref && text(run.delivery?.ref) && text(run.delivery.actor)
-      && equal(run.delivery.output,order.expected), '需要缺独立读回的样例');
+      && equal(run.delivery.output,order.expected)) coverage.add('UNKNOWN');
     results.push({id:order.id,...result});
   }
-  requireValue(['PASS','FAIL','UNKNOWN'].every(v => results.some(r => r.verdict === v))
+  requireValue(coverage.size === 3
     && seen.size === Object.keys(runs).length, '须覆盖正常、错误、缺证及全部试跑');
   return {...candidate, suite_ref:suite.ref, results};
 }

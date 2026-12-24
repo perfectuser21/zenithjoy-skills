@@ -140,3 +140,33 @@ test('整链异常和冻结版本漂移不得采信，组装不能附带发布�
   plan.workflow.formal_release = true;
   assert.throws(run,/发布/);
 });
+
+test('原单预期缺失不能掩盖交件与读回之间的矛盾', () => {
+  const {spec,packet} = example();
+  delete packet.order.expected;
+  assert.equal(check(spec,packet).verdict,'UNKNOWN');
+  packet.readback.output = {text:'另一份结果'};
+  assert.equal(check(spec,packet).verdict,'FAIL');
+});
+
+test('业务反例可扩展，不能替代必测样例', () => {
+  const {spec,suite,runs} = example();
+  for (const [id,verdict] of [['expired','FAIL'],['missing-field','UNKNOWN']]) {
+    const {order} = structuredClone(suite.cases[0]);
+    const run = structuredClone(runs.trial);
+    for (const record of [order,run.delivery,run.readback]) {
+      record.id = id;
+      record.ref += '/' + id;
+    }
+    if (id === 'expired') run.delivery.anomaly = '凭据过期';
+    else delete run.readback.output;
+    suite.cases.push({order,verdict});
+    runs[id] = run;
+  }
+  assert.equal(verify(spec,suite,runs).results.length,5);
+  for (const verdict of ['FAIL','UNKNOWN']) {
+    const partial = structuredClone(runs);
+    delete partial[verdict];
+    assert.throws(() => verify(spec,{...suite,cases:suite.cases.filter(c => c.order.id !== verdict)},partial));
+  }
+});
