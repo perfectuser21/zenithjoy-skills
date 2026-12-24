@@ -40,6 +40,36 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 
 同一原因连续失败三次时保留阶段、证据和具体缺口，停止自动重试并报告；没有新证据不循环提交。收到用户补充或依赖完成后，用原task_id恢复。缺能力的开发子任务挂`parent_task_id`，实际开发仍走既有`/dev`。
 
+## 由目标组装只读活动
+
+主 Agent 从业务目标、触发条件、输入、独立预期、禁区和失败停点拆出可独立重跑的活动。目录比较覆盖已有流程、共享活动、Skill 的职责、来源、权限与版本。升级前查使用方并保留旧版本。默认仍按上表提交。以下命令从同一发行的中心仓根目录运行，旧消费者缺少脚本时报告版本缺口。
+
+1. intake 和 reuse 后将 status 返回的完整状态保存为 state.json。plan.json 包含 workflow（下节定义去掉 activities，补 source.repo、runtime.transport、input_schema 和 output_schema）、有序 steps（逐项写 key、goal 和 input_mapping）及 output_mapping。连线只取 `$input.字段` 或 `$activity.上游key.字段`，最终输出只能取活动结果。
+2. 初次用空对象作为 packages.json。运行 `node workflow-authoring/scripts/compose.mjs compose state.json plan.json packages.json`。逐项按 gaps 调用[创建与更新活动](../activity-authoring/SKILL.md)，优先交回已验证的复用包。候选编号仅用于查找，核实共享版本和合同再引用。每个 key 对应一份 `{spec,suite,runs}`。缺失文件或无权限时停在原单。补齐后重跑同一命令。成功输出的 `{definition}` 可直接作为 compose 的 --output 文件。保留独立验收包和原件，Brain 冻结来源文件要与定义去掉 source 后的内容一致。
+3. 用隔离试跑的真实逐步原件运行 `node workflow-authoring/scripts/compose.mjs replay state.json plan.json packages.json trial.json`。trial.order 含 id、actor、ref、fingerprint（定义的 digest）、input、expected、source。steps 按 key 保存各活动同单 packet，readback 提供独立最终 output、来源、单号、指纹、执行者及指针。对正常、错交件、缺证和重跑分别核对预期。任一步错接、异常或整链不符时停止采信，查原件和影响范围后复验。主 Agent 默认只取结论、差异与证据指针，不改结论或授权。
+
+### 显式测试资格
+
+只在获准试跑、实现已就绪时，启动请求同时带上 `registration_protocol:"definition-freeze-v1"`、`assembly_mode:true`、`execution_protocol:"workflow-authoring-execution-v1"` 与 `validation_input` 对象。此模式提交 compose 会自动推进。先看 automatic，再查 status。服务端代管 build、verify 和 register，不手工重复提交。
+
+- `node workflow-authoring/scripts/client.mjs plan --task-id <原单>` 只读检查装配计划和缺口。
+- `node workflow-authoring/scripts/client.mjs advance --task-id <原单>` 请求服务器按现有状态推进。awaiting_execution 跟进返回的任务，取得新证据后再推进。result_pending 或网络中断只查原单和原任务，blocked 时报告 gaps。不要重复派发。
+- completed 要读回 outputs.register.test_qualification 的 status、definition_sha256、proof_sha256 和 formal_release=false。保留原件并核对独立整链验收。这里仅有测试资格，禁止调用正式 finish。正式发布和启用另走原有授权。
+
+### 本地复跑
+
+以下命令仅用虚构目录和本地文本转换，不调用 Brain。样例文件只用于演示，不能提交为真实业务证据。
+
+```bash
+sample=$(mktemp -d)
+node workflow-authoring/tests/example.mjs "$sample"
+node activity-authoring/scripts/activity.mjs draft "$sample/spec.json"
+node activity-authoring/scripts/activity.mjs verify "$sample/spec.json" "$sample/suite.json" "$sample/runs.json"
+node activity-authoring/scripts/activity.mjs check "$sample/spec.json" "$sample/packet.json"
+node workflow-authoring/scripts/compose.mjs compose "$sample/state.json" "$sample/plan.json" "$sample/packages.json"
+node workflow-authoring/scripts/compose.mjs replay "$sample/state.json" "$sample/plan.json" "$sample/packages.json" "$sample/trial.json"
+```
+
 ## 组装定义
 
 涉及 RPA 时，在各活动的方法里写清本步读取范围、原件引用、候选编号的失效条件和补证办法。模型交给角色配置。主 Agent 按交件事件推进，按最早租约和截止预留恢复时间。验证时比较同条件下的成功数、耗时与每次成功成本。用实际读回判定完成，禁止为省上下文截断必要证据。 合并只读检查时仍须保留逐动作回执；总退出码不能证明每个动作成功。

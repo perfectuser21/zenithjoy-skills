@@ -1,0 +1,28 @@
+---
+name: activity-authoring
+description: 创建、复用或更新可单独验收的 Activity，或按工作流的缺口补交活动定义。运行既有业务和创建整条工作流不触发。
+---
+
+# 创建与更新活动
+
+独立请求从业务原单开始。上游调用沿用原单和缺口中的 key、goal、sources。主 Agent 先取业务方保存的目标、禁区、预期和关键反例，再从 Brain 完整目录比较现有活动的输入来源、输出去向、权限、版本和实现。记录复用、升级、分叉或新建的理由。能独立验收、能单独重跑才拆为活动，其余动作留作步骤。
+
+## 交件
+
+在本技能源目录用 Node.js 22+ 运行下列命令。输入均为独立保存的 JSON 文件。可在同发行的[本地样例](../workflow-authoring/tests/example.mjs)查看字段，运行方式见[工作流入口](../workflow-authoring/SKILL.md)。只有活动入口时按下面的字段准备文件。
+
+1. `node scripts/activity.mjs draft spec.json` 生成 Brain 可组装的 activity 和指纹。把 spec 与指纹一起保存。草稿没有测试资格。
+2. 让未参与设计和实现的验证者按独立业务目标制作 suite。固定实现，在获准隔离环境用样例输入调用真实入口，分开保留实际交件和独立读回。错误样例在正常交件副本中改错内容，缺证样例撤去读回。禁止用预期生成实际交件。
+3. `node scripts/activity.mjs verify spec.json suite.json runs.json` 对照所有原件复核 Activity 与 Checker。成功后按活动 key 交回 `{spec,suite,runs}` 和验证结果。交给工作流复核连线、版本和整链。出现 gaps 时只交缺口，沿原单补证。缺实现走既有 [开发入口](../dev/SKILL.md)。
+4. 日常运行用 `node scripts/activity.mjs check spec.json packet.json`。交给主 Agent 的摘要只含结论、字段差异、缺证、指纹、原件指针和复验要求。FAIL 或 UNKNOWN 退出非零，暂停依赖该结果的活动。先读回原件，按幂等策略恢复。异常、来源漂移、依赖或实现改版均重新执行第 1 至 3 步，再验整链。
+
+## 记录格式
+
+- spec 写明 key、name、goal、author、version（三段数字）、operation（create/update/reuse）、catalog_ref、decision、acceptance（非空文本数组）。source 固定定义仓 repo、路径 ref 和完整提交 revision。implementation 写 kind=skill、skill_id、repo、path、ref（同 path）、version 与 revision（固定提交或同仓 contract）。
+- inputs、outputs 使用封闭的对象 schema，properties 全部列入 required，additionalProperties 为 false。值支持字符串、数字、整数、布尔、null、这些类型的联合及数组，可限定 enum。sources 逐字段标明来源，组装时写成实际连线。destination、readback 分别写结果去向和独立读取来源。补全 failure、missing、idempotency、dependencies、side_effects 和 semantic。只读纯 Skill 自动装配仅接受 side_effects 为 none。涉及写入先交授权、幂等键、未知结果查询方法和补偿缺口，禁止降格为只读。
+- 更新附 previous 的 key、version、ref，查真实引用清单 consumers_ref，逐一列出 consumers 的 workflow、version、retest。确认无引用才用空数组。共享引用附 shared 的 id、version_id、sha256，保持旧版可回退。不能证明兼容时保留旧版并分叉。
+- packet 含 order、delivery、readback。每份分别写同一单号 id、活动 fingerprint，以及各自真实 actor 和 ref。order 给出 input 和由上游独立确定的 expected，delivery 给出 destination 和 output，readback 给出 source 和 output。逐字段精确比较。集合等需先按业务标准规范化。已知冲突判 FAIL，无冲突但证据不足判 UNKNOWN，全部一致才 PASS。业务输出本身可以是“拒绝”。出现异常在对应原件标 anomaly。
+- 语义需判断时 semantic 设 true。另交 judgment，含相同单号、指纹、独立判断人 actor、原件 ref、verdict 和 evidence_sha256。用脚本导出的 digest 对 `{order,delivery,readback}` 计算摘要。判断人核对原件后自行出具结论。
+- suite 固定独立 actor、ref、goal、fingerprint、cases。每例含 order 与期望的 Checker verdict。runs 以样例单号索引剩余原件。至少包括真实正确交件 PASS、格式合法但内容错误 FAIL、缺读回 UNKNOWN。另按业务补入边界输入、错误目标、重试、并发、凭据过期等样例或注明不适用理由。
+
+脚本仅复核文件，不认证身份、不自行访问业务系统。验证者从受信任务或签发系统核实身份、时效、版本和原件，不能只凭 JSON 中的姓名验收。主 Agent 只调度、追证和转交，不能改判、代签、授予权限或启用业务。

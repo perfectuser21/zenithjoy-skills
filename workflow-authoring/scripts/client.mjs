@@ -21,7 +21,22 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
     return result;
   }
   const status = id => call(`/workflow-authoring/runs/${taskId(id)}`);
+  const plan = id => call(`/workflow-authoring/runs/${taskId(id)}/assembly-plan`);
+  async function advance(id) {
+    const {request,stage} = await status(id);
+    requireProtocol(request);
+    if (!['build','verify','register','completed'].includes(stage)) throw new Error('须先完成组装并读回阶段');
+    return call(`/workflow-authoring/runs/${taskId(id)}/advance`,'POST',{});
+  }
+  function requireProtocol(request) {
+    if (request.execution_protocol !== 'workflow-authoring-execution-v1' || request.assembly_mode !== true
+      || request.registration_protocol !== 'definition-freeze-v1' || !request.validation_input
+      || typeof request.validation_input !== 'object' || Array.isArray(request.validation_input)) {
+      throw new Error('缺显式冻结、装配、执行协议或试跑输入');
+    }
+  }
   async function start(request, existingTaskId) {
+    if (request.execution_protocol !== undefined) requireProtocol(request);
     if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(request.request_key || '')) throw new Error('request_key必须是本次请求的稳定唯一标识');
     if (!request.goal?.trim() || !['create','update'].includes(request.operation)) throw new Error('缺少目标或创建/更新意图');
     const claimer = `workflow-authoring:${sha(request.request_key).slice(0,24)}`;
@@ -59,7 +74,7 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
         data_sources:[`GET /api/brain/workflow-authoring/runs/${id}`],created_at:new Date().toISOString()},
     }});
   }
-  return {start,status,submit,finish};
+  return {start,status,plan,advance,submit,finish};
 }
 
 export async function main(args) {
@@ -72,9 +87,11 @@ export async function main(args) {
   const input = async name => JSON.parse(await readFile(options[name], 'utf8'));
   if(command==='start') return client.start(await input('request'),options['task-id']);
   if(command==='status') return client.status(options['task-id']);
+  if(command==='plan') return client.plan(options['task-id']);
+  if(command==='advance') return client.advance(options['task-id']);
   if(command==='submit') return client.submit(options['task-id'],options.stage,await input('output'));
   if(command==='finish') return client.finish(options['task-id']);
-  throw new Error('命令：start --request 文件；status --task-id ID；submit --task-id ID --stage 阶段 --output 文件；finish --task-id ID');
+  throw new Error('命令：plan/advance --task-id ID；start --request 文件；status --task-id ID；submit --task-id ID --stage 阶段 --output 文件；finish --task-id ID');
 }
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then(result=>process.stdout.write(`${JSON.stringify(result)}\n`))

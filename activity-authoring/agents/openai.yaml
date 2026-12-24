@@ -1,0 +1,3 @@
+interface:
+  display_name: "创建与更新活动"
+  short_description: "从业务目标定义可复用的活动，独立验证交件并按原单核对读回结果"
