@@ -66,6 +66,27 @@ class InboxDistribution(unittest.TestCase):
                      "从未取得本机锁且未执行设备动作"):
             self.assertIn(rule, cleanup)
 
+    def test_workflow_receipts(self):
+        workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-105/SKILL.md")
+        self.assertIn("workflow-result.json", workflow)
+        examples = workflow.split("```jsonl\n")[1].split("```")[0]
+        receipts = [json.loads(line) for line in examples.splitlines()]
+        self.assertEqual([r["status"] for r in receipts],
+                         ["completed", "failed", "needs_review", "needs_review"])
+        for receipt in receipts:
+            self.assertEqual(set(receipt), {"task_id", "run_id", "status", "summary", "evidence"})
+            self.assertEqual((receipt["task_id"], receipt["run_id"]), ("T", "R"))
+            self.assertTrue(receipt["summary"].strip())
+            self.assertLessEqual(len(receipt["summary"]), 2000)
+            self.assertIsInstance(receipt["evidence"], list)
+            self.assertLessEqual(len(receipt["evidence"]), 24)
+            if receipt["status"] == "completed":
+                self.assertTrue(receipt["evidence"])
+            for item in receipt["evidence"]:
+                self.assertEqual(set(item), {"ref"})
+                self.assertTrue(item["ref"].strip())
+                self.assertLessEqual(len(item["ref"]), 500)
+
     def source(self, path):
         entry = FILES[path]
         data = (ROOT / entry["source"]).read_bytes()

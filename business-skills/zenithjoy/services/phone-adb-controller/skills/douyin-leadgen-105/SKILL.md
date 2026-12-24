@@ -2,7 +2,7 @@
 name: douyin-leadgen-105
 description: 组织抖音私信回访，核对触达后回复、拒收与有效留资。
 metadata:
-  version: 0.2.2
+  version: 0.2.3
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -36,3 +36,23 @@ metadata:
 本机归还已核实，或动作和锁账本独立证明本轮从未取得本机锁且未执行设备动作时，只对本轮确实取得且当前设备、owner 和版本仍匹配的中央锁，由主 Agent 调用 `POST /api/brain/device-locks/release`，传原 `device_name`、原 `locked_by` 和原版本 `expected_lease_version`。保留释放回执，再独立读回中央状态核实原租约已解除。换主、换版、409 或结果未知只查证并报告，不追新版本、不按 owner 单独释放、不重发。
 
 主 Agent 核对设备归还、实际覆盖、按原单版本去重的回复和留资、拒收与未归因。拒收优先通知负责人暂停相关触达，未收到停联回执不得宣称已生效。未接入、断档、未核销均不得标为完整统计。仅交脱敏摘要，原文及联系方式不得进入任务回执。
+
+## 交付回执
+
+主 Agent 在每条退出路径收尾后都要在本轮工作目录写 `workflow-result.json`，包括受阻、未委派和归还未决。先将业务明细、实际覆盖与缺口、双锁归还凭据或未决原因另存为脱敏证据。受阻时写明保留的水位、待查窗口和下一步核验动作。`run-review` 单独交付。
+
+本轮 `run.contract` 只有 `workflow`、`goal`、`activities`。回执只写一个 JSON 对象，严格五个字段，不加 `deliveries`、`cleanup`、`activities`、`goal_met` 或 `review`。
+
+- `task_id` 和 `run_id` 原样取自本轮冻结输入。
+- `status` 按事实填写。覆盖完整、目标达成且归还已核实才用 `completed`。已确认失败用 `failed`。覆盖、结果或归还仍有疑点用 `needs_review`，修正格式不改变业务状态。
+- `summary` 为非空脱敏摘要，最多 2000 字符。
+- `evidence` 最多 24 项，每项只能含 `ref`，值为非空的真实证据引用，最多 500 字符。禁止字符串数组。无证据填 `[]`，不得报成功。标识或证据缺失时报告缺口，禁止编造。
+
+以下四行分别示范成功、失败、归还未决和覆盖断档。只写符合本轮事实的一份，替换示意标识 T、R 和引用。
+
+```jsonl
+{"task_id":"T","run_id":"R","status":"completed","summary":"已覆盖授权窗口，双锁归还已核实。","evidence":[{"ref":"coverage.json"}]}
+{"task_id":"T","run_id":"R","status":"failed","summary":"读取失败，双锁归还已核实。","evidence":[{"ref":"failure.json"}]}
+{"task_id":"T","run_id":"R","status":"needs_review","summary":"本机锁归还未确认，保留中央租约，核查原动作。","evidence":[{"ref":"cleanup.json"}]}
+{"task_id":"T","run_id":"R","status":"needs_review","summary":"覆盖断档，保留原水位，待补读缺页。","evidence":[{"ref":"gaps.json"}]}
+```
