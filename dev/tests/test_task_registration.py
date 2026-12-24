@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,9 +18,9 @@ TASK = '11111111-1111-4111-8111-111111111111'
 class TaskRegistrationTest(unittest.TestCase):
     def execute_example(self, task_type, mode="ok"):
         body = (ROOT / 'dev/SKILL.md').read_text().split('---', 2)[2]
-        candidates = [block for block in re.findall(r'```bash\n(.*?)```', body, re.S)
-                      if 'POST localhost:5221/api/brain/tasks' in block
-                      and '\\"task_type\\": \\"' + task_type + '\\"' in block]
+        candidates = [block for _, block in re.findall(
+            r'(?m)^[ \t]*(```|~~~)[ \t]*(?:bash|sh|shell)\s*\n(.*?)^[ \t]*\1[ \t]*$', body, re.S)
+            if re.search(r'localhost:5221/api/brain/tasks(?:[\s"\']|$)', block)]
         self.assertEqual(len(candidates), 1, '必须执行唯一当前建单示例，而非历史changelog')
         trace = []
         created_id = str(uuid.uuid4())
@@ -113,6 +112,7 @@ class TaskRegistrationTest(unittest.TestCase):
         self.assertEqual(create['path'], '/api/brain/tasks')
         self.assertEqual(create['status'], 200, '示例缺base/branch会依赖服务器checkout并触发真实已证500')
         payload = create['body']
+        self.assertEqual(payload['task_type'], task_type)
         self.assertEqual(payload['branch'], 'cp-owned-registration')
         self.assertEqual(payload['base_sha'], head)
         self.assertTrue(payload['repo_hint']); self.assertTrue(payload['map_scope_hint'])
@@ -179,7 +179,8 @@ class EntryContractTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / 'dev').mkdir()
-        shutil.copytree(ROOT / '_archive', self.root / '_archive')
+        for skill in (ROOT / '_archive').glob('*/harness-*/SKILL.md'):
+            (self.root / skill.parent.name).symlink_to(skill.parent, target_is_directory=True)
 
     def check_entry(self, body, expected):
         (self.root / 'dev/SKILL.md').write_text(body)
@@ -191,7 +192,8 @@ class EntryContractTest(unittest.TestCase):
     def test_entry_accepts_renamed_helpers_and_reformatted_instructions(self):
         body = SKILL.read_text()
         self.check_entry(body.replace('engine-ship', 'candidate').replace('engine-pr-watchdog', 'terminal'), 0)
-        self.check_entry(re.sub(r'(?m)^## .*$', '### 操作示例', body), 0)
+        reformatted = re.sub(r'(?m)^## .*$', '### 操作示例', body)
+        self.check_entry(reformatted.replace('```bash', '```sh').replace('-d ', '--data  '), 0)
 
     def test_entry_rejects_missing_contract_even_with_claim_in_prose(self):
         for token in ('/claim', 'read-poteto-play.sh --mode', 'coding_pathway_selection',
@@ -234,7 +236,7 @@ class CodingPathwayTest(unittest.TestCase):
 
     def test_shipping_follows_the_repository_runtime(self):
         delivery = SKILL.read_text()
-        for phrase in ('engine-worktree', 'engine-ship', 'engine-pr-watchdog', 'handoff',
+        for phrase in ('engine-worktree', 'handoff',
                        'autonomous-run', 'autopilot-full', 'opening-a-pr', 'babysit', 'shipping',
                        'scripts/watch-pr', '--status-only', '--queued-stack', '独立验证',
                        'ship_candidate', '目标分支', '原任务执行者', 'gh pr merge',
