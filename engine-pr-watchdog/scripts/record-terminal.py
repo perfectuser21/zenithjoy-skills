@@ -13,7 +13,7 @@ import urllib.error
 import uuid
 
 
-SKILL_VERSION = '6.0.1'
+SKILL_VERSION = '6.0.2'
 WORKSPACE_REPO = 'perfectuser21/zenithjoy-workspace'
 PRODUCT_CHECKOUTS = {
     WORKSPACE_REPO: ('workspace-managed', 'main'),
@@ -57,7 +57,7 @@ def same_release(loaded):
     module = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
-    if getattr(module, 'SKILL_VERSION', None) != '19.1.0':
+    if getattr(module, 'SKILL_VERSION', None) != '19.2.0':
         raise Unknown('同发行的 engine-ship 版本不符')
     return module, ship_skill
 
@@ -128,6 +128,9 @@ def read_candidate(ship, request, task_id, identity, *, terminal_status, task=No
         raise Unknown('原Task候选与GitHub终态不匹配')
     selection = ship.task_context(task, task_id, identity['repo'], candidate['actor'],
                                   terminal_status=terminal_status)
+    if selection is None and (candidate.keys() & {'dod_report_link', 'dod_report_links'}
+                              or any('base_sha' in item for item in candidate['evidence'])):
+        raise Unknown('独立报告缺少原任务的验收判据')
     if candidate.get('current_run_id') != (task.get('payload') or {}).get('current_run_id'):
         raise Unknown('候选与当前运行不一致')
     return task, result, candidate, selection
@@ -201,8 +204,8 @@ def observe_toonflow(args, ship):
     return 'TOONFLOW_WAITING_MERGE'
 
 
-def append_acceptance(ship, request, task_id, identity, result, candidate, selection, path):
-    updated = ship.update_candidate(candidate, selection, ship.facts_report(path))
+def append_acceptance(ship, request, task_id, identity, result, candidate, selection, path, pr_base):
+    updated = ship.update_candidate(candidate, selection, ship.facts_report(path), pr_base)
     request(task_id, {'result': {'ship_candidate': updated}})
     task, saved, saved_candidate, _ = read_candidate(ship, request, task_id, identity,
                                                     terminal_status='completed')
@@ -298,19 +301,7 @@ def verified_base(payload, candidate):
     original = payload.get('base_sha')
     if not isinstance(original, str) or not re.fullmatch('[0-9a-f]{40}', original):
         return None
-    hashes = (candidate.get('dod_evidence') or {}).values()
-    for item in reversed(candidate.get('evidence') or []):
-        if 'base_sha' not in item:
-            continue
-        base = item['base_sha']
-        if (isinstance(base, str) and re.fullmatch('[0-9a-f]{40}', base)
-                and item.get('head_sha') == candidate.get('head_sha') and base != candidate.get('head_sha')
-                and item.get('verifier','').strip() not in ('',candidate['actor'].strip())
-                and item.get('result') in ('PASS','PASS+NOTES') and item.get('sha256') in hashes
-                and Path(item.get('path','')).is_absolute()):
-            return base
-        return None
-    return original
+    return next((item['base_sha'] for item in candidate['evidence'] if 'base_sha' in item), original)
 
 
 def record_terminal(args, ship):
@@ -343,13 +334,14 @@ def record_terminal(args, ship):
             assert_toonflow_merge(task, pr)
     complete, pending = False, []
     if state == 'MERGED' and selection is not None:
-        pending = ship.candidate_pending(candidate, selection)
+        pr_base = pr.get('baseRefOid') or ''
+        pending = ship.candidate_pending(candidate, selection, pr_base)
         if pending and args.facts_file and task.get('status') == 'in_progress':
             if managed_toonflow:
                 raise Unknown('Toonflow 合并后验收须使用 Brain 支持的后置接口')
             task, result, candidate = append_acceptance(ship, request, task_id, identity, result,
-                                                        candidate, selection, args.facts_file)
-            pending = ship.candidate_pending(candidate, selection)
+                                                        candidate, selection, args.facts_file, pr_base)
+            pending = ship.candidate_pending(candidate, selection, pr_base)
         if args.repo == WORKSPACE_REPO:
             payload = task.get('payload') or {}
             if (pr.get('baseRefName') != 'main' or pr.get('isCrossRepository') is not False
@@ -440,7 +432,9 @@ def observe_workspace(args, ship):
     task_id, directory = marker(args.worktree, args.dev_mode)
     request = ship.brain_client(args.brain_url)
     identity, state, _, pr = verify_pr(ship, args, directory, allow_open=True)
-    task, _, candidate, _ = read_candidate(ship, request, task_id, identity, terminal_status=None)
+    task, _, candidate, selection = read_candidate(ship, request, task_id, identity, terminal_status=None)
+    if selection is not None:
+        ship.candidate_pending(candidate, selection, pr.get('baseRefOid') or '')
     payload = task['payload']
     if (args.repo != WORKSPACE_REPO or state != 'OPEN' or task['status'] != 'in_progress'
             or identity['head_sha'] != args.expected_head or task.get('claimed_by') != candidate['actor']

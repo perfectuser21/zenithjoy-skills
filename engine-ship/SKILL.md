@@ -1,10 +1,11 @@
 ---
 name: engine-ship
-version: 19.1.0
-updated: 2026-12-23
+version: 19.2.0
+updated: 2026-12-24
 description: 登记并读回原任务的 PR 候选、事实与验收证据。
 trigger: /dev 候选登记
 changelog:
+  - "19.2.0: 冻结前逐份核对基线报告和验收项。"
   - "19.1.0: 支持按任务和分支登记候选，兼容旧交付标记。"
 ---
 
@@ -16,7 +17,7 @@ changelog:
 
 - `facts` 为非空事实字符串数组。`evidence` 为非空对象数组，每项含 `path`、`sha256`、`command`、`result` 四个非空字符串。填实际命令与结果。脚本核对本地绝对路径文件的 SHA256，HTTPS 地址只校验格式。
 - `dod_evidence` 将已验收的原单 `acceptance` 原文映射到上述本地文件摘要。只记事实可传 `{}`。同 PR、同 HEAD 可追加，不能替换已有绑定。合并后才可验收的项交 `engine-pr-watchdog`。
-- 按 Shipping 核对 PR 独立结论。本地报告证据另填 `verifier`（未参与编写且不同于 actor）和完整 `head_sha`，`result` 仅 `PASS` 或 `PASS+NOTES` 算通过。基线变化时保留建单基线，在原单追加实际复验的 `base_sha`、`head_sha`、验证者和报告摘要。
+- 按 Shipping 核对 PR 独立结论。本地报告证据另填 `verifier`（未参与编写且不同于 actor）和完整 `head_sha`，`result` 仅 `PASS` 或 `PASS+NOTES` 算通过。保留建单基线。`base_sha` 填实际对照的 PR 基线，须与 HEAD 不同。冻结前将每份带基线报告的摘要绑定到它实际验证的验收项。没有对应项时先补做验收，禁止借用其他判据或替换原绑定。
 
 ## 登记并读回
 
@@ -38,7 +39,7 @@ try:
     if (skill.name != 'SKILL.md' or skill.parent.name != 'engine-ship'
             or len(parts) != 3 or parts[0].strip()
             or re.findall(r'^name:\s*(.+?)\s*$', parts[1], re.M) != ['engine-ship']
-            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['19.1.0']):
+            or re.findall(r'^version:\s*(.+?)\s*$', parts[1], re.M) != ['19.2.0']):
         raise ValueError('Skill身份或版本不符')
     helper = skill.parent / 'scripts/record-candidate.py'
     if not helper.is_file() or helper.resolve(strict=True) != helper:
