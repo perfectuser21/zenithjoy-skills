@@ -186,7 +186,7 @@
           "name": "wf-douyin_comment_scoring",
           "execution_directory": "services/phone-adb-controller/commander/skills/wf-douyin_comment_scoring",
           "status": "business-compatibility",
-          "sha256": "917fbb7a2d5b637ba798666ddd23e3c5b3782a6ea1731e285237de232cd53d9c"
+          "sha256": "2944536f59be8f12261c9cc89664335219d3d35595a5c1480bc650f039827f0b"
         },
         {
           "path": "services/phone-adb-controller/commander/skills/wf-douyin_lead_outreach/SKILL.md",
@@ -693,7 +693,7 @@
         {
           "path": "services/phone-adb-controller/commander/skills/wf-douyin_comment_scoring/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/commander/skills/wf-douyin_comment_scoring/SKILL.md",
-          "sha256": "917fbb7a2d5b637ba798666ddd23e3c5b3782a6ea1731e285237de232cd53d9c",
+          "sha256": "2944536f59be8f12261c9cc89664335219d3d35595a5c1480bc650f039827f0b",
           "mode": "100644"
         },
         {
