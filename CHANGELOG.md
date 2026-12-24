@@ -1,3 +1,9 @@
+## [2026-12-24] douyin-leadgen-105、douyin-leadgen-activity-105-review — updated
+
+**症状**: 105 巡检在设备空闲时等待调用方提供租约。
+**根因**: 主 Agent 未识别自己是中央租约调用方。
+**修改**: 主 Agent 委派前申请并核验中央租约，收尾按原版本释放并读回。本地锁由 Worker 管理，子 Agent 只读核查。
+
 ## [2026-12-24] douyin-leadgen-103、mark_leads — updated
 
 **症状**: 已评 A 的评论未能保存线索。
