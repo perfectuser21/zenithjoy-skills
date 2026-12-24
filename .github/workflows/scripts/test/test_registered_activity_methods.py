@@ -135,6 +135,23 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertTrue(separator)
         self.assertIn("重开动作回执本身须同时载明", common)
 
+    def test_103_restricted_mark_leads(self):
+        method = self.method("103-mark-leads")
+        flow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-103/SKILL.md")
+        columns = {
+            "leadgen_leads": "line_key nickname douyin_id profile_url comment_body source_video ai_judgment_reason",
+            "leadgen_bridge_outbox": "line_key comment_id lead_id run_tag source_run payload payload_sha256 qualification_status",
+        }
+        self.assertNotIn("zenithjoy.leadgen_bridge_outbox", method)
+        for view, allowed in columns.items():
+            row, = re.findall(rf"^\| `{view}` \| `([a-z0-9_, ]+)` \|$", method, re.M)
+            self.assertCountEqual(row.split(", "), allowed.split())
+        for term in ("has_column_privilege", "RETURNING id", "数据库生成", "不得绕过视图",
+                     "真实 lead_id", "结果未知只对账", "确认未提交", "不重复计数"):
+            self.assertIn(term, method)
+        for term in ("列级权限", "表级", "确认未提交", "结果未知只对账", "不重复评分", "外部配送须另有授权"):
+            self.assertIn(term, flow)
+
     def test_mark_leads_contract_has_no_nested_headings(self):
         body = self.method("103-mark-leads")
         self.assertNotRegex(body, r"(?m)^#{3,6} ")
