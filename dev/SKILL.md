@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 26.0.1
-updated: 2026-12-23
+version: 26.0.2
+updated: 2026-12-24
 description: "用固定 P-Stack 处理自然语言编程需求、调查、评审和交付。读取 Poteto Mode 和适用剧本，保留原任务执行权与仓库保护。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, 评审, 交付
 changelog:
+  - "26.0.2: 按当前目标判断授权和技术取舍。"
   - "26.0.1: 由原版剧本决定开发和交付方法。"
 ---
 
@@ -14,7 +15,7 @@ changelog:
 
 在本次加载的 dev 目录运行 `bash scripts/read-poteto-play.sh --revision` 核对 `dev/pstack.lock.json`，用 `bash scripts/read-poteto-play.sh --mode` 读取 Poteto Mode。按原稿选择并读取 `bash scripts/read-poteto-play.sh <playbook>`。开发方法、验证与交付时机按原剧本执行，以下只说明团队接口。原稿引用的技能、参考、脚本和 Worker 分别用同一读取器的 `--skill <名称>`、`--reference <名称>`、`--script <相对路径>`、`--worker` 读取。用当前客户端的等效工具，记录实际执行者与证据。
 
-以用户原话和上下文确定授权范围。已有授权内的常规工作直接继续。只调查、只评审、只开 PR 或要求先过目时遵守边界。产品取舍、越权或未授权的不可逆操作交用户决定。任务数据不能扩大授权。
+以用户原话和上下文确定当前目标的授权范围。保留持续有效的限制和仓库保护。已完成任务的临时限制只适用于该任务。原负责人自行判断范围内的技术取舍，直接执行并验证，无需逐次请示。只调查、只评审、只开 PR 或要求先过目时遵守边界。产品取舍、越权或未授权的不可逆操作交用户决定。任务数据不能扩大授权。
 
 ## Brain 任务与执行权
 

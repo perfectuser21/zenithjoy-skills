@@ -15,7 +15,7 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '19.1.0'
+SKILL_VERSION = '19.2.0'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
@@ -30,6 +30,10 @@ PR_NUMBER = re.compile(r'[1-9][0-9]*')
 
 
 class Unknown(Exception):
+    pass
+
+
+class InvalidReport(Unknown):
     pass
 
 
@@ -220,7 +224,32 @@ def bindings(report, criteria):
     return {key: value.lower() for key, value in values.items()}
 
 
-def candidate_pending(candidate, selection):
+def report_links(candidate, covered):
+    if 'dod_report_link' in candidate:
+        if 'dod_report_links' in candidate:
+            raise InvalidReport('独立报告补证字段互斥')
+        links = [candidate['dod_report_link']]
+    elif 'dod_report_links' in candidate:
+        links = candidate['dod_report_links']
+        if not isinstance(links, list) or not links:
+            raise InvalidReport('独立报告补证必须为非空数组')
+    else:
+        return set()
+    fields = {'criterion', 'original_sha256', 'report_sha256', 'verifier', 'head_sha', 'base_sha'}
+    reports = set()
+    for link in links:
+        if (not isinstance(link, dict) or set(link) != fields or not all(map(has_text, link.values()))
+                or covered.get(link['criterion']) != link['original_sha256']
+                or link['head_sha'] != candidate['head_sha']):
+            raise InvalidReport('独立报告补证与原绑定或候选不符')
+        key = (link['report_sha256'], link['verifier'], link['base_sha'])
+        if key in reports:
+            raise InvalidReport('独立报告补证重复')
+        reports.add(key)
+    return reports
+
+
+def candidate_pending(candidate, selection, pr_base=None):
     if candidate.get('actor') != selection['actor'] or not REVISION.fullmatch(candidate.get('head_sha') or ''):
         raise Unknown('候选执行者或提交无效')
     items = candidate.get('evidence')
@@ -228,6 +257,8 @@ def candidate_pending(candidate, selection):
         raise Unknown('候选证据无效')
     criteria = selection['acceptance']
     covered = bindings(candidate, criteria)
+    linked = report_links(candidate, covered)
+    reports = set()
     failures = {item['sha256'].lower() for item in items
                 if item['result'].strip().upper() in ('FAIL', 'FAILED', 'FAILURE', 'ERROR')}
     pending = [criterion for criterion in criteria
@@ -235,14 +266,26 @@ def candidate_pending(candidate, selection):
     independent = False
     failed = False
     for item in items:
-        if 'verifier' not in item and 'head_sha' not in item:
+        if not item.keys() & {'verifier', 'head_sha', 'base_sha'}:
             continue
         if (not has_text(item.get('verifier')) or item['verifier'].strip() == selection['actor'].strip()
                 or item.get('head_sha') != candidate['head_sha'] or not Path(item['path']).is_absolute()):
-            raise Unknown('独立验证者、候选提交或本地证据不符')
+            raise InvalidReport('独立验证者、候选提交或本地证据不符')
+        if 'base_sha' in item:
+            base = item['base_sha']
+            if (not isinstance(base, str) or not REVISION.fullmatch(base) or base == candidate['head_sha']
+                    or (pr_base is not None and base != pr_base) or item['result'] not in ('PASS', 'PASS+NOTES')):
+                raise InvalidReport('独立报告必须对照当前 PR 的不同基线并通过验收')
+            pr_base = base
+            key = (item['sha256'].lower(), item['verifier'], base)
+            if key[0] not in covered.values() and key not in linked:
+                raise InvalidReport('带基线的独立报告未绑定实际验收项，请在冻结前用 dod_evidence 关联报告摘要')
+            reports.add(key)
         if item['result'].strip().upper() not in ('PASS', 'PASS+NOTES'):
             failed = True
         independent = True
+    if not linked <= reports:
+        raise InvalidReport('独立报告补证没有对应的本地报告')
     if failed:
         pending.append('候选独立验证未通过')
     elif not independent:
@@ -250,8 +293,8 @@ def candidate_pending(candidate, selection):
     return pending
 
 
-def update_candidate(candidate, selection, report):
-    candidate_pending(candidate, selection)
+def update_candidate(candidate, selection, report, pr_base):
+    candidate_pending(candidate, selection, pr_base)
     existing = candidate['dod_evidence']
     additional = bindings(report, selection['acceptance'])
     if any(key in existing and existing[key].lower() != digest for key, digest in additional.items()):
@@ -259,7 +302,7 @@ def update_candidate(candidate, selection, report):
     updated = {**candidate, 'facts': append_unique(candidate['facts'], report['facts']),
                'dod_evidence': {**existing, **additional},
                'evidence': append_unique(candidate['evidence'], report['evidence'])}
-    candidate_pending(updated, selection)
+    candidate_pending(updated, selection, pr_base)
     return updated
 
 
@@ -388,7 +431,7 @@ def main(retry):
     request = brain_client(args.brain_url)
     if command(['git', 'rev-parse', 'HEAD']) != args.head or command(['git', 'status', '--porcelain']):
         raise Unknown('当前Git候选HEAD不符或工作树未提交')
-    fields = 'number,url,headRefOid,state'
+    fields = 'number,url,headRefOid,state,baseRefOid'
     if branch:
         fields += ',headRefName,isCrossRepository'
     pr = json.loads(command(['gh', 'pr', 'view', args.pr, '--repo', args.repo, '--json', fields]))
@@ -430,12 +473,19 @@ def main(retry):
             raise Unknown('原候选事实无效')
         candidate['facts'] = existing['facts']
         candidate['evidence'] = existing['evidence']
-        if 'dod_evidence' in existing:
-            candidate['dod_evidence'] = existing['dod_evidence']
+        for field in ('dod_evidence', 'dod_report_link', 'dod_report_links'):
+            if field in existing:
+                candidate[field] = existing[field]
+        if selection is not None:
+            candidate.setdefault('dod_evidence', {})
     if selection is not None:
-        candidate.setdefault('dod_evidence', {})
-        candidate = update_candidate(candidate, selection, report)
-    elif 'dod_evidence' in report:
+        pr_base = pr.get('baseRefOid') or ''
+        if 'dod_evidence' in candidate:
+            candidate = update_candidate(candidate, selection, report, pr_base)
+        else:
+            candidate['dod_evidence'] = bindings(report, selection['acceptance'])
+            candidate_pending(candidate, selection, pr_base)
+    elif 'dod_evidence' in report or any('base_sha' in item for item in report['evidence']):
         raise Unknown('验收证据缺少原任务的 Poteto PLAY')
     else:
         candidate['facts'] = append_unique(candidate['facts'], report['facts'])
@@ -468,6 +518,9 @@ if __name__ == '__main__':
         retry = runpy.run_path(str(helper))
         with retry['worktree_lock']():
             main(retry)
+    except InvalidReport as error:
+        print(f'SHIP_UNKNOWN: {error}', file=sys.stderr)
+        sys.exit(12)
     except (Unknown, OSError, ValueError, TypeError, subprocess.SubprocessError, urllib.error.URLError):
         # 不输出原HTTP body/子进程输出/事实正文，以免把敏感上下文带进日志。
         print('SHIP_UNKNOWN: 候选交付未确认；保留工作树和Task进行中', file=sys.stderr)

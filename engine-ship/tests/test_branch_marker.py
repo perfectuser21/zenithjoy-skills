@@ -51,6 +51,51 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
         self.assertEqual(self.run_candidate(), candidate)
         self.assertEqual(case.trace.count('PATCH'), 1)
 
+    def test_one_good_report_cannot_hide_an_invalid_report(self):
+        case = self.case
+        head = self.pr['headRefOid']
+        self.pr['baseRefOid'] = 'b' * 40
+        case.a.update(verifier='independent', head_sha=head, base_sha='b' * 40, result='PASS')
+        case.b.update(verifier='other', head_sha=head, base_sha='b' * 40, result='PASS')
+        self.run_candidate(12)
+        case.report['dod_evidence']['二'] = case.b['sha256']
+        for field, value in [('head_sha', 'f'*40), ('verifier', replay.ACTOR), ('verifier', ' '),
+                             ('base_sha', head), ('base_sha', 'f'*40), ('base_sha', None), ('result', 'FAIL')]:
+            with self.subTest(field=field, value=value), patch.dict(case.a, {field: value}):
+                self.run_candidate(12)
+        with patch.dict(self.pr, baseRefOid=None):
+            self.run_candidate(12)
+        self.assertNotIn('PATCH', case.trace)
+        self.run_candidate()
+
+    def test_only_brain_can_supply_links_and_replay_keeps_them_intact(self):
+        case = self.case
+        self.pr['baseRefOid'] = 'b' * 40
+        case.b.update(verifier='independent', head_sha=self.pr['headRefOid'],
+                      base_sha=self.pr['baseRefOid'], result='PASS')
+        link = dict(criterion='一', original_sha256=case.a['sha256'], report_sha256=case.b['sha256'],
+                    verifier=case.b['verifier'], head_sha=case.b['head_sha'], base_sha=case.b['base_sha'])
+        for field, value in [('dod_report_link', link), ('dod_report_links', [link])]:
+            with patch.dict(case.report, {field: value}):
+                self.run_candidate(12)
+        self.assertEqual(case.trace, [])
+        case.report['evidence'] = [case.a]
+        self.run_candidate()
+        saved = case.task['result']['ship_candidate']
+        saved['evidence'].append(case.b)
+        for field, value in [('dod_report_link', link), ('dod_report_links', [link])]:
+            with patch.dict(saved, {field: value}):
+                self.assertEqual(self.run_candidate(), saved)
+        for changes in [dict(criterion='二'), dict(original_sha256='c'*64), dict(report_sha256='d'*64),
+                        dict(verifier='other'), dict(head_sha='a'*40), dict(base_sha='f'*40), dict(extra=True)]:
+            with self.subTest(changes=changes), patch.dict(saved, dod_report_link={**link, **changes}):
+                self.run_candidate(12)
+        for fields in [dict(dod_report_links=[link], dod_report_link=link), dict(dod_report_links=[]),
+                       dict(dod_report_links=[link, link]), dict(dod_report_link=None)]:
+            with self.subTest(fields=fields), patch.dict(saved, fields):
+                self.run_candidate(12)
+        self.assertEqual(case.trace.count('PATCH'), 1)
+
     def test_recover_without_rewriting_marker_or_lock(self):
         case = self.case
         before = case.marker.stat()

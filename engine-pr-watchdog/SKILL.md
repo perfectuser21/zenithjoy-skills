@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 6.0.1
-updated: 2026-12-23
+version: 6.0.2
+updated: 2026-12-24
 description: 核实原任务租约、受管仓保护和合并终态，写回验收与交接。
 trigger: /dev 续租、受管仓核验或终态回写
 changelog:
+  - "6.0.2: 终态复核原绑定和 Brain 已接受的补证。"
   - "6.0.1: 保留续租、仓库保护、终态回执与交接。"
 ---
 
@@ -37,6 +38,8 @@ python3 "$WATCH_DIR/scripts/record-terminal.py" --loaded-skill "$LOADED_SKILL_MD
 ## Step 5: 核对 PR 终态与任务验收
 
 先按 Shipping 核对 PR 的实际目标分支。合并时读回合并提交已进入该分支，并核对约定的业务交付结果。无法确认时保留原单和工作树。
+
+历史报告未填 `base_sha` 时沿用原规则。冻结后只读 Brain 已接受的 `ship_candidate.dod_report_link` 单对象或 `dod_report_links` 数组，两者互斥。逐项核对原判据及摘要、报告摘要、验证者、HEAD 和基线。禁止客户端生成补证或改写原绑定。
 
 使用与 `engine-ship` 同发行的本技能。脚本核对 PR、合并提交、工作树 HEAD、原单执行者与 `ship_candidate`。无关联任务只汇报 GitHub 终态。返回 12 时保留现场并读回。
 

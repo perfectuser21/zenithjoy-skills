@@ -191,16 +191,27 @@ sys.exit(0)
                     item.update(verifier='reviewer', head_sha=HEAD, result='PASS')
                 if mode == 'watchdog-later-failure':
                     report['evidence'].append({**item, 'result': 'FAIL'})
-                if mode in ('watchdog-late-review', 'watchdog-failed-dod') or mode.startswith('watchdog-base-'):
+                if mode in ('watchdog-late-review', 'watchdog-failed-dod'):
                     review = base / 'review.txt'
                     review.write_text('approved current head')
                     report['evidence'].append({**item, 'path': str(review),
                                                'sha256': hashlib.sha256(review.read_bytes()).hexdigest()})
                     del item['verifier'], item['head_sha']
-                    if mode.startswith('watchdog-base-'):
-                        report['evidence'][-1]['base_sha'] = 'b' * 40
                     if mode == 'watchdog-failed-dod':
                         item['result'] = 'FAIL'
+                if mode.startswith('watchdog-base-'):
+                    del item['verifier'], item['head_sha']
+                    candidate = current['result']['ship_candidate']
+                    for verifier in ('reviewer', 'second'):
+                        review = base / (verifier + '.txt')
+                        review.write_text(verifier + ' approved current head')
+                        digest = hashlib.sha256(review.read_bytes()).hexdigest()
+                        report['evidence'].append({**item, 'path': str(review), 'sha256': digest,
+                                                   'verifier': verifier, 'head_sha': HEAD, 'base_sha': 'b' * 40})
+                        if mode == 'watchdog-base-links':
+                            candidate.setdefault('dod_report_links', []).append({
+                                'criterion': '原回归通过', 'original_sha256': item['sha256'],
+                                'report_sha256': digest, 'verifier': verifier, 'head_sha': HEAD, 'base_sha': 'b' * 40})
                 if mode in ('watchdog-webhook-completed', 'watchdog-conflicting-terminal',
                             'watchdog-conflicting-handoff'):
                     current['status'] = 'completed'
@@ -633,6 +644,13 @@ sys.exit(0)
         self.assertEqual([event['method'] for event in trace], ['GET'])
         self.assertEqual(state['status'], 'in_progress')
         self.assertNotIn('worktree-remove', calls)
+
+    def test_watchdog_accepts_brain_links_without_rewriting_original_binding(self):
+        result, trace, state, _ = self.run_entry('watchdog-base-links', watchdog=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['status'], 'completed')
+        self.assertEqual(state['result']['ship_terminal']['pending_criteria'], [])
+        self.assertNotIn('ship_candidate', trace[1]['body']['result'])
 
     def test_merged_without_independent_validation_or_with_failed_ci_never_completes(self):
         for mode in ('watchdog-no-verifier', 'watchdog-ci-failure', 'watchdog-later-failure', 'watchdog-failed-dod'):

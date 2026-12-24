@@ -1,11 +1,11 @@
 id: dev-skill
 name: P-Stack 团队入口
-version: 26.0.1
+version: 26.0.2
 type: skill
 trigger: /dev
 priority: P0
 status: committed
-updated: 2026-12-23
+updated: 2026-12-24
 capabilities:
   - worktree-isolation
   - task-ownership
