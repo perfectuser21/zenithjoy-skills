@@ -25,6 +25,29 @@ class InboxDistribution(unittest.TestCase):
         for condition in ("不发送", "拒收", "未接入", "水位", "不报零"):
             self.assertIn(condition, method)
 
+    def test_caller_acquires_before_review_and_releases_original_version(self):
+        root = f"{CONTROLLER}/skills/douyin-leadgen-105"
+        workflow = self.source(root + "/SKILL.md")
+        activity, = json.loads(self.source(root + "/references/activity-methods.json"))["activities"]
+        review = self.source(activity["skill_path"])
+        self.assertIn("  version: " + activity["skill_version"] + "\n", review)
+        for rule in ("workflow-run-input.json", "local=worker", "central=caller",
+                     "device_name", "locked_by", "task_id", "run_id", "host",
+                     "他人持有", "结果未知", "覆盖操作和收尾", "不操作手机",
+                     "cleanup_deadline_ms", "向上取整", "ttl_minutes", "expires_at",
+                     "本地锁", "在途", "409", "不追新版本"):
+            self.assertIn(rule, workflow)
+        remaining = workflow
+        for step in ("GET /api/brain/device-locks", "空闲", "POST /api/brain/device-locks/acquire",
+                     "读回", "lease_version", "召唤子 Agent", "POST /api/brain/device-locks/release",
+                     "expected_lease_version", "读回"):
+            _, found, remaining = remaining.partition(step)
+            self.assertTrue(found, step)
+        for rule in ("Worker", "本地锁", "主 Agent", "lease_version", "有效期",
+                     "不操作手机", "不发送", "不写客户记录", "不推进正式水位"):
+            self.assertIn(rule, review)
+        self.assertNotIn("POST /api/brain/device-locks", review)
+
     def source(self, path):
         entry = FILES[path]
         data = (ROOT / entry["source"]).read_bytes()
