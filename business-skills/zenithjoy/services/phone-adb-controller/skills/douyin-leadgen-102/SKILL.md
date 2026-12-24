@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.16.4 同步资格整秒进度核验版本"
-  version: 0.16.4
+  change_summary: "0.16.5 按冻结授权核实长片覆盖区间"
+  version: 0.16.5
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -53,7 +53,7 @@ metadata:
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.1` |
 | `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.10.2` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.3` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.4` |
 | `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.12.5` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.2` |
 
@@ -61,7 +61,7 @@ metadata:
 
 主 Agent 复核同片评论总量、来源与判重分流依据。零评论不得进入资格判定。来源缺失或冲突先交判重补证，未核清不新领，已有本人认领的交收尾。
 
-资格验收逐 VID 核原生 1.5 倍速纯音频、前 180 秒（短片完整一轮）的连续覆盖、单轮边界、百炼转写原文、同版政策与持久判定。缓存按原政策核原判断证据，不重复评分。只有持久行和本轮资格原回执均证实 matched 才交采集。缺本轮交件的历史结果只保留来源，不改原判断。全部真实 rejected 则从资格转收尾，unknown 不计拒绝。
+资格验收逐 VID 核原生 1.5 倍速纯音频、从片头连续覆盖的证据（不足 180 秒完整一轮，长片默认严格前 180 秒。仅冻结输入整数 `prefix_seconds=180` 且 `padding_policy` 含连续原文“长片原生连续覆盖下限175秒、上限180秒”时，按资格方法核实 175 至 180 秒，优先约 177 秒）、单轮边界、百炼转写原文、同版政策与持久判定。缓存按原政策核原判断证据，不重复评分。只有持久行和本轮资格原回执均证实 matched 才交采集。缺本轮交件的历史结果只保留来源，不改原判断。全部真实 rejected 则从资格转收尾，unknown 不计拒绝。
 
 单个视频未决先在原预算内换方法补证。确认没有在途设备动作和不明写入、仅此视频受影响且允许独立处理时，保留失败原因和断点，转向授权清单内下一个独立候选。单片任务不换片。不得用其他视频的成绩填补本片目标。
 
