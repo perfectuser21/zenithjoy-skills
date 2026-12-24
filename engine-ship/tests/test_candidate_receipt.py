@@ -191,12 +191,14 @@ sys.exit(0)
                     item.update(verifier='reviewer', head_sha=HEAD, result='PASS')
                 if mode == 'watchdog-later-failure':
                     report['evidence'].append({**item, 'result': 'FAIL'})
-                if mode in ('watchdog-late-review', 'watchdog-failed-dod'):
+                if mode in ('watchdog-late-review', 'watchdog-failed-dod') or mode.startswith('watchdog-base-'):
                     review = base / 'review.txt'
                     review.write_text('approved current head')
                     report['evidence'].append({**item, 'path': str(review),
                                                'sha256': hashlib.sha256(review.read_bytes()).hexdigest()})
                     del item['verifier'], item['head_sha']
+                    if mode.startswith('watchdog-base-'):
+                        report['evidence'][-1]['base_sha'] = 'b' * 40
                     if mode == 'watchdog-failed-dod':
                         item['result'] = 'FAIL'
                 if mode in ('watchdog-webhook-completed', 'watchdog-conflicting-terminal',
@@ -622,6 +624,13 @@ sys.exit(0)
         result, trace, state, calls = self.run_entry('watchdog-stale-head', watchdog=True)
         self.assertEqual(result.returncode, 12, result.stderr)
         self.assertEqual([entry['method'] for entry in trace], ['GET'])
+        self.assertEqual(state['status'], 'in_progress')
+        self.assertNotIn('worktree-remove', calls)
+
+    def test_watchdog_rejects_unbound_baseline_review_before_completion(self):
+        result, trace, state, calls = self.run_entry('watchdog-base-unbound', watchdog=True)
+        self.assertEqual(result.returncode, 12, result.stdout)
+        self.assertEqual([event['method'] for event in trace], ['GET'])
         self.assertEqual(state['status'], 'in_progress')
         self.assertNotIn('worktree-remove', calls)
 

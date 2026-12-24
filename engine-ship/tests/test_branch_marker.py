@@ -38,6 +38,19 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
         self.case.env['PR'] = json.dumps(self.pr)
         return self.case.finish(self.case.process(), code)
 
+    def test_each_baseline_report_needs_a_binding_before_freeze(self):
+        case = self.case
+        self.pr['baseRefOid'] = 'b' * 40
+        case.b.update(verifier='independent', head_sha=self.pr['headRefOid'],
+                      base_sha=self.pr['baseRefOid'], result='PASS+NOTES')
+        self.run_candidate(12)
+        self.assertNotIn('PATCH', case.trace)
+        case.report['dod_evidence']['二'] = case.b['sha256']
+        candidate = self.run_candidate()
+        self.assertEqual(candidate['dod_evidence'], case.report['dod_evidence'])
+        self.assertEqual(self.run_candidate(), candidate)
+        self.assertEqual(case.trace.count('PATCH'), 1)
+
     def test_recover_without_rewriting_marker_or_lock(self):
         case = self.case
         before = case.marker.stat()
