@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -169,6 +171,33 @@ class TaskRegistrationTest(unittest.TestCase):
 
 
 SKILL = ROOT / 'dev/SKILL.md'
+
+
+class EntryContractTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / 'dev').mkdir()
+        shutil.copytree(ROOT / '_archive', self.root / '_archive')
+
+    def check_entry(self, body, expected):
+        (self.root / 'dev/SKILL.md').write_text(body)
+        checker = ROOT / '.github/workflows/scripts/check-coding-workflow-entry.py'
+        run = subprocess.run([sys.executable, checker, self.root], capture_output=True, text=True)
+        self.assertNotIn('Traceback', run.stderr, run.stderr)
+        self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
+
+    def test_entry_accepts_renamed_helpers_and_reformatted_instructions(self):
+        body = SKILL.read_text()
+        self.check_entry(body.replace('engine-ship', 'candidate').replace('engine-pr-watchdog', 'terminal'), 0)
+        self.check_entry(re.sub(r'(?m)^## .*$', '### 操作示例', body), 0)
+
+    def test_entry_rejects_missing_contract_even_with_claim_in_prose(self):
+        for token in ('/claim', 'read-poteto-play.sh --mode', 'coding_pathway_selection',
+                      'ship_candidate', 'headed_manual', 'codex_dev'):
+            with self.subTest(token=token):
+                self.check_entry(SKILL.read_text().replace(token, 'missing') + '\n/claim\n', 1)
 
 
 class CodingPathwayTest(unittest.TestCase):
