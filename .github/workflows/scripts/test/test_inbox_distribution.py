@@ -34,6 +34,7 @@ class InboxDistribution(unittest.TestCase):
         for rule in ("workflow-run-input.json", "local=worker", "central=caller",
                      "device_name", "locked_by", "task_id", "run_id", "host",
                      "他人持有", "结果未知", "覆盖操作和收尾", "不操作手机",
+                     "cleanup_deadline_ms", "向上取整", "ttl_minutes", "expires_at",
                      "本地锁", "在途", "409", "不追新版本"):
             self.assertIn(rule, workflow)
         remaining = workflow
