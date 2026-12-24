@@ -51,6 +51,19 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
         self.assertEqual(self.run_candidate(), candidate)
         self.assertEqual(case.trace.count('PATCH'), 1)
 
+    def test_missing_mapping_explains_how_to_bind_the_report(self):
+        case = self.case
+        self.pr['baseRefOid'] = 'b' * 40
+        case.env['PR'] = json.dumps(self.pr)
+        case.report.pop('dod_evidence')
+        case.b.update(verifier='independent', head_sha=self.pr['headRefOid'],
+                      base_sha=self.pr['baseRefOid'], result='PASS')
+        process = case.process()
+        _, error = process.communicate(timeout=10)
+        self.assertEqual(process.returncode, 12)
+        self.assertIn('dod_evidence', error)
+        self.assertNotIn('PATCH', case.trace)
+
     def test_one_good_report_cannot_hide_an_invalid_report(self):
         case = self.case
         head = self.pr['headRefOid']
@@ -94,6 +107,23 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
                        dict(dod_report_links=[link, link]), dict(dod_report_link=None)]:
             with self.subTest(fields=fields), patch.dict(saved, fields):
                 self.run_candidate(12)
+        self.assertEqual(case.trace.count('PATCH'), 1)
+
+    def test_brain_can_link_one_report_to_two_distinct_originals(self):
+        case = self.case
+        self.pr['baseRefOid'] = 'b' * 40
+        case.report['dod_evidence']['二'] = case.b['sha256']
+        self.run_candidate()
+        saved = case.task['result']['ship_candidate']
+        report = case.artifact(case.facts.parent / 'review')
+        report.update(verifier='independent', head_sha=saved['head_sha'],
+                      base_sha=self.pr['baseRefOid'], result='PASS')
+        saved['evidence'].append(report)
+        saved['dod_report_links'] = [
+            dict(criterion=name, original_sha256=digest, report_sha256=report['sha256'],
+                 verifier=report['verifier'], head_sha=saved['head_sha'], base_sha=report['base_sha'])
+            for name, digest in saved['dod_evidence'].items()]
+        self.assertEqual(self.run_candidate(), saved)
         self.assertEqual(case.trace.count('PATCH'), 1)
 
     def test_recover_without_rewriting_marker_or_lock(self):

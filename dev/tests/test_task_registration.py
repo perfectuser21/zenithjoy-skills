@@ -193,6 +193,7 @@ class EntryContractTest(unittest.TestCase):
         body = SKILL.read_text()
         self.check_entry(body.replace('engine-ship', 'candidate').replace('engine-pr-watchdog', 'terminal'), 0)
         reformatted = re.sub(r'(?m)^## .*$', '### 操作示例', body)
+        reformatted = reformatted.replace('和 `actor`', '和actor').replace('-d "{', '-d " {')
         self.check_entry(reformatted.replace('```bash', '```sh').replace('-d ', '--data  '), 0)
 
     def test_entry_rejects_missing_contract_even_with_claim_in_prose(self):
