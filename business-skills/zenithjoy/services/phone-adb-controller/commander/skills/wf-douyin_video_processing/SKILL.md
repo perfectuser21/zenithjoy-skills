@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.14.10
+version: 0.14.11
 changelog:
+  - "按冻结输入区分长片连续覆盖区间和严格前缀。"
   - "同步资格整秒进度核验版本。"
   - "同步资格录音与原生进度核验版本。"
   - "按同一采样量核对上限和实绩。"

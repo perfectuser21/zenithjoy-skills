@@ -1,3 +1,7 @@
+## [2026-12-24] douyin-leadgen-102、qualification、wf-douyin_video_processing — updated
+
+资格方法 3.6.21 按冻结策略核验长片从片头连续覆盖 175 至 180 秒。整秒时间条隐藏时可核实后只读展开。旧单仍验严格前缀，短片仍验完整一轮。
+
 ## [2026-12-24] engine-ship、engine-pr-watchdog、dev — updated
 
 **症状**：只写原单和分支的工作树无法登记候选，旧模板还生成空锚点。
