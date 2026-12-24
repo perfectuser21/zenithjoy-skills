@@ -93,13 +93,14 @@ print(json.dumps({k:v for k,v in json.loads(os.environ['PR']).items() if k in fi
                 self.run_candidate(12)
         self.assertEqual(case.trace, [])
         case.report['evidence'] = [case.a]
+        case.report['dod_evidence']['二'] = case.a['sha256']
         self.run_candidate()
         saved = case.task['result']['ship_candidate']
         saved['evidence'].append(case.b)
         for field, value in [('dod_report_link', link), ('dod_report_links', [link])]:
             with patch.dict(saved, {field: value}):
                 self.assertEqual(self.run_candidate(), saved)
-        for changes in [dict(criterion='二'), dict(original_sha256='c'*64), dict(report_sha256='d'*64),
+        for changes in [dict(criterion='三'), dict(original_sha256='c'*64), dict(report_sha256='d'*64),
                         dict(verifier='other'), dict(head_sha='a'*40), dict(base_sha='f'*40), dict(extra=True)]:
             with self.subTest(changes=changes), patch.dict(saved, dod_report_link={**link, **changes}):
                 self.run_candidate(12)
