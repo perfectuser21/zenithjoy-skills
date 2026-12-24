@@ -48,6 +48,24 @@ class InboxDistribution(unittest.TestCase):
             self.assertIn(rule, review)
         self.assertNotIn("POST /api/brain/device-locks", review)
 
+    def test_local_lock_spans_review_inside_central_lease(self):
+        workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-105/SKILL.md")
+        remaining = workflow
+        for step in ("lease_version", "lock-status", "空闲", "lock-acquire-new",
+                     "registered-<run_id>", "lock-status", "stale=false", "召唤子 Agent",
+                     "动作终态", "lock-status", "lock-release-exact", "原 owner",
+                     "lock-status", "POST /api/brain/device-locks/release"):
+            _, found, remaining = remaining.partition(step)
+            self.assertTrue(found, step)
+
+        acquire, cleanup = workflow.split("## 收尾")
+        for rule in ("受管入口", "同一 `profile`", "Worker 续期",
+                     "申请结果未知只查原请求，不补领", "过期或缺证时不委派"):
+            self.assertIn(rule, acquire)
+        for rule in ("原 `profile`", "保留中央租约，只查原动作，不重发",
+                     "从未取得本机锁且未执行设备动作"):
+            self.assertIn(rule, cleanup)
+
     def source(self, path):
         entry = FILES[path]
         data = (ROOT / entry["source"]).read_bytes()
