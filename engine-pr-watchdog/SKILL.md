@@ -39,7 +39,7 @@ python3 "$WATCH_DIR/scripts/record-terminal.py" --loaded-skill "$LOADED_SKILL_MD
 
 先按 Shipping 核对 PR 的实际目标分支。合并时读回合并提交已进入该分支，并核对约定的业务交付结果。无法确认时保留原单和工作树。
 
-历史报告未填 `base_sha` 时沿用原规则。冻结后只读 Brain 已接受的 `ship_candidate.dod_report_link` 单对象或 `dod_report_links` 数组，两者互斥。逐项核对原判据及摘要、报告摘要、验证者、HEAD 和基线。禁止客户端生成补证或改写原绑定。
+历史报告未填 `base_sha` 时沿用原规则。冻结后只读 Brain 已接受的 `ship_candidate.dod_report_link` 单对象或 `dod_report_links` 数组，两者互斥。逐项核对原判据及摘要、报告摘要、验证者、HEAD 和基线。每项最多补证一次，已直接绑定的报告不能再作补证。禁止客户端生成补证或改写原绑定。
 
 使用与 `engine-ship` 同发行的本技能。脚本核对 PR、合并提交、工作树 HEAD、原单执行者与 `ship_candidate`。无关联任务只汇报 GitHub 终态。返回 12 时保留现场并读回。
 

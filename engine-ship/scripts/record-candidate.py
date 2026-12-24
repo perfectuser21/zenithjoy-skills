@@ -236,18 +236,17 @@ def report_links(candidate, covered):
     else:
         return set()
     fields = {'criterion', 'original_sha256', 'report_sha256', 'verifier', 'head_sha', 'base_sha'}
-    associations = set()
+    associations = {}
     for link in links:
         if (not isinstance(link, dict) or set(link) != fields or not all(map(has_text, link.values()))
                 or covered.get(link['criterion']) != link['original_sha256']
                 or link['head_sha'] != candidate['head_sha']):
             raise InvalidReport('独立报告补证与原绑定或候选不符')
-        key = (link['report_sha256'], link['verifier'], link['base_sha'])
-        association = (link['criterion'], key)
-        if association in associations:
-            raise InvalidReport('独立报告补证重复')
-        associations.add(association)
-    return {key for _, key in associations}
+        criterion = link['criterion']
+        if criterion in associations or link['report_sha256'].lower() in covered.values():
+            raise InvalidReport('验收项重复补证或报告已直接绑定')
+        associations[criterion] = (link['report_sha256'], link['verifier'], link['base_sha'])
+    return set(associations.values())
 
 
 def candidate_pending(candidate, selection, pr_base=None):
@@ -272,6 +271,8 @@ def candidate_pending(candidate, selection, pr_base=None):
         if (not has_text(item.get('verifier')) or item['verifier'].strip() == selection['actor'].strip()
                 or item.get('head_sha') != candidate['head_sha'] or not Path(item['path']).is_absolute()):
             raise InvalidReport('独立验证者、候选提交或本地证据不符')
+        if linked and ('base_sha' not in item or (independent and 'dod_report_link' in candidate)):
+            raise InvalidReport('补证须对照同一基线，单条补证仅接受一份报告')
         if 'base_sha' in item:
             base = item['base_sha']
             if (not isinstance(base, str) or not REVISION.fullmatch(base) or base == candidate['head_sha']
@@ -285,6 +286,8 @@ def candidate_pending(candidate, selection, pr_base=None):
         if item['result'].strip().upper() not in ('PASS', 'PASS+NOTES'):
             failed = True
         independent = True
+    if linked and (failures or pending):
+        raise InvalidReport('补证候选存在失败或未绑定的验收项')
     if not linked <= reports:
         raise InvalidReport('独立报告补证没有对应的本地报告')
     if failed:
@@ -303,6 +306,8 @@ def update_candidate(candidate, selection, report, pr_base):
     updated = {**candidate, 'facts': append_unique(candidate['facts'], report['facts']),
                'dod_evidence': {**existing, **additional},
                'evidence': append_unique(candidate['evidence'], report['evidence'])}
+    if candidate.keys() & {'dod_report_link', 'dod_report_links'} and updated != candidate:
+        raise InvalidReport('仅可读回 Brain 已确认的补证候选')
     candidate_pending(updated, selection, pr_base)
     return updated
 
