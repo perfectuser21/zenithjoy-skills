@@ -32,6 +32,8 @@ class QualificationAudio(unittest.TestCase):
         for step in ("起点", "试读", "控件树", "原生时间条", "不点击", "不暂停", "不录屏",
                      "独立限时", "截图超时", "不阻塞本机停录保护", "独立计时"):
             self.assertIn(step, rule)
+        for term in ("只读展开原生时间条", "不会跳转或暂停", "展开前后复核", "不能确认则不点"):
+            self.assertIn(term, rule)
         self.assertLess(rule.index("试读"), rule.index("启播后"))
         self.assertLess(rule.index("停录退出"), rule.index("复核终点"))
         for guard in ("不能用估算替代实测", "断音", "剩余额度", "unknown"):
@@ -326,6 +328,54 @@ class QualificationGuard(unittest.TestCase):
                            dict(end=2069999), dict(left=15999), dict(speed=1)):
                 with self.subTest(change=change):
                     self.assertFalse(check(source, clip, **{**args, **change}))
+
+    def test_hidden_bar_183_second_video_54d93896(self):
+        check = self.guard["check_slice"]
+        points = [("v", 0, 8000, 8100), ("v", 4, 51000, 51500),
+                  ("v", 90, 968100, 968500), ("v", 177, 1896100, 1896600)]
+        policy = dict(prefix_seconds=180, padding_policy="仅限长片原生连续覆盖下限175秒、上限180秒。")
+        args = dict(duration_ms=None, display_seconds=183, speed=1.5, vid="v", continuous=True,
+                    left=8000, start=8000, seconds=points, authorized=(8000, 1930000))
+        with tempfile.TemporaryDirectory() as tmp:
+            def wav(name, data):
+                path = Path(tmp) / name
+                with wave.open(str(path), "wb") as stream:
+                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
+                    stream.writeframes(data)
+                return path
+
+            pcm = bytes(16200) + b"\x17\x01" * 1930000
+            source = wav("source.wav", pcm)
+
+            def accepts(end=1896600, **changes):
+                clip = wav("clip.wav", pcm[16000:2 * end])
+                return check(source, clip, right=end, end=end, **{**args, **changes})
+
+            self.assertFalse(accepts())
+            self.assertTrue(accepts(**policy))
+            for change in (dict(prefix_seconds=179), dict(padding_policy="175到180秒"),
+                           dict(display_seconds=179), dict(continuous=False), dict(vid="other"),
+                           dict(authorized=(8000, 1896599)), dict(seconds=points[:1] + points[-1:]),
+                           dict(seconds=points[:2] + [("v", 90, 53000, 54000)] + points[-1:])):
+                with self.subTest(change=change):
+                    self.assertFalse(accepts(**{**policy, **change}))
+            for second, low, high, end, valid in (
+                (174, 1864100, 1864600, 1864600, False),
+                (175, 1875100, 1875600, 1875600, True),
+                (175, 1875100, 1875600, 1875599, False),
+                (178, 1906800, 1917467, 1917467, False),
+                (179, 1917500, 1918000, 1917500, True),
+                (179, 1917500, 1918000, 1917501, False),
+                (180, 1928100, 1928600, 1928100, False),
+            ):
+                with self.subTest(second=second, end=end):
+                    observations = points[:-1] + [("v", second, low, high)]
+                    self.assertEqual(accepts(end, seconds=observations, **policy), valid)
+            source = wav("missing.wav", pcm[:32000])
+            self.assertFalse(accepts(**policy))
+            pcm = bytes(len(pcm))
+            source = wav("silent.wav", pcm)
+            self.assertFalse(accepts(**policy))
 
     def test_whole_second_probe(self):
         probe = self.guard["probe_started"]
