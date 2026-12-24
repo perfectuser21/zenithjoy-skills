@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.2 分开核验指定评论和队列检查量"
-  version: 0.27.2
+  change_summary: "0.27.3 标记异常时核列级权限和原事务结果"
+  version: 0.27.3
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -74,11 +74,13 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.2` |
-| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.22.1` |
+| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.22.2` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。
 
 **疑难评分和未交付的线索**
+
+标记写入失败时，主 Agent 先核原事务、同人线索和同评论订单的对账原件。要求标记子 Agent 交授权视图、实际写入列和读回列的列级权限证据。仅凭表级 `INSERT=false` 不判无权。核拟写列已省略自动列。已落库时核返回主键与载荷关联一致。已提交只补证，结果未知只对账。仅在确认未提交、写法可修正且原授权、预算和截止允许时，才续接标记子 Agent 修正。缺必要权限就保留缺口，不越权、不代写。
 
 已提交评分只读回，不重复评分。恢复时沿同一评论、线索和配送标记，从首个未确认环节继续。表内任务按实际保留和待配送状态验收，外部配送任务还须核对原表回执。未尝试且仍获授权才可提交，已尝试结果不明只查原单。失败保留待分拣和补证入口，下一轮先查未决，不把待配送计入已送达。
 

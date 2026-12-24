@@ -144,7 +144,7 @@ class RegisteredActivityMethods(unittest.TestCase):
         }
         self.assertNotIn("zenithjoy.leadgen_bridge_outbox", method)
         for view, allowed in columns.items():
-            row, = re.findall(rf"^\| `{view}` \| `([a-z_, ]+)` \|$", method, re.M)
+            row, = re.findall(rf"^\| `{view}` \| `([a-z0-9_, ]+)` \|$", method, re.M)
             self.assertCountEqual(row.split(", "), allowed.split())
         for term in ("has_column_privilege", "RETURNING id", "数据库生成", "不得绕过视图",
                      "真实 lead_id", "结果未知只对账", "确认未提交", "不重复计数"):

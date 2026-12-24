@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.22.1
+  version: 0.22.2
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
   activity_version: 3.11.1
@@ -76,7 +76,22 @@ metadata:
 
 用 `SELECT` 读取 `comment` 存储中的原评分及稳定身份。子 Agent 依据原评分、身份原件和冻结政策判断资格。逐条核对同租户、公司、业务线的原 102 采集提交、评论 ID、同一视频及资格、原生身份和本次交接的评分入库回执与独立读回。单项缺证仅隔离该项，继续其余独立记录。共享授权或租户冲突则停办受影响范围，不将缺证当成排除。
 
-沿用原评分，旧行不得重评或改级。不相关的原行按原值条件更新为已分拣，交 `not_applicable`。不相关和资格排除均不建线索或配送意图。相关且资格通过的 A、B、C 级，在同一事务内按业务线和完整抖音号新建或复用线索，按业务线和评论 ID 唯一关联 `zenithjoy.leadgen_bridge_outbox`。同一评论恢复时不重复计数。事务失败整体回滚，提交后独立核对原评论、线索、配送行主键、来源、资格和 `payload_sha256`。
+沿用原评分，旧行不得重评或改级。不相关的原行按原值条件更新为已分拣，交 `not_applicable`。不相关和资格排除均不建线索或配送意图。
+
+**按授权视图保存线索和关联**
+
+相关且资格通过的 A、B、C 级，先核本单内部写入授权。用当前角色和冻结绑定的完整视图名，按实际目标列逐列查 `has_column_privilege`。表级 `INSERT=false` 不能判定无权。分别核插入列的 `INSERT`、条件更新列的 `UPDATE`、查询条件和 `RETURNING id` 所读列的 `SELECT`。保留视图、列、操作和权限结果。必要权限缺失就停该项，不得绕过视图、换高权账号或提权。
+
+杭州受限视图 `zj_yuesheng_acq` 的插入列如下。仅当本单绑定匹配时使用，仍须逐列核实。显式列出插入列，省略由数据库生成的主键、状态、计数和时间。资格结论写入 `qualification_status`。
+
+| 视图 | INSERT 列 |
+|---|---|
+| `leadgen_leads` | `line_key, nickname, douyin_id, profile_url, comment_body, source_video, ai_judgment_reason` |
+| `leadgen_bridge_outbox` | `line_key, comment_id, lead_id, run_tag, source_run, payload, payload_sha256, qualification_status` |
+
+在同一事务内按业务线和完整抖音号核实并复用原线索，或新建后用 `RETURNING id` 取得唯一主键。取得真实 lead_id 后，才按原评论、资格身份和来源组装载荷并计算 `payload_sha256`。用同一主键写关联，按业务线和评论 ID 保证唯一，用 `RETURNING id` 取订单主键。同一评论恢复时不重复计数。事务失败整体回滚。提交后独立核对原评论、线索、配送行主键、来源、资格和摘要。仅获内部授权时到此交件，不外发。
+
+写入失败先对账。核原事务回执、原评分、同人线索和同评论订单。已提交只补读回证据。结果未知只对账，暂未查到记录也不重写。仅在确认未提交、原因可修正且原授权、预算和截止允许时，按列级证据修正写法，沿原动作身份继续。否则交未决和具体缺口。
 
 **核对原表与冻结字段**
 
