@@ -66,6 +66,26 @@ class InboxDistribution(unittest.TestCase):
                      "从未取得本机锁且未执行设备动作"):
             self.assertIn(rule, cleanup)
 
+    def test_sent_order_proof_precedes_lock_and_device_access(self):
+        root = f"{CONTROLLER}/skills/douyin-leadgen-105"
+        workflow = self.source(root + "/SKILL.md")
+        before, _ = workflow.split("GET /api/brain/device-locks", 1)
+        for term in ("source_order_id", "业务订单", "杭州", "105授权范围.json",
+                     "属主", "权限", "核验依据", "核验时间", "授权决定", "scope",
+                     "发送方", "收件人", "发送状态", "发送时间", "话术版本", "不申请锁"):
+            self.assertIn(term, before)
+
+    def test_activity_checks_proof_and_current_screen(self):
+        root = f"{CONTROLLER}/skills/douyin-leadgen-105"
+        activity, = json.loads(self.source(root + "/references/activity-methods.json"))["activities"]
+        review = self.source(activity["skill_path"])
+        before, navigation = review.split("核对前台实际账号", 1)
+        for term in ("source_order_id", "发送凭据", "冻结", "不操作手机"):
+            self.assertIn(term, before)
+        for term in ("原始像素", "显示尺寸", "方向", "控件树为空", "信息流",
+                     "收藏", "误触", "不撤销", "保留水位"):
+            self.assertIn(term, navigation)
+
     def test_workflow_receipts(self):
         workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-105/SKILL.md")
         self.assertIn("workflow-result.json", workflow)
