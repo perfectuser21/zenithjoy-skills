@@ -13,6 +13,7 @@ export function compose(state, plan, packages) {
   const {catalog, request, outputs} = state;
   const {workflow, steps, output_mapping} = plan;
   const {runtime, source, capability_id} = workflow;
+  requireValue(!Object.hasOwn(workflow,'formal_release') && !Object.hasOwn(workflow,'test_qualification'), '组装不能指定发布或测试资格');
   const active = id => uuid(id) && catalog.skills.some(s => s.id === id && s.status === 'active');
   requireValue(outputs.intake.capability_id === capability_id && uuid(capability_id)
     && key(workflow.key) && [workflow.name,workflow.form,workflow.channel,runtime.entrypoint].every(text)
@@ -60,7 +61,12 @@ export function compose(state, plan, packages) {
   }
   for (const path of sources.keys()) if (path.startsWith('$input.')) sources.delete(path);
   connect(output_mapping,workflow.output_schema,sources);
-  return {definition:{...workflow,activities,output_mapping}};
+  const definition = {...workflow,activities,output_mapping};
+  if (Object.hasOwn(outputs,'compose')) {
+    requireValue(outputs.compose?.definition_sha256 === digest(definition)
+      && equal(outputs.compose.definition,definition), '与原单冻结定义不符');
+  }
+  return {definition};
 }
 
 export function replay(state, plan, packages, trial) {
@@ -73,6 +79,7 @@ export function replay(state, plan, packages, trial) {
   const values = new Map(Object.entries(order.input).map(([k,v]) => ['$input.' + k,v]));
   const project = mapping => Object.fromEntries(Object.entries(mapping).map(([k,v]) => [k,values.get(v)]));
   const refs = [order.ref];
+  if (order.anomaly || readback?.anomaly) return {verdict:'FAIL',differences:['整链异常'],reverify:true,refs};
   requireValue(Object.keys(steps).length === d.activities.length, '整链活动数量不符');
   for (const activity of d.activities) {
     const run = steps[activity.key];
@@ -90,7 +97,7 @@ export function replay(state, plan, packages, trial) {
     [steps[a.key].delivery.actor,packages[a.key].spec.author].includes(readback.actor))
     && readback.actor !== order.actor && readback.id === order.id && readback.fingerprint === fingerprint
     && text(order.source) && readback.source === order.source, '整链缺独立读回或来源不符');
-  const ok = !readback.anomaly && equal(readback.output,order.expected);
+  const ok = equal(readback.output,order.expected);
   return {verdict:ok?'PASS':'FAIL',reverify:!ok,refs:[...refs,readback.ref],fingerprint,formal_release:false};
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) cli({compose,replay});

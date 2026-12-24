@@ -124,3 +124,19 @@ test('原协议不推进，显式协议只推进一次，测试资格不能正�
   await assert.rejects(client.finish(id));
   assert.deepEqual(calls,[['GET',id],['GET','assembly-plan'],['GET',id],['POST','advance'],['GET',id]]);
 });
+
+test('整链异常和冻结版本漂移不得采信，组装不能附带发布决定', () => {
+  const {state,plan,packages,trial} = example();
+  const run = () => replay(state,plan,packages,trial);
+  trial.order.anomaly = '原单已撤销';
+  assert.equal(run().reverify,true);
+  delete trial.order.anomaly;
+  const {definition} = compose(state,plan,packages);
+  state.outputs.compose = {definition,definition_sha256:digest(definition)};
+  assert.equal(run().verdict,'PASS');
+  state.outputs.compose.definition_sha256 = 'b'.repeat(64);
+  assert.throws(run,/冻结/);
+  delete state.outputs.compose;
+  plan.workflow.formal_release = true;
+  assert.throws(run,/发布/);
+});
