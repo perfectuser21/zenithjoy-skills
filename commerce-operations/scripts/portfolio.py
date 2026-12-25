@@ -31,22 +31,37 @@ def group(rows, key):
     return groups, invalid
 
 
-def inventory(rows, account):
+def inventory(rows, account, *, catalog=False):
     if not isinstance(rows, list):
         return None
+    required = ("plan", "product", "link", "item") if catalog else FIELDS
     plans = {}
     for row in rows:
-        if not isinstance(row, dict) or not all(text(row.get(k)) for k in FIELDS):
+        if not isinstance(row, dict) or not all(text(row.get(k)) for k in required):
             return None
         if row.get("account", account) != account or row["plan"] in plans:
             return None
-        plans[row["plan"]] = {k: row[k] for k in FIELDS}
+        plan = {k: row.get(k) for k in FIELDS}
+        if catalog and "mode" in row:
+            plan["mode"] = row["mode"]
+        plans[row["plan"]] = plan
     return plans
 
 
 def counts(rows):
     return dict(items=len({r["item"] for r in rows}),
                 links=len({(r["shop"], r["link"]) for r in rows}), plans=len(rows))
+
+
+def plan_blocker(expected, observed):
+    mode = expected.get("mode", "active")
+    if mode != "active":
+        return mode if mode in ("disabled", "reserve") else "invalid_mode"
+    if not text(expected["shop"]):
+        return "unknown_shop"
+    if any(expected[k] != observed[k] for k in FIELDS):
+        return "conflict"
+    return None
 
 
 def inspect_account(account, entries, bindings, scans, batch, now):
@@ -77,16 +92,18 @@ def inspect_account(account, entries, bindings, scans, batch, now):
         return dict(result, status="incomplete")
     observed = list(plans.values())
     result.update(observed=observed, counts=counts(observed), status="confirmed")
-    catalog = inventory(entry.get("catalog"), account)
+    catalog = inventory(entry.get("catalog"), account, catalog=True)
     if catalog is None:
         return dict(result, reconciliation="invalid_catalog")
     result["reconciliation"] = "checked"
     for plan, row in plans.items():
         expected = catalog.get(plan)
-        if expected != row:
-            result["changes"].append(dict(status="conflict" if expected else "new",
-                                          observed=row, expected=expected))
-            if expected:
+        if not expected:
+            result["changes"].append(dict(status="new", observed=row, expected=None))
+        else:
+            reason = plan_blocker(expected, row)
+            if reason:
+                result["changes"].append(dict(status=reason, observed=row, expected=expected))
                 continue
         result["work"].append(dict(row, account=account, browser=browser, batch=batch,
                                    ref=scan["ref"], next="route" if expected else "scan"))
@@ -105,9 +122,14 @@ def experiment_status(experiment, reports):
     if report["reconciliation"] != "checked":
         return report["reconciliation"]
     for row in report["work"]:
-        if row["plan"] == experiment.get("plan") and row["product"] == experiment.get("product"):
+        if row["plan"] == experiment["plan"]:
+            if row["product"] != experiment["product"]:
+                return "conflict"
             return "review" if row["next"] == "route" else "new"
-    return "conflict" if any(r["plan"] == experiment.get("plan") for r in report["observed"]) else "missing"
+    for change in report["changes"]:
+        if change.get("observed", {}).get("plan") == experiment["plan"]:
+            return change["status"]
+    return "missing"
 
 
 def portfolio(data):
@@ -122,6 +144,8 @@ def portfolio(data):
     scans, invalid_scans = group(data["scans"], "browser")
     reports = {key: inspect_account(key, entries, bindings, scans, data["round"], now)
                for key, entries in accounts.items()}
+    for report in reports.values():
+        report["routable"] = sum(w["next"] == "route" for w in report["work"])
     unknown = [key for key, row in reports.items() if row["counts"] is None]
     observed = [plan for row in reports.values() for plan in row["observed"]]
     confirmed = len(reports) - len(unknown)
@@ -140,6 +164,7 @@ def portfolio(data):
         for row in entries:
             row["status"] = "duplicate" if len(entries) > 1 else experiment_status(row, reports)
     return dict(round=data["round"], as_of=data["as_of"], confirmed=dict(totals, accounts=confirmed),
+                routable=sum(r["routable"] for r in reports.values()),
                 unknown=unknown, invalid_accounts=invalid_accounts, invalid_scans=invalid_scans,
                 unbound=[key for key in scans if key not in bindings],
                 accounts=list(reports.values()), experiments=experiments, side_effects=[])

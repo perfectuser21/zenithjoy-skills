@@ -3,23 +3,23 @@
   "as_of": "2026-12-25T10:30:00Z",
   "accounts": [
     {
-      "account": "2969",
-      "browser": "浏览器2969",
+      "account": "4101",
+      "browser": "浏览器4101",
       "mode": "active",
       "catalog": [
-        { "plan": "9876543210123456789", "product": "29690", "shop": "店2969", "link": "https://example.org/2969/0", "item": "款0" },
-        { "plan": "9876543210123456790", "product": "29690", "shop": "店2969", "link": "https://example.org/2969/0", "item": "款0" },
-        { "plan": "9876543210123456791", "product": "29691", "shop": "店2969", "link": "https://example.org/2969/1", "item": "款1" }
+        { "plan": "9876543210123456789", "product": "41010", "shop": "店4101", "link": "https://example.org/4101/0", "item": "款0" },
+        { "plan": "2969", "product": "41010", "shop": "店4101", "link": "https://example.org/4101/0", "item": "款0" },
+        { "plan": "9831", "product": "41011", "shop": "店4101", "link": "https://example.org/4101/1", "item": "款1" }
       ]
     },
     {
-      "account": "9831",
-      "browser": "浏览器9831",
+      "account": "4102",
+      "browser": "浏览器4102",
       "mode": "active",
       "catalog": [
-        { "plan": "9876543210123456789", "product": "98310", "shop": "店9831", "link": "https://example.org/9831/0", "item": "款0" },
-        { "plan": "9876543210123456790", "product": "98310", "shop": "店9831", "link": "https://example.org/9831/0", "item": "款0" },
-        { "plan": "9876543210123456791", "product": "98311", "shop": "店9831", "link": "https://example.org/9831/1", "item": "款1" }
+        { "plan": "9876543210123456789", "product": "41020", "shop": "店4102", "link": "https://example.org/4102/0", "item": "款0" },
+        { "plan": "2969", "product": "41020", "shop": "店4102", "link": "https://example.org/4102/0", "item": "款0" },
+        { "plan": "9831", "product": "41021", "shop": "店4102", "link": "https://example.org/4102/1", "item": "款1" }
       ]
     },
     {
@@ -28,38 +28,38 @@
       "mode": "active",
       "catalog": [
         { "plan": "9876543210123456789", "product": "73120", "shop": "店7312", "link": "https://example.org/7312/0", "item": "款0" },
-        { "plan": "9876543210123456790", "product": "73120", "shop": "店7312", "link": "https://example.org/7312/0", "item": "款0" },
-        { "plan": "9876543210123456791", "product": "73121", "shop": "店7312", "link": "https://example.org/7312/1", "item": "款1" }
+        { "plan": "2969", "product": "73120", "shop": "店7312", "link": "https://example.org/7312/0", "item": "款0" },
+        { "plan": "9831", "product": "73121", "shop": "店7312", "link": "https://example.org/7312/1", "item": "款1" }
       ]
     }
   ],
   "scans": [
     {
-      "browser": "浏览器2969",
-      "account": "2969",
+      "browser": "浏览器4101",
+      "account": "4101",
       "round": "B",
-      "ref": "分页/2969",
+      "ref": "分页/4101",
       "at": "2026-12-25T10:15:00Z",
       "complete": true,
       "total": 3,
       "plans": [
-        { "plan": "9876543210123456789", "product": "29690", "shop": "店2969", "link": "https://example.org/2969/0", "item": "款0" },
-        { "plan": "9876543210123456790", "product": "29690", "shop": "店2969", "link": "https://example.org/2969/0", "item": "款0" },
-        { "plan": "9876543210123456791", "product": "29691", "shop": "店2969", "link": "https://example.org/2969/1", "item": "款1" }
+        { "plan": "9876543210123456789", "product": "41010", "shop": "店4101", "link": "https://example.org/4101/0", "item": "款0" },
+        { "plan": "2969", "product": "41010", "shop": "店4101", "link": "https://example.org/4101/0", "item": "款0" },
+        { "plan": "9831", "product": "41011", "shop": "店4101", "link": "https://example.org/4101/1", "item": "款1" }
       ]
     },
     {
-      "browser": "浏览器9831",
-      "account": "9831",
+      "browser": "浏览器4102",
+      "account": "4102",
       "round": "B",
-      "ref": "分页/9831",
+      "ref": "分页/4102",
       "at": "2026-12-25T10:15:00Z",
       "complete": true,
       "total": 3,
       "plans": [
-        { "plan": "9876543210123456789", "product": "98310", "shop": "店9831", "link": "https://example.org/9831/0", "item": "款0" },
-        { "plan": "9876543210123456790", "product": "98310", "shop": "店9831", "link": "https://example.org/9831/0", "item": "款0" },
-        { "plan": "9876543210123456791", "product": "98311", "shop": "店9831", "link": "https://example.org/9831/1", "item": "款1" }
+        { "plan": "9876543210123456789", "product": "41020", "shop": "店4102", "link": "https://example.org/4102/0", "item": "款0" },
+        { "plan": "2969", "product": "41020", "shop": "店4102", "link": "https://example.org/4102/0", "item": "款0" },
+        { "plan": "9831", "product": "41021", "shop": "店4102", "link": "https://example.org/4102/1", "item": "款1" }
       ]
     },
     {
@@ -72,23 +72,23 @@
       "total": 3,
       "plans": [
         { "plan": "9876543210123456789", "product": "73120", "shop": "店7312", "link": "https://example.org/7312/0", "item": "款0" },
-        { "plan": "9876543210123456790", "product": "73120", "shop": "店7312", "link": "https://example.org/7312/0", "item": "款0" },
-        { "plan": "9876543210123456791", "product": "73121", "shop": "店7312", "link": "https://example.org/7312/1", "item": "款1" }
+        { "plan": "2969", "product": "73120", "shop": "店7312", "link": "https://example.org/7312/0", "item": "款0" },
+        { "plan": "9831", "product": "73121", "shop": "店7312", "link": "https://example.org/7312/1", "item": "款1" }
       ]
     }
   ],
   "experiments": [
     {
-      "id": "实验2969",
-      "account": "2969",
+      "id": "实验4101",
+      "account": "4101",
       "plan": "9876543210123456789",
-      "product": "29690"
+      "product": "41010"
     },
     {
-      "id": "实验9831",
-      "account": "9831",
+      "id": "实验4102",
+      "account": "4102",
       "plan": "9876543210123456789",
-      "product": "98310"
+      "product": "41020"
     },
     {
       "id": "实验7312",
