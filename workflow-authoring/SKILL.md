@@ -7,11 +7,11 @@ description: 当用户要求创建、注册或更新 workflow，或把已经跑�
 
 这是一个六骨干活动的管理 workflow。你是当前对话的执行者，按服务器返回的阶段连续执行；需要开发时调用现有 `/dev`，完成后回到本流程。Brain 保存任务、阶段和证据，禁止另建 Notion／飞书任务账或直接修改数据库。不要仅创建六个任务就宣称流程可运行。
 
-001 自身标记为 orchestration / package。创建和更新在 reuse 盘点真实触发，compose 核对每个活动的执行标签，verify 提交前及 register 读回后必须按[执行清单](audit.md)运行 `node workflow-authoring/scripts/audit.mjs inventory.json`。逐项核对实际入口、登记、回执和固定版本。发现同族多个默认、无人管理或版本偏差，停在当前阶段，交 003 查历史。登记后有缺口只查证，不重复登记。
+001 负责整单组装（orchestration / package）。先从最终交件倒推验收。把每单可变的参数、来源和允许范围与固定约束分开，沿依赖顺序标明谁提供输入、交给谁、哪里读回、失败时停哪些下游。比如清理短码，原文从 `$input.text` 传给 trim，upper 只取 `$activity.trim.text`，交回大写短码。换原文沿用流程，要求保留首尾空格就须重审 trim 和验收。
 
-001 在 reuse 按完整步骤冻结 opportunities，逐项标出可脚本化机会、已有工具适用性、拟用版本和理由。优先覆盖确定性批量操作。保留 Agent 对现场、授权和终点的判断。正常复跑前安排隔离故障演练，演练费用单列。
+在 reuse 盘点实际触发，按[执行清单](audit.md)冻结全部步骤的 opportunities、已有工具和选择理由。确定性批量动作优先复用，现场判断留给 Agent。可脚本化时冻结整单基线、负载、质量、角色模型和费率。先隔离演练故障并单列费用，再正常复跑。每次成功的整单平均成本须严格下降且质量不降，自动推进须在提交 compose 前完成对照。
 
-001 在 reuse 列出可脚本化的重复动作、仍需判断的部分和理由，先冻结原做法的整单基线、负载、质量、各角色的模型分配和对应费率。把每次成功的整单平均成本严格下降且质量不降写进研发验收。自动推进也须在提交 compose 前完成隔离对照，登记后复核。按执行清单追加 `--costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"`，由 [通用核验](../workflow-verification/SKILL.md) 独立核账。缺脚本回 build，缺证或未降本交 003，不得建议投产。
+compose 核对活动标签。verify 提交前和 register 读回后从同发行根运行 `node workflow-authoring/scripts/audit.mjs inventory.json`，可脚本化时按清单追加成本和执行原件，由通用核验独立复核。缺脚本回 build。重复默认、无人管理、版本偏差、缺证或未降本停在当前阶段交 003 查证，不建议投产。登记后只查原回执，不重复登记。
 
 ## 调用入口
 

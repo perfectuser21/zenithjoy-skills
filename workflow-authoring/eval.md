@@ -2,6 +2,8 @@
 
 在固定提交的技能中心仓根目录执行。用 Node.js 22+，逐条检查测试名与断言，跳过项不算通过。001 使用内存中的 Brain 响应，002 的文本转换和 003 的脱敏历史样例在本机运行。都不提供生产运行、正式登记或人审证明。
 
+整组验收按[管理技能自检](audit.md)运行 --self-all 并附两份独立原件。三项 --self 不能证明核验活动在场。用 `node --test --test-name-pattern="自检" workflow-authoring/tests/authoring.test.mjs` 复查兼容、缺件、错误标签和触发类型。
+
 - 001 运行 `node --test workflow-authoring/tests/self-update.test.mjs`
 - 002 运行 `node --test --test-name-pattern='002 |独立活动|禁止自签|已知错误|语义判断|共享活动|升级活动' workflow-authoring/tests/authoring.test.mjs`
 - 通用核验自身及 002 读回运行 `node --test workflow-verification/tests/local.test.mjs`。固定时钟核对完整原件为 PASS，串单、异常和重复副作用为 FAIL，过期、自验、缺件为 UNKNOWN。语义复核必须绑定原件，真实 CLI 不得接受过期样例。002 和 003 均须拒绝只换陌生署名、缺原件、同文件和正文变更，恢复原件后分别为 PASS 和 pending_human_review。

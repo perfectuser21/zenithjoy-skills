@@ -1,19 +1,20 @@
 ---
 name: workflow-verification
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
   changelog:
+    - "2.2.0 对齐活动定义版本，先核硬条件再审语义。"
     - "2.1.0 增加研发期整单成本独立核验。"
 description: 创建工作流时引用通用 verification 活动，或按原单独立核对关键动作和终点的实际交件、读回、时效与副作用。单次运行的语义复核沿用 run-verify。
 ---
 
 # 通用核验活动
 
-主 Agent 在高成本或写入前、交付终点按原单安排核验。只读，不重发、不补做。先查共享目录，已有同版活动就引用其冻结 ID 和摘要。缺少真实登记或执行支持时只交草稿与缺口。不要给每项活动另造 Checker。
+通用核验是宿主流程的只读活动（mixed / package）。高成本或写入前、交付终点由主 Agent 安排。先查共享目录，引用同版活动的冻结 ID 和摘要。缺登记或执行支持只交草稿和缺口。不重发、不补做，不另造业务 Checker。
 
-独立导出 TRUSTED_EXECUTION，按冻结机会逐单核对 Agent 发起、工具版本、产出验真、异常接管和终点交付。用原件复算四率，检查隔离演练中先查证后操作及新版复验。脚本全成功也不能替代交付读回。缺证停验，禁止以待核推定成功。
+先查授权、对象、交件、副作用和独立原件，再按需审语义。脚本返回成功但目标对象错误判 FAIL，只有执行者截图且无独立读回判 UNKNOWN。语义好评不能抵消差异或补齐缺证。修复后另取新鲜原件，按原单重验。
 
-研发验收可脚本化 Workflow 时，独立查原单、冻结基线、脚本调用原件、整单读回和计费流水。按[执行清单](../workflow-authoring/audit.md)从受控来源另取 TRUSTED_COSTS，在同发行中心仓运行 `node workflow-authoring/scripts/audit.mjs inventory.json --costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"`。逐单核对全部活动、相同负载与质量、主子 Agent 费用及失败重试。首次探索和异常单列。只有正常复用的整单平均成本严格下降、质量不降且无缺口才支持投产建议。无权批准发布。
+仅研发验收可脚本化流程时按[执行清单](../workflow-authoring/audit.md)独立导出 TRUSTED_EXECUTION 和 TRUSTED_COSTS。逐步核对冻结机会、Agent 发起、版本、产出、异常接管顺序、新版复验与终点交件，复算四率。逐单核对主子 Agent、失败和重试流水，探索和异常单列。相同负载下正常复用的每次成功整单平均成本严格下降、质量不降且无缺口才支持投产建议。无权批准发布。
 
 ## 取证
 

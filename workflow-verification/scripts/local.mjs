@@ -11,7 +11,7 @@ function schema(properties) {
 export function definition(skill_id, revision, author, catalog_ref) {
   const path = 'workflow-verification/SKILL.md';
   const repo = 'perfectuser21/zenithjoy-skills';
-  const version = '2.0.0';
+  const version = '2.2.0';
   const names = ['order','delivery','readback','review'];
   const list = {type:'array',items:{type:'string'}};
   const spec = {

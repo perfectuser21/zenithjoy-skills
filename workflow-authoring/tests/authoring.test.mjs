@@ -642,6 +642,21 @@ test('旧包、空清单、错版、同人读回和缺 Eval 均报缺口', () =>
   for (const gap of ['101:职责或恢复','101:执行标签','101:eval.wrong','101:eval.recovery','101:登记不符','t0:运行偏差','t0:独立读回']) assert.ok(gaps.includes(gap),gap);
 });
 
+test('四项自检要求通用核验按活动运行，三项自检仍可单用', () => {
+  const authors = [['workflow-authoring','default',undefined,'orchestration'],
+    ['activity-authoring','default',undefined,'mixed'],['workflow-improvement','default',undefined,'mixed']];
+  assert.ok(audit(inventory(authors),'--self-all').gaps.includes('workflow-verification:自检标签'));
+  const data = inventory([...authors,['workflow-verification','default',undefined,'mixed']]);
+  const trigger = data.triggers.at(-1), run = data.runs.at(-1);
+  trigger.kind = run.kind = 'activity_run';
+  assert.deepEqual(audit(data,'--self-all').gaps,[]);
+  trigger.kind = run.kind = 'workflow_run';
+  assert.ok(audit(data,'--self-all').gaps.includes('workflow-verification:核验须为活动'));
+  trigger.kind = run.kind = 'activity_run';
+  data.skills.at(-1).mode = 'orchestration';
+  assert.ok(audit(data,'--self-all').gaps.includes('workflow-verification:自检标签'));
+});
+
 test('三技能自检要求全部标签和真实入口', () => {
   const data = inventory([['workflow-authoring','default',undefined,'orchestration'],
     ['activity-authoring','default',undefined,'mixed'],['workflow-improvement','default',undefined,'mixed']]);
