@@ -7,6 +7,10 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 
 独立请求从业务原单开始。上游调用沿用原单和缺口中的 key、goal、sources。主 Agent 先取业务方保存的目标、禁区、预期和关键反例，再从 Brain 完整目录比较现有活动的输入来源、输出去向、权限、版本和实现。记录复用、升级、分叉或新建的理由。能独立验收、能单独重跑才拆为活动，其余动作留作步骤。
 
+002 自身标记为 mixed / package。创建、复用、更新均先填[执行清单](../workflow-authoring/audit.md)的职责边界、执行方式、脚本归属、入口和版本。稳定重复动作尤其 RPA 先找可复用脚本。值得自动化时首次交付就走开发、实测和回归，失效先查原因再修复复验。纯判断无需造脚本。
+
+第 3 步交回前必须在同发行根目录运行 `node workflow-authoring/scripts/audit.mjs inventory.json`，附六类 Eval、错误与恢复、真实运行状态和独立读回证据。缺口未清只交 gaps。
+
 ## 交件
 
 在本技能源目录用 Node.js 22+ 运行下列命令。输入均为独立保存的 JSON 文件。可在同发行的[本地样例](../workflow-authoring/tests/example.mjs)查看字段，运行方式见[工作流入口](../workflow-authoring/SKILL.md)。只有活动入口时按下面的字段准备文件。

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "sources": {"registry":"catalog/1","triggers":"scheduler/1","runs":"ledger/1"},
+  "skills": [{
+    "id":"101-v1","family":"101","role":"default","mode":"script","script":"shared",
+    "entry":"shared/collect.mjs","version":"1.0.0","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "responsibility":"采集公开标题","exclude":"禁止发送消息","error":"页面缺失则停止","recovery":"查回执后从断点继续",
+    "eval":{"normal":"suite/1","wrong":"suite/2","missing":"suite/3","boundary":"suite/4","exception":"suite/5","recovery":"suite/6"}
+  }],
+  "registry": [{
+    "skill":"101-v1","family":"101","role":"default","workflow_id":"collect","activity_id":"read",
+    "entry":"shared/collect.mjs","version":"1.0.0","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }],
+  "triggers": [{
+    "id":"daily","kind":"script_run","skill":"101-v1","workflow_id":"collect","activity_id":"read",
+    "entry":"shared/collect.mjs","version":"1.0.0","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }],
+  "runs": [{
+    "trigger":"daily","kind":"script_run","skill":"101-v1","workflow_id":"collect","activity_id":"read",
+    "entry":"shared/collect.mjs","version":"1.0.0","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "activity_receipt":{"ref":"steps/1","run":"runs/1","workflow_id":"collect","activity_id":"read"},
+    "ref":"runs/1","actor":"runner","reader":"reviewer","readback":"checks/1",
+    "environment":"simulation","status":"passed"
+  }]
+}

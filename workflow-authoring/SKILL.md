@@ -7,6 +7,8 @@ description: 当用户要求创建、注册或更新 workflow，或把已经跑�
 
 这是一个六骨干活动的管理 workflow。你是当前对话的执行者，按服务器返回的阶段连续执行；需要开发时调用现有 `/dev`，完成后回到本流程。Brain 保存任务、阶段和证据，禁止另建 Notion／飞书任务账或直接修改数据库。不要仅创建六个任务就宣称流程可运行。
 
+001 自身标记为 orchestration / package。创建和更新在 reuse 盘点真实触发，compose 核对每个活动的执行标签，verify 提交前及 register 读回后必须按[执行清单](audit.md)运行 `node workflow-authoring/scripts/audit.mjs inventory.json`。逐项核对实际入口、登记、回执和固定版本。发现同族多个默认、无人管理或版本偏差，停在当前阶段，交 003 查历史。登记后有缺口只查证，不重复登记。
+
 ## 调用入口
 
 用户说“创建／更新 workflow”即进入此流程。复用本会话已有请求身份；后续补充、重试和恢复沿用同一 task_id。只追问实际缺少的目标或验收条件，已有授权持续有效。
