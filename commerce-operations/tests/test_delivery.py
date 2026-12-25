@@ -23,17 +23,21 @@ class Delivery(unittest.TestCase):
                                 at=now-1, output=output)
                 readback = dict(scope, actor="observer", source="audit", ref="audit/1",
                                 at=now, output=output)
-                self.check(order, delivery, readback, "PASS")
-                self.check(order, delivery, dict(readback, object_id="A/Q/X"), "FAIL")
-                self.check(order, delivery, dict(readback, side_effects=["extra:X"]), "FAIL")
+                self.check(order, delivery, readback, readback, "PASS")
+                self.check(order, delivery, dict(readback, actor="other"), readback, "UNKNOWN")
+                self.check(order, delivery, dict(readback, object_id="A/Q/X"), readback, "FAIL")
+                self.check(order, delivery, dict(readback, side_effects=["extra:X"]), readback, "FAIL")
 
-    def check(self, order, delivery, readback, expected):
+    def check(self, order, delivery, readback, trusted, expected):
         with tempfile.TemporaryDirectory() as directory:
             files = []
             for name, data in zip(("order", "delivery", "readback"), (order, delivery, readback)):
                 path = Path(directory) / (name + ".json")
                 path.write_text(json.dumps(data))
                 files.append(path)
+            original = Path(directory) / "original.json"
+            original.write_text(json.dumps(trusted))
+            files.extend(["--original", original])
             result = subprocess.run(["node", VERIFY, "verify", *files], capture_output=True, text=True)
             self.assertEqual(json.loads(result.stdout)["verdict"], expected, result.stdout)
             self.assertEqual(result.returncode == 0, expected == "PASS")

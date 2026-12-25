@@ -46,7 +46,7 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 
 - 目录中只有两段的旧版本（如 `1.0`）必须按原字符串、流程 UUID 和 key 唯一匹配。只在比较时补零，新候选须为更高的三段版本。保留 definition.baseline，按含基线的定义计算回放指纹。Brain 要求三段原始版本时停在隔离候选，禁止改写 expected_version、重建身份或提交登记。
 - 共享活动须为 active。另取可信的冻结版本原件放入本地 catalog.activity_versions，核对 id、activity_id、payload.activity_id、payload.contract 与 contract_sha256。普通目录缺版本时报告缺口。禁止从待验包反填原件或自动启用 planned。
-- 写入、计费、发送由[活动入口](../activity-authoring/SKILL.md)草拟并逐项验证。串行 compose 和 replay 沿用下方文件格式，作用步骤可写与合同一致的 action。含作用或两段基线的结果标记 formal_release=false，只能在同版中心仓隔离回放。禁止剥离标记、提交 Brain 或用模拟 PASS 作正式验收。正式执行、查重存储、授权与补偿仍由业务系统负责。
+- 写入、计费、发送由[活动入口](../activity-authoring/SKILL.md)草拟并逐项验证。作用试跑由核验者另在本地 state.catalog.readbacks 按活动键、样例单号两级索引提供完整读回，禁止从 packages 复制。串行 replay 另核对 originals.json 中的步骤读回，作用步骤可写与合同一致的 action。含作用或两段基线的结果标记 formal_release=false，只能在同版中心仓隔离回放。禁止剥离标记、提交 Brain 或用模拟 PASS 作正式验收。正式执行、查重存储、授权与补偿仍由业务系统负责。
 
 ## 创建时先画依赖，按动作验证
 
@@ -56,7 +56,7 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 
 - plan.steps 的每项含[活动契约](../activity-authoring/SKILL.md) contract、执行者 actor、操作数据源 origin、直接依赖键数组 needs、动作 action。空依赖并行，全部依赖成功后才执行下游。可选 when 用 path 读取原单或直接上游布尔字段，与 equals 比较，不符则连同依赖它的步骤跳过。plan.ends 列出所有业务终点，至少覆盖全部末端。可选分支需单独设终点，避免跳过必需交件。
 - order 固定单号 id、输入 input、输入来源 source 和独立业务方事前保存的 goals。普通 read 只查字段。cost、write、send 在读取作用交件前核对输入，每个终点在动作后核对输出。按 `活动键/cost`、`活动键/write`、`活动键/send` 或 `活动键/end` 提供目标，写 actor、source、ref、关键字段约束 target 和取证来源 via。target 只列业务要求的字段。逐字段精确比较，集合先规范化。
-- action 必须与 contract.side_effects 对应。none 只配 read。原来用 none 模拟 cost 或 write 的计划须补齐作用合同和证据。按[隔离样例](tests/effects.mjs)在 order.packets 下按活动键保存作用原件包，输入须与直接上游一致。作用节点只核对包，不调用 run。缺证或结果未知只查证，不重发。
+- action 必须与 contract.side_effects 对应。none 只配 read。原来用 none 模拟 cost 或 write 的计划须补齐作用合同和证据。按[隔离样例](tests/effects.mjs)在 order.packets 下按活动键保存作用原件包，输入须与直接上游一致。核验者向 simulate 另传 readbacks，按活动键提供从指定上游独立取得的完整读回，禁止从 packets 复制。作用节点只核对包，不调用 run。缺证或结果未知只查证，不重发。
 - 仅 read 使用 run(key,input)，返回 actor、output 和唯一原件 ref。observe(tag,id) 从独立来源返回 tag、id、actor、source、ref 和完整 value。取证人、目标提供者须彼此独立，且均独立于设计者和执行者。来源按真实上游统一标识，别名、同源副本和执行者自报均不能作独立证据。先核实身份、来源、版本与时效，脚本只比对声明。
 - 主 Agent 只收状态、下一步和原件指针。PASS 保留交件，SKIP 记录跳过，PARTIAL 保留已核实终点并暂停异常链，STOP 停止。UNKNOWN 先查原件补证，FAIL 查差异。按契约确认未执行、仍授权且可幂等重试后才另行重试，禁止因缺证重发或重跑整单。
 

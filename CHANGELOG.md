@@ -1,3 +1,7 @@
+## [2026-12-25] workflow-verification、workflow-improvement — 核对独立读回与评分
+
+原先只换成陌生署名也能通过。verify 和 review 现在要求核验者用 `--original 文件` 另交完整读回或评分。同步活动验收、工作流回放及电商调用。旧命令缺证停止，评分通过仍仅交人工。
+
 ## [2026-12-25] wf-douyin_video_discovery、wf-douyin_lead_outreach — updated
 
 **症状**: 101 和 104 的方法检查报 COMMANDER_SKILL_VERSION_NOT_ADVANCED。

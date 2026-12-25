@@ -59,7 +59,7 @@ export function compose(state, plan, packages) {
       continue;
     }
     const {spec,suite,runs} = pkg;
-    const {activity} = verify(spec,suite,runs);
+    const {activity} = verify(spec,suite,runs,catalog.readbacks?.[step.key]);
     requireValue(step.action === undefined || step.action === (spec.side_effects === 'none' ? 'read' : spec.side_effects),
       '步骤动作与作用合同不符');
     requireValue(spec.goal === step.goal && spec.key === step.key && active(activity.implementation.skill_id)
@@ -124,7 +124,8 @@ function inspectTrial(state, plan, packages, trial, originals) {
       requireValue(!keys.has(run.order.idempotency_key), '整链重复幂等键');
       keys.add(run.order.idempotency_key);
     }
-    const result = check(packages[activity.key].spec,run);
+    const result = check(packages[activity.key].spec,run,
+      originals?.readback?.find(r => r?.ref === run.readback?.ref));
     if (result.reverify) return {...result,step:activity.key};
     requireValue(result.refs.every(ref => !refs.includes(ref)), '活动原件重复');
     refs.push(...result.refs);

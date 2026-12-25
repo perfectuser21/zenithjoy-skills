@@ -480,10 +480,18 @@ test('单装活动入口可草拟和验证只读包，作用缺共享核验时�
   assert.equal(result.formal_release,false);
   assert.ok(result.gaps.length);
   cpSync(new URL('../../workflow-verification',import.meta.url),join(dir,'workflow-verification'),{recursive:true});
-  const verified = cli('verify',effect.spec,effect.suite,effect.runs);
+  const originals = effect.state.catalog.readbacks.trim;
+  assert.equal(cli('verify',effect.spec,effect.suite,effect.runs).code,1);
+  const verified = cli('verify',effect.spec,effect.suite,effect.runs,originals);
   assert.equal(verified.code,0);
   assert.deepEqual(verified.results.map(r => r.verdict),['PASS','FAIL','UNKNOWN']);
-  assert.equal(cli('check',effect.spec,effect.trial.steps.trim).verdict,'PASS');
+  const packet = effect.trial.steps.trim;
+  const original = originals[packet.order.id];
+  assert.equal(cli('check',effect.spec,packet).verdict,'UNKNOWN');
+  assert.equal(cli('check',effect.spec,packet,original).verdict,'PASS');
+  packet.readback.actor = '陌生人';
+  packet.review.evidence_sha256 = digest({order:packet.order,delivery:packet.delivery,readback:packet.readback});
+  assert.equal(cli('check',effect.spec,packet,original).verdict,'UNKNOWN');
 });
 
 test('整链缺独立原件、伪造最终或步骤引用、同指针篡改内容均不放行', () => {

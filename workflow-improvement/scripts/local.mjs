@@ -1,4 +1,5 @@
 import {createHash, randomInt, randomUUID} from 'node:crypto';
+import {isDeepStrictEqual as equal} from 'node:util';
 import {readFileSync} from 'node:fs';
 
 const check = (ok, message) => { if (!ok) throw new Error(message); };
@@ -73,16 +74,21 @@ function review({request, order, nonce, packet}, {id, judge, grades}) {
 try {
   const [action, ...paths] = process.argv.slice(2);
   const blind = action === 'blind';
+  const {originalsMatch, originalPath} = await import('../../workflow-verification/scripts/originals.mjs');
+  const file = action === 'review' && originalPath(paths);
   check((blind || action === 'review') && paths.length === 2,
-    '用法为 blind 请求.json 独立原件.json 或 review 私有包.json 评分.json');
+    '用法为 blind 请求.json 独立原件.json 或 review 私有包.json 评分.json --original 评分原件.json');
   const [input, evidence] = paths.map(p => JSON.parse(readFileSync(p, 'utf8')));
   if (blind) {
-    const {originalsMatch} = await import('../../workflow-verification/scripts/originals.mjs');
     check(originalsMatch(evidence, {
       finding:input.findings, run:input.cases.flatMap(c => c.runs)
     }), '缺独立原件或事件、回放与原件不符');
   }
   const report = blind ? prepare(input, input.cases.map(() => randomInt(2)), randomUUID()) : review(input, evidence);
+  if (!blind) {
+    check(file && equal(evidence, JSON.parse(readFileSync(file,'utf8'))), '缺独立评分原件或评分与原件不符');
+    report.grades_checked = true;
+  }
   console.log(JSON.stringify({...report, originals_checked:blind, applied:false, formal_release:false}));
 } catch (error) {
   console.log(JSON.stringify({status:'invalid', applied:false, formal_release:false,

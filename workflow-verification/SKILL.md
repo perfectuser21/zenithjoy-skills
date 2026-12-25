@@ -1,7 +1,7 @@
 ---
 name: workflow-verification
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
 description: 创建工作流时引用通用 verification 活动，或按原单独立核对关键动作和终点的实际交件、读回、时效与副作用。单次运行的语义复核沿用 run-verify。
 ---
 
@@ -16,6 +16,8 @@ description: 创建工作流时引用通用 verification 活动，或按原单�
 3. expected 和 output 是同口径、非空的可观察字段，逐字段精确相等。side_effects 是按发生顺序排列的动作和对象标识，保留重复，无则显式给空数组。使用可无损表达的 JSON，长编号和精确金额用字符串。程序无法认证来源、身份、授权、清单完整性或语义。未核实就撤下可疑证据，按缺证处理。
 4. 涉及内容、意图或不可直接比较的标准，原单设 semantic=true。先运行 verify 获取 evidence_sha256。由独立人员用 [run-verify](../run-verify/SKILL.md) 查原件，逐条核对原单和技能成功标准。保留原始 JSON，另在副本顶层附其签发的 actor、source、ref 和该摘要作为 review。任何原件变化都重新判断。没有结构化目标时沿用原语义复核，不得伪造字段取得 PASS。
 
+由受信核验者从原单指定的只读上游另行导出完整读回 JSON，保存在受控目录。核实实际身份后由核验者指定 `$TRUSTED_READBACK`，禁止从待验包取路径、复制待验件或共用文件。程序比对解析后的全部字段，拒绝同文件及其软硬链接。文件不同不能证明来源独立，若提交者能控制两份输入，停止验收。
+
 ## 调用
 
 从同一发行中心仓根目录用 Node.js 22+ 运行。definition 参数依次为真实技能 UUID、固定源提交、设计人和目录快照指针。交由[活动入口](../activity-authoring/SKILL.md)独立验收定义，再由[工作流入口](../workflow-authoring/SKILL.md)组装试跑。
@@ -23,11 +25,11 @@ description: 创建工作流时引用通用 verification 活动，或按原单�
 ```bash
 node workflow-verification/scripts/local.mjs definition "$SKILL_ID" "$REVISION" "$AUTHOR" "$CATALOG_REF" > spec.json
 node activity-authoring/scripts/activity.mjs draft spec.json
-node workflow-verification/scripts/local.mjs verify order.json delivery.json readback.json
-node workflow-verification/scripts/local.mjs verify order.json delivery.json readback.json review.json
+node workflow-verification/scripts/local.mjs verify order.json delivery.json readback.json --original "$TRUSTED_READBACK"
+node workflow-verification/scripts/local.mjs verify order.json delivery.json readback.json review.json --original "$TRUSTED_READBACK"
 node --test workflow-verification/tests/local.test.mjs
 ```
 
-[入口模块](scripts/local.mjs)的 runActivity(input, fetchOriginal) 接收四个字符串指针 order、delivery、readback、review。无需复核时 review 传空串。由受信调用方按角色和指针实现只读 fetchOriginal(role, ref)，不接受外部任意路径。CLI 由独立人员先分别导出原件再传文件。[输出样例](examples/result.json)对应历史样例在 1700000003000 毫秒的回放，今天直接跑会过期。
+[入口模块](scripts/local.mjs)的 runActivity(input, fetchOriginal) 接收四个字符串指针 order、delivery、readback、review。无需复核时 review 传空串。由受信调用方按角色和指针实现只读 fetchOriginal(role, ref)，不接受外部任意路径。直接调用 verify(packet, now, original) 时第三参传独立取得的完整读回。缺件或全文不一致记入 missing，已有业务差异仍判 FAIL。[输出样例](examples/result.json)对应历史样例在 1700000003000 毫秒的回放，今天直接跑会过期。
 
 只在 verdict=PASS 时继续。FAIL 停止并核对 differences，UNKNOWN 按 missing 补证，均退出非零。保留 refs 和摘要，命令或文件无效时先纠正输入。模拟不代表上线。反复误判或收到纠正时交主管按[持续改进](../workflow-improvement/SKILL.md)复盘。

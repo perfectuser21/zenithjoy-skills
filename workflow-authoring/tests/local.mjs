@@ -40,7 +40,8 @@ export function fixture() {
     events.push('核对/'+tag);
     return records[tag];
   };
-  return {plan,order,run,observe,events,records};
+  const readbacks = Object.fromEntries(Object.entries(packets).map(([k,p]) => [k,structuredClone(p.readback)]));
+  return {plan,order,run,observe,events,records,readbacks};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

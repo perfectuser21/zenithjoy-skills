@@ -21,13 +21,13 @@ export function conforms(value, schema) {
     && Object.entries(value).every(([k,v]) => matches(v, schema.properties[k]));
 }
 
-export function check(spec, packet) {
+export function check(spec, packet, original) {
   const {order,delivery,readback,judgment,review} = packet;
   const {fingerprint} = draft(spec);
   const records = [order, delivery, readback];
   if (spec.side_effects !== 'none') {
     const {verify} = createRequire(import.meta.url)('../../workflow-verification/scripts/local.mjs');
-    const result = verify(packet);
+    const result = verify(packet,Date.now(),original);
     const {differences,missing} = result;
     if (!conforms(order?.input,spec.inputs) || !conforms(order?.expected,spec.outputs)) missing.push('原单输入或预期');
     for (const r of records.filter(Boolean)) {
@@ -81,7 +81,7 @@ export function check(spec, packet) {
   return {verdict, differences, missing, refs, fingerprint, reverify:verdict !== 'PASS'};
 }
 
-export function verify(spec, suite, runs) {
+export function verify(spec, suite, runs, readbacks) {
   const candidate = draft(spec);
   requireValue(suite.goal === spec.goal && text(suite.ref) && text(suite.actor) && suite.actor !== spec.author
     && suite.fingerprint === candidate.fingerprint, '独立目标或版本不符');
@@ -99,7 +99,7 @@ export function verify(spec, suite, runs) {
     }
     const run = Object.hasOwn(runs, order.id) && runs[order.id];
     requireValue(run && !Object.hasOwn(run,'order') && run.delivery?.actor !== suite.actor, '缺独立试跑 ' + order.id);
-    const result = check(spec,{...run,order});
+    const result = check(spec,{...run,order},readbacks?.[order.id]);
     requireValue(result.verdict === verdict, '样例结论不符 ' + order.id);
     if (verdict === 'PASS') coverage.add('PASS');
     if (verdict === 'FAIL' && !result.missing.length && conforms(run.delivery?.output,spec.outputs)

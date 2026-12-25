@@ -1,4 +1,16 @@
+import {statSync} from 'node:fs';
 import {isDeepStrictEqual as equal} from 'node:util';
+
+export function originalPath(paths) {
+  if (paths.at(-2) !== '--original') return;
+  const [,file] = paths.splice(-2);
+  const original = statSync(file, {bigint:true});
+  for (const path of paths) {
+    const input = statSync(path, {bigint:true});
+    if (input.dev === original.dev && input.ino === original.ino) throw new Error('原件不能复用待验文件');
+  }
+  return file;
+}
 
 export function validOriginal(record, ref) {
   return typeof ref === 'string' && ref.length > 0 && ref === ref.trim()

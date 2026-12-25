@@ -11,13 +11,17 @@ function run(action, ...inputs) {
   const dir = mkdtempSync(join(tmpdir(), 'orders-'));
   try {
     const files = inputs.map((input, i) => {
+      if (input === '--original') return input;
+      if (input === '同文件') return join(dir,'1');
       const path = join(dir, String(i));
       writeFileSync(path, JSON.stringify(input));
       return path;
     });
     const result = spawnSync(process.execPath, ['scripts/local.mjs', action, ...files],
       {cwd:new URL('../', import.meta.url), encoding:'utf8'});
-    files.forEach((path, i) => assert.equal(readFileSync(path, 'utf8'), JSON.stringify(inputs[i])));
+    files.forEach((path, i) => {
+      if (typeof inputs[i] !== 'string') assert.equal(readFileSync(path, 'utf8'), JSON.stringify(inputs[i]));
+    });
     const value = JSON.parse(result.stdout);
     assert.equal(result.status, value.status === 'invalid' ? 1 : 0);
     assert.equal(value.applied, false);
@@ -26,6 +30,10 @@ function run(action, ...inputs) {
   } finally {
     rmSync(dir, {recursive:true});
   }
+}
+
+function review(bundle, ballot, original=judge(bundle)) {
+  return run('review',bundle,ballot,'--original',original);
 }
 
 function blind(input) {
@@ -47,7 +55,7 @@ test('按独立清单逐项核实事件和回放，拒绝同指针冒用和缺�
   assert.ok(bundle.packet);
   assert.equal(bundle.originals_checked, true);
   delete bundle.originals_checked;
-  const historical = run('review', bundle, judge(bundle));
+  const historical = review(bundle, judge(bundle));
   assert.equal(historical.status, 'pending_human_review');
   assert.equal(historical.originals_checked, false);
   assert.equal(run('blind', request(), {...request(), ...originals}).status, 'invalid');
@@ -84,7 +92,7 @@ test('盲包隐藏身份，旧错复现且新版全过也只交人工，输入�
   const bundle = blind(input);
   assert.deepEqual(Object.keys(bundle.packet).sort(), ['id','pairs','rubric']);
   for (const pair of bundle.packet.pairs) assert.deepEqual(Object.keys(pair).sort(), ['A','B','prompt']);
-  const result = run('review', bundle, {...judge(bundle), approved:true});
+  const result = review(bundle, {...judge(bundle), approved:true}, {...judge(bundle), approved:true});
   assert.equal(result.status, 'pending_human_review');
   assert.equal(result.proposal.approved, undefined);
   assert.deepEqual(result.categories, [{category:'错单', refs:['反馈一','复核二'], repeated:true}]);
@@ -95,7 +103,7 @@ test('单次反馈可复盘，普通单次事件不算重复', () => {
   const input = request();
   input.findings.pop();
   const bundle = blind(input);
-  assert.equal(run('review', bundle, judge(bundle)).categories[0].repeated, false);
+  assert.equal(review(bundle, judge(bundle)).categories[0].repeated, false);
   input.findings[0].source = 'incident';
   assert.equal(blind(input).status, 'invalid');
 });
@@ -109,12 +117,12 @@ test('旧版也过、候选退步或相同输出评分不一致时退回', () =>
     const input = request();
     change(input.cases);
     const bundle = blind(input);
-    assert.equal(run('review', bundle, judge(bundle)).status, 'revise');
+    assert.equal(review(bundle, judge(bundle)).status, 'revise');
   }
   const bundle = blind(request());
   const ballot = judge(bundle);
   ballot.grades[1].A.marks[0] = false;
-  assert.equal(run('review', bundle, ballot).status, 'revise');
+  assert.equal(review(bundle, ballot, ballot).status, 'revise');
 });
 
 test('拒绝错配和缺证，不能靠重复指针凑数', () => {
@@ -150,7 +158,7 @@ test('拒绝自评、换单、变更提案和不完整评分', () => {
     const bundle = structuredClone(original);
     const ballot = judge(bundle);
     change(bundle, ballot);
-    assert.equal(run('review', bundle, ballot).status, 'invalid');
+    assert.equal(review(bundle, ballot).status, 'invalid');
   }
 });
 
@@ -158,7 +166,7 @@ test('同一系统两次独立事故足以发起，同一事件的工单和截�
   const input = request();
   input.findings[0].source = 'incident';
   const bundle = blind(input);
-  const report = run('review', bundle, judge(bundle));
+  const report = review(bundle, judge(bundle));
   assert.equal(report.status, 'pending_human_review');
   assert.equal(report.categories[0].repeated, true);
   input.findings[1].source_id = input.findings[0].source_id;
@@ -184,11 +192,11 @@ test('评审只收到脱敏交件，错侧、漏填交件摘要或主管自评�
   const grade = judge(bundle);
   const {A, B} = grade.grades[0];
   Object.assign(grade.grades[0], {A:B, B:A});
-  assert.equal(run('review', bundle, grade).status, 'invalid');
+  assert.equal(review(bundle, grade).status, 'invalid');
   const missing = judge(bundle);
   delete missing.grades[1].B.output_sha256;
-  assert.equal(run('review', bundle, missing).status, 'invalid');
-  assert.equal(run('review', bundle, {...judge(bundle), judge:bundle.request.supervisor}).status, 'invalid');
+  assert.equal(review(bundle, missing).status, 'invalid');
+  assert.equal(review(bundle, {...judge(bundle), judge:bundle.request.supervisor}).status, 'invalid');
 });
 
 test('候选返回正确订单状态但同时泄露旁单，单项退步即退回', () => {
@@ -198,7 +206,7 @@ test('候选返回正确订单状态但同时泄露旁单，单项退步即退�
   const ballot = judge(bundle);
   const side = bundle.packet.pairs[1].A.includes('订单 2') ? 'A' : 'B';
   Object.assign(ballot.grades[1][side], {marks:[true,false,true], basis:'额外披露了订单 2 的状态'});
-  const report = run('review', bundle, ballot);
+  const report = review(bundle, ballot, ballot);
   assert.equal(report.status, 'revise');
   assert.equal(report.results[1].baseline, true);
   assert.equal(report.results[1].candidate, false);
@@ -211,16 +219,33 @@ test('003 历史原件补齐后重开盲评，拒绝旧评分，纠正重评仍�
   const old = judge(bundle);
   const broken = structuredClone(old);
   broken.grades[0].A.output_sha256 = '错侧';
-  assert.equal(run('review',bundle,broken).status,'invalid');
+  assert.equal(review(bundle,broken).status,'invalid');
   const missing = structuredClone(originals);
   missing.finding.pop();
   assert.equal(run('blind',input,missing).status,'invalid');
   const fresh = run('blind',input,originals);
   assert.equal(fresh.originals_checked,true);
   assert.notEqual(fresh.packet.id,bundle.packet.id);
-  assert.equal(run('review',fresh,old).status,'invalid');
-  const result = run('review',fresh,judge(fresh));
+  assert.equal(review(fresh,old).status,'invalid');
+  const result = review(fresh,judge(fresh));
   assert.ok(result.results.every(r => r.pass));
   assert.equal(result.status,'pending_human_review');
   assert.equal(result.applied,false);
+});
+
+test('003 旧命令、同文件、改署名和改依据无效，恢复独立评分只待人工', () => {
+  const bundle = blind(request());
+  const original = judge(bundle);
+  const ballot = structuredClone(original);
+  assert.equal(run('review',bundle,ballot).status,'invalid');
+  assert.equal(review(bundle,ballot,'同文件').status,'invalid');
+  ballot.judge = '陌生评审';
+  assert.equal(run('review',bundle,ballot).status,'invalid');
+  assert.equal(review(bundle,ballot,original).status,'invalid');
+  ballot.judge = original.judge;
+  ballot.grades[0].A.basis += '改写';
+  assert.equal(review(bundle,ballot,original).status,'invalid');
+  const restored = review(bundle,judge(bundle),original);
+  assert.equal(restored.grades_checked,true);
+  assert.equal(restored.status,'pending_human_review');
 });

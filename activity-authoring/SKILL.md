@@ -35,6 +35,8 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 
 作用核验使用 Node.js 22.12+，在同版中心仓执行 draft、verify 和 check。单装只读入口不依赖共享核验模块。每个活动只声明一种 side_effects，取 write、cost 或 send。强制 semantic=true。写清 authorization_ref（隔离授权原件）、idempotency（业务查重规则）、retry_if（确认未执行且授权有效的条件）和 compensation（补偿方案或人工停点）。复用已有 active 技能。暂不支持直接复用有作用的共享活动、组合动作或正式发布。
 
+作用包须由核验者另从指定来源导出完整读回，禁止从待验包反填。单次运行用 `node scripts/activity.mjs check spec.json packet.json original.json`，末参是单条读回。验收用 `node scripts/activity.mjs verify spec.json suite.json runs.json readbacks.json`，末参按原单 id 映射到完整读回。只读包沿用原调用。
+
 按[作用样例](../workflow-authoring/tests/effects.mjs)交包。沿用原单、交件和独立读回，另按[共享核验](../workflow-verification/SKILL.md)提交 review，替代只读语义判断的 judgment。
 
 - 三份原件带相同 id、fingerprint、run_id、object_id、phase（活动键/end）、idempotency_key 和 side_effects（单项数组，如 `["send"]`）。每份提供独立 actor、source、ref 和真实毫秒时间 at。原单另含 max_age_ms、via（合同 readback）和 semantic=true。不同试跑、同链不同活动不得共用幂等键。

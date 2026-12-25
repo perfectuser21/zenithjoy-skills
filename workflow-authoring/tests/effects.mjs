@@ -32,6 +32,8 @@ export function effectExample(action) {
     runs[id] = c.verdict === 'UNKNOWN' ? {delivery:run.delivery} : run;
     if (c.verdict === 'PASS') x.trial.steps.trim = structuredClone({order,...run});
   }
+  x.state.catalog.readbacks = {trim:Object.fromEntries(Object.entries(runs)
+    .filter(([,run]) => run.readback).map(([id,run]) => [id,structuredClone(run.readback)]))};
   x.packages.trim.spec = spec;
   return {...x,spec};
 }

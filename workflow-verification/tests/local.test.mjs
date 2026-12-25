@@ -1,7 +1,9 @@
 import {originalsMatch} from '../scripts/originals.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {mkdtempSync,rmSync,writeFileSync,linkSync,readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {verify, definition, runActivity} from '../scripts/local.mjs';
@@ -15,7 +17,7 @@ const packet = () => ({order:load('order'),delivery:load('delivery'),readback:lo
 test('定义可交旧入口，样例输出与契约一致', () => {
   const spec = definition('12345678-1234-1234-1234-123456789abc','a'.repeat(40),'设计者','目录/1');
   assert.equal(draft(spec).activity.key,'verification');
-  assert.deepEqual(verify(packet(),now),load('result'));
+  assert.deepEqual(verify(packet(),now,load("readback")),load('result'));
   assert.ok(conforms(load('result'),spec.outputs));
 });
 
@@ -42,21 +44,21 @@ for (const [label,edit,want] of [
 ]) test(label,()=>{
   const p = packet();
   edit(p);
-  assert.equal(verify(p,now).verdict,want);
+  assert.equal(verify(p,now,load("readback")).verdict,want);
 });
 
 test('独立语义结论绑定原件，缺证和改件不能沿用',()=>{
   const p = packet();
   p.order.semantic=true;
   p.review={actor:'reviewer',ref:'review/1',source:'quality',run_id:'R1',
-    evidence_sha256:verify(p,now).evidence_sha256,stage:'verify',verdict:'pass',claimed_result:'success',agrees_with_claim:true,
+    evidence_sha256:verify(p,now,load("readback")).evidence_sha256,stage:'verify',verdict:'pass',claimed_result:'success',agrees_with_claim:true,
     assertions:[{claim:'发布内容符合要求',result:'pass',basis:'audit/1'}],overreach:'无',missing:[]};
-  assert.equal(verify(p,now).verdict,'PASS');
+  assert.equal(verify(p,now,load("readback")).verdict,'PASS');
   p.review.assertions[0].result='unknown';
-  assert.notEqual(verify(p,now).verdict,'PASS');
+  assert.notEqual(verify(p,now,load("readback")).verdict,'PASS');
   p.review.assertions[0].result='pass';
   p.delivery.ref='receipts/2';
-  assert.equal(verify(p,now).verdict,'UNKNOWN');
+  assert.equal(verify(p,now,load("readback")).verdict,'UNKNOWN');
 });
 
 test('真实 CLI 按当前时钟拒绝历史样例，缺文件也不可通过',()=>{
@@ -106,4 +108,37 @@ test('原件按角色与指针只读查找，拒绝重名、错侧与混入请�
   assert.equal(originalsMatch({...originals,order:[order,order]},claims),false);
   assert.equal(originalsMatch({...originals,steps:{}},claims),false);
   assert.equal(originalsMatch(originals,{...claims,order:[order,order]}),false);
+});
+
+test('002 独立原件绑定读回全文，旧命令、换署名、同文件、篡改均不通过，恢复可验', t=>{
+  const dir = mkdtempSync(join(tmpdir(),'readback-'));
+  t.after(()=>rmSync(dir,{recursive:true}));
+  const {p} = fresh();
+  const original = structuredClone(p.readback);
+  const file = join(dir,'original');
+  writeFileSync(file,JSON.stringify(original));
+  const paths = Object.keys(p).map(k=>join(dir,k));
+  function run(...extra) {
+    Object.values(p).forEach((r,i)=>writeFileSync(paths[i],JSON.stringify(r)));
+    const r = spawnSync(process.execPath,['scripts/local.mjs','verify',...paths,...extra],{cwd:root});
+    const result = JSON.parse(r.stdout);
+    assert.equal(r.status,result.verdict==='PASS'?0:1);
+    assert.equal(result.formal_release,false);
+    return result.verdict;
+  }
+  const check = ()=>run('--original',file);
+  assert.equal(check(),'PASS');
+  assert.equal(run(),'UNKNOWN');
+  const alias = join(dir,'alias');
+  linkSync(paths[2],alias);
+  assert.equal(run('--original',alias),'UNKNOWN');
+  assert.equal(verify(p).verdict,'UNKNOWN');
+  assert.equal(verify(p,Date.now(),p.readback).verdict,'UNKNOWN');
+  p.readback.actor='另一位观察者';
+  assert.equal(run(),'UNKNOWN');
+  assert.equal(check(),'UNKNOWN');
+  p.readback={...original,ref:'audit/other'};
+  assert.equal(check(),'UNKNOWN');
+  p.readback=original;
+  assert.equal(check(),'PASS');
 });
