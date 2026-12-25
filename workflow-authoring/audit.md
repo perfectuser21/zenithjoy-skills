@@ -30,8 +30,8 @@ node workflow-authoring/scripts/audit.mjs authors.json --self
 核验者从受控只读上游独立导出成本数组，指定文件路径。拒绝待验方提供的路径、同源副本和可由执行者改写的原件。程序只检查文件身份与解析结果，无法认证来源。提交者在清单顶层填 costs 数组，与独立文件逐项相符。对照[合成样例 comparison](tests/authoring.test.mjs)准备，禁止拿样例作实测。
 
 ```bash
-node workflow-authoring/scripts/audit.mjs inventory.json --costs "$TRUSTED_COSTS"
-node workflow-authoring/scripts/audit.mjs authors.json --self --costs "$TRUSTED_COSTS"
+node workflow-authoring/scripts/audit.mjs inventory.json --costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"
+node workflow-authoring/scripts/audit.mjs authors.json --self --costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"
 ```
 
 - 每个适用 trigger 一项。先冻结 ref、独立账源 source、核验人 reader、workflow_id、完整有序 steps（活动 ID 到交付终点）、workload（同一输入快照、数量和范围）、quality（同一验收与评分规则，分高为优）、model、pricing（版本和币种）、rates、environment=isolated。baseline 和 script 分别填原做法和复用实现的 entry、version、revision。直接脚本须与实际触发版本一致。
@@ -39,3 +39,13 @@ node workflow-authoring/scripts/audit.mjs authors.json --self --costs "$TRUSTED_
 - orders 逐单保留相同口径、ref、actor、reader、readback、scope=workflow、steps、按步骤排列的独立原件指针 receipts、status、quality_pass、整数 score 和实际 implementation。一次 baseline 对比至少两次独立正常 reuse。复用必须带真实触发绑定、normal=true、reused=true 和独立 script_receipt。按原件核对该次确实调用冻结脚本，排除复用旧判定和缩小工作量。exploration 首次探索、exception 异常恢复单独列账，不混入正常样本。失败、少交、降质均停验。保留失败账，修复后另开完整对照，禁止挑样。
 - 按执行记录列全 children 子 Agent ID 和 retries 重试次数。charges 每笔独立计费事件一行，ref 全局唯一，order 对应整单 ref，agent 为 main 或子 ID，attempt 从 1 到 retries+1，每次均保留主 Agent 记录，model 与该角色的冻结模型一致。用互斥的 input（未缓存）、cache_write、cache_read、output 非负整数用量乘该模型 rates 中对应的每单位整数微额。按统一精度无损换算，禁止再加汇总费用。逐笔与独立流水对账，有其他无法计入的费用或计价不可比就停验。
 - 输出按阶段列总额（整数字符串）和正常复跑次数 repeats。仅当 reuse 总额小于 baseline 总额乘 repeats、质量不降且 gaps 为空才可建议投产。无固定金额门槛。任何结果均不授权发布。
+
+## 逐步核对脚本使用
+
+按[合成样例 execution](tests/authoring.test.mjs)准备。先在每份成本计划中按 steps 顺序冻结 opportunities。每步填 id、reason、布尔 scriptable、已有适用版本 existing 和计划调用版本 tool。版本沿用 script 三字段，无则明确填 null。触发活动的 tool 必须是 plan.script。独立核验人对照原目录和完整任务查漏，拒绝事后缩小分母。
+
+从执行日志另取只读数组 TRUSTED_EXECUTION，核对清单顶层 execution。每个 trigger 一份，freeze 指向计划 ref，source 独立于账单和登记等来源。orders 按账单顺序覆盖每次 reuse 和 exception，逐单匹配 ref、actor、reader、readback，查验终点后填 delivery。只有 passed 可通过。
+
+- steps 逐步对应 id 和 receipt。人工步骤填 manual 判断依据。脚本步骤填 call，保留 initiator=agent、actor、发起决定 decision、调用 ref、实际 implementation、状态 status（ok、failed 或 unknown）、输出或错误原件 output、验真记录 check 和布尔 verified。正常单的触发活动调用须对应 script_receipt。一次机会一条记录，禁止把读源码、重复调用或旧回执当新增机会。
+- exception 在隔离环境注入故障。每个失败或未验真的步骤附 recovery，含接管人 actor、原因 reason、接管记录 takeover、查证记录 probe 和副作用 effect。未决即停。confirmed 只允许 readback，absent 可 visual 或 rewrite。保留 mode、动作 action、产出 output、复验 check、verified=true。仅 rewrite 附新版 implementation，须更换版本和提交。逐项查原件时序和授权，复验通过才可提候选。
+- metrics 按触发输出 [分子,分母]。正常复跑按单和步骤计数。coverage 为实调数除以可脚本化机会，reuse 为匹配已有版本的调用数除以已有适用机会，success 为返回成功且验真的调用数除以实际调用数。recovery 单算隔离演练中复验成功数除以异常数。零分母保留 [0,0]，表示不适用。无演练不能验收复用。gaps 非空时数字仅供排查，不支持投产。

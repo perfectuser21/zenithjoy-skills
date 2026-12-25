@@ -537,11 +537,16 @@ function comparison(run) {
       implementation:structuredClone(i ? script : baseline),
       ...(phase === 'reuse' && {skill,entry,version,revision,activity_id,normal:true,reused:true,script_receipt:ref+'/script'})};
   });
-  return {...terms,trigger,reader,source:'billing',ref:trigger+'/freeze',baseline,script,orders};
+  const opportunities = [
+    {id:activity_id,scriptable:true,reason:'批量',existing:structuredClone(script),tool:script},
+    {id:'deliver',scriptable:false,reason:'需判断',existing:null,tool:null}
+  ];
+  return {...terms,trigger,reader,opportunities,source:'billing',ref:trigger+'/freeze',baseline,script,orders};
 }
 
 function measured(data) {
   data.costs = data.runs.map(comparison);
+  data.execution = data.costs.map(execution);
   return data;
 }
 
@@ -551,7 +556,9 @@ function audit(data, ...args) {
   try {
     const path = join(dir,'original.json');
     writeFileSync(path,JSON.stringify(data.costs));
-    return invokeAudit(data,...args,'--costs',path);
+    const events = join(dir,'events');
+    writeFileSync(events,JSON.stringify(data.execution));
+    return invokeAudit(data,...args,'--costs',path,'--execution',events);
   } finally {
     rmSync(dir,{recursive:true});
   }
@@ -620,7 +627,7 @@ test('旧包、空清单、错版、同人读回和缺 Eval 均报缺口', () =>
   const s = data.skills[0];
   s.mode = 'ai';
   data.triggers[0].kind = data.runs[0].kind = 'activity_run';
-  delete data.costs;
+  delete data.costs; delete data.execution;
   s.script = 'none';
   s.eval.boundary = {na:'不涉及业务阈值'};
   assert.deepEqual(audit(data).gaps,[]);
@@ -653,7 +660,7 @@ test('002 脚本共享须有活动回执，视觉与 AI 可无脚本，越界触
   for (const mode of ['visual','ai']) {
     const s = data.skills[0];
     s.mode = mode;
-    delete data.costs;
+    delete data.costs; delete data.execution;
     s.script = 'none';
     data.triggers[0].kind = data.runs[0].kind = 'script_run';
     assert.ok(audit(data).gaps.includes('处理:无脚本却触发脚本'));
@@ -694,7 +701,7 @@ test('可脚本化的清单没有整单费用不能通过', () => {
 
 test('整单费用含缓存、主子与重试，探索和异常单列，独立文件必需', () => {
   const data = inventory([['101','default']]);
-  assert.deepEqual(audit(data),{formal_release:false,gaps:[],costs:[
+  assert.deepEqual(audit(data),{formal_release:false,gaps:[],metrics:[rates],costs:[
     {trigger:'t0',repeats:2,baseline:'87',reuse:'66',exploration:'33',exception:'33'}
   ]});
   assert.ok(invokeAudit(data).gaps.length);
@@ -764,7 +771,7 @@ function splitBilling() {
 }
 
 test('主子可共享模型，异价子任务按实际模型计入整单', () => {
-  assert.deepEqual(audit(splitBilling()),{formal_release:false,gaps:[],costs:[
+  assert.deepEqual(audit(splitBilling()),{formal_release:false,gaps:[],metrics:[rates],costs:[
     {trigger:'t0',repeats:2,baseline:'164',reuse:'130',exploration:'65',exception:'65'}
   ]});
 });
@@ -784,6 +791,109 @@ test('分模型核算拒绝改口径、漏账、重复、降质和按主模型�
     const data = splitBilling();
     const plan = data.costs[0];
     change(plan.orders[1],plan);
+    assert.ok(audit(data).gaps.length,String(change));
+  }
+});
+function execution(plan) {
+  const orders = plan.orders.filter(o => ['reuse','exception'].includes(o.phase)).map(o => {
+    const {ref,actor,reader,readback} = o;
+    const normal = o.phase === 'reuse';
+    const call = {actor,initiator:'agent',decision:ref+'/invoke',ref:o.script_receipt ?? ref+'/script',
+      implementation:structuredClone(plan.script),status:normal?'ok':'failed',
+      output:ref+'/output',check:ref+'/inspect',verified:normal};
+    const recovery = {actor,reason:'输出异常',takeover:ref+'/takeover',effect:'absent',probe:ref+'/probe',
+      mode:'rewrite',action:ref+'/fix',output:ref+'/fixed',check:ref+'/recheck',verified:true,
+      implementation:{...plan.script,version:'next',revision:'d'.repeat(40)}};
+    return {ref,actor,reader,readback,delivery:'passed',steps:[
+      {id:plan.steps[0],receipt:o.receipts[0],call,...(!normal && {recovery})},
+      {id:'deliver',receipt:o.receipts[1],manual:'现场决定'}
+    ]};
+  });
+  return {trigger:plan.trigger,freeze:plan.ref,source:'events',orders};
+}
+
+const rates = {trigger:'t0',coverage:[2,2],reuse:[2,2],success:[2,2],recovery:[1,1]};
+
+test('旧账单即使声称复用也不能代替调用和恢复原件', () => {
+  const data = inventory([['101','default']]);
+  delete data.execution;
+  const dir = mkdtempSync(join(tmpdir(),'old-'));
+  try {
+    const path = join(dir,'cost');
+    writeFileSync(path,JSON.stringify(data.costs));
+    assert.ok(invokeAudit(data,'--costs',path).gaps.length);
+  } finally { rmSync(dir,{recursive:true}); }
+});
+
+test('按冻结机会逐单计数，人工步骤不算调用，无适用旧版不算满分', () => {
+  const data = inventory([['101','default']]);
+  const plan = data.costs[0];
+  plan.opportunities[0].existing = null;
+  plan.opportunities[1].scriptable = true;
+  plan.opportunities[1].existing = plan.script;
+  const report = audit(data);
+  assert.deepEqual(report.gaps,[]);
+  assert.deepEqual(report.metrics,[{...rates,coverage:[2,4],reuse:[0,2]}]);
+  plan.opportunities[1].existing = null;
+  assert.deepEqual(audit(data).metrics[0].reuse,[0,0]);
+  const event = data.execution[0].orders[0];
+  event.delivery = 'unknown';
+  assert.deepEqual(audit(data).metrics[0].success,[2,2]);
+  assert.ok(audit(data).gaps.length);
+  event.steps[0].call.verified = false;
+  assert.deepEqual(audit(data).metrics[0].success,[1,2]);
+});
+
+test('查证后可视觉接管或仅读回已生效结果', () => {
+  for (const mode of ['visual','readback']) {
+    const data = inventory([['101','default']]);
+    const step = data.execution[0].orders[2].steps[0];
+    step.call.status = 'unknown';
+    const fix = step.recovery;
+    fix.mode = mode;
+    delete fix.implementation;
+    if (mode === 'readback') fix.effect = 'confirmed';
+    assert.deepEqual(audit(data).gaps,[]);
+  }
+});
+
+test('执行原件不能由清单自证', () => {
+  const data = inventory([['101','default']]);
+  const dir = mkdtempSync(join(tmpdir(),'execution-'));
+  try {
+    const costs = join(dir,'costs'), log = join(dir,'execution');
+    writeFileSync(costs,JSON.stringify(data.costs));
+    writeFileSync(log,JSON.stringify(data.execution));
+    const checkLog = () => invokeAudit(data,'--costs',costs,'--execution',log);
+    assert.deepEqual(checkLog().gaps,[]);
+    data.execution[0].orders[0].steps[0].call.check += '/other';
+    assert.ok(checkLog().gaps.length);
+  } finally { rmSync(dir,{recursive:true}); }
+});
+
+test('拒绝只读源码、重复计数、无人发起、伪成功、盲重试和未验新版', () => {
+  for (const change of [
+    (s,f,l,p) => delete p.opportunities, (s,f,l,p) => p.opportunities.pop(),
+    (s,f,l) => l.source = 'billing', (s,f,l) => l.freeze = 'other',
+    (s,f,l) => l.orders.pop(), (s,f,l,p) => {l.orders.pop(); p.orders.pop();},
+    (s,f,l) => l.orders[0].steps.push(s), (s,f,l) => l.orders[1].steps[0].call.check = s.call.check,
+    s => delete s.call, s => s.call.initiator = 'timer', s => delete s.call.actor,
+    s => delete s.call.decision, s => s.call.ref = 'source', s => s.call.implementation.version = 'old',
+    s => s.call.status = 'failed', s => s.call.verified = false, s => delete s.call.check,
+    s => s.call.check = s.call.output, s => s.receipt = 'other',
+    (s,f,l,p) => delete p.orders[4].implementation,
+    (s,f,l,p) => p.orders[4].implementation.revision = 'b'.repeat(40),
+    (s,f,l) => f.recovery.check = l.source, (s,f,l,p) => f.recovery.output = p.source,
+    (s,f) => delete f.recovery, (s,f) => f.recovery.actor = 'script',
+    (s,f) => delete f.recovery.probe, (s,f) => f.recovery.effect = 'unknown',
+    (s,f) => f.recovery.effect = 'confirmed', (s,f) => f.recovery.verified = false,
+    (s,f) => f.recovery.implementation = f.call.implementation,
+    (s,f) => f.recovery.check = f.call.check, (s,f) => delete f.recovery.takeover,
+    (s,f) => {delete f.recovery; f.call.status = 'ok'; f.call.verified = true;}
+  ]) {
+    const data = inventory([['101','default']]);
+    const log = data.execution[0];
+    change(log.orders[0].steps[0],log.orders[2].steps[0],log,data.costs[0]);
     assert.ok(audit(data).gaps.length,String(change));
   }
 });

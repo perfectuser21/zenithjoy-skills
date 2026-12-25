@@ -1,3 +1,9 @@
+## [2026-12-25] workflow-authoring、activity-authoring、workflow-improvement、workflow-verification — updated
+
+**症状** 有账单和脚本回执指针就能通过复用验收，无法区分调用、验真和交付。
+**根因** 缺少冻结机会、逐步执行和异常接管的独立对账。
+**修改** 在原 audit 入口核验 Agent 调用和隔离恢复演练，按机会输出四率，保留整单成本对照。
+
 ## [2026-12-25] workflow-authoring — updated
 
 **症状** 主子使用不同模型时，整单对照无法核算。
