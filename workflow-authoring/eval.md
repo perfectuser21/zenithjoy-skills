@@ -2,11 +2,9 @@
 
 在固定提交的技能中心仓根目录执行。用 Node.js 22+，逐条检查测试名与断言，跳过项不算通过。001 使用内存中的 Brain 响应，002 的文本转换和 003 的脱敏历史样例在本机运行。都不提供生产运行、正式登记或人审证明。
 
-| 技能 | 单独复跑 |
-|---|---|
-| 001 | `node --test workflow-authoring/tests/self-update.test.mjs` |
-| 002 | `node --test --test-name-pattern='002 |独立活动|禁止自签|已知错误|语义判断|共享活动|升级活动' workflow-authoring/tests/authoring.test.mjs` |
-| 003 | `node --test workflow-improvement/tests/improvement.test.mjs` |
+- 001 运行 `node --test workflow-authoring/tests/self-update.test.mjs`
+- 002 运行 `node --test --test-name-pattern='002 |独立活动|禁止自签|已知错误|语义判断|共享活动|升级活动' workflow-authoring/tests/authoring.test.mjs`
+- 003 运行 `node --test workflow-improvement/tests/improvement.test.mjs`
 
 完整回归执行 `node --test workflow-authoring/tests/*.test.mjs workflow-verification/tests/*.test.mjs workflow-improvement/tests/*.test.mjs`。下表按行为定位断言，具体变体见各测试中的输入和期望。
 
