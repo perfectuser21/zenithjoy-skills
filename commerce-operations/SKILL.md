@@ -1,8 +1,8 @@
 ---
 name: commerce-operations
-description: 电商主管要逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议和本机只读核验，不执行投放或生产。
+description: 电商主管要跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议和本机只读核验，不执行投放或生产。
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # 电商六流程选路
@@ -19,6 +19,20 @@ metadata:
 |千川运营与回读 ops|成片够用直接交运营核实，每项操作另核授权。|
 
 每三小时由主管主 Agent 先查历史原件，按[活动规程](activities.md)记录判断、反证和复核时间。旧问题未认领时报告缺席。不得用自动摘要代替判断。
+
+## scan 多账户盘点
+
+主管先查历史原件、上轮目录和实验回执。每户固定一个独立浏览器配置，不共享登录态。不同户可并发，同户采集、核验和交接串行。登录不符立即隔离，禁止自动切号。由外部采集者提供本轮分页原件，主管按[三户虚构样本](examples/portfolio.json)组装输入。在仓根用 Python 3.11+ 运行 [portfolio.py](scripts/portfolio.py)。
+
+```sh
+python3 commerce-operations/scripts/portfolio.py < commerce-operations/examples/portfolio.json
+```
+
+- round 是轮次，as_of 是本轮核对时间。所有标识用无首尾空白的非空字符串，长 ID 不转数值。accounts 列全预期账户 account、独占 browser、模式 mode 和历史 catalog。active 参与采集，disabled 有意停采，reserve 储备可暂缺浏览器。停采仍有快照时查 unexpected_scan。
+- scans 每浏览器一份，account 填实际登录户。round 相同、带时区的 at 不晚于 as_of 且相差至多一小时、ref 可追溯、complete 为真且分页总数 total 等于 plans 唯一计划数才计入。complete 须由外部核齐所有页。缺失或重复、错户、复用浏览器、残页或过期见各户 status。unbound 列未绑定浏览器，invalid_accounts 和 invalid_scans 分别列缺有效账户或浏览器的输入下标。
+- catalog 与 plans 均按户列唯一计划 plan、平台商品 product、店铺 shop、商品链接 link 和内部同品标识 item。行内账户若提供须与所属户一致。counts 和全局 confirmed 按 item 去重品、按店铺与链接去重链接、按户与计划去重计划。confirmed.accounts 只计实测通过的户。unknown 列未覆盖户，数量未知用 null，只有完整空页能证明该户零计划。
+- 对照 observed 和目录读 changes。new 先交 scan 补登记，missing 复查原件，conflict 核绑定。目录无效只保留实测。逐户 work 中 route 项按账户、计划、商品和批次补齐下方快照与回执再交 route.py。沿用六流程，禁止仅凭盘点派发生产。
+- experiments 每条按 account、plan、product、id 跟踪。仅 review 项交复盘核窗口。停采、储备、重复、错品和缺证只阻断对应项，补证后重算。退出零仅表示盘点已计算，输入结构错误退出一。脚本不访问浏览器，不写业务数据，不支付或投放。
 
 ## 本机 Brain 只读 Activity
 
