@@ -1,0 +1,48 @@
+---
+name: commerce-operations
+description: 电商主管要逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。仅离线建议，不执行投放或生产。
+metadata:
+  version: "1.0.0"
+---
+
+# 电商六流程选路
+
+先定位原单和计划。按[流程表](flows.json)的 workflow 和步骤 key 找对应活动。主 Agent 保留原单、范围、证据指针和原批次，逐项核对 input 与 evidence，将 output 连同来源交给下一位。可直接复用同对象、同版本、仍有效的交件。只跑条件命中的活动，缺证停在该项，所有分支都要交本流程末尾的 verification。停点只能验明缺口，不能报业务完成。
+
+|入口|选择条件|
+|---|---|
+|全量巡检与派单 scan|按账户查全集再逐计划分开算。旧补片关闭仍可只读取证。|
+|经营分析与假设验证 review|先查历史编号与答复，未认领报缺席，认领后才核窗口。|
+|201–203 market|研究依据明确缺失时补研究，沿用已谈商品。|
+|204–206 source|指定版本不够才补段，现货齐备跳过反推和制作。|
+|207 mix|实验依据和指定原片均齐，只交完整实验组。|
+|千川运营与回读 ops|成片够用直接交运营核实，每项操作另核授权。|
+
+## 从中心仓根目录运行
+
+用 Python 3 读取[虚构计划](examples/plans.json)，与[预期建议](examples/advice.json)对照。
+
+```sh
+python3 commerce-operations/scripts/route.py < commerce-operations/examples/plans.json
+python3 -m unittest discover -s commerce-operations/tests
+```
+
+每行计划用 scope 绑定账户、计划、商品和批次，标识用无首尾空白的字符串。snapshot.scope 必须相同。ref 指向已核原件，complete 表示分页、归属、总数和唯一数均核齐，fresh 表示处于原单有效窗口。observed 表示已过新增观察期，exposed 表示存在有效曝光。rejected_orders 是拒审成交数。历史不全保留，禁止自动删除。legacy_enabled 仅记录旧开关，任何值均不授权写入。
+
+- 先查同批回执。明确没有才填 {"state":"none"}。已有交件用 {"state":"done","scope":{"account":"A","plan":"P","product":"X","batch":"B"},"ref":"样本/回执"}，仅在独立核验通过后填 done。在途 pending、结果未知 unknown 或缺回执状态只查不发。残页、过期或错对象先补采。跨次调用不存状态，由主管从原账重取回执。
+- remaining 是平台已核余位，pending 是尚未反映在余位里的在途占位，stock 是未占用的合格成片，均为非负整数。先扣在途再扣库存，各自最低为零。研究依据 research 和指定原片 sources 用布尔值，明确不足填 false，未知不得猜。group 为实验单每组片数，至少两片。例中 11 减 2 再减 3，交 3 组共 6 片。尾数留空。按计划隔离库存，同一原件不得跨计划重复预留。
+- review.history 填已核历史指针，claimed 只认布尔真。返回值按输入顺序，prior 从零计，指向首条相同建议。同账户计划批次出现不同内容则整批隔离。quantity 只表示建议片数，退出零仅代表已计算。side_effects 始终为空。
+
+## 交件与独立核验
+
+沿用 [单品循环](../qianchuan-loop/SKILL.md)和[反馈](../qianchuan-feedback/SKILL.md)核实快照，用[库存](../qianchuan-inventory/SKILL.md)、[混剪](../qianchuan-remix/SKILL.md)和[来源读取](../commerce-source-read/SKILL.md)的原协议。脚本只消费核实后的摘要，无法认证来源。平台采集、付费生成、渲染、入库、投放和 Brain 派单均依赖外部执行者与独立授权，缺任一项只报缺口。
+
+按 001 [工作流编排](../workflow-authoring/SKILL.md)、002 [活动定义](../activity-authoring/SKILL.md)、003 [持续改进](../workflow-improvement/SKILL.md)分别处理组装、缺失活动和重复误判。保留现有 workflow 身份，流程表仅供离线查阅。
+
+写入或付费前及终点由独立验证者按[通用核验](../workflow-verification/SKILL.md)用 Node.js 22+ 核原单、交件与独立读回。用 workflow/步骤/阶段 标识 phase，object_id 绑定完整范围，expected 逐字段列出应交输出与数量。动作前副作用为空，终点比对完整动作序列。下列命令使用分别导出的三份文件。
+
+```sh
+node workflow-verification/scripts/local.mjs verify order.json delivery.json readback.json
+```
+
+保留 verdict、refs 和 evidence_sha256。FAIL 隔离，UNKNOWN 补证，语义项另交独立复核。只有 PASS 才能继续。不得将本地建议或测试当作生产回执。
