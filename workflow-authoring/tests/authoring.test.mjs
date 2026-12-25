@@ -483,3 +483,16 @@ test('单装活动入口可草拟和验证只读包，作用缺共享核验时�
   assert.deepEqual(verified.results.map(r => r.verdict),['PASS','FAIL','UNKNOWN']);
   assert.equal(cli('check',effect.spec,effect.trial.steps.trim).verdict,'PASS');
 });
+
+test('整链缺独立原件、伪造最终或步骤引用、同指针篡改内容均不放行', () => {
+  const {state,plan,packages,trial,originals} = example();
+  const run = (packet,records) => replay(state,plan,packages,packet,records);
+  const fake = structuredClone(trial);
+  fake.steps.trim.readback.ref = '虚构';
+  for (const report of [run(trial),run(fake,originals),
+    run({...trial,readback:{...trial.readback,ref:'不存在的原件.json'}},originals),
+    run({...trial,readback:{...trial.readback,actor:'另一人'}},originals)]) {
+    assert.equal(report.verdict,'UNKNOWN');
+    assert.equal(report.retry_allowed,false);
+  }
+});
