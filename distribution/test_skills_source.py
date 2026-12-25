@@ -1013,6 +1013,22 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         profile = body.index("沿其头像进入原生主页", start)
         self.assertGreater(body.index("返回同一视频的同一条评论", profile), profile)
 
+    def test_collection_returned_evidence_fallback(self):
+        body = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
+        self.assertNotIn("返回对应评论之树", body)
+        cases = {
+            "树可核": ("返回评论面板先读当前树", "树足以核清原行就保存 XML"),
+            "三次不空闲": ("三次 could not get idle state", "不得用截图覆盖树中已发现的冲突", "本次原生 PNG 截图作为 `returned`"),
+            "截图可核": ("独立查看原图", "同一设备", "时间顺序", "同一 VID", "头像、昵称和完整正文", "唯一匹配原行"),
+            "证据不足": ("错人、错视频、正文截断、同名同评无法区分", "留未决，不入库、不计数"),
+            "身份与回执": ("都须保留主页身份树", "截图不能替代头像点击回执或完整重开回执"),
+        }
+        rule = body.partition("首次进入和重开")[2].partition("首人前一次")[0]
+        for case, requirements in cases.items():
+            with self.subTest(case=case):
+                for requirement in requirements:
+                    self.assertIn(requirement, rule)
+
     def test_queue_scope_and_partial_handoffs(self):
         cases = {
             "103": ["单条未决不终止整批", "全批未决不算空队列"],
@@ -1097,7 +1113,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         expected_versions = {
             "douyin-leadgen-activity-101-collect-videos": "0.16.3",
             "douyin-leadgen-activity-102-cleanup": "0.13.2",
-            "douyin-leadgen-activity-102-collection": "0.12.5",
+            "douyin-leadgen-activity-102-collection": "0.12.6",
             "douyin-leadgen-activity-102-dedup": "0.10.2",
             "douyin-leadgen-activity-102-preflight": "0.14.1",
             "douyin-leadgen-activity-102-qualification": "0.12.4",
@@ -1109,8 +1125,8 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-write-back": "1.5.1",
             "douyin-leadgen-101": "0.15.4",
             "wf-douyin_video_discovery": "0.15.4",
-            "douyin-leadgen-102": "0.16.6",
-            "wf-douyin_video_processing": "0.14.11",
+            "douyin-leadgen-102": "0.16.7",
+            "wf-douyin_video_processing": "0.14.12",
             "douyin-leadgen-103": "0.27.4",
             "wf-douyin_comment_scoring": "0.25.3",
             "douyin-leadgen-104": "0.14.3",
