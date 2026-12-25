@@ -1,5 +1,4 @@
 #!/bin/bash
-# Create the source in the current central worktree, then install a reference.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ $# -lt 2 || $# -gt 3 ]]; then
@@ -19,8 +18,10 @@ from pathlib import Path
 import sys
 
 root, name, description, kind = sys.argv[1:]
+if name in ('skill-creator','zj-skill-creator'):
+    sys.exit('Reserved creator name')
 source = Path(root) / name
-installation = Path.home() / '.claude' / 'skills' / name
+installation = Path.home() / '.agents' / 'skills' / name
 for target in (source, installation):
     if target.exists() or target.is_symlink():
         sys.exit('Existing path preserved: ' + str(target))
@@ -35,4 +36,3 @@ body = ('---\nname: ' + name + '\ndescription: ' + json.dumps(description, ensur
 (source / 'SKILL.md').write_text(body, encoding='utf-8')
 print('Created central skill: ' + str(source))
 PY
-bash "$SCRIPT_DIR/register-skill.sh" personal "$name" "$description" "$root/$name"

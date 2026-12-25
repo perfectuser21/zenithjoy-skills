@@ -1,3 +1,9 @@
+## [2026-12-25] skill-creator、四项管理技能 — updated
+
+**症状** 团队创建技能与系统入口重名，旧评测断线可误判反例通过。
+**根因** 创建即安装，触发判断依赖旧客户端，缺少隔离的跨包复验。
+**修改** 保留中心源码，按需生成 Codex 别名。以候选读回判定触发，Team 6 引导选择正反样例各一次均符合预期。补齐四项管理技能同版与缺件回归。
+
 ## [2026-12-25] workflow-authoring、activity-authoring、workflow-improvement、workflow-verification — updated
 
 **症状** 有账单和脚本回执指针就能通过复用验收，无法区分调用、验真和交付。
