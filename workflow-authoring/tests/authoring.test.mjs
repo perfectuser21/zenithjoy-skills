@@ -1,4 +1,5 @@
-import {cpSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {readFileSync,cpSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -496,4 +497,93 @@ test('整链缺独立原件、伪造最终或步骤引用、同指针篡改内�
     assert.equal(report.verdict,'UNKNOWN');
     assert.equal(report.retry_allowed,false);
   }
+});
+
+
+const snapshot = () => JSON.parse(readFileSync(new URL('./audit.json', import.meta.url)));
+function audit(data, ...args) {
+  const result = spawnSync(process.execPath, [
+    fileURLToPath(new URL('../scripts/audit.mjs', import.meta.url)), '-', ...args
+  ], {input:JSON.stringify(data), encoding:'utf8'});
+  const report = JSON.parse(result.stdout);
+  assert.equal(result.status, report.gaps.length ? 1 : 0);
+  assert.equal(report.formal_release, false);
+  return report;
+}
+
+test('合法活动脚本须有活动回执，模拟回放仍缺实测', () => {
+  const data = snapshot();
+  assert.deepEqual(audit(data).gaps, ['daily:实测']);
+  data.runs[0].environment = 'isolated';
+  assert.deepEqual(audit(data).gaps, []);
+  data.runs[0].activity_receipt.run = 'another';
+  assert.ok(audit(data).gaps.includes('daily:活动回执'));
+  delete data.runs[0].activity_receipt;
+  assert.ok(audit(data).gaps.includes('daily:活动回执'));
+  for (let i=0; i<5; i++) data.triggers.push({id:'raw'+i,kind:'script_run',workflow_id:'collect'});
+  assert.equal(audit(data).gaps.filter(g => g.endsWith(':无人管理')).length, 5);
+});
+
+function inventory(items) {
+  const data = snapshot();
+  for (const key of ['skills','registry','triggers','runs']) {
+    data[key] = items.map(([id, role, scope, mode],i) => {
+      const row = structuredClone(data[key][0]);
+      if (mode) row.entry = id+'/SKILL.md';
+      if (key === 'skills') return {...row,id,role,scope,...(mode && {family:id,mode,script:'package'})};
+      row.skill = id;
+      row.scope = scope;
+      if (key === 'registry') return {...row,role,family:mode ? id : '101'};
+      if (role === 'retired') return null;
+      if (key === 'triggers') return {...row,id:'t'+i};
+      return {...row,trigger:'t'+i,ref:'run/'+i,readback:'check/'+i,activity_receipt:{...row.activity_receipt,ref:'step/'+i,run:'run/'+i},environment:'isolated'};
+    }).filter(Boolean);
+  }
+  return data;
+}
+
+test('三个 101 同族默认版本冲突，实验、候选与退役须限定范围', () => {
+  const main = ['101','default'];
+  const conflict = inventory([main,['101-old','default'],['101-copy','default']]);
+  assert.deepEqual(audit(conflict).gaps,['101:默认版本不唯一']);
+  const data = inventory([main,['101-old','retired','历史存档'],['101-test','experiment','沙箱'],['101-next','candidate','试跑']]);
+  assert.deepEqual(audit(data).gaps,[]);
+  delete data.skills[2].scope;
+  delete data.triggers[2].scope;
+  data.triggers.push({...data.triggers[0],id:'again'});
+  const gaps = audit(data).gaps;
+  assert.ok(gaps.includes('101-test:角色或范围'));
+  assert.ok(gaps.includes('t3:无人管理'));
+  assert.ok(gaps.includes('101:默认入口不唯一'));
+});
+
+test('旧包、空清单、错版、同人读回和缺 Eval 均报缺口', () => {
+  for (const input of [{},example(),null]) assert.ok(audit(input).gaps.length);
+  for (const key of ['skills','registry','triggers','runs']) assert.ok(audit({...snapshot(),[key]:[]}).gaps.includes(key+':缺清单'));
+  const data = inventory([['101','default']]);
+  const s = data.skills[0];
+  s.mode = 'ai';
+  data.triggers[0].kind = data.runs[0].kind = 'activity_run';
+  s.script = 'none';
+  s.eval.boundary = {na:'不涉及业务阈值'};
+  assert.deepEqual(audit(data).gaps,[]);
+  delete s.error;
+  delete s.eval.wrong;
+  s.eval.recovery = {na:' '};
+  s.mode = 'script';
+  data.registry[0].revision = 'main';
+  data.runs[0].version = '1.1.0';
+  data.runs[0].reader = data.runs[0].actor;
+  const gaps = audit(data).gaps;
+  for (const gap of ['101:职责或恢复','101:执行标签','101:eval.wrong','101:eval.recovery','101:登记不符','t0:运行偏差','t0:独立读回']) assert.ok(gaps.includes(gap),gap);
+});
+
+test('三技能自检要求全部标签和真实入口', () => {
+  const data = inventory([['workflow-authoring','default',undefined,'orchestration'],
+    ['activity-authoring','default',undefined,'mixed'],['workflow-improvement','default',undefined,'mixed']]);
+  assert.deepEqual(audit(data,'--self').gaps,[]);
+  data.skills.pop();
+  data.skills[0].entry = 'old';
+  assert.ok(audit(data,'--self').gaps.includes('workflow-improvement:自检标签'));
+  assert.ok(audit(data,'--self').gaps.includes('workflow-authoring:自检标签'));
 });
