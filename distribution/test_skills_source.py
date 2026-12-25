@@ -1072,6 +1072,19 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
+    def test_commander_delivery_boundaries(self):
+        cases = {
+            "video_discovery": ["outputs.Run", "status", "stop_reason", "all_results_scanned",
+                                "Video.keyword", "统计不进 Run 或 Video", "不重采"],
+            "lead_outreach": ["preflight", "Device", "Account", "Run", "不进 deliveries",
+                              "不进入发送", "按实际占用收尾", "候选不构成发送授权"],
+        }
+        for workflow, rules in cases.items():
+            body = (self.base / f"commander/skills/wf-douyin_{workflow}/SKILL.md").read_text()
+            for rule in rules:
+                with self.subTest(workflow=workflow, rule=rule):
+                    self.assertIn(rule, body)
+
     def test_method_versions_and_all_workflow_dependency_rows_are_upgraded_together(self):
         import re
         activity, workflows, wrappers, commander = self.skills()
@@ -1095,13 +1108,13 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-104-send-dm": "1.9.1",
             "douyin-leadgen-activity-104-write-back": "1.5.1",
             "douyin-leadgen-101": "0.15.4",
-            "wf-douyin_video_discovery": "0.15.3",
+            "wf-douyin_video_discovery": "0.15.4",
             "douyin-leadgen-102": "0.16.6",
             "wf-douyin_video_processing": "0.14.11",
             "douyin-leadgen-103": "0.27.4",
             "wf-douyin_comment_scoring": "0.25.3",
             "douyin-leadgen-104": "0.14.3",
-            "wf-douyin_lead_outreach": "0.14.2",
+            "wf-douyin_lead_outreach": "0.14.3",
         }
         for path in activity + workflows + wrappers:
             self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)

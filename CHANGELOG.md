@@ -1,3 +1,9 @@
+## [2026-12-25] wf-douyin_video_discovery、wf-douyin_lead_outreach — updated
+
+**症状**: 101 和 104 的方法检查报 COMMANDER_SKILL_VERSION_NOT_ADVANCED。
+**根因**: 采集与预检交件更新时遗漏了两个 Commander。
+**修改**: 101 升至 0.15.4，分开核对采集终态和统计。104 升至 0.14.3，拦截残缺预检。同步分发摘要与验收版本。
+
 ## [2026-12-25] workflow-authoring、workflow-verification、workflow-improvement — 隔离核对原件
 
 整链回放过去只检查包内引用，盲评只检查来源标识是否重复。现在由独立核验人另行提供原件，按角色、指针与全文核对。旧回放缺证不能通过，旧票仍可复查评分并标明来源未经核实。未更改生产引用。

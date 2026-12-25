@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.15.3
+version: 0.15.4
 changelog:
+  - "分开核对采集终态、视频与统计原件。"
   - "按本单分开核算新增、槽位和屏数。"
   - "同步设备锁收尾责任与核销证据。"
   - "同步工作流与独立活动的恢复方法版本。"
@@ -43,6 +44,8 @@ description: "抖音视频发现 wf_run 陪跑说明：显式加载本次冻结�
 本次只组织冻结Workflow及其明确Activity；执行者使用当前提供的独立Activity Skill和获授权工具，不要求先制造Code失败或调用旧handler。接手不能重跑整流程、伪造旧broker请求、并发接管活run或绕过源/身份/资源权限；失败与未知保留原件。
 
 只处理101视频发现。本流程共享的设备预检与收尾引用 douyin_video_processing.preflight / cleanup；遇到这两个 Activity，按冻结Activity方法目录分别加载 `douyin-leadgen-activity-102-preflight` 或 `douyin-leadgen-activity-102-cleanup`，只执行对应Activity范围，不启动102资格判断或评论采集。本次冻结的collect_videos合同保留正式输出 `Video.discovery_metrics`（正式交付 `outputs.Video[].discovery_metrics`）：核对同视频指标原件、解析与独立PG完整观测及公司绑定持久读回；发现链接或旧观测存在不能冒充指标已持久化。逐条按主流程核实同片有评论证据，unknown不填0，旧观测拒绝不能计成功。本版方法配套仍awaiting-real-run，候选源码修复不代表运行宿主已发布或本版实机验收通过。
+
+按本轮冻结的 `collect_videos` 合同核对交件。本版 `outputs.Run` 仅含非空字符串 `status`、`stop_reason` 和布尔值 `all_results_scanned`。只有从头连续覆盖、末屏处理完且有到底原件才认可 true，达到配额不能证明搜尽。逐条核对 `Video.keyword`。关键词、目标、尝试与屏数上限及实际新增、尝试、屏数、重复、排除和未核实数另存脱敏原件，在 `summary` 汇总并用 `evidence` 引用，统计不进 Run 或 Video。混入统计或缺字段时只按原件核对修正，缺证待核，不重采。
 
 交接只报告实际运行、逐活动/Step核验、清理及业务读回；代码退出0、合同可加载或 planned登记均不等于业务PASS。未知外部副作用先取合法读回，不能补造证据或重放动作。
 
