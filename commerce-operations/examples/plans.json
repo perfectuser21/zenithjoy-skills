@@ -1,0 +1,14 @@
+[
+  {
+    "scope": {"account":"A","plan":"P","product":"X","batch":"B"},
+    "snapshot": {
+      "scope":{"account":"A","plan":"P","product":"X","batch":"B"},
+      "ref":"样本/清单","fresh":true,"complete":true,"observed":true,
+      "exposed":true,"rejected_orders":1,"remaining":11,"pending":2,
+      "stock":3,"group":2,"research":true,"sources":true
+    },
+    "receipt":{"state":"none"},
+    "legacy_enabled":false,
+    "review":{"history":"样本/旧答复","claimed":false}
+  }
+]

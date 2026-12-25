@@ -1,0 +1,19 @@
+[
+  {
+    "scope": {
+      "account": "A",
+      "plan": "P",
+      "product": "X",
+      "batch": "B"
+    },
+    "review": "未认领",
+    "protect": "拒审有单保护",
+    "next": "mix",
+    "quantity": 6,
+    "evidence": "样本/清单",
+    "slots": 9,
+    "gap": 6,
+    "workflow": "commerce_mix",
+    "side_effects": []
+  }
+]

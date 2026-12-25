@@ -1,0 +1,374 @@
+{
+  "scan": {
+    "workflow": "qianchuan_feedback_loop",
+    "name": "全量巡检与派单",
+    "owner": "电商主管主 Agent",
+    "goal": "每小时或回执返回，逐账户发现新增计划与商品，分计划核对库存和在途，向主管交缺口建议",
+    "inputs": "平台全量清单及分页时间、经营台01/11/12/15、上轮回执",
+    "guard": "缺页归属冲突单列、零曝光不补量、同批不重复派发",
+    "reference": "qianchuan-inventory",
+    "steps": [
+      {
+        "key": "scope",
+        "goal": "核对账户、商品、链接和计划全集",
+        "executor": "qianchuan-inventory",
+        "input": "账户清单与经营库",
+        "output": "scope_diff",
+        "evidence": "平台清单与01、11、12库交叉核对；新增计划先观察，缺页逐计划隔离",
+        "branch": "新增仅观察，归属冲突隔离"
+      },
+      {
+        "key": "capture",
+        "goal": "核对单计划素材快照",
+        "executor": "qianchuan-feedback",
+        "input": "scope_diff 或已核范围 + 分页原件",
+        "output": "snapshot",
+        "evidence": "按账户、商品、计划和素材ID查15库；分页、时效、唯一数与总数一致",
+        "branch": "残页或过期补采"
+      },
+      {
+        "key": "measure",
+        "goal": "区分审核、获量与成交",
+        "executor": "qianchuan-feedback",
+        "input": "snapshot + 审核成交记录",
+        "output": "metrics",
+        "evidence": "通过数等于已获量加零曝光，拒审成交保留，缺失不可补零",
+        "branch": "无有效曝光查分发"
+      },
+      {
+        "key": "allocate",
+        "goal": "扣除库存及在途，核剩余名额",
+        "executor": "qianchuan-feedback",
+        "input": "metrics + 实时余位、在途、合格库存",
+        "output": "capacity",
+        "evidence": "用平台真实容量，按实验组分配，不按500减列表数推算",
+        "branch": "余位未知回查"
+      },
+      {
+        "key": "protect",
+        "goal": "核对保护和待复核名单",
+        "executor": "qianchuan-feedback",
+        "input": "snapshot + 历史消耗成交与备份",
+        "output": "protection",
+        "evidence": "有历史消耗、成交、未决或备份不全时保护；不自动删除",
+        "branch": "保护项保留"
+      },
+      {
+        "key": "handoff",
+        "goal": "按证据确定下一步",
+        "executor": "主管分析，缺自动取证",
+        "input": "metrics + protection + 适用时的 capacity 和原批回执",
+        "output": "dispatch",
+        "evidence": "有成片交运营，缺成片但原片齐交207，缺片交204–206，零量先查分发；按原批次去重",
+        "branch": "按选路结果提议，不派单"
+      },
+      {
+        "key": "verification",
+        "goal": "独立核验交付",
+        "executor": "workflow-verification",
+        "input": "dispatch + 原单 + 独立读回",
+        "output": "verdict, refs, evidence_sha256",
+        "evidence": "核对象、阶段、时效、实际输出与完整副作用序列",
+        "branch": "PASS 才交接，FAIL 隔离，UNKNOWN 补证"
+      }
+    ]
+  },
+  "review": {
+    "workflow": "commerce_review",
+    "name": "经营分析与假设验证",
+    "owner": "电商主管主 Agent",
+    "goal": "主管每三小时核对历史答复与假设，按条件给Brain派单建议，22:15复核决策变化",
+    "inputs": "同窗计划及素材表现、调价与起量时间、原问题与答复",
+    "guard": "先核旧编号、拆峰值和主力片、证据不足保留未知",
+    "reference": "qianchuan-feedback",
+    "steps": [
+      {
+        "key": "history",
+        "goal": "查历史问题、答复与反例",
+        "executor": "主管分析，缺自动取证",
+        "input": "旧问题编号与历史答复",
+        "output": "history",
+        "evidence": "沿用08批次及原编号，缺历史标待核，条件变化说明重开原因",
+        "branch": "缺历史停，旧答复可复用"
+      },
+      {
+        "key": "window",
+        "goal": "核对投放条件和可比窗口",
+        "executor": "主管分析，缺自动取证",
+        "input": "history + 调价与起量记录",
+        "output": "window",
+        "evidence": "目标ROI和实际ROI分列，动作按时间定位，跨日分段，无法对齐不归因",
+        "branch": "不可比不归因"
+      },
+      {
+        "key": "attribution",
+        "goal": "分析片段与交互",
+        "executor": "主管分析，缺自动取证",
+        "input": "window + 片段表现",
+        "output": "analysis",
+        "evidence": "2秒、5秒、10秒按实际位置和分母；剔除主力片及异常峰，低量不判输",
+        "branch": "样本不足保留未知"
+      },
+      {
+        "key": "hypothesis",
+        "goal": "按证据提出实验和决策",
+        "executor": "主管分析，缺自动取证",
+        "input": "analysis + 竞争解释与认领记录",
+        "output": "decision",
+        "evidence": "竞争解释、反证条件、负责人和复核时间；无变化允许零新增，未认领必须报缺席",
+        "branch": "未认领报缺席"
+      },
+      {
+        "key": "verification",
+        "goal": "独立核验交付",
+        "executor": "workflow-verification",
+        "input": "decision + 原单 + 独立读回",
+        "output": "verdict, refs, evidence_sha256",
+        "evidence": "核对象、阶段、时效、实际输出与完整副作用序列",
+        "branch": "PASS 才交接，FAIL 隔离，UNKNOWN 补证"
+      }
+    ]
+  },
+  "market": {
+    "workflow": "commerce_market",
+    "name": "201–203 罗盘研究与排产",
+    "owner": "电商主管主 Agent",
+    "goal": "按已谈商品采样竞品和人群，核成本后交单变量实验单，不选品不定价",
+    "inputs": "罗盘样本及日期、供应商条件、实收或明确标记的估算",
+    "guard": "按商品隔离、区分实收与试算、交变量和缺口数量",
+    "reference": "commerce-source-read",
+    "steps": [
+      {
+        "key": "compass",
+        "goal": "取得罗盘同品对标样本",
+        "executor": "主管分析，缺自动取证",
+        "input": "已谈商品与罗盘原件",
+        "output": "samples",
+        "evidence": "标品类、日期、覆盖范围及原链接，榜单与本店实绩分开",
+        "branch": "缺样本补采"
+      },
+      {
+        "key": "benchmark",
+        "goal": "拆同人群场景、开头、卖点与结尾",
+        "executor": "主管分析，缺自动取证",
+        "input": "samples + 听核记录",
+        "output": "directions",
+        "evidence": "区分原文、听核和推测，未经核实不得作为素材来源",
+        "branch": "推测待核"
+      },
+      {
+        "key": "economics",
+        "goal": "核算已谈商品的可用成本",
+        "executor": "主管分析，缺自动取证",
+        "input": "供应商条件与实收依据",
+        "output": "costs",
+        "evidence": "实收、佣金假设、退款、投放和每秒制作成本分列，不代选品或定价",
+        "branch": "超预算停"
+      },
+      {
+        "key": "brief",
+        "goal": "按证据提出排产需求",
+        "executor": "主管分析，缺自动取证",
+        "input": "directions + costs + 缺口",
+        "output": "brief",
+        "evidence": "标单变量、组数、对照、样本门槛、缺段和成本上限，12×2只作试行",
+        "branch": "缺段转原片，齐备转混剪"
+      },
+      {
+        "key": "verification",
+        "goal": "独立核验交付",
+        "executor": "workflow-verification",
+        "input": "brief + 原单 + 独立读回",
+        "output": "verdict, refs, evidence_sha256",
+        "evidence": "核对象、阶段、时效、实际输出与完整副作用序列",
+        "branch": "PASS 才交接，FAIL 隔离，UNKNOWN 补证"
+      }
+    ]
+  },
+  "source": {
+    "workflow": "commerce_source",
+    "name": "204–206 创意与原片补缺",
+    "owner": "电商主管主 Agent",
+    "goal": "按缺口查现货，必要时反推原片并形成创意生产需求，核对母子文案与画面版本",
+    "inputs": "实验单、片段库与原件、商品授权及成本边界",
+    "guard": "只补缺段、标明来源与推断、口播画面相符再交207",
+    "reference": "commerce-source-read",
+    "steps": [
+      {
+        "key": "shortage",
+        "goal": "先查已有合格片段和版本",
+        "executor": "qianchuan-remix",
+        "input": "实验单与片段版本库",
+        "output": "missing",
+        "evidence": "按商品、位置、画面版本与摘要查重；满足即转207",
+        "branch": "齐备跳过制作交混剪"
+      },
+      {
+        "key": "reverse",
+        "goal": "原片反推及衍生文案设计",
+        "executor": "主管分析，缺自动取证",
+        "input": "missing + 母文案与原件",
+        "output": "script",
+        "evidence": "核母文案、子段、卖点数量与画面出处，同词异画拆版本",
+        "branch": "版本不清停"
+      },
+      {
+        "key": "produce",
+        "goal": "按缺口接收人工原片或生成候选",
+        "executor": "授权制作方，缺付费执行",
+        "input": "script + 授权和预算或人工交件",
+        "output": "candidate",
+        "evidence": "仅授权的镜头与预算能进HappyWan；生成前核商品、数量、成本和用途",
+        "branch": "有合格人工件跳过生成，付费前独验"
+      },
+      {
+        "key": "accept",
+        "goal": "验原片音画、商品和可用性",
+        "executor": "qianchuan-remix",
+        "input": "candidate 或现货 + 商品依据",
+        "output": "accepted",
+        "evidence": "包装、功效、口播、字幕、原片摘要逐项核，未经审核不得流入生产",
+        "branch": "不符隔离，齐备交混剪"
+      },
+      {
+        "key": "verification",
+        "goal": "独立核验交付",
+        "executor": "workflow-verification",
+        "input": "accepted + 原单 + 独立读回",
+        "output": "verdict, refs, evidence_sha256",
+        "evidence": "核对象、阶段、时效、实际输出与完整副作用序列",
+        "branch": "PASS 才交接，FAIL 隔离，UNKNOWN 补证"
+      }
+    ]
+  },
+  "mix": {
+    "workflow": "commerce_mix",
+    "name": "207 电商批量混剪",
+    "owner": "电商主管主 Agent",
+    "goal": "按实验单查验整段和历史配方，成对设计并按授权生产、交接可追溯成片",
+    "inputs": "实验单及变量、已核原片版本、历史组合与可用量",
+    "guard": "固定其他变量、原画原声、重复配方拦截、整组读回",
+    "reference": "qianchuan-remix",
+    "steps": [
+      {
+        "key": "order",
+        "goal": "核对实验单与已验原片",
+        "executor": "qianchuan-remix",
+        "input": "实验单、原片和历史组合",
+        "output": "inputs",
+        "evidence": "单一商品，指定对照和主变量，核历史配方与可交组数",
+        "branch": "缺依据转研究，缺段转原片"
+      },
+      {
+        "key": "design",
+        "goal": "生成成对混剪配方",
+        "executor": "qianchuan-remix",
+        "input": "inputs + 对照",
+        "output": "pairs",
+        "evidence": "逐段记录真实位置、顺序与版本，卖点起手单列；同组只改一个因素",
+        "branch": "重复换组"
+      },
+      {
+        "key": "render",
+        "goal": "分配M1与M4批次并渲染",
+        "executor": "授权执行者，缺写入接口",
+        "input": "pairs + 已验授权",
+        "output": "files",
+        "evidence": "按配方去重，保留完整原画与音轨；不裁段、不加横幅，失败仅重试未完成组",
+        "branch": "写前独验，未知查回执"
+      },
+      {
+        "key": "quality",
+        "goal": "核验成片质量及映射",
+        "executor": "qianchuan-remix",
+        "input": "files + pairs",
+        "output": "manifest",
+        "evidence": "独立核文件、解码、段序和音画，任一版本不合格隔离整组",
+        "branch": "坏组隔离"
+      },
+      {
+        "key": "archive",
+        "goal": "入库与NAS回读",
+        "executor": "授权执行者，缺写入接口",
+        "input": "manifest + 库存读回",
+        "output": "archive",
+        "evidence": "成片ID、文件摘要、实验号、片段顺序一一对应，无计划只备库",
+        "branch": "写前独验，无计划只备库"
+      },
+      {
+        "key": "verification",
+        "goal": "独立核验交付",
+        "executor": "workflow-verification",
+        "input": "archive + 原单 + 独立读回",
+        "output": "verdict, refs, evidence_sha256",
+        "evidence": "核对象、阶段、时效、实际输出与完整副作用序列",
+        "branch": "PASS 才交接，FAIL 隔离，UNKNOWN 补证"
+      }
+    ]
+  },
+  "ops": {
+    "workflow": "qianchuan_trial_handoff",
+    "name": "千川运营与回读",
+    "owner": "电商主管主 Agent",
+    "goal": "按计划核对库存与授权，分开核验入库、加计划、审核及首曝，按证据反馈",
+    "inputs": "原单授权、平台实时名额、成片与在途回执",
+    "guard": "未决只查不重发、独立核对计划素材集合、拒审有单保护",
+    "reference": "qianchuan-inventory",
+    "steps": [
+      {
+        "key": "quota",
+        "goal": "核定计划名额及权限",
+        "executor": "qianchuan-inventory",
+        "input": "原单与实时容量",
+        "output": "quota",
+        "evidence": "核商品、账户、当前目标和真实余位；新建计划另核预算与授权",
+        "branch": "未授权停写"
+      },
+      {
+        "key": "files",
+        "goal": "核对原件及重复上传风险",
+        "executor": "qianchuan-inventory",
+        "input": "quota + 成片清单",
+        "output": "files",
+        "evidence": "对照成片摘要、平台修复版及跨计划引用，未决先查原件",
+        "branch": "重复复用，未知查原件"
+      },
+      {
+        "key": "submit",
+        "goal": "执行已授权平台操作",
+        "executor": "授权执行者，缺写入接口",
+        "input": "files + 分项授权",
+        "output": "platform",
+        "evidence": "写前核实对象与授权，账户入库和入计划分开；未知结果不重发，删除另核历史和备份",
+        "branch": "写前独验，未决只查"
+      },
+      {
+        "key": "receipts",
+        "goal": "核对平台实际回执",
+        "executor": "qianchuan-inventory",
+        "input": "platform 或已有回执 + 平台实际集合",
+        "output": "receipts",
+        "evidence": "逐个读回账户素材ID与计划ID，查错对象、漏项、重复和额外动作",
+        "branch": "集合不符停"
+      },
+      {
+        "key": "outcome",
+        "goal": "回传审核与第一轮表现",
+        "executor": "qianchuan-inventory",
+        "input": "receipts + 审核表现快照",
+        "output": "outcome",
+        "evidence": "审核、首曝、消耗、支付与净单分开，缺快照不判素材失败",
+        "branch": "缺证补采，拒审有单保护"
+      },
+      {
+        "key": "verification",
+        "goal": "独立核验交付",
+        "executor": "workflow-verification",
+        "input": "outcome + 原单 + 独立读回",
+        "output": "verdict, refs, evidence_sha256",
+        "evidence": "核对象、阶段、时效、实际输出与完整副作用序列",
+        "branch": "PASS 才交接，FAIL 隔离，UNKNOWN 补证"
+      }
+    ]
+  }
+}
