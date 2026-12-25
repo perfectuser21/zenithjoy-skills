@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-105-review
 description: 只读核查授权抖音会话，识别拒收和主动留资。
 metadata:
   primary_execution: agent-v1
-  version: 0.2.0
+  version: 0.2.1
   activity_ref: douyin_inbox_review.review
   activity_version: 0.1.0
   validation: awaiting-real-run
@@ -18,7 +18,7 @@ metadata:
 
 ## 核对范围
 
-仅执行本次核查，不自行调度，不调用自写业务脚本。本地锁由 Worker 管理，中央租约由主 Agent 申请和归还，子 Agent 不领锁、不续租、不释放。操作及补读前，对照主 Agent 交来的冻结分配、原回执和当前双锁读回，核实本地锁属于本轮、物理设备一致、中央 owner 为本任务 UUID、原 `lease_version` 一致、有效期覆盖操作及收尾。缺证、占用冲突、身份不符或期限不足时不操作手机，保留水位交回主 Agent。
+只读核查，不自行调度，不调用自写业务脚本。无共享脚本声明，不借用其他流程的解析或写入入口。补读只复用已核消息标识和原水位，按新页面重验身份与连续性。本地锁由 Worker 管理，中央租约由主 Agent 申请和归还，子 Agent 不领锁、不续租、不释放。操作及补读前，对照主 Agent 交来的冻结分配、原回执和当前双锁读回，核实本地锁属于本轮、物理设备一致、中央 owner 为本任务 UUID、原 `lease_version` 一致、有效期覆盖操作及收尾。缺证、占用冲突、身份不符或期限不足时不操作手机，保留水位交回主 Agent。
 
 首次接触设备和每次补读前，独立读回受管发送凭据，对照冻结范围和有效授权逐单核实企业、双方稳定标识、业务订单号 `source_order_id`、发送成功状态、发送时间及话术版本。不得用订单号查 Brain 任务或只凭主 Agent 口述放行。缺证或不符不操作手机，保留水位。无真实来源报告未接入，不报零。
 

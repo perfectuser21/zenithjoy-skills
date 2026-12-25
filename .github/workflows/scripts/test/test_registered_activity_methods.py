@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -26,6 +27,53 @@ class RegisteredActivityMethods(unittest.TestCase):
             ["git", "-C", str(ROOT), "show", "071f3d34e5819cbc24fd20a862af4ecfc60eeb30:" + path],
             text=True,
         )
+
+    def test_reuse_boundaries_in_frozen_methods(self):
+        methods = set()
+        for number in range(101, 106):
+            directory = f"{CONTROLLER}/skills/douyin-leadgen-{number}"
+            flow = self.source(f"{directory}/SKILL.md")
+            with self.subTest(workflow=number):
+                for term in ("实载", "整单", "每次成功", "未登记", "UNKNOWN"):
+                    self.assertIn(term, flow)
+            index = json.loads(self.source(f"{directory}/references/activity-methods.json"))
+            for row in index["activities"]:
+                path = row["skill_path"]
+                if path in methods:
+                    continue
+                methods.add(path)
+                body = self.source(path)
+                with self.subTest(method=path):
+                    if number == 105:
+                        self.assertNotIn("CECELIA_CAPABILITY_CLI", body)
+                        self.assertIn("不推进正式水位", body)
+                        continue
+                    trial, acceptance = body.split("pending:true", 1)
+                    self.assertIn("实载摘要", trial)
+                    self.assertIn("另有接纳授权", acceptance.split('CLI" accept', 1)[0])
+        self.assertEqual(len(methods), 13)
+
+    def test_discovery_overlapping_screens_and_ambiguous_comment_tree(self):
+        catalog = json.loads((ROOT / "shared-capabilities/catalog.json").read_text())
+
+        def batch(activity, capability, data):
+            method = self.method(activity)
+            declaration = re.search(r'{"shared_capabilities":.*}', method)
+            self.assertIn(capability, json.loads(declaration[0])["shared_capabilities"])
+            script = ROOT / "shared-capabilities" / capability / "main.py"
+            self.assertEqual(hashlib.sha256(script.read_bytes()).hexdigest(),
+                             catalog["capabilities"][capability]["sha256"])
+            return json.loads(subprocess.check_output(
+                [sys.executable, str(script)], input=json.dumps(data), text=True))
+
+        first = batch("101-collect-videos", "records.dedup", {"keys": ["A", "B"], "known": ["B"]})
+        second = batch("101-collect-videos", "records.dedup", {"keys": ["B", "C", "A"], "known": ["B", "A"]})
+        self.assertEqual(first, {"fresh": [0], "duplicates": [1]})
+        self.assertEqual(second, {"fresh": [1], "duplicates": [0, 2]})
+        tree = '<hierarchy>' + '<node text="甲" bounds="[0,0][8,10]"/>' * 2 + '</hierarchy>'
+        result = batch("102-collection", "android.ui-tree",
+                       {"xml": tree, "labels": ["甲"], "screen": [8, 10]})
+        self.assertEqual(result["matches"]["甲"], {"count": 2, "center": None})
 
     def test_frozen_batch_inputs_reach_the_registered_methods(self):
         cases = {

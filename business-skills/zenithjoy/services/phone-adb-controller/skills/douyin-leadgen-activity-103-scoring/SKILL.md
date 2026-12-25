@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.23.2
+  version: 0.23.3
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.10
@@ -32,13 +32,13 @@ metadata:
 {"shared_capabilities":["records.dedup"]}
 ```
 
-只在本单授权与冻结声明交集内复用受信宿主的稳定版。先 run 批查，异常需修复时才 show。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
+子 Agent 按冻结声明和本单授权选受信宿主的稳定版只读脚本。先核能力 ID、冻结版本与实载摘要，一致才调用。旧执行器禁用，历史脚本和 reuse-map 只供溯源。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。
 
-在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>`。核对原件，保留版本与回执。结果异常由 Agent 现场接管，先查输入和现场。确认方法缺陷时用 `node "$CECELIA_CAPABILITY_CLI" show <id>` 读源码，仅修标准输入输出间的只读 JSON 转换，用 `node "$CECELIA_CAPABILITY_CLI" propose <id> <相对候选.py> <相对输入.json>` 交独立验收。不直接运行候选。
+在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>` 批查。留参数、版本、停止原因和原回执，按输入逐项对照输出与原件。同版同参同原件复用已核结果。缺入口、版本不符、漏项或报错时弃用可疑输出，Agent 按下文原生方法接管，无法核实就交缺口。
 
-`pending:true` 仅供本单试用。用 run 复测同一输入，对照原件独立核实本轮业务结果与回执，确认正确才用 `node "$CECELIA_CAPABILITY_CLI" accept <id> <候选版本sha256> <相对输入.json>` 接纳，再核对版本。未核实禁止接纳，未通过保留稳定版，按反馈在原预算内复修。无受信入口或仍失败按原方法继续，缺证交未决。禁止重放写入、发送或发布，结果未知只查原动作。
+仅获准修复时用 `node "$CECELIA_CAPABILITY_CLI" show <id>` 查只读转换，以 `node "$CECELIA_CAPABILITY_CLI" propose <id> <相对候选.py> <相对输入.json>` 交独立验收。`pending:true` 只在隔离环境用 run 复测原失败和正常样例，不直接运行候选。独立核实输出且另有接纳授权才用 `node "$CECELIA_CAPABILITY_CLI" accept <id> <候选版本sha256> <相对输入.json>` 并读回版本。不替换本轮冻结版，禁止重放业务动作。
 
-子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件。按字段提取本步所需事实，独立只读查询可合并。保留完整原件，工具只回显关键值、差异和引用，缺证再定向补读。遇到可恢复问题先依据现场反馈调整方法，在原截止内补证，仍受阻交已试方法和缺口。现场逐步操作，不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具和下述受信只读能力。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。
+子 Agent 只读自己的 Activity Skill、本单冻结输入和前序真实交件。按字段取证，保留完整原件，只回显关键值、差异和引用，缺证定向补读。不调用自写业务脚本、业务代理或预置执行器。只用本单授权的原生工具和上述受信只读能力。涉及数据时，先核冻结公司配置与政策来源，再用获授权的 PostgreSQL 客户端核实际表、列和约束。
 
 仅在获授权的原生客户端进程内读取本轮凭据引用。命令行、终端、日志和交件都不得输出连接串、密钥或原生异常。出错仅报脱敏错误类别、操作和未决范围。无法保证时停止。不调用业务服务、业务脚本或预制代理。涉及数据库时，按冻结授权直连 PostgreSQL，用参数化查询限定租户、公司、line 和目标范围。以原生读写和提交后独立读回的原件验收，不拼造旧协议回执。
 
