@@ -16,6 +16,8 @@ const packet = () => ({order:load('order'),delivery:load('delivery'),readback:lo
 
 test('定义可交旧入口，样例输出与契约一致', () => {
   const spec = definition('12345678-1234-1234-1234-123456789abc','a'.repeat(40),'设计者','目录/1');
+  const version = readFileSync(root+'SKILL.md','utf8').match(/^  version: "(.+)"$/m)[1];
+  assert.equal(spec.implementation.version,version);
   assert.equal(draft(spec).activity.key,'verification');
   assert.deepEqual(verify(packet(),now,load("readback")),load('result'));
   assert.ok(conforms(load('result'),spec.outputs));

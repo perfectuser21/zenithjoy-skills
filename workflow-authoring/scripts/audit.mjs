@@ -218,7 +218,11 @@ function audit(data, checkSelf, trusted, costs, execution, metrics) {
         || Object.values(data.sources).includes(e.source))) gaps.push('执行来源不独立或不符');
   }
   if (checkSelf) {
-    for (const [id,mode] of Object.entries(self)) {
+    const required = checkSelf === '--self-all' ? {...self,'workflow-verification':'mixed'} : self;
+    if (checkSelf === '--self-all' && triggers.some(t => t.skill === 'workflow-verification' && t.kind !== 'activity_run')) {
+      gaps.push('workflow-verification:核验须为活动');
+    }
+    for (const [id,mode] of Object.entries(required)) {
       const skill = skills.find(s => s.id === id);
       if (skill?.mode !== mode || skill.script !== 'package' || skill.role !== 'default' || skill.family !== id || skill.entry !== id+'/SKILL.md') gaps.push(id+':自检标签');
     }
@@ -296,8 +300,7 @@ const costs = [], metrics = [];
 let gaps;
 try {
   const data = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
-  const checkSelf = args[0] === '--self';
-  if (checkSelf) args.shift();
+  const checkSelf = ['--self','--self-all'].includes(args[0]) && args.shift();
   const files = [file === '-' ? fstatSync(0) : statSync(file)];
   function original(flag) {
     if (args[0] !== flag) return;

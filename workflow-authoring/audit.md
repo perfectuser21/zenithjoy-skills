@@ -5,7 +5,6 @@
 ```bash
 node workflow-authoring/scripts/audit.mjs workflow-authoring/tests/audit.json
 node workflow-authoring/scripts/audit.mjs inventory.json
-node workflow-authoring/scripts/audit.mjs authors.json --self
 ```
 
 首行应退出 1，报告 daily 缺实测和整单成本。也可用 `-` 从标准输入读取。退出 1 时逐项处理 gaps，旧包缺证回原件补。退出 0 只表示本次清单一致。始终 formal_release=false。程序不联网、不执行输入，无法鉴定来源、别名或未提供的触发。由独立核验人核对清单覆盖面、身份、原件内容和授权。
@@ -19,9 +18,11 @@ node workflow-authoring/scripts/audit.mjs authors.json --self
 - registry 每个 skill 一行，绑定流程、活动、版本和入口。triggers 按独立触发 id 逐行列实际绑定，kind 为 workflow_run、activity_run 或 script_run。多个定时任务走同一生产入口时保留各自原始记录，核实确实共用同一入口后按入口汇总。旁路不得合并隐藏。
 - runs 每个 trigger 对应一条本次回执，保留实际绑定、状态、执行人与独立读回人及双方原件。script_run 还要从受管活动取得同次 activity_receipt，核实调用链，禁止仅凭 workflow_id 归属。只有 isolated 或 production 的真实 passed 可补实测，simulation 仅供回放。隔离跑通不证明生产启用。
 
-## 三者自检
+## 管理技能自检
 
-用同一格式准备 authors.json，分别以 workflow-authoring、activity-authoring、workflow-improvement 为 id 和 family，entry 为对应的 `<id>/SKILL.md`，按各自正文标记执行方式，记录实际发行提交和被调用脚本的原件。运行上面的 --self 命令，缺任一种默认标签或证据均须报告。未登记、未运行就保留缺口，禁止以示例补齐。
+用同一格式准备 authors.json，分别以 workflow-authoring、activity-authoring、workflow-improvement 为 id 和 family，entry 为对应的 `<id>/SKILL.md`，按各自正文标记执行方式，记录实际发行提交和被调用脚本的原件。仅复查这三项用下方 --self。缺任一种默认标签或证据均须报告。未登记、未运行就保留缺口，禁止以示例补齐。
+
+整组评测必须用 --self-all。清单另含 workflow-verification（同名 family、默认入口 workflow-verification/SKILL.md、mixed / package）。按实际宿主 workflow_id、核验 activity_id 和 activity_run 登记触发与回执，不单建 Workflow。缺核验标签、错入口或冒充流程均停验。
 
 ## 研发期整单成本
 
@@ -32,6 +33,7 @@ node workflow-authoring/scripts/audit.mjs authors.json --self
 ```bash
 node workflow-authoring/scripts/audit.mjs inventory.json --costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"
 node workflow-authoring/scripts/audit.mjs authors.json --self --costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"
+node workflow-authoring/scripts/audit.mjs management.json --self-all --costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"
 ```
 
 - 每个适用 trigger 一项。先冻结 ref、独立账源 source、核验人 reader、workflow_id、完整有序 steps（活动 ID 到交付终点）、workload（同一输入快照、数量和范围）、quality（同一验收与评分规则，分高为优）、model、pricing（版本和币种）、rates、environment=isolated。baseline 和 script 分别填原做法和复用实现的 entry、version、revision。直接脚本须与实际触发版本一致。
