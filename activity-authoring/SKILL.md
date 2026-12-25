@@ -11,6 +11,8 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 
 第 3 步交回前必须在同发行根目录运行 `node workflow-authoring/scripts/audit.mjs inventory.json`，附六类 Eval、错误与恢复、真实运行状态和独立读回证据。缺口未清只交 gaps。
 
+002 对可脚本化但尚未实现的环节标记 scriptable=true，交开发补齐。固定实际复用脚本的入口、版本、完整提交，逐单保留调用回执。按执行清单追加 `--costs "$TRUSTED_COSTS"`。交回隔离试跑证据供 001 整链复跑，单步省钱不能证明整单降本。
+
 ## 交件
 
 在本技能源目录用 Node.js 22+ 运行下列命令。输入均为独立保存的 JSON 文件。可在同发行的[本地样例](../workflow-authoring/tests/example.mjs)查看字段，运行方式见[工作流入口](../workflow-authoring/SKILL.md)。只有活动入口时按下面的字段准备文件。

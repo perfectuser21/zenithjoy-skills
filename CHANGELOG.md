@@ -1,3 +1,9 @@
+## [2026-12-25] workflow-authoring、activity-authoring、workflow-improvement、workflow-verification — updated
+
+**症状** 脚本跑通或单步省钱就可能建议投产。
+**根因** 执行清单没有核对整单同条件复用的账单与质量。
+**修改** 研发验收核对独立成本原件，比较基线和多次正常复跑，未降本或降质交回复盘。正式发布权限不变。
+
 ## [2026-12-25] commerce-operations — updated（1.4.0 同户计划隔离）
 
 **症状** 停采和储备计划进入复盘，单条缺店铺时同户任务全部消失。

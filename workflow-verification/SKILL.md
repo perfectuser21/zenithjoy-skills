@@ -1,13 +1,17 @@
 ---
 name: workflow-verification
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
+  changelog:
+    - "2.1.0 增加研发期整单成本独立核验。"
 description: 创建工作流时引用通用 verification 活动，或按原单独立核对关键动作和终点的实际交件、读回、时效与副作用。单次运行的语义复核沿用 run-verify。
 ---
 
 # 通用核验活动
 
 主 Agent 在高成本或写入前、交付终点按原单安排核验。只读，不重发、不补做。先查共享目录，已有同版活动就引用其冻结 ID 和摘要。缺少真实登记或执行支持时只交草稿与缺口。不要给每项活动另造 Checker。
+
+研发验收可脚本化 Workflow 时，独立查原单、冻结基线、脚本调用原件、整单读回和计费流水。按[执行清单](../workflow-authoring/audit.md)从受控来源另取 TRUSTED_COSTS，在同发行中心仓运行 `node workflow-authoring/scripts/audit.mjs inventory.json --costs "$TRUSTED_COSTS"`。逐单核对全部活动、相同负载与质量、主子 Agent 费用及失败重试。首次探索和异常单列。只有正常复用的整单平均成本严格下降、质量不降且无缺口才支持投产建议。无权批准发布。
 
 ## 取证
 

@@ -8,7 +8,7 @@ node workflow-authoring/scripts/audit.mjs inventory.json
 node workflow-authoring/scripts/audit.mjs authors.json --self
 ```
 
-首行应退出 1，报告 daily 缺实测。也可用 `-` 从标准输入读取。退出 1 时逐项处理 gaps，旧包缺证回原件补。退出 0 只表示本次清单一致。始终 formal_release=false。程序不联网、不执行输入，无法鉴定来源、别名或未提供的触发。由独立核验人核对清单覆盖面、身份、原件内容和授权。
+首行应退出 1，报告 daily 缺实测和整单成本。也可用 `-` 从标准输入读取。退出 1 时逐项处理 gaps，旧包缺证回原件补。退出 0 只表示本次清单一致。始终 formal_release=false。程序不联网、不执行输入，无法鉴定来源、别名或未提供的触发。由独立核验人核对清单覆盖面、身份、原件内容和授权。
 
 ## schema 1
 
@@ -22,3 +22,19 @@ node workflow-authoring/scripts/audit.mjs authors.json --self
 ## 三者自检
 
 用同一格式准备 authors.json，分别以 workflow-authoring、activity-authoring、workflow-improvement 为 id 和 family，entry 为对应的 `<id>/SKILL.md`，按各自正文标记执行方式，记录实际发行提交和被调用脚本的原件。运行上面的 --self 命令，缺任一种默认标签或证据均须报告。未登记、未运行就保留缺口，禁止以示例补齐。
+
+## 研发期整单成本
+
+在 reuse 逐项判定能否脚本化。可脚本化就填 skill 的 `scriptable:true`，尚无实现也要填。mixed、orchestration 确无脚本时明确填 false 并在职责中说明依据。原有纯判断等无脚本清单可沿用。package、shared 或直接脚本触发始终核账，不能用 false 豁免。逐项核实漏标与漏报，发现偏差停验。
+
+核验者从受控只读上游独立导出成本数组，指定文件路径。拒绝待验方提供的路径、同源副本和可由执行者改写的原件。程序只检查文件身份与解析结果，无法认证来源。提交者在清单顶层填 costs 数组，与独立文件逐项相符。对照[合成样例 comparison](tests/authoring.test.mjs)准备，禁止拿样例作实测。
+
+```bash
+node workflow-authoring/scripts/audit.mjs inventory.json --costs "$TRUSTED_COSTS"
+node workflow-authoring/scripts/audit.mjs authors.json --self --costs "$TRUSTED_COSTS"
+```
+
+- 每个适用 trigger 一项。先冻结 ref、独立账源 source、核验人 reader、workflow_id、完整有序 steps（活动 ID 到交付终点）、workload（同一输入快照、数量和范围）、quality（同一验收与评分规则，分高为优）、model、pricing（版本和币种）、rates、environment=isolated。baseline 和 script 分别填原做法和复用实现的 entry、version、revision。直接脚本须与实际触发版本一致。
+- orders 逐单保留相同口径、ref、actor、reader、readback、scope=workflow、steps、按步骤排列的独立原件指针 receipts、status、quality_pass、整数 score 和实际 implementation。一次 baseline 对比至少两次独立正常 reuse。复用必须带真实触发绑定、normal=true、reused=true 和独立 script_receipt。按原件核对该次确实调用冻结脚本，排除复用旧判定和缩小工作量。exploration 首次探索、exception 异常恢复单独列账，不混入正常样本。失败、少交、降质均停验。保留失败账，修复后另开完整对照，禁止挑样。
+- 按执行记录列全 children 子 Agent ID 和 retries 重试次数。charges 每笔独立计费事件一行，ref 全局唯一，order 对应整单 ref，agent 为 main 或子 ID，attempt 从 1 到 retries+1，每次均保留主 Agent 记录，model 与冻结模型一致。用互斥的 input（未缓存）、cache_write、cache_read、output 非负整数用量乘 rates 中对应的每单位整数微额。按统一精度无损换算，禁止再加汇总费用。逐笔与独立流水对账，有其他无法计入的费用或计价不可比就停验。
+- 输出按阶段列总额（整数字符串）和正常复跑次数 repeats。仅当 reuse 总额小于 baseline 总额乘 repeats、质量不降且 gaps 为空才可建议投产。无固定金额门槛。任何结果均不授权发布。
