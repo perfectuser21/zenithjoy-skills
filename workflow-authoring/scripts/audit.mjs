@@ -14,16 +14,27 @@ const self = {
 };
 
 const meters = ['input','cache_write','cache_read','output'];
-const terms = ['workflow_id','workload','quality','model','pricing','environment'];
+const terms = ['workflow_id','workload','quality','environment'];
 const unique = values => values.every(text) && new Set(values).size === values.length;
 const counts = row => meters.every(key => Number.isSafeInteger(row?.[key]) && row[key] >= 0);
 const pinned = row => fields(row,pin) && /^[a-f0-9]{40}$/.test(row.revision);
+
+function validPricing({model,pricing,rates}) {
+  if (text(model)) return text(pricing) && counts(rates);
+  if (!model || typeof model !== 'object' || Array.isArray(model) || !Object.hasOwn(model,'main')
+    || !fields(pricing,['version','currency']) || pricing.precision !== 6
+    || !rates || typeof rates !== 'object' || Array.isArray(rates)) return false;
+  const models = new Set(Object.values(model));
+  return Object.keys(model).every(text) && models.size === Object.keys(rates).length
+    && [...models].every(id => text(id) && Object.hasOwn(rates,id)
+      && counts(rates[id]) && Object.keys(rates[id]).length === meters.length);
+}
 
 function auditCost(plan, run, used, gap) {
   if (!plan) return gap('缺整单成本');
   if (!fields(plan,[...terms,'source','reader','ref']) || plan.reader !== run.reader
     || plan.workflow_id !== run.workflow_id || plan.environment !== 'isolated'
-    || !unique([plan.source,run.actor,plan.reader]) || !counts(plan.rates)
+    || !unique([plan.source,run.actor,plan.reader]) || !validPricing(plan)
     || !pinned(plan.baseline) || !pinned(plan.script) || matches(plan.baseline,plan.script,pin)
     || (run.kind === 'script_run' && !matches(plan.script,run,pin))
     || !Array.isArray(plan.steps) || plan.steps.length < 2 || !unique(plan.steps)
@@ -41,6 +52,7 @@ function auditCost(plan, run, used, gap) {
   for (const order of plan.orders) {
     const phase = order?.phase;
     if (!text(phase) || !Object.hasOwn(totals,phase) || !matches(order,plan,terms)
+      || !isDeepStrictEqual(order.model,plan.model) || !isDeepStrictEqual(order.pricing,plan.pricing)
       || !isDeepStrictEqual(order.rates,plan.rates) || order.scope !== 'workflow'
       || !isDeepStrictEqual(order.steps,plan.steps) || !Array.isArray(order.receipts)
       || order.receipts.length !== plan.steps.length || order.status !== 'passed'
@@ -59,21 +71,25 @@ function auditCost(plan, run, used, gap) {
         || order.reused !== true || order.normal !== true) gap('非正常复用');
       record(order.script_receipt);
     }
+    const single = text(plan.model);
     let cost = 0n;
     const children = new Set();
     const attempts = new Set();
     for (const charge of order.charges) {
-      if (!counts(charge) || !text(charge.agent) || charge.order !== order.ref
-        || charge.model !== plan.model || !Number.isSafeInteger(charge.attempt)
+      const model = single ? plan.model : plan.model[charge?.agent];
+      if (!text(model) || !counts(charge) || !text(charge.agent) || charge.order !== order.ref
+        || charge.model !== model || !Number.isSafeInteger(charge.attempt)
         || charge.attempt < 1 || charge.attempt > order.charges.length) return gap('计费明细不完整');
       record(charge.ref);
       if (charge.agent !== 'main') children.add(charge.agent);
       else attempts.add(charge.attempt);
-      for (const key of meters) cost += BigInt(charge[key]) * BigInt(plan.rates[key]);
+      const rates = single ? plan.rates : plan.rates[model];
+      for (const key of meters) cost += BigInt(charge[key]) * BigInt(rates[key]);
     }
     if (!Number.isSafeInteger(order.retries) || attempts.size !== order.retries + 1
       || !attempts.has(1) || order.charges.some(c => c.attempt > attempts.size)
       || !Array.isArray(order.children) || !unique(order.children)
+      || (!single && children.size + 1 !== Object.keys(plan.model).length)
       || order.children.length !== children.size || order.children.some(id => !children.has(id))) gap('缺主子或重试明细');
     totals[phase] += cost;
   }

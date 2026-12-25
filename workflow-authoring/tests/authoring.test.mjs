@@ -742,3 +742,48 @@ test('无脚本旧清单兼容，缺账不输出虚假费用', () => {
     assert.deepEqual(report.costs,[]);
   }
 });
+
+function splitBilling() {
+  const data = inventory([['101','default']]);
+  const plan = data.costs[0];
+  const terms = {
+    model:{main:'A',review:'A',collect:'B'},
+    pricing:{version:'v1',currency:'USD',precision:6},
+    rates:{A:plan.rates,B:{input:5,cache_write:7,cache_read:6,output:8}}
+  };
+  Object.assign(plan,terms);
+  for (const order of plan.orders) {
+    Object.assign(order,structuredClone(terms));
+    order.children = ['review','collect'];
+    for (const charge of order.charges) charge.model = 'A';
+    const child = order.charges[1];
+    child.agent = 'review';
+    order.charges.push({...child,ref:order.ref+'/collect',agent:'collect',model:'B'});
+  }
+  return data;
+}
+
+test('主子可共享模型，异价子任务按实际模型计入整单', () => {
+  assert.deepEqual(audit(splitBilling()),{formal_release:false,gaps:[],costs:[
+    {trigger:'t0',repeats:2,baseline:'164',reuse:'130',exploration:'65',exception:'65'}
+  ]});
+});
+
+test('分模型核算拒绝改口径、漏账、重复、降质和按主模型误算的降本', () => {
+  for (const change of [
+    o => o.model.collect = 'A', o => o.rates.B.output++, o => o.pricing.currency = 'EUR',
+    o => o.pricing.precision++, o => o.charges[3].model = 'A',
+    o => o.charges[2].model = 'B', o => o.charges.splice(2,1),
+    o => { o.children.pop(); o.charges.pop(); },
+    o => o.charges.push(o.charges[3]), o => o.score--,
+    o => o.charges[3].cache_read += 33,
+    (o,p) => { for (const row of [p,...p.orders]) delete row.rates.B.cache_read; },
+    (o,p) => { for (const row of [p,...p.orders]) delete row.model.main; },
+    (o,p) => { for (const row of [p,...p.orders]) delete row.pricing.currency; }
+  ]) {
+    const data = splitBilling();
+    const plan = data.costs[0];
+    change(plan.orders[1],plan);
+    assert.ok(audit(data).gaps.length,String(change));
+  }
+});
