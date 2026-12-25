@@ -116,7 +116,8 @@ def validate_body(skill_path, body):
                 return False, f"SKILL.md 步骤未完成: {line}"
 
         for match in re.finditer(
-            r"""(?:\]\(|`|^|\b(?:python3?|bash|sh|node|bun)\s+)["']?(?:\./)?"""
+            r"""(?:\]\(|^`?|`(?=\./)|(?:运行|执行|调用)\s*`|"""
+            r"""\b(?:python3?|bash|sh|node|bun)\s+)["']?(?:\./)?"""
             r"""(scripts/[\w./-]+\.[\w-]+)(?=[\s`"'#)]|$)""",
             line,
         ):

@@ -49,6 +49,7 @@ class Packaging(unittest.TestCase):
         for body in ('   ', '# demo\n## Procedure\n1. Describe the verified steps.\n## Resources',
                      '[TODO: fill this]', '先读取输入。\n- TODO：补交付步骤',
                      '运行 [工具](scripts/missing.py)', '执行 `python3 ./scripts/missing.py`',
+                     '执行 `scripts/missing.sh`', '`./scripts/missing.sh`',
                      '运行以下命令\n```bash\npython scripts/missing.py\n```'):
             with self.subTest(body=body):
                 self.check_package(body, False)
@@ -56,6 +57,8 @@ class Packaging(unittest.TestCase):
     def test_ready(self):
         for body in ('去掉首尾空格。', '执行 [工具](./scripts/run.py#start)',
                      '示例\n```\n[TODO: example]\n```', '查找 `[TODO: fill]` 标记。',
+                     '外部服务跑 `scripts/publish.sh`，完成后查回执。',
+                     '工具文档：`scripts/manage.sh help`',
                      '见 [外部](https://example.org/scripts/run.sh) 或 `../other/scripts/run.sh`。'):
             with self.subTest(body=body):
                 self.check_package(body, True)
