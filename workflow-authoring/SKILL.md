@@ -125,3 +125,7 @@ node <本skill绝对路径>/scripts/client.mjs finish --task-id <task_id>
 ```
 
 回读任务确为completed后输出短表：名称、版本、workflow_id、活动数、入口、验证证据。Notion投影状态未经回读不得声称已同步。发生阶段冲突、版本冲突、登记失败时输出具体阶段和服务器原因，保留同一任务及证据；不直接PATCH管理状态越过门禁、不编造ID或receipt。
+
+## 复用核验与改进
+
+主 Agent 在 reuse 查找共享活动 verification，在 compose 按[通用核验](../workflow-verification/SKILL.md)绑定原单、交件、独立读回和可选语义复核的原件指针。关键动作前和终点调用 runActivity，逐项核实对象、时效与副作用。显式检查输出 verdict，只有 PASS 可推进。若执行器只能验证结构，停止并报告缺口。保留原活动验收与整链验证。主管收到用户纠正或发现重复错误时按[持续改进](../workflow-improvement/SKILL.md)组织提案和旧新盲测，人工批准后另走更新流程。两项能力均需核实同版安装与正式登记。
