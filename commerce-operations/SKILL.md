@@ -1,8 +1,8 @@
 ---
 name: commerce-operations
-description: 电商主管要逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。仅离线建议，不执行投放或生产。
+description: 电商主管要逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议和本机只读核验，不执行投放或生产。
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # 电商六流程选路
@@ -17,6 +17,21 @@ metadata:
 |204–206 source|指定版本不够才补段，现货齐备跳过反推和制作。|
 |207 mix|实验依据和指定原片均齐，只交完整实验组。|
 |千川运营与回读 ops|成片够用直接交运营核实，每项操作另核授权。|
+
+每三小时由主管主 Agent 先查历史原件，按[活动规程](activities.md)记录判断、反证和复核时间。旧问题未认领时报告缺席。不得用自动摘要代替判断。
+
+## 本机 Brain 只读 Activity
+
+从仓根用 Python 3.11+ 运行 [evidence.py](scripts/evidence.py)。由受信运行环境固定 HOME，只允许传模式和原单范围。将示例范围换成与本机 ops_health.SCOPE 完全相同的账户/计划/商品。
+
+```sh
+python3 -I -B commerce-operations/scripts/evidence.py hour --scope 'A/P/X'
+```
+
+- hour 只查最近 1 小时的 _snapshot()，逐条核计划和指标。容量缓存可缺，capacity_available 为假时不能判断余位。快照通过也不证明分页完整。
+- review、market 分别核 evaluate() 的复盘、市场回执。check 逐项核四角色。复盘与运营限最近 3 小时，市场与生产限 24 小时。只接受有时区且不晚于当前的时间和 ok、waiting 状态。waiting 仍须等交件。
+- 固定读取 ~/.local/share/zenithjoy/ecommerce-assets/ops_health.py，导入前设 PGOPTIONS=-c default_transaction_read_only=on。无需补片开关。仅核已有来源，不实时采集。只读默认值不能替代数据库权限。
+- 逐项保留 items 中的 workflow、activity、role、at、summary、diff、healthy 和 side_effects。活动标识供定位，不能证明该步骤已执行。退出 0 表示所查来源健康。退出 1 或 healthy=false 交业务阻断，补原件后复查。参数错误或无有效 JSON 停止，不得派单。
 
 ## 从中心仓根目录运行
 

@@ -75,3 +75,18 @@ class Evidence(unittest.TestCase):
         for scope in ("A/Q/X", "A/P", " A/P/X", "A//X"):
             self.probe("hour", scope=scope)
         self.probe("market", 'raise RuntimeError("不可回显")')
+
+    def test_activity_contracts(self):
+        flows = json.loads((ROOT / "flows.json").read_text())
+        rows = [line.split("|")[1:-1] for line in (ROOT / "activities.md").read_text().splitlines()
+                if line.startswith("|")][2:]
+        expected = {"review": "history window attribution hypothesis",
+                    "market": "compass benchmark economics brief",
+                    "source": "reverse produce", "mix": "archive"}
+        self.assertCountEqual([row[0] for row in rows],
+                              [f"{flow}/{key}" for flow, keys in expected.items() for key in keys.split()])
+        for route, action, output, stop in rows:
+            flow, key = route.split("/")
+            step, = [s for s in flows[flow]["steps"] if s["key"] == key]
+            self.assertIn(step["output"], output)
+            self.assertTrue(action and stop)
