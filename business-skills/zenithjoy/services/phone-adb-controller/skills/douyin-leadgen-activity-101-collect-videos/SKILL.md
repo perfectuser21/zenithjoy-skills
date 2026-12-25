@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.2
+  version: 0.16.3
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.1
@@ -151,7 +151,7 @@ metadata:
 
 原生运行把实际筛选命令的退出状态、当场动作和筛选后 XML 或截图同时归档，再交合同的 `run.filters_receipt`；只提交可从本轮动作原件核验的路径。若筛选终态原件缺失，保留已有页面证据并说明缺项。
 
-业务交付的一级键为`outputs.Video`（数组）、`outputs.Run`（对象）。逐项按合同字段交真实业务值。
+业务交付的一级键为`outputs.Video`（数组）、`outputs.Run`（对象）。本版 `collect_videos` 的 `outputs.Run` 仅含 `status`、`stop_reason`、`all_results_scanned`。从本轮实际终态和停止依据取前两项非空字符串，不照抄整单状态。只有从头连续覆盖、末屏处理完且有明确到底原件才交 true，否则交 false。缺状态只交缺口，不补造成功。关键词、目标、尝试与屏数上限、实际新增、尝试、屏数、重复、排除和未核实数另存脱敏统计原件，向主 Agent 交引用。统计不进 Run，不给 Video 加统计字段，逐条保留合同要求的 Video.keyword。
 
 用本轮同一 VID 的原生详情、作者卡片或该原图的独立观察核实作者。将作者原件与该作真实链接及本轮取链动作关联，交主 Agent 核对。PG 的 videos 表用于对照持久化的视频、计数和来源；其中没有 author 列。只有昵称、标题相近或其他视频的作者卡片时，将作者保留为未核实。
 
