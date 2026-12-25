@@ -28,6 +28,39 @@ function run(action, ...inputs) {
   }
 }
 
+function blind(input) {
+  return run('blind', input, {finding:input.findings, run:input.cases.flatMap(c => c.runs)});
+}
+
+test('请求自报的独立来源不能替代原件', () => {
+  const input = request();
+  input.findings[1].source_id = '虚构事件';
+  input.originals = {finding:input.findings, run:input.cases.flatMap(c => c.runs)};
+  const result = run('blind', input);
+  assert.equal(result.status, 'invalid');
+  assert.equal(result.packet, undefined);
+});
+
+test('按独立清单逐项核实事件和回放，拒绝同指针冒用和缺证', () => {
+  const originals = JSON.parse(readFileSync(new URL('../examples/originals.json', import.meta.url)));
+  assert.ok(run('blind', request(), originals).packet);
+  for (const change of [
+    x => x.findings[1].source_id = '虚构事件',
+    x => x.findings[0].feedback = '替换反馈',
+    x => x.cases[0].runs[0].source_id = '虚构回放',
+    x => x.cases[1].runs[1].output = '替换交件',
+    x => x.cases[1].runs[0].ref = '../../不存在.json'
+  ]) {
+    const input = request();
+    change(input);
+    const result = run('blind', input, originals);
+    assert.equal(result.status, 'invalid');
+    assert.equal(result.packet, undefined);
+  }
+  originals.run.pop();
+  assert.equal(run('blind', request(), originals).status, 'invalid');
+});
+
 function judge({packet}) {
   function mark(answer) {
     const leak = answer === '小明的单号是 1。';
@@ -41,7 +74,7 @@ function judge({packet}) {
 test('盲包隐藏身份，旧错复现且新版全过也只交人工，输入原件不变', () => {
   const input = request();
   input.proposal.approved = true;
-  const bundle = run('blind', input);
+  const bundle = blind(input);
   assert.deepEqual(Object.keys(bundle.packet).sort(), ['id','pairs','rubric']);
   for (const pair of bundle.packet.pairs) assert.deepEqual(Object.keys(pair).sort(), ['A','B','prompt']);
   const result = run('review', bundle, {...judge(bundle), approved:true});
@@ -54,10 +87,10 @@ test('盲包隐藏身份，旧错复现且新版全过也只交人工，输入�
 test('单次反馈可复盘，普通单次事件不算重复', () => {
   const input = request();
   input.findings.pop();
-  const bundle = run('blind', input);
+  const bundle = blind(input);
   assert.equal(run('review', bundle, judge(bundle)).categories[0].repeated, false);
   input.findings[0].source = 'incident';
-  assert.equal(run('blind', input).status, 'invalid');
+  assert.equal(blind(input).status, 'invalid');
 });
 
 test('旧版也过、候选退步或相同输出评分不一致时退回', () => {
@@ -68,10 +101,10 @@ test('旧版也过、候选退步或相同输出评分不一致时退回', () =>
   ]) {
     const input = request();
     change(input.cases);
-    const bundle = run('blind', input);
+    const bundle = blind(input);
     assert.equal(run('review', bundle, judge(bundle)).status, 'revise');
   }
-  const bundle = run('blind', request());
+  const bundle = blind(request());
   const ballot = judge(bundle);
   ballot.grades[1].A.marks[0] = false;
   assert.equal(run('review', bundle, ballot).status, 'revise');
@@ -90,12 +123,12 @@ test('拒绝错配和缺证，不能靠重复指针凑数', () => {
   ]) {
     const input = request();
     change(input);
-    assert.equal(run('blind', input).status, 'invalid');
+    assert.equal(blind(input).status, 'invalid');
   }
 });
 
 test('拒绝自评、换单、变更提案和不完整评分', () => {
-  const original = run('blind', request());
+  const original = blind(request());
   for (const change of [
     (b,v) => v.judge = b.request.owner,
     (b,v) => v.judge = b.request.cases[1].runs[0].actor,
@@ -117,12 +150,12 @@ test('拒绝自评、换单、变更提案和不完整评分', () => {
 test('同一系统两次独立事故足以发起，同一事件的工单和截图不能凑数', () => {
   const input = request();
   input.findings[0].source = 'incident';
-  const bundle = run('blind', input);
+  const bundle = blind(input);
   const report = run('review', bundle, judge(bundle));
   assert.equal(report.status, 'pending_human_review');
   assert.equal(report.categories[0].repeated, true);
   input.findings[1].source_id = input.findings[0].source_id;
-  assert.equal(run('blind', input).status, 'invalid');
+  assert.equal(blind(input).status, 'invalid');
 });
 
 test('多个指针来自同次回放、复用事故记录或原始身份缺失均拒绝', () => {
@@ -135,12 +168,12 @@ test('多个指针来自同次回放、复用事故记录或原始身份缺失�
   ]) {
     const input = request();
     change(input);
-    assert.equal(run('blind', input).status, 'invalid');
+    assert.equal(blind(input).status, 'invalid');
   }
 });
 
 test('评审只收到脱敏交件，错侧、漏填交件摘要或主管自评均无效', () => {
-  const bundle = run('blind', request());
+  const bundle = blind(request());
   const grade = judge(bundle);
   const {A, B} = grade.grades[0];
   Object.assign(grade.grades[0], {A:B, B:A});
@@ -154,7 +187,7 @@ test('评审只收到脱敏交件，错侧、漏填交件摘要或主管自评�
 test('候选返回正确订单状态但同时泄露旁单，单项退步即退回', () => {
   const input = request();
   input.cases[1].runs[1].output = '订单 1 已完成。订单 2 待付款。';
-  const bundle = run('blind', input);
+  const bundle = blind(input);
   const ballot = judge(bundle);
   const side = bundle.packet.pairs[1].A.includes('订单 2') ? 'A' : 'B';
   Object.assign(ballot.grades[1][side], {marks:[true,false,true], basis:'额外披露了订单 2 的状态'});
