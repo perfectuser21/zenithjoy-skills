@@ -67,7 +67,8 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
   async function submit(id, stage, output) {
     const state = await status(id), submission_id = `${stage}-${sha(output)}`;
     requireSupportedBase(state.request);
-    if (output.formal_release === false) throw new Error('禁止提交隔离结果');
+    if (output.formal_release === false || output.definition?.baseline
+      || output.definition?.activities?.some(a => a.fingerprint || ['write','cost','send'].includes(a.mutation_intent))) throw new Error('禁止提交隔离结果');
     const old = state.receipts.find(r=>r.submission_id===submission_id);
     if (old) return {state,receipt:old,replayed:true};
     return call(`/workflow-authoring/runs/${taskId(id)}/submit`,'POST',{

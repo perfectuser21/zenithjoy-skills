@@ -1,3 +1,4 @@
+import {effectExample} from './effects.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -205,9 +206,9 @@ test('无依赖活动重合，逆序声明仍等上游，按动作核实，摘�
     return f.events.indexOf(event);
   };
   assert.ok(at('开始/trim') < at('结束/audit') && at('开始/audit') < at('结束/trim'));
-  assert.ok(at('结束/trim') < at('核对/build/cost') && at('核对/build/cost') < at('开始/build'));
-  assert.ok(at('结束/build') < at('核对/save/write') && at('核对/save/write') < at('开始/save'));
-  assert.ok(at('结束/save') < at('核对/save/end'));
+  assert.ok(at('结束/trim') < at('核对/build/cost'));
+  assert.ok(at('核对/build/cost') < at('核对/save/write'));
+  assert.ok(at('核对/save/write') < at('核对/save/end'));
   assert.equal(f.events.filter(e => e.startsWith('核对/')).length,4);
 });
 
@@ -247,16 +248,11 @@ test('缺写前证据不写，缺终点证据或写后断线不重发', async ()
   for (const phase of ['write','end','disconnect']) {
     const f = fixture();
     delete f.records['save/'+phase];
-    const run = f.run;
-    if (phase === 'disconnect') f.run = async (...args) => {
-      const delivery = await run(...args);
-      if (args[0] === 'save') throw Error('断线');
-      return delivery;
-    };
+    if (phase === 'disconnect') delete f.order.packets.save.delivery;
     const result = await simulate(f);
     assert.equal(result.verdict,'PARTIAL');
     assert.equal(result.results.at(-1).status,'UNKNOWN');
-    assert.equal(f.events.filter(e => e === '开始/save').length,phase === 'write' ? 0 : 1);
+    assert.equal(f.events.filter(e => e === '开始/save').length,0);
   }
 });
 
@@ -281,7 +277,7 @@ test('非法图、缺契约或真实写入在任何动作前拒绝', async () =>
     p => p.ends.pop(),
     p => Object.assign(p.steps[1],{ready:true,when:{path:'$input.enabled',equals:'true'}}),
     p => delete p.steps[1].contract.retry_if,
-    p => p.steps[3].contract.side_effects = 'write',
+    p => p.steps[0].contract.side_effects = 'write',
   ]) {
     const f = fixture();
     change(f.plan);
@@ -299,7 +295,7 @@ test('旧版只用补零值比较，隔离候选保留原单，禁止正式提�
   plan.workflow.version = '1.0.1';
   const build = () => compose(state,plan,packages);
   const result = build();
-  assert.deepEqual(result.baseline,{workflow_id:id,expected_version:'1.0'});
+  assert.deepEqual(result.definition.baseline,{workflow_id:id,expected_version:'1.0'});
   assert.equal(result.formal_release,false);
   assert.equal(row.version,'1.0');
   const calls = [];
@@ -339,4 +335,117 @@ test('更新目标必须唯一，不能借别的能力或伪造身份', () => {
   state.catalog.workflows.pop();
   row.capability_id = randomUUID();
   assert.throws(build);
+});
+
+test('写入、计费和发送只回放原件，整链未知不重放，不得提交', async () => {
+  for (const action of ['write','cost','send']) {
+    const {state,plan,packages,trial,spec} = effectExample(action);
+    const result = compose(state,plan,packages);
+    assert.equal(result.formal_release,false);
+    assert.equal(result.definition.activities[0].mutation_intent,action);
+    assert.equal(result.definition.activities[0].fingerprint,draft(spec).fingerprint);
+    trial.order.fingerprint = trial.readback.fingerprint = digest(result.definition);
+    const run = () => replay(state,plan,packages,trial);
+    assert.equal(run().verdict,'PASS');
+    assert.equal(run().formal_release,false);
+    const calls = [];
+    const client = createAuthoringClient({fetch:async (url,opts) => {
+      calls.push(opts.method);
+      return {ok:true,json:async () => ({...state,receipts:[]})};
+    }});
+    await assert.rejects(client.submit(randomUUID(),'compose',{definition:result.definition}));
+    assert.ok(!calls.includes('POST'));
+    delete trial.steps.trim.readback;
+    assert.equal(run().verdict,'UNKNOWN');
+    assert.equal(run().step,'trim');
+    assert.equal(run().retry_allowed,false);
+  }
+});
+
+test('拒绝降格、同源、缺证、错误作用及重复幂等键', () => {
+  const {spec,trial,suite,runs} = effectExample('write');
+  const packet = trial.steps.trim;
+  for (const edit of [
+    p => p.delivery.side_effects = [], p => p.readback.side_effects = ['write','write'],
+    p => p.order.side_effects = ['send'], p => p.delivery.idempotency_key = '别单',
+    p => delete p.order.idempotency_key, p => p.readback.source = p.delivery.source,
+    p => p.review.actor = spec.author, p => p.review.assertions = [],
+    p => p.review.verdict = 'fail', p => delete p.review, p => p.order.semantic = false,
+    p => p.readback.at += 60000, p => p.delivery.object_id = '另一记录',
+  ]) {
+    const p = structuredClone(packet);
+    edit(p);
+    assert.notEqual(check(spec,p).verdict,'PASS');
+  }
+  for (const field of ['authorization_ref','retry_if','compensation','idempotency']) {
+    assert.throws(() => draft({...spec,[field]:''}));
+  }
+  assert.throws(() => draft({...spec,semantic:false}));
+  assert.throws(() => draft({...spec,side_effects:'none'}));
+  const clean = example();
+  clean.packet.delivery.side_effects = ['write'];
+  assert.notEqual(check(clean.spec,clean.packet).verdict,'PASS');
+  const last = suite.cases.at(-1).order;
+  last.idempotency_key = runs[last.id].delivery.idempotency_key = packet.order.idempotency_key;
+  assert.throws(() => verify(spec,suite,runs));
+});
+
+test('作用节点不调用执行函数，条件跳过不取证，混用只读声明在启动前失败', async () => {
+  const f = fixture();
+  assert.equal((await simulate(f)).verdict,'PASS');
+  assert.deepEqual(f.events.filter(e => e.startsWith('开始/')).sort(),['开始/audit','开始/trim']);
+  for (const action of ['read','cost','write','send']) {
+    const bad = fixture();
+    const step = bad.plan.steps[2];
+    step.action = action;
+    if (action !== 'read') step.contract.side_effects = 'none';
+    await assert.rejects(simulate(bad));
+    assert.deepEqual(bad.events,[]);
+  }
+  const skip = fixture();
+  skip.plan.steps[2].when = {path:'$input.enabled',equals:false};
+  delete skip.order.packets;
+  assert.equal((await simulate(skip)).verdict,'PASS');
+  assert.ok(!skip.events.some(e => /build|save/.test(e)));
+});
+
+test('作用交件缺证、错侧或重复幂等键时保留独立终点，禁止重放', async () => {
+  for (const edit of [
+    p => delete p.build.readback, p => delete p.build.review,
+    p => p.build.delivery.actor = '非指定执行者',
+    p => p.build.order.input.text = '绕过上游',
+    p => p.save.order.idempotency_key = p.build.order.idempotency_key,
+  ]) {
+    const f = fixture();
+    edit(f.order.packets);
+    for (let attempt=0; attempt<2; attempt++) {
+      const result = await simulate(f);
+      assert.equal(result.verdict,'PARTIAL');
+      assert.equal(result.retry_allowed,false);
+      assert.equal(result.results[1].status,'PASS');
+      assert.notEqual(result.results.at(-1).status,'PASS');
+    }
+    assert.ok(!f.events.some(e => /开始\/(build|save)/.test(e)));
+  }
+});
+
+test('串行组装不吞掉条件、依赖或动作冲突，planned 不自动启用', () => {
+  for (const patch of [{needs:['upper']},{when:{path:'$input.enabled',equals:true}},{action:'send'}]) {
+    const {state,plan,packages} = example();
+    Object.assign(plan.steps[0],patch);
+    assert.throws(() => compose(state,plan,packages));
+  }
+  const {state,plan,packages} = effectExample('cost');
+  state.catalog.skills[0].status = 'planned';
+  assert.throws(() => compose(state,plan,packages));
+  assert.equal(state.catalog.skills[0].status,'planned');
+});
+
+test('拒绝互相冲突的复用决定和只读作用声明', () => {
+  const {state,plan,packages,spec} = example();
+  const [chosen] = state.outputs.reuse.candidates;
+  state.outputs.reuse.candidates.push({...chosen,decision:'reject'});
+  assert.throws(() => compose(state,plan,packages));
+  assert.throws(() => draft({...spec,mutation_intent:'write'}));
+  assert.throws(() => draft({...spec,side_effects:['none','write']}));
 });

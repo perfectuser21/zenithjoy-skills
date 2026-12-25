@@ -40,6 +40,12 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 
 同一原因连续失败三次时保留阶段、证据和具体缺口，停止自动重试并报告；没有新证据不循环提交。收到用户补充或依赖完成后，用原task_id恢复。缺能力的开发子任务挂`parent_task_id`，实际开发仍走既有`/dev`。
 
+## 隔离更新与回放
+
+- 目录中只有两段的旧版本（如 `1.0`）必须按原字符串、流程 UUID 和 key 唯一匹配。只在比较时补零，新候选须为更高的三段版本。保留 definition.baseline，按含基线的定义计算回放指纹。Brain 要求三段原始版本时停在隔离候选，禁止改写 expected_version、重建身份或提交登记。
+- 共享活动须为 active。另取可信的冻结版本原件放入本地 catalog.activity_versions，核对 id、activity_id、payload.activity_id、payload.contract 与 contract_sha256。普通目录缺版本时报告缺口。禁止从待验包反填原件或自动启用 planned。
+- 写入、计费、发送由[活动入口](../activity-authoring/SKILL.md)草拟并逐项验证。串行 compose 和 replay 沿用下方文件格式，作用步骤可写与合同一致的 action。含作用或两段基线的结果标记 formal_release=false，只能在同版中心仓隔离回放。禁止剥离标记、提交 Brain 或用模拟 PASS 作正式验收。正式执行、查重存储、授权与补偿仍由业务系统负责。
+
 ## 创建时先画依赖，按动作验证
 
 在 compose 前逐项列出依赖、分支条件、产生费用或写入的位置和每个业务终点。需要并行、条件或部分完成时，先按[可运行样例](tests/local.mjs)在同发行中心仓根目录执行 `node workflow-authoring/tests/local.mjs`。用 `node --test workflow-authoring/tests/authoring.test.mjs` 复核拦截和兼容性。
@@ -47,8 +53,9 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 调用 [simulate](scripts/local.mjs) 时传以下四项，只用可信的本地模拟函数。函数在当前进程运行，没有权限隔离，禁止连接真实写入、付费或发送入口。
 
 - plan.steps 的每项含[活动契约](../activity-authoring/SKILL.md) contract、执行者 actor、操作数据源 origin、直接依赖键数组 needs、动作 action。空依赖并行，全部依赖成功后才执行下游。可选 when 用 path 读取原单或直接上游布尔字段，与 equals 比较，不符则连同依赖它的步骤跳过。plan.ends 列出所有业务终点，至少覆盖全部末端。可选分支需单独设终点，避免跳过必需交件。
-- order 固定单号 id、输入 input、输入来源 source 和独立业务方事前保存的 goals。普通 read 只查字段。模拟成本 cost 和写入 write 在动作前核对输入，每个终点在动作后核对输出。按 `活动键/cost`、`活动键/write` 或 `活动键/end` 提供目标，写 actor、source、ref、关键字段约束 target 和取证来源 via。target 只列业务要求的字段。逐字段精确比较，集合先规范化。
-- run(key,input) 返回 actor、output 和唯一原件 ref。observe(tag,id) 从独立来源返回 tag、id、actor、source、ref 和完整 value。取证人、目标提供者须彼此独立，且均独立于设计者和执行者。来源按真实上游统一标识，别名、同源副本和执行者自报均不能作独立证据。先核实身份、来源、版本与时效，脚本只比对声明。
+- order 固定单号 id、输入 input、输入来源 source 和独立业务方事前保存的 goals。普通 read 只查字段。cost、write、send 在读取作用交件前核对输入，每个终点在动作后核对输出。按 `活动键/cost`、`活动键/write`、`活动键/send` 或 `活动键/end` 提供目标，写 actor、source、ref、关键字段约束 target 和取证来源 via。target 只列业务要求的字段。逐字段精确比较，集合先规范化。
+- action 必须与 contract.side_effects 对应。none 只配 read。原来用 none 模拟 cost 或 write 的计划须补齐作用合同和证据。按[隔离样例](tests/effects.mjs)在 order.packets 下按活动键保存作用原件包，输入须与直接上游一致。作用节点只核对包，不调用 run。缺证或结果未知只查证，不重发。
+- 仅 read 使用 run(key,input)，返回 actor、output 和唯一原件 ref。observe(tag,id) 从独立来源返回 tag、id、actor、source、ref 和完整 value。取证人、目标提供者须彼此独立，且均独立于设计者和执行者。来源按真实上游统一标识，别名、同源副本和执行者自报均不能作独立证据。先核实身份、来源、版本与时效，脚本只比对声明。
 - 主 Agent 只收状态、下一步和原件指针。PASS 保留交件，SKIP 记录跳过，PARTIAL 保留已核实终点并暂停异常链，STOP 停止。UNKNOWN 先查原件补证，FAIL 查差异。按契约确认未执行、仍授权且可幂等重试后才另行重试，禁止因缺证重发或重跑整单。
 
 本地模拟始终 formal_release=false。Brain 六阶段和原只读串行接口照旧。若正式执行器未证明支持所需依赖、条件、并行或部分完成，在 compose 报告能力缺口，保留本地计划，禁止静默串行化、提交模拟结果代替正式验收或声称已上线。
@@ -58,7 +65,7 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 主 Agent 从业务目标、触发条件、输入、独立预期、禁区和失败停点拆出可独立重跑的活动。目录比较覆盖已有流程、共享活动、Skill 的职责、来源、权限与版本。升级前查使用方并保留旧版本。默认仍按上表提交。以下命令从同一发行的中心仓根目录运行，旧消费者缺少脚本时报告版本缺口。
 
 1. intake 和 reuse 后将 status 返回的完整状态保存为 state.json。plan.json 包含 workflow（下节定义去掉 activities，补 source.repo、runtime.transport、input_schema 和 output_schema）、有序 steps（逐项写 key、goal 和 input_mapping）及 output_mapping。连线只取 `$input.字段` 或 `$activity.上游key.字段`，最终输出只能取活动结果。
-2. 初次用空对象作为 packages.json。运行 `node workflow-authoring/scripts/compose.mjs compose state.json plan.json packages.json`。逐项按 gaps 调用[创建与更新活动](../activity-authoring/SKILL.md)，优先交回已验证的复用包。候选编号仅用于查找，核实共享版本和合同再引用。每个 key 对应一份 `{spec,suite,runs}`。缺失文件或无权限时停在原单。补齐后重跑同一命令。成功输出的 `{definition}` 可直接作为 compose 的 --output 文件。保留独立验收包和原件，Brain 冻结来源文件要与定义去掉 source 后的内容一致。
+2. 初次用空对象作为 packages.json。运行 `node workflow-authoring/scripts/compose.mjs compose state.json plan.json packages.json`。逐项按 gaps 调用[创建与更新活动](../activity-authoring/SKILL.md)，优先交回已验证的复用包。候选编号仅用于查找，核实共享版本和合同再引用。每个 key 对应一份 `{spec,suite,runs}`。缺失文件或无权限时停在原单。补齐后重跑同一命令。仅正常三段基线或新建的只读流程，成功输出的 `{definition}` 可直接作为 compose 的 --output 文件。保留独立验收包和原件，Brain 冻结来源文件要与定义去掉 source 后的内容一致。
 3. 用隔离试跑的真实逐步原件运行 `node workflow-authoring/scripts/compose.mjs replay state.json plan.json packages.json trial.json`。trial.order 含 id、actor、ref、fingerprint（定义的 digest）、input、expected、source。steps 按 key 保存各活动同单 packet，readback 提供独立最终 output、来源、单号、指纹、执行者及指针。对正常、错交件、缺证和重跑分别核对预期。任一步错接、异常或整链不符时停止采信，查原件和影响范围后复验。主 Agent 默认只取结论、差异与证据指针，不改结论或授权。
 
 ### 显式测试资格

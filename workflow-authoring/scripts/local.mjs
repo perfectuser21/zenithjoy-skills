@@ -1,6 +1,6 @@
 import {isDeepStrictEqual as equal} from 'node:util';
 import {contractFields} from '../../activity-authoring/scripts/contract.mjs';
-import {fields, text, requireValue} from '../../activity-authoring/scripts/activity.mjs';
+import {check, fields, text, requireValue} from '../../activity-authoring/scripts/activity.mjs';
 
 function prepare({steps,ends}, input) {
   const nodes = new Map();
@@ -8,7 +8,7 @@ function prepare({steps,ends}, input) {
     const {contract,needs,action,origin} = step;
     const {key} = contract;
     requireValue(!nodes.has(key) && Array.isArray(needs) && new Set(needs).size === needs.length
-      && ['read','cost','write'].includes(action) && text(origin) && text(step.actor), '活动重复或缺依赖、来源、动作类型');
+      && action === (contract.side_effects === 'none' ? 'read' : contract.side_effects) && text(origin) && text(step.actor), '活动重复或缺依赖、来源、动作类型');
     nodes.set(key,{...step,valid:contractFields(contract)});
   }
   const paths = new Set(Object.keys(input).map(k => '$input.' + k));
@@ -38,7 +38,7 @@ function prepare({steps,ends}, input) {
 }
 
 export async function simulate({plan,order,run,observe}) {
-  const {id,input,goals,source} = structuredClone(order);
+  const {id,input,goals,source,packets} = structuredClone(order);
   requireValue(!order.anomaly && text(id) && text(source) && input && typeof input === 'object' && !Array.isArray(input), '缺原单');
   const graph = structuredClone(plan);
   const nodes = prepare(graph,input);
@@ -46,6 +46,7 @@ export async function simulate({plan,order,run,observe}) {
   const origins = new Set([source,...graph.steps.flatMap(n => [n.origin,n.contract.destination])]);
   const actors = new Set(graph.steps.flatMap(n => [n.contract.author,n.actor]));
   const jobs = new Map();
+  const keys = new Set();
   const originals = new Set();
 
   function execute(key) {
@@ -93,12 +94,28 @@ export async function simulate({plan,order,run,observe}) {
     }
 
     try {
-      if (action !== 'read') {
+      let delivery;
+      if (action === 'read') {
+        delivery = structuredClone(await run(key,structuredClone(args)));
+        if (!keep(delivery?.ref)) return report('UNKNOWN','先查交件');
+        if (delivery.side_effects !== undefined && !equal(delivery.side_effects,[])) return report('FAIL','只读活动越界');
+      } else {
         const issue = await verify(action,args);
         if (issue) return issue;
+        const packet = packets?.[key];
+        if (!packet?.order) return report('UNKNOWN','先查原件，禁止重发');
+        const result = check(contract,packet);
+        if (!result.refs.every(keep)) return report('UNKNOWN','核实重复原件');
+        if (result.reverify) return report(result.verdict,'先查原件，禁止重发');
+        const {order,readback,review} = packet;
+        if (order.id !== id || !equal(order.input,args) || keys.has(order.idempotency_key)
+          || [order,readback,review].some(r => actors.has(r.actor) || origins.has(r.source))) {
+          return report('FAIL','核对原单、来源和幂等键');
+        }
+        keys.add(order.idempotency_key);
+        delivery = packet.delivery;
       }
-      const delivery = structuredClone(await run(key,structuredClone(args)));
-      if (!keep(delivery?.ref) || delivery.actor !== nodes.get(key).actor) return report('UNKNOWN','先查交件');
+      if (delivery.actor !== nodes.get(key).actor) return report('UNKNOWN','先查交件');
       if (delivery.anomaly || !valid('outputs',delivery.output)) return report('FAIL','核实重试条件');
       if (graph.ends.includes(key)) {
         const issue = await verify('end',delivery.output);
@@ -115,5 +132,5 @@ export async function simulate({plan,order,run,observe}) {
   const completed = results.some(r => graph.ends.includes(r.key) && r.status === 'PASS');
   const failed = results.some(r => !['PASS','SKIP'].includes(r.status));
   const verdict = completed ? (failed ? 'PARTIAL' : 'PASS') : failed ? 'STOP' : 'SKIP';
-  return {id,verdict,results,formal_release:false};
+  return {id,verdict,results,formal_release:false,retry_allowed:false};
 }

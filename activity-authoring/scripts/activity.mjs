@@ -1,3 +1,4 @@
+import { verify as verifyEvidence } from '../../workflow-verification/scripts/local.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual as equal } from 'node:util';
@@ -44,7 +45,17 @@ export function draft(spec) {
     newer(spec.version, previous.version);
   }
   requireValue(Array.isArray(acceptance) && acceptance.length && acceptance.every(text), '缺验收条件');
-  requireValue(spec.side_effects === 'none' && typeof spec.semantic === 'boolean', '仅支持明确无副作用的活动，须声明语义判断要求');
+  requireValue(spec.mutation_intent === undefined || spec.mutation_intent === spec.side_effects, '作用声明冲突');
+  const effect = spec.side_effects !== 'none';
+  requireValue(typeof spec.semantic === 'boolean', '须声明语义判断要求');
+  if (effect) {
+    requireValue(operation !== 'reuse', '暂不支持复用有作用的冻结活动');
+    requireValue(['write','cost','send'].includes(spec.side_effects) && spec.semantic
+      && [spec.authorization_ref,spec.retry_if,spec.compensation].every(text)
+      && spec.destination !== spec.readback, '隔离作用缺授权依据、复核、查重或补偿说明');
+  } else {
+    requireValue(spec.authorization_ref === undefined && spec.compensation === undefined, '只读活动不能夹带作用合同');
+  }
   requireValue(impl?.kind === 'skill' && uuid(impl.skill_id) && version(impl.version)
     && /^[\w.-]+\/[\w.-]+$/.test(impl.repo) && /^(?:[\w-]+\/)+SKILL\.md$/.test(impl.path)
     && impl.ref === impl.path && (impl.revision === 'contract' || /^[a-f0-9]{40}$/.test(impl.revision)), '缺固定 Skill 实现');
@@ -60,7 +71,9 @@ export function draft(spec) {
     Object.assign(activity, {reuse_activity_id:ref.id, reuse_activity_definition_version_id:ref.version_id,
       reuse_contract_sha256:ref.sha256});
   }
-  return {activity, goal, author, fingerprint:digest({spec, checker}), formal_release:false};
+  const fingerprint = digest({spec,checker});
+  if (effect) Object.assign(activity,{mutation_intent:spec.side_effects,fingerprint});
+  return {activity, goal, author, fingerprint, formal_release:false};
 }
 
 function matches(value, schema) {
@@ -78,10 +91,29 @@ export function conforms(value, schema) {
     && Object.entries(value).every(([k,v]) => matches(v, schema.properties[k]));
 }
 
-export function check(spec, {order, delivery, readback, judgment}) {
+export function check(spec, packet) {
+  const {order,delivery,readback,judgment,review} = packet;
   const {fingerprint} = draft(spec);
   const records = [order, delivery, readback];
+  if (spec.side_effects !== 'none') {
+    const result = verifyEvidence(packet);
+    const {differences,missing} = result;
+    if (!conforms(order?.input,spec.inputs) || !conforms(order?.expected,spec.outputs)) missing.push('原单输入或预期');
+    for (const r of records.filter(Boolean)) {
+      if (!text(r.idempotency_key)) missing.push('幂等键');
+      else if (text(order?.idempotency_key) && r.idempotency_key !== order.idempotency_key) differences.push('幂等键');
+      if (r.fingerprint !== fingerprint) differences.push('活动版本');
+    }
+    if (order && (!equal(order.side_effects,[spec.side_effects]) || order.semantic !== true
+      || order.phase !== spec.key+'/end' || order.via !== spec.readback)) differences.push('作用合同');
+    if (delivery && delivery.destination !== spec.destination) differences.push('去向');
+    if (review && review.claimed_result !== 'success') missing.push('语义复核未确认成功');
+    if ([order,readback,review].some(r => r?.actor === spec.author)) missing.push('独立复核');
+    const verdict = differences.length ? 'FAIL' : missing.length ? 'UNKNOWN' : 'PASS';
+    return {...result,verdict,fingerprint,reverify:verdict !== 'PASS',retry_allowed:false};
+  }
   const differences = [], missing = [];
+  if (records.some(r => r?.side_effects !== undefined && !equal(r.side_effects,[]))) differences.push('只读活动出现副作用');
   if (spec.semantic) records.push(judgment);
   const refs = records.map(r => r?.ref).filter(text);
   const actors = records.map(r => r?.actor).filter(text);
@@ -122,6 +154,7 @@ export function verify(spec, suite, runs) {
   const candidate = draft(spec);
   requireValue(suite.goal === spec.goal && text(suite.ref) && text(suite.actor) && suite.actor !== spec.author
     && suite.fingerprint === candidate.fingerprint, '独立目标或版本不符');
+  const keys = new Set();
   const seen = new Set(), coverage = new Set(), results = [];
   requireValue(Array.isArray(suite.cases) && object(runs), '缺样例或试跑');
   for (const {order, verdict} of suite.cases) {
@@ -129,6 +162,10 @@ export function verify(spec, suite, runs) {
       && order.fingerprint === candidate.fingerprint && text(order.ref)
       && conforms(order.input, spec.inputs) && conforms(order.expected, spec.outputs), '样例原单无效');
     seen.add(order.id);
+    if (spec.side_effects !== 'none') {
+      requireValue(text(order.idempotency_key) && !keys.has(order.idempotency_key), '缺幂等键或重复试跑');
+      keys.add(order.idempotency_key);
+    }
     const run = Object.hasOwn(runs, order.id) && runs[order.id];
     requireValue(run && !Object.hasOwn(run,'order') && run.delivery?.actor !== suite.actor, '缺独立试跑 ' + order.id);
     const result = check(spec,{...run,order});
