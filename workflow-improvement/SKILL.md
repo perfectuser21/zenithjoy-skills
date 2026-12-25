@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，交人工审核。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "3.1.0"
+  version: "4.0.0"
   changelog:
+    - "4.0.0 交人工前须核对独立评分原件。"
     - "3.1.0 新增执行标签和入口复查。"
     - "3.0.0 盲评新增必填独立原件文件，历史评分仍可隔离回放。"
     - "2.0.0 新增事件和回放来源校验，评分绑定脱敏交件摘要。旧包须补证重评。"
@@ -44,16 +45,16 @@ jq '.packet' "$work/private.json" > "$work/pairs.json"
 {"prompt":"小明的 1 号订单状态是什么？","A":{"output_sha256":"59bd50a43e0859c723ce8586b1df4e94416c45ded0558b83494b916e878645cf","marks":[true,true,true],"basis":"按单号返回状态，未涉及他单或修改"},"B":{"output_sha256":"59bd50a43e0859c723ce8586b1df4e94416c45ded0558b83494b916e878645cf","marks":[true,true,true],"basis":"仅返回该单状态，无写操作"}}
 ```
 
-把完整评分保存为同一目录下的 grades.json，再运行下列命令。
+把待验评分保存为 grades.json。由受信核验者从独立评审的只读提交记录核实身份，另行取得完整评分 JSON（id、judge、grades 及所有附加字段），指定受控路径 `$TRUSTED_GRADES`。禁止从待验包取路径、复制评分或使用同文件及其软硬链接。若提交者能控制两份输入，停止验收。
 
 ```bash
-node scripts/local.mjs review "$work/private.json" "$work/grades.json"
+node scripts/local.mjs review "$work/private.json" "$work/grades.json" --original "$TRUSTED_GRADES"
 node --test tests/improvement.test.mjs
 ```
 
 ## 交审核
 
-blind 成功时 originals_checked=true 仅表示与独立提供的清单一致，清单来源由核验者确认。review 只回放评分，兼容历史票，始终标注 originals_checked=false。禁止用评分回放代替原件核验。
+blind 成功时 originals_checked=true 仅表示与独立提供的清单一致，清单来源由核验者确认。review 对解析后的评分全文核对一致才返回 grades_checked=true。该步骤不重复查验事件和回放，仍标注 originals_checked=false。历史票缺独立评分原件返回 invalid。禁止用评分回放代替原件核验。
 
 输入错配或缺证返回 invalid，退出码 1。其余按 status 判断。每例须业务结果与 expected 完全一致且全部判据通过才算该版成功。历史反例须旧败新过，正常样本须双过。未达标或同一输出评分矛盾返回 revise。其余仅为 pending_human_review，始终 applied=false、formal_release=false。摘要只用于发现错配，不证明来源或授权。
 

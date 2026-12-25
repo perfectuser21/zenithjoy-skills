@@ -2,7 +2,7 @@
 name: commerce-operations
 description: 电商主管要逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。仅离线建议，不执行投放或生产。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 电商六流程选路
@@ -39,10 +39,10 @@ python3 -m unittest discover -s commerce-operations/tests
 
 按 001 [工作流编排](../workflow-authoring/SKILL.md)、002 [活动定义](../activity-authoring/SKILL.md)、003 [持续改进](../workflow-improvement/SKILL.md)分别处理组装、缺失活动和重复误判。保留现有 workflow 身份，流程表仅供离线查阅。
 
-写入或付费前及终点由独立验证者按[通用核验](../workflow-verification/SKILL.md)用 Node.js 22+ 核原单、交件与独立读回。用 workflow/步骤/阶段 标识 phase，object_id 绑定完整范围，expected 逐字段列出应交输出与数量。动作前副作用为空，终点比对完整动作序列。下列命令使用分别导出的三份文件。
+写入或付费前及终点由独立验证者按[通用核验](../workflow-verification/SKILL.md)用 Node.js 22+ 核原单、交件与独立读回。用 workflow/步骤/阶段 标识 phase，object_id 绑定完整范围，expected 逐字段列出应交输出与数量。动作前副作用为空，终点比对完整动作序列。独立核验人从指定只读来源另取完整读回作为 TRUSTED_READBACK，禁止复制待验文件。
 
 ```sh
-node workflow-verification/scripts/local.mjs verify order.json delivery.json readback.json
+node workflow-verification/scripts/local.mjs verify order.json delivery.json readback.json --original "$TRUSTED_READBACK"
 ```
 
 保留 verdict、refs 和 evidence_sha256。FAIL 隔离，UNKNOWN 补证，语义项另交独立复核。只有 PASS 才能继续。不得将本地建议或测试当作生产回执。

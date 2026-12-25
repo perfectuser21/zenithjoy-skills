@@ -1,4 +1,4 @@
-import {validOriginal} from './originals.mjs';
+import {originalPath, validOriginal} from './originals.mjs';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
@@ -11,7 +11,7 @@ function schema(properties) {
 export function definition(skill_id, revision, author, catalog_ref) {
   const path = 'workflow-verification/SKILL.md';
   const repo = 'perfectuser21/zenithjoy-skills';
-  const version = '1.0.0';
+  const version = '2.0.0';
   const names = ['order','delivery','readback','review'];
   const list = {type:'array',items:{type:'string'}};
   const spec = {
@@ -41,8 +41,14 @@ function observable(value) {
   return value === null || ['boolean','string'].includes(typeof value);
 }
 
-export function verify({order,delivery,readback,review}, now=Date.now()) {
+export function verify(packet, now=Date.now(), original) {
+  const matched = original && original !== packet.readback && equal(original,packet.readback);
+  return assess(packet,now,matched);
+}
+
+function assess({order,delivery,readback,review}, now, matched) {
   const differences = [], missing = [];
+  if (!matched) missing.push('与读回全文一致的独立原件');
   const evidence_sha256 = digest({order,delivery,readback});
   const records = [order,delivery,readback];
   if (order?.semantic || review !== undefined) records.push(review);
@@ -104,7 +110,7 @@ export async function runActivity(input, fetchOriginal) {
       continue;
     }
   }
-  return verify(packet);
+  return assess(packet,Date.now(),Boolean(packet.readback));
 }
 
 function read(file) {
@@ -118,9 +124,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [, , command,...args] = process.argv;
   try {
     if (command === 'definition' && args.length === 4) console.log(JSON.stringify(definition(...args)));
-    else if (command === 'verify' && [3,4].includes(args.length)) {
+    else if (command === 'verify') {
+      const file = originalPath(args);
+      if (![3,4].includes(args.length)) throw new Error('参数错误');
       const [order,delivery,readback,review] = args.map(read);
-      const result = verify({order,delivery,readback,review});
+      const result = verify({order,delivery,readback,review},Date.now(),file && read(file));
       console.log(JSON.stringify(result));
       if (result.verdict !== 'PASS') process.exitCode=1;
     } else throw new Error('参数错误');

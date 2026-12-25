@@ -415,6 +415,17 @@ test('作用节点不调用执行函数，条件跳过不取证，混用只读�
   assert.ok(!skip.events.some(e => /build|save/.test(e)));
 });
 
+test('作用节点不得用同一对象同时充当待验读回和独立原件', async () => {
+  const f = fixture();
+  const {order,delivery,readback,review} = f.order.packets.build;
+  f.readbacks.build = readback;
+  readback.actor = '换人';
+  review.evidence_sha256 = digest({order,delivery,readback});
+  const result = await simulate(f);
+  assert.equal(result.verdict,'PARTIAL');
+  assert.equal(result.retry_allowed,false);
+});
+
 test('作用交件缺证、错侧或重复幂等键时保留独立终点，禁止重放', async () => {
   for (const edit of [
     p => delete p.build.readback, p => delete p.build.review,
@@ -480,10 +491,18 @@ test('单装活动入口可草拟和验证只读包，作用缺共享核验时�
   assert.equal(result.formal_release,false);
   assert.ok(result.gaps.length);
   cpSync(new URL('../../workflow-verification',import.meta.url),join(dir,'workflow-verification'),{recursive:true});
-  const verified = cli('verify',effect.spec,effect.suite,effect.runs);
+  const originals = effect.state.catalog.readbacks.trim;
+  assert.equal(cli('verify',effect.spec,effect.suite,effect.runs).code,1);
+  const verified = cli('verify',effect.spec,effect.suite,effect.runs,originals);
   assert.equal(verified.code,0);
   assert.deepEqual(verified.results.map(r => r.verdict),['PASS','FAIL','UNKNOWN']);
-  assert.equal(cli('check',effect.spec,effect.trial.steps.trim).verdict,'PASS');
+  const packet = effect.trial.steps.trim;
+  const original = originals[packet.order.id];
+  assert.equal(cli('check',effect.spec,packet).verdict,'UNKNOWN');
+  assert.equal(cli('check',effect.spec,packet,original).verdict,'PASS');
+  packet.readback.actor = '陌生人';
+  packet.review.evidence_sha256 = digest({order:packet.order,delivery:packet.delivery,readback:packet.readback});
+  assert.equal(cli('check',effect.spec,packet,original).verdict,'UNKNOWN');
 });
 
 test('整链缺独立原件、伪造最终或步骤引用、同指针篡改内容均不放行', () => {

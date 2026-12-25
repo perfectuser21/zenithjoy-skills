@@ -4,6 +4,7 @@
 
 - 001 运行 `node --test workflow-authoring/tests/self-update.test.mjs`
 - 002 运行 `node --test --test-name-pattern='002 |独立活动|禁止自签|已知错误|语义判断|共享活动|升级活动' workflow-authoring/tests/authoring.test.mjs`
+- 002 读回另跑 `node --test workflow-verification/tests/local.test.mjs`。002 和 003 均须拒绝只换陌生署名、缺原件、同文件和正文变更，恢复原件后分别为 PASS 和 pending_human_review。
 - 003 运行 `node --test workflow-improvement/tests/improvement.test.mjs`
 
 完整回归执行 `node --test workflow-authoring/tests/*.test.mjs workflow-verification/tests/*.test.mjs workflow-improvement/tests/*.test.mjs`。下表按行为定位断言，具体变体见各测试中的输入和期望。
