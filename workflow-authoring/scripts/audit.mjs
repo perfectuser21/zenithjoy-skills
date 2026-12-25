@@ -65,6 +65,8 @@ function auditCost(plan, run, used, gap) {
     if (phase === 'baseline') {
       bases++;
       if (!isDeepStrictEqual(order.implementation,plan.baseline)) gap('基线版本不符');
+    } else if (phase === 'exception') {
+      if (!isDeepStrictEqual(order.implementation,plan.script)) gap('演练脚本版本不符');
     } else if (phase === 'reuse') {
       repeats++;
       if (!matches(order,run,binding) || !isDeepStrictEqual(order.implementation,plan.script)
@@ -173,7 +175,8 @@ function auditExecution(plan,run,log,used,gap) {
 }
 
 function audit(data, checkSelf, trusted, costs, execution, metrics) {
-  const used = new Set();
+  const used = new Set(Object.values(data?.sources ?? {}));
+  for (const row of [...(trusted ?? []),...(execution ?? [])]) used.add(row.source);
   const gaps = [];
   function rows(key, id) {
     const input = data?.[key];
