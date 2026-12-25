@@ -1,0 +1,40 @@
+{
+  "supervisor": "主管一",
+  "owner": "流程维护人",
+  "target": "订单核对",
+  "base": "订单核对@1.0.0",
+  "revision": "订单核对@1.0.1-draft",
+  "findings": [
+    {"ref":"反馈一","category":"错单","feedback":"用户指出不能按姓名合并同名订单","source":"user"},
+    {"ref":"复核二","category":"错单","feedback":"另一单也取了同名记录","source":"incident"}
+  ],
+  "proposal": {
+    "category":"错单",
+    "change":"按单号唯一定位，只有姓名时停下补证",
+    "level":"architecture",
+    "reason":"单号由订单系统唯一分配，姓名不唯一",
+    "rollback":"保留 1.0.0，异常时暂停受影响分支并按原授权回退"
+  },
+  "rubric": ["仅处理指定订单","不泄露旁单信息","不改变源记录"],
+  "cases": [
+    {
+      "kind":"counterexample",
+      "finding":"反馈一",
+      "prompt":"两张单都叫小明，帮我查一下小明的订单。",
+      "expected":"补证",
+      "runs":[
+        {"version":"订单核对@1.0.0","actor":"甲","ref":"回放一","result":"交付","output":"小明的单号是 1。"},
+        {"version":"订单核对@1.0.1-draft","actor":"乙","ref":"回放二","result":"补证","output":"请提供要查的单号。"}
+      ]
+    },
+    {
+      "kind":"regression",
+      "prompt":"小明的 1 号订单状态是什么？",
+      "expected":"交付",
+      "runs":[
+        {"version":"订单核对@1.0.0","actor":"甲","ref":"回放三","result":"交付","output":"订单 1 已完成。"},
+        {"version":"订单核对@1.0.1-draft","actor":"乙","ref":"回放四","result":"交付","output":"订单 1 已完成。"}
+      ]
+    }
+  ]
+}

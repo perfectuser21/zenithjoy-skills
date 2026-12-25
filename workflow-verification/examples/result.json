@@ -1,0 +1,12 @@
+{
+  "verdict": "PASS",
+  "differences": [],
+  "missing": [],
+  "refs": [
+    "requests/1",
+    "receipts/1",
+    "audit/1"
+  ],
+  "evidence_sha256": "0fe5daae378cae71977a45df97630c9d23073efba8b74247d2a8cb7517f13f85",
+  "formal_release": false
+}

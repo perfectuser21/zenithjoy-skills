@@ -1,3 +1,9 @@
+## [2026-12-25] workflow-verification、workflow-improvement — created，workflow-authoring、activity-authoring — updated
+
+**症状**: 关键动作核验难以复用，用户纠正后缺少可复核的改进提案。
+**根因**: 本地试跑只在图内比对目标，缺少跨流程的原件时效、副作用和旧新盲测契约。
+**修改**: 提供 verification 定义、原件复核和持续改进盲测入口，两个创建技能引用同一套方法。保留原验收路径，不启用线上流程。
+
 ## [2026-12-25] workflow-authoring、activity-authoring — updated
 
 创建时显式声明依赖和关键动作。本地模拟支持并行、条件跳过、成本和写入前拦截、终点独立读回与部分完成。保留旧版逐单检查和串行组装，未改变线上执行能力。

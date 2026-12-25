@@ -1,0 +1,6 @@
+{
+  "id":"O1", "run_id":"R1", "object_id":"doc-7", "phase":"publish/end",
+  "actor":"owner", "source":"requests", "ref":"requests/1",
+  "at":1700000000000, "max_age_ms":60000, "via":"audit",
+  "expected":{"state":"published"}, "side_effects":["publish:doc-7"], "semantic":false
+}

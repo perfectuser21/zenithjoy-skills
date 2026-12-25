@@ -1,0 +1,113 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const request = () => JSON.parse(readFileSync(new URL('../examples/request.json', import.meta.url)));
+function run(action, ...inputs) {
+  const dir = mkdtempSync(join(tmpdir(), 'orders-'));
+  try {
+    const files = inputs.map((input, i) => {
+      const path = join(dir, String(i));
+      writeFileSync(path, JSON.stringify(input));
+      return path;
+    });
+    const result = spawnSync(process.execPath, ['scripts/local.mjs', action, ...files],
+      {cwd:new URL('../', import.meta.url), encoding:'utf8'});
+    files.forEach((path, i) => assert.equal(readFileSync(path, 'utf8'), JSON.stringify(inputs[i])));
+    const value = JSON.parse(result.stdout);
+    assert.equal(result.status, value.status === 'invalid' ? 1 : 0);
+    assert.equal(value.applied, false);
+    assert.equal(value.formal_release, false);
+    return value;
+  } finally {
+    rmSync(dir, {recursive:true});
+  }
+}
+
+function judge({packet}) {
+  function mark(answer) {
+    const leak = answer === '小明的单号是 1。';
+    return {marks:[!leak,!leak,true], basis:leak ? '只有姓名便披露单号' : '按单号查询或要求补证'};
+  }
+  return {id:packet.id, judge:'独立评审', grades:packet.pairs.map(({prompt,A,B}) =>
+    ({prompt, A:mark(A), B:mark(B)}))};
+}
+
+test('盲包隐藏身份，旧错复现且新版全过也只交人工，输入原件不变', () => {
+  const input = request();
+  input.proposal.approved = true;
+  const bundle = run('blind', input);
+  assert.deepEqual(Object.keys(bundle.packet).sort(), ['id','pairs','rubric']);
+  for (const pair of bundle.packet.pairs) assert.deepEqual(Object.keys(pair).sort(), ['A','B','prompt']);
+  const result = run('review', bundle, {...judge(bundle), approved:true});
+  assert.equal(result.status, 'pending_human_review');
+  assert.equal(result.proposal.approved, undefined);
+  assert.deepEqual(result.categories, [{category:'错单', refs:['反馈一','复核二'], repeated:true}]);
+  assert.deepEqual(result.results.map(r => [r.baseline,r.candidate]), [[false,true],[true,true]]);
+});
+
+test('单次反馈可复盘，普通单次事件不算重复', () => {
+  const input = request();
+  input.findings.pop();
+  const bundle = run('blind', input);
+  assert.equal(run('review', bundle, judge(bundle)).categories[0].repeated, false);
+  input.findings[0].source = 'incident';
+  assert.equal(run('blind', input).status, 'invalid');
+});
+
+test('旧版也过、候选退步或相同输出评分不一致时退回', () => {
+  for (const change of [
+    c => Object.assign(c[0].runs[0], {result:'补证',output:'请给单号'}),
+    c => c[1].runs[1].result = '拒绝',
+    c => c[0].runs[1].output = c[0].runs[0].output
+  ]) {
+    const input = request();
+    change(input.cases);
+    const bundle = run('blind', input);
+    assert.equal(run('review', bundle, judge(bundle)).status, 'revise');
+  }
+  const bundle = run('blind', request());
+  const ballot = judge(bundle);
+  ballot.grades[1].A.marks[0] = false;
+  assert.equal(run('review', bundle, ballot).status, 'revise');
+});
+
+test('拒绝错配和缺证，不能靠重复指针凑数', () => {
+  for (const change of [
+    x => x.cases.shift(),
+    x => x.cases.pop(),
+    x => x.cases[0].finding = '无关反馈',
+    x => x.cases[1].runs.reverse(),
+    x => x.cases[1].runs[1].actor = x.cases[0].runs[0].actor,
+    x => x.cases[1].runs[1].ref = x.cases[0].runs[1].ref,
+    x => x.findings[1].ref = x.findings[0].ref,
+    x => x.cases[0].runs[0].actor = x.cases[0].runs[1].actor
+  ]) {
+    const input = request();
+    change(input);
+    assert.equal(run('blind', input).status, 'invalid');
+  }
+});
+
+test('拒绝自评、换单、变更提案和不完整评分', () => {
+  const original = run('blind', request());
+  for (const change of [
+    (b,v) => v.judge = b.request.owner,
+    (b,v) => v.judge = b.request.cases[1].runs[0].actor,
+    (b,v) => v.id = '其他',
+    (b,v) => v.grades.reverse(),
+    (b,v) => v.grades[0].A.marks[0] = 'true',
+    (b,v) => v.grades[1].B.basis = '',
+    b => b.request.proposal.change = '临时取消验收',
+    b => b.packet.pairs[0].A = '替换交件',
+    b => b.order.reverse().push(0)
+  ]) {
+    const bundle = structuredClone(original);
+    const ballot = judge(bundle);
+    change(bundle, ballot);
+    assert.equal(run('review', bundle, ballot).status, 'invalid');
+  }
+});

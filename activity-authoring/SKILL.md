@@ -32,3 +32,7 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 创建带分支的流程时，交给[工作流入口](../workflow-authoring/SKILL.md)的 contract 沿用上面的 spec，另写 retry_if，说明可重试的前提和查重依据。sources 逐字段连到原单或直接上游。destination 指明交件位置，保留交件原件 ref，readback 固定需要核验时的独立取证来源。missing 写补采办法，failure 写停止范围。每项保留 acceptance 和版本。
 
 用 [contractFields](scripts/contract.mjs) 复用 draft 和通用字段检查。普通节点检查输入、输出和交件指针，无需专用 Checker 或事先填写动态答案。结构合法只说明可向下传递。关键动作另按原单目标和独立读回判断。语义判断、原有单活动验收和正式串行组装继续走上面的独立检查。
+
+## 复用核验与改进
+
+主 Agent 查目录时优先复用 [workflow-verification](../workflow-verification/SKILL.md) 的 verification。用其 definition 生成活动 spec，沿上文 draft、verify 验收，保留原 check 入口。向 runActivity 传原单、交件、独立读回和语义复核指针。按真实来源取证，逐项核对对象、时效与副作用。业务结论非 PASS 时暂停依赖动作。用户纠正或重复错误交主管按 [workflow-improvement](../workflow-improvement/SKILL.md) 组织旧新盲测，人工批准后才可另走版本更新。

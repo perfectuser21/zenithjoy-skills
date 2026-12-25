@@ -1,0 +1,5 @@
+{
+  "id":"O1", "run_id":"R1", "object_id":"doc-7", "phase":"publish/end",
+  "actor":"publisher", "source":"receipts", "ref":"receipts/1",
+  "at":1700000001000, "output":{"state":"published"}, "side_effects":["publish:doc-7"]
+}
