@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.4 按冻结合同核验关键动作和分支交件"
-  version: 0.27.4
+  change_summary: "0.27.5 核对实载方法、分支交件与整单复用证据"
+  version: 0.27.5
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -29,7 +29,7 @@ metadata:
 
 向标记步骤交接公司、评论、评分版本、原件引用和配送授权范围。表内交付独立核实线索及获准的待配送记录。外部配送须另有授权和对应工作台回执，待配送不能记为已送达。
 
-主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，按现场证据执行。主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。现场修正先隔离复验同一脱敏输入，独立核实后才复用，不重放业务动作。
+主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，按现场证据执行。主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。历史复用清单不证明本轮可用。
 
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
@@ -69,15 +69,17 @@ metadata:
 
 **主 Agent 核验与交接**
 
-仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。每次高成本动作或写入前、每个分支终点和收尾后，按冻结合同引用同版已登记的 workflow-verification（verification 的冻结 ID 与摘要），或沿用合同认可的等效独立核验。
+主 Agent 从本单冻结输入取参数。按冻结来源模式与检查范围交评分和合格线索。身份链不全停在评分前，不换人补位。派发前按索引逐项核对活动身份、路径、方法版本与实载摘要，缺失或不符停对应链。
 
-独立核验者从获准来源取原件，核 Task/run、对象、版本、时效、预期字段与实际副作用，动作前核拟执行参数和前置状态。语义项由未参与执行的复核人按 run-verify 逐条对照原单和技能标准，结论绑定同批证据摘要，原件变更重验。用共享入口时由受信宿主向 `runActivity` 传 order、delivery、readback、review 原件指针和只读取证函数，无需语义复核时 review 传空串。仅 verdict=PASS 放行，FAIL 查差异，UNKNOWN 补证。
+仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。每次高成本动作或写入前、每个分支终点和收尾后，从冻结合同核实 workflow-verification 的 verification 登记、ID 与摘要。未登记或不可用时只认合同允许的等效独立核验，不增活动。
+
+独立核验者从获准来源取原件，核 Task/run、对象、版本、时效、预期字段与按序保留重复的实际副作用，动作前核拟执行参数和前置状态。语义项由未参与执行的复核人按 run-verify 逐条对照原单和技能标准，结论绑定同批证据摘要，原件变更重验。用共享入口时由受信宿主向 `runActivity` 传 order、delivery、readback、review 原件指针和只读取证函数，无需语义复核时 review 传空串。仅 verdict=PASS 放行，FAIL 查差异，UNKNOWN 补证。
 
 可并查获准的已提交评论原文、冻结政策与同公司跨账号历史。评分前核来源与范围，保存前由独立核验者对照原文和画像规则检查依据，不增加模型复核或二次判分。证据不足不强判、不标记、不外送。评分终点查逐条评分正本或空批依据。标记前核合格 ID、历史去重、路由和写权，终点查线索、资格与待配送记录。只在原单另有外送授权时核准对应动作并查目标端回执，待配送不算送达。
 
-仅在核验通过后推进依赖，结果未知只查原件。缺证或宿主仅支持结构检查且无等效核验时，保留已核成果、断点和缺口，停受影响链，仍按原规则安全收尾。不要求包外脚本，不自判通过。
+结构检查不能放行。缺证或结果未知只查原件，保留成果和断点，停受影响链，安全收尾。
 
-每条退出路径把脱敏结果、未决项、核验与收尾证据引用作为 Run Report 随既有回执交宿主入 Brain，核同单读回，未确认只查原回执，不增字段。收到明确用户纠正，或去重后同类错误至少发生两次独立事件时，交主管 003 按 workflow-improvement 组织旧新盲评和人工审核，不自行发布。
+每条退出路径把脱敏结果、未决项、核验与收尾证据引用作为 Run Report 随既有回执交宿主入 Brain，核同单读回，未确认只查原回执，不增字段。收到明确用户纠正，或去重后同类错误至少发生两次独立事件时，交主管按 003 workflow-improvement 复盘整单。对照原件查各步实际入口、版本、重复调用和未复用原因。隔离演练故障，费用另列。同负载、角色和费率下旧新盲评，修订后正常复跑至少两次，另验未见整单。每次成功成本按含失败和重试的主子总费用除以独立验收成功数。缺费用或零成功不报降本，质量不降且成本严格下降才提请人工审核推广。
 
 ## 活动组织
 
@@ -85,8 +87,8 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.2` |
-| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.22.2` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.3` |
+| `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.22.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。
 
