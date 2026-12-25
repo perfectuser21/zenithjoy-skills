@@ -1,3 +1,7 @@
+## [2026-12-26] commerce-operations — updated
+
+新增 200 只读登记对账，按户记录变更、缺失和恢复，冲突保留上次可信结果。
+
 ## [2026-12-25] workflow-authoring、activity-authoring、workflow-improvement、workflow-verification — updated
 
 三项自检无法发现整组缺少核验活动，定义还引用旧版本。保留 --self，整组用 --self-all 查活动绑定。对齐核验定义与正文，区分参数变化和能力缺口，按原件接管异常，用未见整单复验质量与成本。
