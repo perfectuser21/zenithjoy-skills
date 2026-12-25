@@ -4,6 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
+function requireSupportedBase(request) {
+  if (request.operation === 'update' && (typeof request.expected_version !== 'string'
+    || !/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(request.expected_version))) {
+    throw new Error('Brain 更新要求三段原始版本，保留隔离候选');
+  }
+}
+
 const sha = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function taskId(id) { if (!UUID.test(id)) throw new Error('任务ID必须为UUID'); return id; }
@@ -24,6 +31,7 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
   const plan = id => call(`/workflow-authoring/runs/${taskId(id)}/assembly-plan`);
   async function advance(id) {
     const {request,stage} = await status(id);
+    requireSupportedBase(request);
     requireProtocol(request);
     if (!['build','verify','register','completed'].includes(stage)) throw new Error('须先完成组装并读回阶段');
     return call(`/workflow-authoring/runs/${taskId(id)}/advance`,'POST',{});
@@ -36,6 +44,7 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
     }
   }
   async function start(request, existingTaskId) {
+    requireSupportedBase(request);
     if (request.execution_protocol !== undefined) requireProtocol(request);
     if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(request.request_key || '')) throw new Error('request_key必须是本次请求的稳定唯一标识');
     if (!request.goal?.trim() || !['create','update'].includes(request.operation)) throw new Error('缺少目标或创建/更新意图');
@@ -57,6 +66,9 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
   }
   async function submit(id, stage, output) {
     const state = await status(id), submission_id = `${stage}-${sha(output)}`;
+    requireSupportedBase(state.request);
+    if (output.formal_release === false || output.definition?.baseline
+      || output.definition?.activities?.some(a => a.fingerprint || ['write','cost','send'].includes(a.mutation_intent))) throw new Error('禁止提交隔离结果');
     const old = state.receipts.find(r=>r.submission_id===submission_id);
     if (old) return {state,receipt:old,replayed:true};
     return call(`/workflow-authoring/runs/${taskId(id)}/submit`,'POST',{

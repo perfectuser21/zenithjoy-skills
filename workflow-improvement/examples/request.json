@@ -5,8 +5,8 @@
   "base": "订单核对@1.0.0",
   "revision": "订单核对@1.0.1-draft",
   "findings": [
-    {"ref":"反馈一","category":"错单","feedback":"用户指出不能按姓名合并同名订单","source":"user"},
-    {"ref":"复核二","category":"错单","feedback":"另一单也取了同名记录","source":"incident"}
+    {"ref":"反馈一","source_id":"订单系统/事件/31","category":"错单","feedback":"用户指出不能按姓名合并同名订单","source":"user"},
+    {"ref":"复核二","source_id":"订单系统/事件/32","category":"错单","feedback":"另一单也取了同名记录","source":"incident"}
   ],
   "proposal": {
     "category":"错单",
@@ -23,8 +23,8 @@
       "prompt":"两张单都叫小明，帮我查一下小明的订单。",
       "expected":"补证",
       "runs":[
-        {"version":"订单核对@1.0.0","actor":"甲","ref":"回放一","result":"交付","output":"小明的单号是 1。"},
-        {"version":"订单核对@1.0.1-draft","actor":"乙","ref":"回放二","result":"补证","output":"请提供要查的单号。"}
+        {"version":"订单核对@1.0.0","actor":"甲","ref":"回放一","source_id":"隔离回放/41","result":"交付","output":"小明的单号是 1。"},
+        {"version":"订单核对@1.0.1-draft","actor":"乙","ref":"回放二","source_id":"隔离回放/42","result":"补证","output":"请提供要查的单号。"}
       ]
     },
     {
@@ -32,8 +32,8 @@
       "prompt":"小明的 1 号订单状态是什么？",
       "expected":"交付",
       "runs":[
-        {"version":"订单核对@1.0.0","actor":"甲","ref":"回放三","result":"交付","output":"订单 1 已完成。"},
-        {"version":"订单核对@1.0.1-draft","actor":"乙","ref":"回放四","result":"交付","output":"订单 1 已完成。"}
+        {"version":"订单核对@1.0.0","actor":"甲","ref":"回放三","source_id":"隔离回放/43","result":"交付","output":"订单 1 已完成。"},
+        {"version":"订单核对@1.0.1-draft","actor":"乙","ref":"回放四","source_id":"隔离回放/44","result":"交付","output":"订单 1 已完成。"}
       ]
     }
   ]

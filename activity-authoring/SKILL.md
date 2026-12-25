@@ -27,11 +27,20 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 
 脚本仅复核文件，不认证身份、不自行访问业务系统。验证者从受信任务或签发系统核实身份、时效、版本和原件，不能只凭 JSON 中的姓名验收。主 Agent 只调度、追证和转交，不能改判、代签、授予权限或启用业务。
 
+## 隔离作用合同
+
+作用核验使用 Node.js 22.12+，在同版中心仓执行 draft、verify 和 check。单装只读入口不依赖共享核验模块。每个活动只声明一种 side_effects，取 write、cost 或 send。强制 semantic=true。写清 authorization_ref（隔离授权原件）、idempotency（业务查重规则）、retry_if（确认未执行且授权有效的条件）和 compensation（补偿方案或人工停点）。复用已有 active 技能。暂不支持直接复用有作用的共享活动、组合动作或正式发布。
+
+按[作用样例](../workflow-authoring/tests/effects.mjs)交包。沿用原单、交件和独立读回，另按[共享核验](../workflow-verification/SKILL.md)提交 review，替代只读语义判断的 judgment。
+
+- 三份原件带相同 id、fingerprint、run_id、object_id、phase（活动键/end）、idempotency_key 和 side_effects（单项数组，如 `["send"]`）。每份提供独立 actor、source、ref 和真实毫秒时间 at。原单另含 max_age_ms、via（合同 readback）和 semantic=true。不同试跑、同链不同活动不得共用幂等键。
+- 由独立人员按 run-verify 出具绑定三份原件摘要的逐项判断，确认 success。缺证、断线或 UNKNOWN 只查既有原件，禁止重做动作。脚本不执行动作，也不跨进程保存幂等状态。PASS 只证明该组隔离证据一致，不证明已获生产权限或实际发生业务动作。
+
 ## 本地依赖图的活动契约
 
 创建带分支的流程时，交给[工作流入口](../workflow-authoring/SKILL.md)的 contract 沿用上面的 spec，另写 retry_if，说明可重试的前提和查重依据。sources 逐字段连到原单或直接上游。destination 指明交件位置，保留交件原件 ref，readback 固定需要核验时的独立取证来源。missing 写补采办法，failure 写停止范围。每项保留 acceptance 和版本。
 
-用 [contractFields](scripts/contract.mjs) 复用 draft 和通用字段检查。普通节点检查输入、输出和交件指针，无需专用 Checker 或事先填写动态答案。结构合法只说明可向下传递。关键动作另按原单目标和独立读回判断。语义判断、原有单活动验收和正式串行组装继续走上面的独立检查。
+用 [contractFields](scripts/contract.mjs) 复用 draft 和通用字段检查。普通节点检查输入、输出和交件指针，无需专用 Checker 或事先填写动态答案。结构合法只说明可向下传递。关键动作另按原单目标和独立读回判断。只读语义判断、原有单活动验收和正式串行组装继续走上面的独立检查。
 
 ## 复用核验与改进
 

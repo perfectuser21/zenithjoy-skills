@@ -1,63 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { digest, draft, fields, object, requireValue, text } from './definition.mjs';
 
-export const digest = value => createHash('sha256').update(JSON.stringify(value,
-  (_, v) => object(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v)).digest('hex');
-const checker = createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex');
-const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-export const text = v => typeof v === 'string' && v.trim().length > 0 && v === v.trim();
-export const key = v => text(v) && /^[a-z][a-z0-9_.-]{0,99}$/.test(v);
-export const uuid = v => text(v) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
-const version = v => text(v) && /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(v);
-export function requireValue(ok, message) {
-  if (!ok) throw new Error(message);
-}
-
-export function fields(schema) {
-  requireValue(schema?.type === 'object' && object(schema.properties), '缺对象字段定义');
-  const names = Object.keys(schema.properties);
-  requireValue(names.length && names.every(k => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)
-    && !['__proto__','prototype','constructor'].includes(k) && object(schema.properties[k]))
-    && Array.isArray(schema.required) && equal([...schema.required].sort(), names.sort()) && schema.additionalProperties === false, '须显式列出全部必填字段');
-  return names;
-}
-
-export function newer(next, old) {
-  requireValue(version(next) && version(old) && next.localeCompare(old, 'en', {numeric:true}) > 0, '须提升版本');
-}
-
-export function draft(spec) {
-  const {goal, author, operation, previous, consumers, implementation: impl, acceptance, inputs, outputs} = spec;
-  for (const k of ['goal','author','name','destination','readback','failure','missing','idempotency','dependencies','catalog_ref','decision']) {
-    requireValue(text(spec[k]), '缺少 ' + k);
-  }
-  requireValue(key(spec.key) && version(spec.version) && ['create','update','reuse'].includes(operation), '活动标识、版本或操作无效');
-  if (operation === 'update') {
-    requireValue(previous?.key === spec.key && text(previous.ref) && text(spec.consumers_ref)
-      && Array.isArray(consumers) && consumers.every(c => text(c.workflow) && version(c.version) && text(c.retest)), '缺旧版或使用方复验清单');
-    newer(spec.version, previous.version);
-  }
-  requireValue(Array.isArray(acceptance) && acceptance.length && acceptance.every(text), '缺验收条件');
-  requireValue(spec.side_effects === 'none' && typeof spec.semantic === 'boolean', '仅支持明确无副作用的活动，须声明语义判断要求');
-  requireValue(impl?.kind === 'skill' && uuid(impl.skill_id) && version(impl.version)
-    && /^[\w.-]+\/[\w.-]+$/.test(impl.repo) && /^(?:[\w-]+\/)+SKILL\.md$/.test(impl.path)
-    && impl.ref === impl.path && (impl.revision === 'contract' || /^[a-f0-9]{40}$/.test(impl.revision)), '缺固定 Skill 实现');
-  requireValue(text(spec.source?.ref) && text(spec.source.repo) && /^[a-f0-9]{40}$/.test(spec.source.revision)
-    && (impl.revision !== 'contract' || impl.repo === spec.source.repo), '缺固定定义来源');
-  for (const k of fields(inputs)) requireValue(text(spec.sources?.[k]), '缺输入来源 ' + k);
-  fields(outputs);
-  const activity = {key:spec.key, name:spec.name, executor_kind:'agent', mutation_intent:'none',
-    input_schema:inputs, output_schema:outputs, implementation:impl, acceptance};
-  if (operation === 'reuse') {
-    const ref = spec.shared;
-    requireValue(uuid(ref?.id) && uuid(ref.version_id) && /^[a-f0-9]{64}$/.test(ref.sha256), '缺共享活动冻结版本');
-    Object.assign(activity, {reuse_activity_id:ref.id, reuse_activity_definition_version_id:ref.version_id,
-      reuse_contract_sha256:ref.sha256});
-  }
-  return {activity, goal, author, fingerprint:digest({spec, checker}), formal_release:false};
-}
+export { digest, draft, fields, key, newer, requireValue, text, uuid, version } from './definition.mjs';
 
 function matches(value, schema) {
   if (!object(schema) || Object.keys(schema).some(k => !['type','items','enum','description'].includes(k))) return false;
@@ -74,10 +21,30 @@ export function conforms(value, schema) {
     && Object.entries(value).every(([k,v]) => matches(v, schema.properties[k]));
 }
 
-export function check(spec, {order, delivery, readback, judgment}) {
+export function check(spec, packet) {
+  const {order,delivery,readback,judgment,review} = packet;
   const {fingerprint} = draft(spec);
   const records = [order, delivery, readback];
+  if (spec.side_effects !== 'none') {
+    const {verify} = createRequire(import.meta.url)('../../workflow-verification/scripts/local.mjs');
+    const result = verify(packet);
+    const {differences,missing} = result;
+    if (!conforms(order?.input,spec.inputs) || !conforms(order?.expected,spec.outputs)) missing.push('原单输入或预期');
+    for (const r of records.filter(Boolean)) {
+      if (!text(r.idempotency_key)) missing.push('幂等键');
+      else if (text(order?.idempotency_key) && r.idempotency_key !== order.idempotency_key) differences.push('幂等键');
+      if (r.fingerprint !== fingerprint) differences.push('活动版本');
+    }
+    if (order && (!equal(order.side_effects,[spec.side_effects]) || order.semantic !== true
+      || order.phase !== spec.key+'/end' || order.via !== spec.readback)) differences.push('作用合同');
+    if (delivery && delivery.destination !== spec.destination) differences.push('去向');
+    if (review && review.claimed_result !== 'success') missing.push('语义复核未确认成功');
+    if ([order,readback,review].some(r => r?.actor === spec.author)) missing.push('独立复核');
+    const verdict = differences.length ? 'FAIL' : missing.length ? 'UNKNOWN' : 'PASS';
+    return {...result,verdict,fingerprint,reverify:verdict !== 'PASS',retry_allowed:false};
+  }
   const differences = [], missing = [];
+  if (records.some(r => r?.side_effects !== undefined && !equal(r.side_effects,[]))) differences.push('只读活动出现副作用');
   if (spec.semantic) records.push(judgment);
   const refs = records.map(r => r?.ref).filter(text);
   const actors = records.map(r => r?.actor).filter(text);
@@ -118,6 +85,7 @@ export function verify(spec, suite, runs) {
   const candidate = draft(spec);
   requireValue(suite.goal === spec.goal && text(suite.ref) && text(suite.actor) && suite.actor !== spec.author
     && suite.fingerprint === candidate.fingerprint, '独立目标或版本不符');
+  const keys = new Set();
   const seen = new Set(), coverage = new Set(), results = [];
   requireValue(Array.isArray(suite.cases) && object(runs), '缺样例或试跑');
   for (const {order, verdict} of suite.cases) {
@@ -125,6 +93,10 @@ export function verify(spec, suite, runs) {
       && order.fingerprint === candidate.fingerprint && text(order.ref)
       && conforms(order.input, spec.inputs) && conforms(order.expected, spec.outputs), '样例原单无效');
     seen.add(order.id);
+    if (spec.side_effects !== 'none') {
+      requireValue(text(order.idempotency_key) && !keys.has(order.idempotency_key), '缺幂等键或重复试跑');
+      keys.add(order.idempotency_key);
+    }
     const run = Object.hasOwn(runs, order.id) && runs[order.id];
     requireValue(run && !Object.hasOwn(run,'order') && run.delivery?.actor !== suite.actor, '缺独立试跑 ' + order.id);
     const result = check(spec,{...run,order});
