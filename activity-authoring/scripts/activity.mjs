@@ -1,4 +1,4 @@
-import { verify as verifyEvidence } from '../../workflow-verification/scripts/local.mjs';
+import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual as equal } from 'node:util';
@@ -96,7 +96,8 @@ export function check(spec, packet) {
   const {fingerprint} = draft(spec);
   const records = [order, delivery, readback];
   if (spec.side_effects !== 'none') {
-    const result = verifyEvidence(packet);
+    const {verify} = createRequire(import.meta.url)('../../workflow-verification/scripts/local.mjs');
+    const result = verify(packet);
     const {differences,missing} = result;
     if (!conforms(order?.input,spec.inputs) || !conforms(order?.expected,spec.outputs)) missing.push('原单输入或预期');
     for (const r of records.filter(Boolean)) {

@@ -1,3 +1,7 @@
+import {cpSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
 import {effectExample} from './effects.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -448,4 +452,29 @@ test('拒绝互相冲突的复用决定和只读作用声明', () => {
   assert.throws(() => compose(state,plan,packages));
   assert.throws(() => draft({...spec,mutation_intent:'write'}));
   assert.throws(() => draft({...spec,side_effects:['none','write']}));
+});
+
+test('单装活动入口可草拟和验证只读包，作用缺共享核验时拒绝通过', t => {
+  const dir = mkdtempSync(join(tmpdir(),'activity-only-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  cpSync(new URL('../../activity-authoring',import.meta.url),join(dir,'activity-authoring'),{recursive:true});
+  function cli(command,...values) {
+    const files = values.map((value,i) => {
+      const path = join(dir,i+'.json');
+      writeFileSync(path,JSON.stringify(value));
+      return path;
+    });
+    const result = spawnSync(process.execPath,['activity-authoring/scripts/activity.mjs',command,...files],
+      {cwd:dir,encoding:'utf8'});
+    assert.ok(result.stdout,result.stderr);
+    return {code:result.status,...JSON.parse(result.stdout)};
+  }
+  const {spec,suite,runs} = example();
+  assert.equal(cli('draft',spec).code,0);
+  assert.equal(cli('verify',spec,suite,runs).code,0);
+  const effect = effectExample('send');
+  const result = cli('check',effect.spec,effect.trial.steps.trim);
+  assert.equal(result.code,1);
+  assert.equal(result.formal_release,false);
+  assert.ok(result.gaps.length);
 });
