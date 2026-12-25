@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const text = s => typeof s === 'string' && s.length > 0 && s === s.trim();
 const unique = items => items.every(text) && new Set(items).size === items.length;
-const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+const digest = value => sha256(JSON.stringify(value));
 
 function prepare(request, order, nonce) {
   const {supervisor, owner, target, base, revision, findings, proposal, rubric, cases} = request;
@@ -19,16 +20,17 @@ function prepare(request, order, nonce) {
   check(Array.isArray(cases) && unique(cases.map(c => c.prompt)) &&
     cases.some(c => c.kind === 'regression') && cases.some(c => c.kind === 'counterexample'), '须有不同的历史反例与回归样本');
   check(text(nonce) && Array.isArray(order) && order.length === cases.length && order.every(n => n === 0 || n === 1), '盲序无效');
-  const refs = findings.map(f => f.ref);
+  const evidence = [...findings];
   const pairs = cases.map(({kind, finding, prompt, expected, runs}, i) => {
     check(kind === 'regression' || (kind === 'counterexample' && group.some(f => f.ref === finding)), '反例须关联同类原件');
     check(text(expected) && Array.isArray(runs) && runs.length === 2 &&
       unique(runs.map(r => r.actor)) && runs.every(r => text(r.output) && text(r.result)), '缺少独立的旧新回放');
     check(runs[0].version === base && runs[1].version === revision, '回放版本错配');
-    refs.push(...runs.map(r => r.ref));
+    evidence.push(...runs);
     return {prompt, A: runs[order[i]].output, B: runs[1-order[i]].output};
   });
-  check(unique(refs), '原件指针缺失或重复');
+  check(unique(evidence.map(item => item.ref)), '原件指针缺失或重复');
+  check(unique(evidence.map(item => item.source_id)), '事件或回放来源缺失或重复');
   const oldActors = new Set(cases.map(c => c.runs[0].actor));
   check(!cases.some(c => oldActors.has(c.runs[1].actor)), '旧新执行者不能交叉');
   return {request, order, nonce, packet:{id:digest([nonce, request, order]), rubric, pairs}};
@@ -44,7 +46,8 @@ function review({request, order, nonce, packet}, {id, judge, grades}) {
     const grade = grades[i];
     check(grade.prompt === prompt, '评分样本错配');
     const scores = ['A','B'].map(label => {
-      const {marks, basis} = grade[label];
+      const {marks, basis, output_sha256} = grade[label];
+      check(output_sha256 === sha256(packet.pairs[i][label]), '评分交件错配');
       check(text(basis) && Array.isArray(marks) && marks.length === rubric.length &&
         marks.every(m => typeof m === 'boolean'), '须逐项打分并注明依据');
       return marks.every(Boolean);
