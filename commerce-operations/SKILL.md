@@ -2,7 +2,9 @@
 name: commerce-operations
 description: 电商主管要跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议和本机只读核验，不执行投放或生产。
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
+  changelog:
+    - "1.4.0 同户逐计划隔离停采、储备和缺店铺项，单列可执行数。"
 ---
 
 # 电商六流程选路
@@ -31,7 +33,8 @@ python3 commerce-operations/scripts/portfolio.py < commerce-operations/examples/
 - round 是轮次，as_of 是本轮核对时间。所有标识用无首尾空白的非空字符串，长 ID 不转数值。accounts 列全预期账户 account、独占 browser、模式 mode 和历史 catalog。active 参与采集，disabled 有意停采，reserve 储备可暂缺浏览器。停采仍有快照时查 unexpected_scan。
 - scans 每浏览器一份，account 填实际登录户。round 相同、带时区的 at 不晚于 as_of 且相差至多一小时、ref 可追溯、complete 为真且分页总数 total 等于 plans 唯一计划数才计入。complete 须由外部核齐所有页。缺失或重复、错户、复用浏览器、残页或过期见各户 status。unbound 列未绑定浏览器，invalid_accounts 和 invalid_scans 分别列缺有效账户或浏览器的输入下标。
 - catalog 与 plans 均按户列唯一计划 plan、平台商品 product、店铺 shop、商品链接 link 和内部同品标识 item。行内账户若提供须与所属户一致。counts 和全局 confirmed 按 item 去重品、按店铺与链接去重链接、按户与计划去重计划。confirmed.accounts 只计实测通过的户。unknown 列未覆盖户，数量未知用 null，只有完整空页能证明该户零计划。
-- 对照 observed 和目录读 changes。new 先交 scan 补登记，missing 复查原件，conflict 核绑定。目录无效只保留实测。逐户 work 中 route 项按账户、计划、商品和批次补齐下方快照与回执再交 route.py。沿用六流程，禁止仅凭盘点派发生产。
+- 仅在 catalog 逐计划填可选 mode，省略按 active。样本首户的 2969 和 9831 可分别设为 disabled 和 reserve。两条仍计入完整实测，changes 标出原因，均不交路由或复盘。未知模式 invalid_mode、目录缺有效店铺 unknown_shop 也只隔离本计划。不得用实测店铺自动补绑定。核实目录并恢复 active 后重新盘点。
+- 对照 observed 和目录读 changes。new 仅建议 scan 核对登记，missing 复查原件，conflict 核绑定。目录无效只保留实测。全局和逐户的 routable 只统计逐户 work 中 next 为 route 的项。这些项按账户、计划、商品和批次补齐下方快照与回执再交 route.py。沿用六流程，禁止仅凭盘点派发生产。
 - experiments 每条按 account、plan、product、id 跟踪。仅 review 项交复盘核窗口。停采、储备、重复、错品和缺证只阻断对应项，补证后重算。退出零仅表示盘点已计算，输入结构错误退出一。脚本不访问浏览器，不写业务数据，不支付或投放。
 
 ## 本机 Brain 只读 Activity
