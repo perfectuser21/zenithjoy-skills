@@ -1,3 +1,7 @@
+## [2026-12-25] workflow-authoring、activity-authoring — updated
+
+创建时显式声明依赖和关键动作。本地模拟支持并行、条件跳过、成本和写入前拦截、终点独立读回与部分完成。保留旧版逐单检查和串行组装，未改变线上执行能力。
+
 ## [2026-12-24] workflow-authoring — updated、activity-authoring — created
 
 **症状**: 缺活动时无法独立补交定义，纯 Skill 试跑缺少客户端推进入口。
