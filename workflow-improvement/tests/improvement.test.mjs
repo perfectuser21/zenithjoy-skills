@@ -203,3 +203,24 @@ test('候选返回正确订单状态但同时泄露旁单，单项退步即退�
   assert.equal(report.results[1].baseline, true);
   assert.equal(report.results[1].candidate, false);
 });
+
+test('003 历史原件补齐后重开盲评，拒绝旧评分，纠正重评仍须人审', () => {
+  const originals = JSON.parse(readFileSync(new URL('../examples/originals.json', import.meta.url)));
+  const input = request();
+  const bundle = run('blind',input,originals);
+  const old = judge(bundle);
+  const broken = structuredClone(old);
+  broken.grades[0].A.output_sha256 = '错侧';
+  assert.equal(run('review',bundle,broken).status,'invalid');
+  const missing = structuredClone(originals);
+  missing.finding.pop();
+  assert.equal(run('blind',input,missing).status,'invalid');
+  const fresh = run('blind',input,originals);
+  assert.equal(fresh.originals_checked,true);
+  assert.notEqual(fresh.packet.id,bundle.packet.id);
+  assert.equal(run('review',fresh,old).status,'invalid');
+  const result = run('review',fresh,judge(fresh));
+  assert.ok(result.results.every(r => r.pass));
+  assert.equal(result.status,'pending_human_review');
+  assert.equal(result.applied,false);
+});
