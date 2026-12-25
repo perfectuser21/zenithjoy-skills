@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_lead_outreach
-version: 0.14.2
+version: 0.14.3
 changelog:
+  - "区分只读选单、预检缺证和完整交件。"
   - "分开核验只读检查量和单笔交接。"
   - "同步工作流与独立活动的恢复方法版本。"
   - "按企业工作台绑定区分 PostgreSQL 事实和 Notion、飞书交付"
@@ -37,6 +38,8 @@ description: "抖音线索触达 wf_run 陪跑说明：显式加载本次冻结�
 只处理104 canonical ready队列的已批准触达与写回。保持原prepared、一次发送、全池去重、账号及原生目标身份、批准正文、风险和ratecaps；暂停未解除不发送。已发送或结果未知先按原状态机读回，不重复POST、不释放prepared重发，不用裸private-message-send或旧outreach-tick代替正式入口。
 
 普通 `company_queue` 入口只读筛选，不领取、不发送、不写单；单条授权验收须显式 `LEADGEN_OUTREACH_MODE=exact` 并提供私有 `LEADGEN_OUTREACH_SCOPE_FILE`，按 workspace.platform 冻结原订单、comment 及来源。notion 固定 PG outbox.id，feishu 另核原飞书记录。旧入口不支持该身份时停止，不代填。精确输入缺失或不符不得退回普通队列。
+
+只读选单的检查量、候选或未选原因记入 `summary`，候选不构成发送授权。实发预检完成后，逐项核对本轮原件与 `outputs.Device` 的 `online/call_state/lock_holder`、`outputs.Account` 的 `logged_in` 和 `outputs.Run` 的 `run_tag/profile/serial`。派单信息不能证明在线、登录或持锁。预检未完成、缺字段或缺原件时，已核事实与缺项仅作证据，空对象、候选或残缺的 `preflight` 不进 deliveries，不进入发送。保留占用回执，按实际占用收尾。
 
 交接只报告实际运行、逐活动/Step核验、清理及业务读回；代码退出0、合同可加载或 planned登记均不等于业务PASS。未知外部副作用先取合法读回，不能补造证据或重放动作。
 
