@@ -35,6 +35,7 @@ node workflow-authoring/scripts/audit.mjs authors.json --self --costs "$TRUSTED_
 ```
 
 - 每个适用 trigger 一项。先冻结 ref、独立账源 source、核验人 reader、workflow_id、完整有序 steps（活动 ID 到交付终点）、workload（同一输入快照、数量和范围）、quality（同一验收与评分规则，分高为优）、model、pricing（版本和币种）、rates、environment=isolated。baseline 和 script 分别填原做法和复用实现的 entry、version、revision。直接脚本须与实际触发版本一致。
+- 单模型沿用 model 字符串、pricing 字符串和一组 rates。分模型时按[合成样例 splitBilling](tests/authoring.test.mjs)填表。model 用稳定角色 ID（main 和每个子 ID）映射到模型 ID，可共用模型。rates 按模型 ID 各列一组四项单价。pricing 统一填 version、currency 和 precision=6（百万分之一货币单位）。逐单原样保留三张配置，所有角色均须有流水。
 - orders 逐单保留相同口径、ref、actor、reader、readback、scope=workflow、steps、按步骤排列的独立原件指针 receipts、status、quality_pass、整数 score 和实际 implementation。一次 baseline 对比至少两次独立正常 reuse。复用必须带真实触发绑定、normal=true、reused=true 和独立 script_receipt。按原件核对该次确实调用冻结脚本，排除复用旧判定和缩小工作量。exploration 首次探索、exception 异常恢复单独列账，不混入正常样本。失败、少交、降质均停验。保留失败账，修复后另开完整对照，禁止挑样。
-- 按执行记录列全 children 子 Agent ID 和 retries 重试次数。charges 每笔独立计费事件一行，ref 全局唯一，order 对应整单 ref，agent 为 main 或子 ID，attempt 从 1 到 retries+1，每次均保留主 Agent 记录，model 与冻结模型一致。用互斥的 input（未缓存）、cache_write、cache_read、output 非负整数用量乘 rates 中对应的每单位整数微额。按统一精度无损换算，禁止再加汇总费用。逐笔与独立流水对账，有其他无法计入的费用或计价不可比就停验。
+- 按执行记录列全 children 子 Agent ID 和 retries 重试次数。charges 每笔独立计费事件一行，ref 全局唯一，order 对应整单 ref，agent 为 main 或子 ID，attempt 从 1 到 retries+1，每次均保留主 Agent 记录，model 与该角色的冻结模型一致。用互斥的 input（未缓存）、cache_write、cache_read、output 非负整数用量乘该模型 rates 中对应的每单位整数微额。按统一精度无损换算，禁止再加汇总费用。逐笔与独立流水对账，有其他无法计入的费用或计价不可比就停验。
 - 输出按阶段列总额（整数字符串）和正常复跑次数 repeats。仅当 reuse 总额小于 baseline 总额乘 repeats、质量不降且 gaps 为空才可建议投产。无固定金额门槛。任何结果均不授权发布。

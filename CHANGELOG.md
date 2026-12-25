@@ -1,3 +1,9 @@
+## [2026-12-25] workflow-authoring — updated
+
+**症状** 主子使用不同模型时，整单对照无法核算。
+**根因** 核验只接受一个模型和一组费率。
+**修改** 支持冻结角色分配，按每笔所属模型计价，保留单模型格式。
+
 ## [2026-12-25] workflow-authoring、activity-authoring、workflow-improvement、workflow-verification — updated
 
 **症状** 脚本跑通或单步省钱就可能建议投产。
