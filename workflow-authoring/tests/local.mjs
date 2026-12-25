@@ -1,0 +1,44 @@
+import {pathToFileURL} from 'node:url';
+import {example} from './example.mjs';
+import {simulate} from '../scripts/local.mjs';
+
+export function fixture() {
+  const {spec} = example();
+  const steps = [], goals = {}, records = {}, events = [];
+  function add(key, needs, action, source, target) {
+    const sources = {text:source};
+    const contract = {...spec,readback:'独立台账',key,name:key,goal:key,sources,retry_if:'查询确认未执行且仍获授权'};
+    steps.push({contract,needs,action,actor:'执行者',origin:'操作记录'});
+    function evidence(phase,text) {
+      const tag = key + '/' + phase;
+      goals[tag] = {actor:'需求方',source:'业务单',ref:'目标/'+tag,target:{text},via:'独立台账'};
+      records[tag] = {actor:'复核人',source:'独立台账',ref:'快照/'+tag,id:'demo',tag,value:{text}};
+    }
+    if (action !== 'read') evidence(action,'ab');
+    if (target) evidence('end',target);
+  }
+  add('trim',[],'read','$input.text');
+  add('audit',[],'read','$input.text',' ab ');
+  add('build',['trim'],'cost','$activity.trim.text');
+  add('save',['build'],'write','$activity.build.text','AB');
+  const plan = {steps,ends:['audit','save']};
+  const order = {id:'demo',source:'输入库',input:{text:' ab ',enabled:true},goals};
+  const run = async (key,{text}) => {
+    events.push('开始/'+key);
+    await new Promise(resolve => setImmediate(resolve));
+    events.push('结束/'+key);
+    const output = {text:key === 'trim' ? text.trim() : key === 'save' ? text.toUpperCase() : text};
+    return {output,ref:'交件/'+key,actor:'执行者'};
+  };
+  const observe = async tag => {
+    events.push('核对/'+tag);
+    return records[tag];
+  };
+  return {plan,order,run,observe,events,records};
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const result = await simulate(fixture());
+  console.log(JSON.stringify(result));
+  if (result.verdict !== 'PASS') process.exitCode = 1;
+}

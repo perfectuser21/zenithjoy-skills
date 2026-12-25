@@ -26,3 +26,9 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 - suite 固定独立 actor、ref、goal、fingerprint、cases。每例含 order 与期望的 Checker verdict。runs 以样例单号索引剩余原件。至少包括真实正确交件 PASS、格式合法但内容错误 FAIL、缺读回 UNKNOWN。另按业务补入边界输入、错误目标、重试、并发、凭据过期等样例或注明不适用理由。
 
 脚本仅复核文件，不认证身份、不自行访问业务系统。验证者从受信任务或签发系统核实身份、时效、版本和原件，不能只凭 JSON 中的姓名验收。主 Agent 只调度、追证和转交，不能改判、代签、授予权限或启用业务。
+
+## 本地依赖图的活动契约
+
+创建带分支的流程时，交给[工作流入口](../workflow-authoring/SKILL.md)的 contract 沿用上面的 spec，另写 retry_if，说明可重试的前提和查重依据。sources 逐字段连到原单或直接上游。destination 指明交件位置，保留交件原件 ref，readback 固定需要核验时的独立取证来源。missing 写补采办法，failure 写停止范围。每项保留 acceptance 和版本。
+
+用 [contractFields](scripts/contract.mjs) 复用 draft 和通用字段检查。普通节点检查输入、输出和交件指针，无需专用 Checker 或事先填写动态答案。结构合法只说明可向下传递。关键动作另按原单目标和独立读回判断。语义判断、原有单活动验收和正式串行组装继续走上面的独立检查。

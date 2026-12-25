@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { draft, digest, verify, check } from '../../activity-authoring/scripts/activity.mjs';
 import { compose, replay } from '../scripts/compose.mjs';
 import { createAuthoringClient } from '../scripts/client.mjs';
+import {simulate} from '../scripts/local.mjs';
+import {fixture} from './local.mjs';
 import { example } from './example.mjs';
 
 test('独立活动返回可组装定义，验收不启用', () => {
@@ -168,5 +170,101 @@ test('业务反例可扩展，不能替代必测样例', () => {
     const partial = structuredClone(runs);
     delete partial[verdict];
     assert.throws(() => verify(spec,{...suite,cases:suite.cases.filter(c => c.order.id !== verdict)},partial));
+  }
+});
+
+test('无依赖活动重合，逆序声明仍等上游，按动作核实，摘要不带业务值', async () => {
+  const f = fixture();
+  f.plan.steps.reverse();
+  const result = await simulate(f);
+  assert.equal(result.verdict,'PASS');
+  assert.equal(result.formal_release,false);
+  assert.ok(!JSON.stringify(result).includes('AB'));
+  const at = event => {
+    assert.ok(f.events.includes(event));
+    return f.events.indexOf(event);
+  };
+  assert.ok(at('开始/trim') < at('结束/audit') && at('开始/audit') < at('结束/trim'));
+  assert.ok(at('结束/trim') < at('核对/build/cost') && at('核对/build/cost') < at('开始/build'));
+  assert.ok(at('结束/build') < at('核对/save/write') && at('核对/save/write') < at('开始/save'));
+  assert.ok(at('结束/save') < at('核对/save/end'));
+  assert.equal(f.events.filter(e => e.startsWith('核对/')).length,4);
+});
+
+test('条件未命中跳过依赖链，保留独立终点', async () => {
+  const f = fixture();
+  f.plan.steps[2].when = {path:'$input.enabled',equals:false};
+  const result = await simulate(f);
+  assert.deepEqual(result.results.map(r => r.status),['PASS','PASS','SKIP','SKIP']);
+  assert.ok(!f.events.some(e => /build|save/.test(e)));
+});
+
+test('成本前拦截同源、自验、串单、缺证、目标偏离和错误读回', async () => {
+  for (const change of [
+    (g,r) => r.source = '操作记录',
+    (g,r) => r.actor = '执行者',
+    (g,r) => r.id = '另一单',
+    (g,r) => r.ref = g.ref,
+    (g,r) => delete r.value,
+    (g,r) => g.target.text = '错',
+    (g,r) => r.value.text = '错',
+    (g,r) => g.source = r.source,
+    (g,r) => g.source = '输入库',
+    (g,r) => g.actor = '设计者',
+    (g,r) => g.via = r.source = '操作记录',
+  ]) {
+    const f = fixture();
+    change(f.order.goals['build/cost'],f.records['build/cost']);
+    const result = await simulate(f);
+    assert.equal(result.verdict,'PARTIAL');
+    assert.equal(result.results[1].status,'PASS');
+    assert.equal(result.results[3].status,'BLOCKED');
+    assert.ok(!f.events.some(e => /开始\/(build|save)/.test(e)));
+  }
+});
+
+test('缺写前证据不写，缺终点证据或写后断线不重发', async () => {
+  for (const phase of ['write','end','disconnect']) {
+    const f = fixture();
+    delete f.records['save/'+phase];
+    const run = f.run;
+    if (phase === 'disconnect') f.run = async (...args) => {
+      const delivery = await run(...args);
+      if (args[0] === 'save') throw Error('断线');
+      return delivery;
+    };
+    const result = await simulate(f);
+    assert.equal(result.verdict,'PARTIAL');
+    assert.equal(result.results.at(-1).status,'UNKNOWN');
+    assert.equal(f.events.filter(e => e === '开始/save').length,phase === 'write' ? 0 : 1);
+  }
+});
+
+test('普通活动按字段拦错，终点不接受与目标不符的回执', async () => {
+  const f = fixture();
+  const run = f.run;
+  f.run = async (...args) => {
+    const d = await run(...args);
+    if (args[0] === 'trim') d.output.text = 1;
+    return d;
+  };
+  f.records['audit/end'].value.text = '错';
+  const result = await simulate(f);
+  assert.equal(result.verdict,'STOP');
+  assert.deepEqual(result.results.map(r => r.status),['FAIL','FAIL','BLOCKED','BLOCKED']);
+});
+
+test('非法图、缺契约或真实写入在任何动作前拒绝', async () => {
+  for (const change of [
+    p => p.steps[0].needs.push('save'),
+    p => p.steps[2].needs = [],
+    p => p.ends.pop(),
+    p => delete p.steps[1].contract.retry_if,
+    p => p.steps[3].contract.side_effects = 'write',
+  ]) {
+    const f = fixture();
+    change(f.plan);
+    await assert.rejects(simulate(f));
+    assert.deepEqual(f.events,[]);
   }
 });

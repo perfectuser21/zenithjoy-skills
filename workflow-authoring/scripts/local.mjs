@@ -1,0 +1,119 @@
+import {isDeepStrictEqual as equal} from 'node:util';
+import {contractFields} from '../../activity-authoring/scripts/contract.mjs';
+import {fields, text, requireValue} from '../../activity-authoring/scripts/activity.mjs';
+
+function prepare({steps,ends}, input) {
+  const nodes = new Map();
+  for (const step of steps) {
+    const {contract,needs,action,origin} = step;
+    const {key} = contract;
+    requireValue(!nodes.has(key) && Array.isArray(needs) && new Set(needs).size === needs.length
+      && ['read','cost','write'].includes(action) && text(origin) && text(step.actor), '活动重复或缺依赖、来源、动作类型');
+    nodes.set(key,{...step,valid:contractFields(contract)});
+  }
+  const paths = new Set(Object.keys(input).map(k => '$input.' + k));
+  const used = new Set();
+  function visit(key) {
+    const node = nodes.get(key);
+    requireValue(node && !node.visiting, '未知或循环依赖 ' + key);
+    if (node.ready) return;
+    node.visiting = true;
+    const {contract,needs,when} = node;
+    const available = new Set(paths);
+    for (const parent of needs) {
+      used.add(parent);
+      visit(parent);
+      for (const field of fields(nodes.get(parent).contract.outputs)) available.add('$activity.'+parent+'.'+field);
+    }
+    requireValue(equal(Object.keys(contract.sources).sort(),fields(contract.inputs))
+      && Object.values(contract.sources).every(path => available.has(path)), '输入未连到直接依赖 ' + key);
+    if (when !== undefined) requireValue(available.has(when?.path) && typeof when.equals === 'boolean','条件无效');
+    node.visiting = false;
+    node.ready = true;
+  }
+  for (const key of nodes.keys()) visit(key);
+  requireValue(Array.isArray(ends) && ends.length && new Set(ends).size === ends.length
+    && ends.every(k => nodes.has(k)) && [...nodes.keys()].every(k => used.has(k) || ends.includes(k)), '须覆盖全部终点');
+  return nodes;
+}
+
+export async function simulate({plan,order,run,observe}) {
+  const {id,input,goals,source} = structuredClone(order);
+  requireValue(!order.anomaly && text(id) && text(source) && input && typeof input === 'object' && !Array.isArray(input), '缺原单');
+  const graph = structuredClone(plan);
+  const nodes = prepare(graph,input);
+  const values = new Map(Object.entries(input).map(([k,v]) => ['$input.'+k,v]));
+  const origins = new Set([source,...graph.steps.flatMap(n => [n.origin,n.contract.destination])]);
+  const actors = new Set(graph.steps.flatMap(n => [n.contract.author,n.actor]));
+  const jobs = new Map();
+  const originals = new Set();
+
+  function execute(key) {
+    if (!jobs.has(key)) jobs.set(key,step(key));
+    return jobs.get(key);
+  }
+
+  async function step(key) {
+    const {contract,needs,action,when,valid} = nodes.get(key);
+    const refs = [];
+    const report = (status,next) => ({key,status,next,refs});
+    const parents = await Promise.all(needs.map(execute));
+    if (parents.some(p => !['PASS','SKIP'].includes(p.status))) return report('BLOCKED','停止');
+    if (parents.some(p => p.status === 'SKIP')) return report('SKIP','上游跳过');
+    if (when) {
+      const flag = values.get(when.path);
+      if (typeof flag !== 'boolean') return report('FAIL','修正条件');
+      if (flag !== when.equals) return report('SKIP','条件不符');
+    }
+    const args = Object.fromEntries(Object.entries(contract.sources).map(([k,path]) => [k,values.get(path)]));
+    if (!valid('inputs',args)) return report('FAIL','修正输入');
+
+    function keep(ref) {
+      if (!text(ref) || originals.has(ref)) return false;
+      originals.add(ref);
+      refs.push(ref);
+      return true;
+    }
+    async function verify(phase,value) {
+      const tag = key+'/'+phase;
+      const goal = goals?.[tag];
+      if (!keep(goal?.ref) || !text(goal.actor) || actors.has(goal.actor)
+        || !text(goal.source) || origins.has(goal.source) || goal.via !== contract.readback
+        || origins.has(goal.via) || goal.via === goal.source
+        || !goal.target || !Object.keys(goal.target).length || Array.isArray(goal.target)
+        || typeof goal.target !== 'object') return report('UNKNOWN','补采独立目标');
+      const record = structuredClone(await observe(tag,id));
+      if (!keep(record?.ref) || record.id !== id || record.tag !== tag || record.source !== goal.via
+        || !text(record.actor) || actors.has(record.actor) || record.actor === goal.actor
+        || !valid(phase === 'end' ? 'outputs' : 'inputs',record.value)) return report('UNKNOWN','补采独立证据');
+      if (record.anomaly || goal.anomaly || !equal(record.value,value)
+        || Object.entries(goal.target).some(([k,v]) => !Object.hasOwn(value,k) || !equal(value[k],v))) {
+        return report('FAIL','停止并核对差异');
+      }
+    }
+
+    try {
+      if (action !== 'read') {
+        const issue = await verify(action,args);
+        if (issue) return issue;
+      }
+      const delivery = structuredClone(await run(key,structuredClone(args)));
+      if (!keep(delivery?.ref) || delivery.actor !== nodes.get(key).actor) return report('UNKNOWN','先查交件');
+      if (delivery.anomaly || !valid('outputs',delivery.output)) return report('FAIL','核实重试条件');
+      if (graph.ends.includes(key)) {
+        const issue = await verify('end',delivery.output);
+        if (issue) return issue;
+      }
+      for (const [k,v] of Object.entries(delivery.output)) values.set('$activity.'+key+'.'+k,v);
+      return report('PASS','保留交件');
+    } catch {
+      return report('UNKNOWN','先查原件，禁止重发');
+    }
+  }
+
+  const results = await Promise.all([...nodes.keys()].map(execute));
+  const completed = results.some(r => graph.ends.includes(r.key) && r.status === 'PASS');
+  const failed = results.some(r => !['PASS','SKIP'].includes(r.status));
+  const verdict = completed ? (failed ? 'PARTIAL' : 'PASS') : failed ? 'STOP' : 'SKIP';
+  return {id,verdict,results,formal_release:false};
+}
