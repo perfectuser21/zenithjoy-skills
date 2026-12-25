@@ -2,7 +2,7 @@
 
 **症状**: Brain 发布入口已迁移，磁盘不足时无法判断能否回收或继续。
 **根因**: 技能仍引用旧工作流，缺少美国数据盘、Mac 验收容器各自的预算与证据要求。
-**修改**: 沿 ci.yml 核对正式发布链，限定逐项回收、归档试恢复和同盘复测。四个只读场景复评通过，未执行部署或清理。
+**修改**: 沿 ci.yml 核对正式发布链，限定逐项回收、归档试恢复和同盘复测。六个只读场景复评通过，未执行部署或清理。
 
 ## [2026-12-25] workflow-verification、workflow-improvement — created，workflow-authoring、activity-authoring — updated
 
