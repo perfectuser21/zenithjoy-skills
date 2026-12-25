@@ -36,7 +36,7 @@ jobs:
           python-version: "3.12"
 
       - name: 工作流组装与活动独立验收
-        run: node --test workflow-authoring/tests/authoring.test.mjs workflow-verification/tests/*.test.mjs workflow-improvement/tests/*.test.mjs
+        run: node --test workflow-authoring/tests/*.test.mjs workflow-verification/tests/*.test.mjs workflow-improvement/tests/*.test.mjs
 
       - name: 通用 Agent 档案独立安装与回滚
         run: python3 distribution/test_install_agent_profile.py

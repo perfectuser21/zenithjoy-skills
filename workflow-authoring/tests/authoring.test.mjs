@@ -587,3 +587,38 @@ test('三技能自检要求全部标签和真实入口', () => {
   assert.ok(audit(data,'--self').gaps.includes('workflow-improvement:自检标签'));
   assert.ok(audit(data,'--self').gaps.includes('workflow-authoring:自检标签'));
 });
+
+test('002 脚本共享须有活动回执，视觉与 AI 可无脚本，越界触发、缺证及恢复', () => {
+  const data = inventory([['处理','default']]);
+  assert.deepEqual(audit(data).gaps,[]);
+  delete data.runs[0].activity_receipt;
+  assert.deepEqual(audit(data).gaps,['t0:活动回执']);
+  for (const mode of ['visual','ai']) {
+    const s = data.skills[0];
+    s.mode = mode;
+    s.script = 'none';
+    data.triggers[0].kind = data.runs[0].kind = 'script_run';
+    assert.ok(audit(data).gaps.includes('处理:无脚本却触发脚本'));
+    data.triggers[0].kind = data.runs[0].kind = 'activity_run';
+    data.runs[0].status = 'error';
+    assert.deepEqual(audit(data).gaps,['t0:实测']);
+    data.runs[0].status = 'passed';
+    assert.deepEqual(audit(data).gaps,[]);
+  }
+});
+
+test('002 实际验收拒绝错读回，缺件待核，异常清除并重新核验后恢复', () => {
+  const {spec,suite,runs,packet} = example();
+  const original = structuredClone(packet.readback);
+  const accept = () => verify(spec,suite,runs);
+  packet.readback.output = {text:'旁单'};
+  assert.equal(check(spec,packet).verdict,'FAIL');
+  assert.throws(accept,/样例结论不符/);
+  delete runs.trial.readback;
+  assert.equal(check(spec,{order:packet.order,...runs.trial}).verdict,'UNKNOWN');
+  assert.throws(accept,/样例结论不符/);
+  runs.trial.readback = {...original,anomaly:'断线'};
+  assert.throws(accept,/样例结论不符/);
+  runs.trial.readback = original;
+  assert.deepEqual(accept().results.map(r => r.verdict),['PASS','FAIL','UNKNOWN']);
+});

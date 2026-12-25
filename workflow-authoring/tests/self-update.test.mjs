@@ -1,0 +1,165 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,randomUUID} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {createAuthoringClient} from '../scripts/client.mjs';
+import {selfDefinition} from '../scripts/self-definition.mjs';
+import {digest} from '../../activity-authoring/scripts/definition.mjs';
+
+const stages = ['intake','reuse','compose','build','verify','register'];
+function fixture() {
+  const id = randomUUID(), workflow_id = randomUUID(), capabilityId = randomUUID(), skillId = randomUUID();
+  const old = selfDefinition({capabilityId,skillId,revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
+  const activities = old.activities.map(a => {
+    const contract = {...a,workflow_authoring:{source:old.source,runtime:old.runtime,workflow_key:old.key}};
+    return {id:randomUUID(),workflow_id,name:a.name,activity_key:old.key+'.'+a.key,executor_kind:'agent',
+      status:'active',contract,contract_sha256:digest(contract)};
+  });
+  const catalog = {activities,skills:[{id:skillId,status:'active',name:'workflow-authoring',location:'workflow-authoring/SKILL.md'}],
+    workflows:[{id:workflow_id,key:old.key,name:old.name,version:'1.0.0',capability_id:capabilityId,status:'active'}]};
+  const request = {actor:'管理者',goal:'更新入口',operation:'update',request_key:'test',workflow_id,expected_version:'1.0.0'};
+  const state = {schema_version:1,request,stage:'intake',revision:0,outputs:{},receipts:[]};
+  const task = {id,status:'in_progress',payload:{workflow_authoring:true,source:'workflow-authoring',mode:'headed'},
+    claimed_by:'workflow-authoring:'+createHash('sha256').update('"test"').digest('hex').slice(0,24),result:{workflow_authoring:state}};
+  const validation = {id:randomUUID(),status:'completed',result:{workflow_validation:{
+    actor:'核验人',activity_keys:[...stages],verdict:'PASS',evidence_refs:['独立运行/1']}}};
+  const writes = [];
+  const client = createAuthoringClient({token:'',fetch:async (url,{method,body}) => {
+    const path = new URL(url).pathname.split('/').slice(-2).join('/');
+    const reply = data => ({ok:true,json:async () => structuredClone(data)});
+    if (method === 'GET') {
+      if (path === 'tasks/'+id) return reply(task);
+      if (path === 'tasks/'+validation.id) return reply(validation);
+      assert.equal(path,'runs/'+id);
+      return reply(state);
+    }
+    const input = JSON.parse(body);
+    writes.push(input);
+    if (method === 'PATCH') {
+      assert.equal(path,'tasks/'+id);
+      return reply(input);
+    }
+    assert.equal(path,id+'/submit');
+    assert.equal(method,'POST');
+    const {stage,revision,output,submission_id} = input;
+    assert.equal(stage,state.stage);
+    assert.equal(revision,state.revision);
+    if (stage === 'intake') state.catalog = catalog;
+    if (stage === 'compose') {
+      output.definition_sha256 = digest(output.definition);
+      validation.result.workflow_validation.definition_sha256 = output.definition_sha256;
+    }
+    if (stage === 'verify') output.validation = structuredClone(validation.result.workflow_validation);
+    if (stage === 'register') {
+      assert.deepEqual(output,{});
+      Object.assign(output,{task_id:id,workflow_id,key:old.key,version:'1.1.0',activity_ids:activities.map(a => a.id),
+        runtime:state.outputs.compose.definition.runtime,definition_sha256:state.outputs.compose.definition_sha256,readback_verified:true});
+    }
+    state.outputs[stage] = output;
+    state.receipts.push({stage,revision:++state.revision,output,submission_id,actor:request.actor});
+    state.stage = stages[state.revision] ?? 'completed';
+    if (stage === 'register') throw new Error('登记后断线');
+    return reply({state});
+  }});
+  const submit = (stage,data) => client.submit(id,stage,data);
+  async function prepare() {
+    await submit('intake',{goal:request.goal,inputs:['原单'],outputs:['回执'],acceptance:['核对入口'],capability_id:capabilityId});
+    const candidate = (kind,id,decision) => ({kind,id,decision,reason:'保留身份'});
+    await submit('reuse',{search_terms:[old.key],candidates:[candidate('workflow',workflow_id,'adapt'),
+      candidate('skill',skillId,'reuse'),...activities.map(a => candidate('activity',a.id,'adapt'))]});
+    return client.selfUpdate(id);
+  }
+  return {id,client,state,task,validation,prepare,submit,writes};
+}
+
+test('001 六阶段只登记一次，重复提交及断线读回，错序不收尾，恢复后交接',async () => {
+  const {id,client,state,validation,prepare,submit,writes} = fixture();
+  const output = await prepare(), d = output.definition;
+  assert.deepEqual(d.activities.map(a => a.key),stages);
+  assert.deepEqual(d.activities.map(a => a.mutation_intent),['none','none','none','none','none','write']);
+  assert.equal(d.activities.at(-1).action,'brain.workflow-authoring.register');
+  assert.equal(d.runtime.entrypoint,'Codex:workflow-authoring');
+  assert.equal(d.source.revision,execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim());
+  assert.equal(d.channel,'internal');
+  assert.equal(d.form,'openclaw_skill');
+  assert.equal(d.version,'1.1.0');
+  for (const a of d.activities) {
+    assert.deepEqual(Object.keys(a.input_mapping),a.input_schema.required);
+    assert.ok(a.output_schema.required.length && a.boundary && a.failure && a.idempotency && a.readback && a.retry_if);
+  }
+  await submit('compose',output);
+  assert.equal((await submit('compose',output)).replayed,true);
+  await submit('build',{implementation_task_ids:[randomUUID()],reuse_only:false,evidence_refs:['开发回执']});
+  await assert.rejects(submit('register',{}),/阶段/);
+  await assert.rejects(submit('verify',{validation_task_id:id}),/自签/);
+  const verify = () => submit('verify',{validation_task_id:validation.id});
+  const original = structuredClone(validation);
+  for (const bad of [{actor:'管理者'},{activity_keys:['intake']},{evidence_refs:[]},{definition_sha256:'错版'},{verdict:'FAIL'}]) {
+    validation.result.workflow_validation = {...original.result.workflow_validation,...bad};
+    await assert.rejects(verify,/独立/);
+  }
+  Object.assign(validation,original);
+  await verify();
+  await assert.rejects(submit('register',{send:true}),/空对象/);
+  validation.status = 'pending';
+  await assert.rejects(submit('register',{}),/独立/);
+  validation.status = 'completed';
+  await assert.rejects(submit('register',{}),/登记后断线/);
+  assert.equal((await submit('register',{})).replayed,true);
+  state.outputs.register.activity_ids.reverse();
+  await assert.rejects(client.finish(id),/读回/);
+  assert.deepEqual(writes.map(w => w.stage),stages);
+  state.outputs.register.activity_ids.reverse();
+  assert.equal((await client.finish(id)).result.handoff.verdict,'PASS');
+});
+
+test('001 拒绝隔离包、冒名、改版、插入动作、额外字段和来源漂移，零追加写入',async () => {
+  const f = fixture();
+  const output = await f.prepare();
+  for (const change of [
+    x => x.formal_release=false, x => x.definition.formal_release=false, x => x.definition.baseline={},
+    x => x.definition.key='other', x => x.definition.source.revision='a'.repeat(40),
+    x => x.definition.runtime.entrypoint='其他', x => x.definition.version='1.2.0',
+    x => x.definition.activities.reverse(), x => x.definition.activities.pop(),
+    x => x.definition.activities.push({action:'send'}), x => x.definition.activities[1].side_effects='cost',
+    x => x.definition.activities[0].implementation.ref='外部', x => x.definition.activities[0].fingerprint='',
+    x => x.definition.activities[5].action='write', x => delete x.definition.activities[5].mutation_intent,
+    x => x.definition.activities[5].authorization_ref='自签', x => x.definition.activities[5].extra={send:true},
+  ]) {
+    const changed = structuredClone(output);
+    change(changed);
+    await assert.rejects(f.submit('compose',changed),/隔离|原生/);
+  }
+  assert.equal(f.writes.length,2);
+  for (const change of [
+    x => x.task.claimed_by='他人',x => x.task.payload.source='外部',x => x.task.id=randomUUID(),
+    x => x.state.request.operation='create',x => x.state.request.workflow_id=randomUUID(),
+    x => x.state.request.expected_version='1.0.1',x => x.state.receipts[0].actor='其他',
+    x => x.state.catalog.workflows.push(x.state.catalog.workflows[0]),x => x.state.catalog.skills[0].status='planned',
+    x => x.state.catalog.activities[0].contract.implementation.ref='伪造',x => x.state.outputs.reuse.candidates.pop()
+  ]) {
+    const x = fixture();
+    const candidate = await x.prepare();
+    change(x);
+    await assert.rejects(x.submit('compose',candidate));
+    assert.equal(x.writes.length,2);
+  }
+});
+
+test('001 普通只读仍可提交，外部写入、发送、计费和伪装原生动作均无请求',async () => {
+  const state = {stage:'compose',request:{operation:'create'},receipts:[],revision:2};
+  const writes = [];
+  const client = createAuthoringClient({token:'',fetch:async (_,options) => {
+    if (options.method !== 'GET') writes.push(options.body);
+    return {ok:true,json:async () => state};
+  }});
+  const id = randomUUID();
+  const submit = a => client.submit(id,'compose',{definition:{key:'other',activities:[a]}});
+  for (const a of [{mutation_intent:'write'},{side_effects:'send'},{action:'cost'},
+    {key:'register',action:'brain.workflow-authoring.register',mutation_intent:'write'}]) {
+    await assert.rejects(submit(a),/隔离/);
+  }
+  assert.equal(writes.length,0);
+  await submit({mutation_intent:'none'});
+  assert.equal(writes.length,1);
+});

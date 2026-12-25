@@ -109,6 +109,16 @@ compose返回`definition_sha256`。所有后续产出必须针对这个精确指
 
 本管理流程的 `scripts/self-definition.mjs` 仅用于复现已冻结的兼容定义。保留已登记的身份和版本，不把旧入口当作当前执行器。变更执行入口须按更新流程升版，针对新定义完成独立整链验收后才能重新登记。
 
+### 001 原生登记升级
+
+仅用于已授权的内建 001 从 1.0.0 更新到 1.1.0。先查原请求、权限和使用方。沿用原单、原能力、渠道和历史形态，更新入口为 Codex。reuse 选原工作流及六项活动 adapt、原技能 reuse。在与实际安装一致的固定中心仓 Git 根目录执行[三项本地评测](eval.md)。保持该提交直到收尾。
+
+```bash
+node workflow-authoring/scripts/client.mjs self-update --task-id "$TASK_ID" > new-definition.json
+```
+
+只在 compose 阶段向新文件输出定义。客户端从 Brain 读取管理任务和状态，逐项比对旧合同、来源、执行权及本机入口。禁止使用或修改隔离草案。核实原授权后按日常 submit 提交新文件。唯一写入声明是 register 的 Brain 原生事务，不授予业务写权限。build 仍需真实实施证据。verify 与 register 须读回独立任务和同指纹全链证据，另行核实验证者真实身份及证据来源。登记仍只交空对象。断线先查原单，有回执不重发，结果未明只查证。缺证、来源或版本不符即停。
+
 ## 验证回执
 
 验证者通过现有任务API写入独立验证任务的`result.workflow_validation`：
