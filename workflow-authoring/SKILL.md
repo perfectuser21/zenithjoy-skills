@@ -52,7 +52,7 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 
 在 compose 前逐项列出依赖、分支条件、产生费用或写入的位置和每个业务终点。需要并行、条件或部分完成时，先按[可运行样例](tests/local.mjs)在同发行中心仓根目录执行 `node workflow-authoring/tests/local.mjs`。用 `node --test workflow-authoring/tests/authoring.test.mjs` 复核拦截和兼容性。
 
-调用 [simulate](scripts/local.mjs) 时传以下四项，只用可信的本地模拟函数。函数在当前进程运行，没有权限隔离，禁止连接真实写入、付费或发送入口。
+调用 [simulate](scripts/local.mjs) 时传 plan、order、run、observe，含作用节点时另传 readbacks，只用可信的本地模拟函数。函数在当前进程运行，没有权限隔离，禁止连接真实写入、付费或发送入口。
 
 - plan.steps 的每项含[活动契约](../activity-authoring/SKILL.md) contract、执行者 actor、操作数据源 origin、直接依赖键数组 needs、动作 action。空依赖并行，全部依赖成功后才执行下游。可选 when 用 path 读取原单或直接上游布尔字段，与 equals 比较，不符则连同依赖它的步骤跳过。plan.ends 列出所有业务终点，至少覆盖全部末端。可选分支需单独设终点，避免跳过必需交件。
 - order 固定单号 id、输入 input、输入来源 source 和独立业务方事前保存的 goals。普通 read 只查字段。cost、write、send 在读取作用交件前核对输入，每个终点在动作后核对输出。按 `活动键/cost`、`活动键/write`、`活动键/send` 或 `活动键/end` 提供目标，写 actor、source、ref、关键字段约束 target 和取证来源 via。target 只列业务要求的字段。逐字段精确比较，集合先规范化。

@@ -38,7 +38,7 @@ function prepare({steps,ends}, input) {
 }
 
 export async function simulate({plan,order,run,observe,readbacks}) {
-  const {id,input,goals,source,packets} = structuredClone(order);
+  const {order:{id,input,goals,source,packets},readbacks:originalsByStep} = structuredClone({order,readbacks});
   requireValue(!order.anomaly && text(id) && text(source) && input && typeof input === 'object' && !Array.isArray(input), '缺原单');
   const graph = structuredClone(plan);
   const nodes = prepare(graph,input);
@@ -104,7 +104,7 @@ export async function simulate({plan,order,run,observe,readbacks}) {
         if (issue) return issue;
         const packet = packets?.[key];
         if (!packet?.order) return report('UNKNOWN','先查原件，禁止重发');
-        const result = check(contract,packet,readbacks?.[key]);
+        const result = check(contract,packet,originalsByStep?.[key]);
         if (!result.refs.every(keep)) return report('UNKNOWN','核实重复原件');
         if (result.reverify) return report(result.verdict,'先查原件，禁止重发');
         const {order,readback,review} = packet;

@@ -415,6 +415,17 @@ test('作用节点不调用执行函数，条件跳过不取证，混用只读�
   assert.ok(!skip.events.some(e => /build|save/.test(e)));
 });
 
+test('作用节点不得用同一对象同时充当待验读回和独立原件', async () => {
+  const f = fixture();
+  const {order,delivery,readback,review} = f.order.packets.build;
+  f.readbacks.build = readback;
+  readback.actor = '换人';
+  review.evidence_sha256 = digest({order,delivery,readback});
+  const result = await simulate(f);
+  assert.equal(result.verdict,'PARTIAL');
+  assert.equal(result.retry_allowed,false);
+});
+
 test('作用交件缺证、错侧或重复幂等键时保留独立终点，禁止重放', async () => {
   for (const edit of [
     p => delete p.build.readback, p => delete p.build.review,
