@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.14.2 分开核验只读检查量和单笔交接"
-  version: 0.14.2
+  change_summary: "0.14.3 按冻结合同核验关键动作和分支交件"
+  version: 0.14.3
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -51,13 +51,27 @@ metadata:
 
 从首个未完成处继续，未确认的动作不得重发。无法恢复时交硬性阻碍的证据。每次故障在本轮工作目录留脱敏记录，恢复成功也要记录。写明 Activity、现象、证据引用、尝试与结果、有效办法或剩余阻碍，以及应改进的 Workflow 或 Activity。主 Agent 在 `summary` 汇总，按既有 `evidence` 格式引用记录，避免暴露个人信息和凭据。不得修改本轮冻结的 Skill。
 
+**主 Agent 核验与交接**
+
+仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。每次高成本动作或写入前、每个分支终点和收尾后，按冻结合同引用同版已登记的 workflow-verification（verification 的冻结 ID 与摘要），或沿用合同认可的等效独立核验。
+
+独立核验者从获准来源取原件，核 Task/run、对象、版本、时效、预期字段与实际副作用，动作前核拟执行参数和前置状态。语义项由未参与执行的复核人按 run-verify 逐条对照原单和技能标准，结论绑定同批证据摘要，原件变更重验。用共享入口时由受信宿主向 `runActivity` 传 order、delivery、readback、review 原件指针和只读取证函数，无需语义复核时 review 传空串。仅 verdict=PASS 放行，FAIL 查差异，UNKNOWN 补证。
+
+可并查原订单与批准话术、拒收记录、时窗及额度账。只读选单终点核本批清单与排除依据。预检未完成或缺任一必需对象时，部分事实只作证据，不把空对象、候选或残缺 preflight 写进 deliveries，不进入发送。按实际占用收尾。
+
+实发分支在认领、占额和点击前分别按阶段核原授权、收件人、账号、拒收、话术版本、时窗及当前幂等状态。点击前还须核双锁、本次唯一尝试与额度凭据。发送终点查原会话、尝试及预留账，未知不重发。写回前核同单事实与权限，终点独立读回原订单和获准的目标端，收尾核额度与双锁归属。
+
+仅在核验通过后推进依赖，结果未知只查原件。缺证或宿主仅支持结构检查且无等效核验时，保留已核成果、断点和缺口，停受影响链，仍按原规则安全收尾。不要求包外脚本，不自判通过。
+
+每条退出路径把脱敏结果、未决项、核验与收尾证据引用作为 Run Report 随既有回执交宿主入 Brain，核同单读回，未确认只查原回执，不增字段。收到明确用户纠正，或去重后同类错误至少发生两次独立事件时，交主管 003 按 workflow-improvement 组织旧新盲评和人工审核，不自行发布。
+
 ## 活动组织
 
 `preflight → send_dm → write_back → cleanup`
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.9.2` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.9.3` |
 | `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.9.1` |
 | `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.5.1` |
 | `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.10.1` |

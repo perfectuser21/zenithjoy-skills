@@ -1082,7 +1082,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         self.assertLess(send_method.index("原子登记一次尝试"), send_method.index(tap))
         self.assertIn("禁止再次点击", send_method)
         expected_versions = {
-            "douyin-leadgen-activity-101-collect-videos": "0.16.2",
+            "douyin-leadgen-activity-101-collect-videos": "0.16.3",
             "douyin-leadgen-activity-102-cleanup": "0.13.2",
             "douyin-leadgen-activity-102-collection": "0.12.5",
             "douyin-leadgen-activity-102-dedup": "0.10.2",
@@ -1091,16 +1091,16 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "douyin-leadgen-activity-103-mark-leads": "0.22.2",
             "douyin-leadgen-activity-103-scoring": "0.23.2",
             "douyin-leadgen-activity-104-cleanup": "0.10.1",
-            "douyin-leadgen-activity-104-preflight": "1.9.2",
+            "douyin-leadgen-activity-104-preflight": "1.9.3",
             "douyin-leadgen-activity-104-send-dm": "1.9.1",
             "douyin-leadgen-activity-104-write-back": "1.5.1",
-            "douyin-leadgen-101": "0.15.3",
+            "douyin-leadgen-101": "0.15.4",
             "wf-douyin_video_discovery": "0.15.3",
-            "douyin-leadgen-102": "0.16.5",
+            "douyin-leadgen-102": "0.16.6",
             "wf-douyin_video_processing": "0.14.11",
-            "douyin-leadgen-103": "0.27.3",
+            "douyin-leadgen-103": "0.27.4",
             "wf-douyin_comment_scoring": "0.25.3",
-            "douyin-leadgen-104": "0.14.2",
+            "douyin-leadgen-104": "0.14.3",
             "wf-douyin_lead_outreach": "0.14.2",
         }
         for path in activity + workflows + wrappers:
