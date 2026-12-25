@@ -1,6 +1,6 @@
 import { isDeepStrictEqual as equal } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { check, cli, conforms, digest, fields, key, newer, requireValue, text, uuid, verify } from '../../activity-authoring/scripts/activity.mjs';
+import { check, cli, conforms, digest, fields, key, newer, requireValue, text, uuid, verify, version } from '../../activity-authoring/scripts/activity.mjs';
 
 function connect(mapping, schema, sources) {
   requireValue(equal(Object.keys(mapping).sort(), fields(schema)), '映射须覆盖全部字段');
@@ -19,10 +19,19 @@ export function compose(state, plan, packages) {
     && key(workflow.key) && [workflow.name,workflow.form,workflow.channel,runtime.entrypoint].every(text)
     && active(runtime.skill_id) && ['codex-bridge','openclaw-agent'].includes(runtime.transport)
     && /^[a-f0-9]{40}$/.test(source.revision) && text(source.repo) && text(source.ref), '流程归属、固定来源或运行入口缺失');
-  const previous = catalog.workflows.find(w => w.key === workflow.key);
+  const matches = catalog.workflows.filter(w => w.key === workflow.key || (request.operation === 'update' && w.id === request.workflow_id));
+  const [previous] = matches;
+  let baseline;
   if (request.operation === 'update') {
-    requireValue(previous && previous.id === request.workflow_id && previous.version === request.expected_version, '更新基线不符');
-    newer(workflow.version, previous.version);
+    requireValue(matches.length === 1 && previous.key === workflow.key && uuid(previous.id)
+      && previous.id === request.workflow_id && previous.version === request.expected_version
+      && (previous.capability_id === undefined || previous.capability_id === capability_id)
+      && (outputs.intake.workflow_id === undefined || outputs.intake.workflow_id === previous.id), '更新基线不符');
+    if (!version(previous.version)) {
+      requireValue(text(previous.version) && version(previous.version + '.0'), '旧版格式无效');
+      baseline = {workflow_id:previous.id,expected_version:previous.version};
+    }
+    newer(workflow.version, baseline ? previous.version + '.0' : previous.version);
   } else {
     requireValue(request.operation === 'create' && !previous, '流程已存在，请核对更新目标');
     newer(workflow.version, '0.0.0');
@@ -46,8 +55,13 @@ export function compose(state, plan, packages) {
     requireValue(outputs.reuse.candidates.some(c => c.kind === 'skill' && c.id === activity.implementation.skill_id
       && c.decision === 'reuse') || spec.operation === 'reuse', '缺实现复用决策 ' + step.key);
     if (spec.operation === 'reuse') {
-      const row = catalog.activities.find(a => a.id === spec.shared.id);
-      requireValue(row?.status === 'active' && row.contract_sha256 === spec.shared.sha256
+      const rows = catalog.activities.filter(a => a.id === spec.shared.id);
+      const versions = catalog.activity_versions?.filter(v => v.id === spec.shared.version_id);
+      const [row] = rows, frozen = versions?.[0];
+      requireValue(rows.length === 1 && row.status === 'active' && row.contract_sha256 === spec.shared.sha256
+        && versions?.length === 1 && frozen.activity_id === row.id && frozen.payload?.activity_id === row.id
+        && frozen.contract_sha256 === row.contract_sha256 && equal(frozen.payload.contract,row.contract)
+        && row.contract?.key === step.key && digest(row.contract) === row.contract_sha256
         && outputs.reuse.candidates.some(c => c.kind === 'activity' && c.id === row.id && c.decision === 'reuse')
         && ['implementation','input_schema','output_schema','acceptance','mutation_intent','executor_kind']
           .every(k => equal(row.contract?.[k],activity[k])), '共享活动已改变或缺复用证据');
@@ -66,7 +80,7 @@ export function compose(state, plan, packages) {
     requireValue(outputs.compose?.definition_sha256 === digest(definition)
       && equal(outputs.compose.definition,definition), '与原单冻结定义不符');
   }
-  return {definition};
+  return baseline ? {definition,baseline,formal_release:false} : {definition};
 }
 
 export function replay(state, plan, packages, trial) {

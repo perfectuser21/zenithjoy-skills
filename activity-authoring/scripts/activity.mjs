@@ -10,7 +10,7 @@ const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 export const text = v => typeof v === 'string' && v.trim().length > 0 && v === v.trim();
 export const key = v => text(v) && /^[a-z][a-z0-9_.-]{0,99}$/.test(v);
 export const uuid = v => text(v) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
-const version = v => text(v) && /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(v);
+export const version = v => text(v) && /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(v);
 export function requireValue(ok, message) {
   if (!ok) throw new Error(message);
 }
@@ -25,7 +25,11 @@ export function fields(schema) {
 }
 
 export function newer(next, old) {
-  requireValue(version(next) && version(old) && next.localeCompare(old, 'en', {numeric:true}) > 0, '须提升版本');
+  requireValue(version(next) && version(old), '须提供三段数字版本');
+  const parts = old.split('.');
+  const candidate = next.split('.');
+  const index = candidate.findIndex((part,i) => part !== parts[i]);
+  requireValue(index >= 0 && BigInt(candidate[index]) > BigInt(parts[index]), '须提升版本');
 }
 
 export function draft(spec) {

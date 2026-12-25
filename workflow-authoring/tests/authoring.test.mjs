@@ -94,7 +94,8 @@ test('缺口交给活动入口，补齐后检查连线和整链最终结果', ()
 
 test('共享活动须对照目录、冻结指纹与复用决定', () => {
   const {state,plan,packages,spec,suite,runs} = example();
-  const row = {id:randomUUID(),contract_sha256:'a'.repeat(64),status:'active',contract:draft(spec).activity};
+  const contract = draft(spec).activity;
+  const row = {id:randomUUID(),contract_sha256:digest(contract),status:'active',contract};
   state.catalog.activities.push(row);
   spec.operation = 'reuse';
   spec.shared = {id:row.id,version_id:randomUUID(),sha256:row.contract_sha256};
@@ -104,6 +105,25 @@ test('共享活动须对照目录、冻结指纹与复用决定', () => {
   for (const run of Object.values(runs)) for (const r of Object.values(run)) r.fingerprint = fingerprint;
   assert.throws(() => compose(state,plan,packages),/共享/);
   state.outputs.reuse.candidates.push({kind:'activity',id:row.id,decision:'reuse'});
+  const build = () => compose(state,plan,packages);
+  assert.throws(build,/共享/);
+  const frozen = {id:spec.shared.version_id,activity_id:row.id,contract_sha256:row.contract_sha256,
+    payload:{activity_id:row.id,contract:structuredClone(row.contract)}};
+  state.catalog.activity_versions = [frozen];
+  for (const edit of [
+    v => v.id = randomUUID(), v => v.activity_id = randomUUID(),
+    v => v.payload.activity_id = randomUUID(), v => v.payload.contract.key = 'other',
+    v => v.contract_sha256 = '0'.repeat(64),
+  ]) {
+    const changed = structuredClone(frozen);
+    edit(changed);
+    state.catalog.activity_versions = [changed];
+    assert.throws(build,/共享/);
+  }
+  state.catalog.activity_versions = [frozen];
+  row.status = 'planned';
+  assert.throws(build,/共享/);
+  row.status = 'active';
   assert.equal(compose(state,plan,packages).definition.activities[0].reuse_activity_id,row.id);
   row.contract_sha256 = 'b'.repeat(64);
   assert.throws(() => compose(state,plan,packages),/共享/);
@@ -268,4 +288,55 @@ test('非法图、缺契约或真实写入在任何动作前拒绝', async () =>
     await assert.rejects(simulate(f));
     assert.deepEqual(f.events,[]);
   }
+});
+
+test('旧版只用补零值比较，隔离候选保留原单，禁止正式提交', async () => {
+  const {state,plan,packages} = example();
+  const id = randomUUID();
+  state.request = {operation:'update',workflow_id:id,expected_version:'1.0'};
+  const row = {key:'normalize',id,version:'1.0',capability_id:plan.workflow.capability_id};
+  state.catalog.workflows.push(row);
+  plan.workflow.version = '1.0.1';
+  const build = () => compose(state,plan,packages);
+  const result = build();
+  assert.deepEqual(result.baseline,{workflow_id:id,expected_version:'1.0'});
+  assert.equal(result.formal_release,false);
+  assert.equal(row.version,'1.0');
+  const calls = [];
+  const client = createAuthoringClient({fetch:async (url,opts) => {
+    calls.push(opts.method);
+    return {ok:true,json:async () => ({...state,receipts:[]})};
+  }});
+  await assert.rejects(client.submit(id,'compose',result));
+  await assert.rejects(client.submit(id,'compose',{definition:result.definition}));
+  await assert.rejects(client.start({...state.request,goal:'更新',request_key:'old'}));
+  assert.ok(!calls.includes('POST'));
+  for (const version of ['1.0.0','0.99.99','1.1','01.1.0']) {
+    plan.workflow.version = version;
+    assert.throws(build);
+  }
+  plan.workflow.version = '1.1.0';
+  state.request.expected_version = '1.0.0';
+  assert.throws(build);
+  state.request.expected_version = '1.0';
+  state.request.workflow_id = randomUUID();
+  assert.throws(build);
+  delete state.request.workflow_id;
+  delete row.id;
+  assert.throws(build);
+});
+
+test('更新目标必须唯一，不能借别的能力或伪造身份', () => {
+  const {state,plan,packages} = example();
+  const id = randomUUID();
+  state.request = {operation:'update',workflow_id:id,expected_version:'0.9.0'};
+  const row = {key:'normalize',id,version:'0.9.0',capability_id:plan.workflow.capability_id};
+  state.catalog.workflows.push(row);
+  const build = () => compose(state,plan,packages);
+  assert.ok(build().definition);
+  state.catalog.workflows.push({...row,id:randomUUID()});
+  assert.throws(build);
+  state.catalog.workflows.pop();
+  row.capability_id = randomUUID();
+  assert.throws(build);
 });
