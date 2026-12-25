@@ -11,11 +11,17 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 
 先查重。沉淀已跑通的方法时按[技能提炼](../skill-distill/SKILL.md)划分边界。新建时在中心工作树绝对路径下运行 `bash skill-creator/scripts/create-skill.sh <name> <description> [simple|complex]`。更新时直接改原目录。用 description 写清用户意图和不触发边界，正文只留执行决策、输入输出、证据与异常恢复。相对路径从本技能源码解析，长资料按需引用。
 
+从真实请求和最终交件倒推正文。把必须成立的事实与每单会变的参数分开。可撤销的整理任务给输入、结果和一个反例即可，允许执行者选方法。涉及写入或难以恢复时，写清如何核对对象和权限、何时停手、去哪里读回成功证据。
+
+对照不同样例的执行记录，找反复重写的代码和重复操作。先查共享能力能否直接调用，缺口稳定且可重复验证时才提炼参数化脚本。让脚本返回处理结果、停止原因和原始回执位置。写清 Agent 如何根据现场选择入口和参数、核对实际交件，以及何时接管异常。写入断线先查原回执，状态不明就停，确认缺口后只修缺项，再按原判据复验。
+
+例如，同一列表采 1 条和采 20 条都按唯一编号去重。把数量作为参数，够数即停，不足时凭下一页游标继续。游标重复就交回已采编号和缺口，由 Agent 核对末页与重复项。用交件中不同编号的数量验收，别把某次翻页次数写成规则。
+
 ## 验证
 
-1. 先冻结自然请求、正常与历史失败样例、可观察结果和判据。结构改动先让回归在基线失败。用相同脱敏输入在干净目录分别运行候选和旧版（新建时用无技能基线），执行者看不到判据和另一版本。检查实际交件、原始回执、缺依赖、异常和恢复，结果未知先读回。
-2. 每轮在仓外按 `eval-N/{with_skill,without_skill}/run-1/` 保存 outputs、执行记录和耗时。按[数据格式](references/schemas.md)交给未参与编写的[独立评分者](agents/grader.md)逐条核验证据，保存 grading.json。盲评时随机隐藏版本和文件线索，交[比较者](agents/comparator.md)判定，再揭盲交[分析者](agents/analyzer.md)定位差异。无法独立验证时注明缺口。
-3. 在 skill-creator 目录运行 `python3 -m scripts.aggregate_benchmark <轮次目录>`，用 `python3 eval-viewer/generate_review.py <轮次目录> --static <报告路径>` 复核原件。记录通过数、总数、失败原因和反馈，修复后重跑旧例与留出例。管理技能按[四项本地评测](../workflow-authoring/eval.md)复验。
+1. 先冻结自然请求、正常与历史失败样例、可观察结果和判据。结构改动先让回归在基线失败。用相同脱敏输入在干净目录分别运行候选和旧版（新建时用无技能基线），让未参与编写的执行者只看自然请求、必要素材和本轮可用工具，从头交件，隐藏评分细则、参考答案和另一版本。检查实际交件、原始回执、缺依赖、异常和恢复，结果未知先读回。
+2. 先核对权限、交件正确性和必需回执，硬条件失败或缺证不能靠文风等偏好分抵消。每轮在仓外按 `eval-N/{with_skill,without_skill}/run-1/` 保存 outputs、执行记录和耗时。按[数据格式](references/schemas.md)交给未参与编写的[独立评分者](agents/grader.md)逐条核验证据，保存 grading.json。盲评时随机隐藏版本和文件线索，交[比较者](agents/comparator.md)判定，再揭盲交[分析者](agents/analyzer.md)定位差异。无法独立验证时注明缺口。
+3. 在 skill-creator 目录运行 `python3 -m scripts.aggregate_benchmark <轮次目录>`，用 `python3 eval-viewer/generate_review.py <轮次目录> --static <报告路径>` 复核原件。记录通过数、总数、失败原因和反馈，从失败轨迹找出判断错在哪一步，换一组参数或相近意图检验修正，避免逐句追加例外。重跑旧例后，用从未参与调参的样例做最终验证。用过结果来改稿的样例转入开发集，另留新例。管理技能按[四项本地评测](../workflow-authoring/eval.md)复验。
 
 ### RPA 技能评测
 
@@ -23,7 +29,7 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 
 ## 触发与迭代
 
-沿用当前获授权的 Codex 订阅，不选择或切换账号，拒绝 API 登录。在源码 skill-creator 目录用脱敏样例执行。输入 JSON 如 `[{"query":"帮团队评测中心仓技能","should_trigger":true},{"query":"把一句话翻译成英文","should_trigger":false}]`。
+沿用当前获授权的 Codex 订阅，不选择或切换账号，拒绝 API 登录。在源码 skill-creator 目录用脱敏样例执行。成对选取用词相近、交件不同的请求，检查误触和漏触。输入 JSON 如 `[{"query":"帮团队改写中心仓的订单整理技能","should_trigger":true},{"query":"用中心仓的订单整理技能处理这批订单","should_trigger":false}]`。
 
 ```bash
 python3 -m scripts.run_eval --skill-path . --eval-set "$CASES"
@@ -34,6 +40,6 @@ python3 -m scripts.run_loop --skill-path . --eval-set "$CASES" --model "$MODEL" 
 
 ## 交付
 
-在根 CHANGELOG.md 记录变更，核验 frontmatter、相对引用和原仓 CI。需要打包时在 skill-creator 目录用装有 PyYAML 的 Python 运行 `python3 -m scripts.package_skill <源码目录> <输出目录>`。上架前按[合同评审](../contract-reviewer/SKILL.md)处理致命问题。按原单走独立验收、PR 和主线读回。
+在根 CHANGELOG.md 记录变更，核验 frontmatter、相对引用和原仓 CI。打包前替换默认步骤和未完成的 TODO，确认正文引用的本地脚本随包提供。需要打包时在 skill-creator 目录用装有 PyYAML 的 Python 运行 `python3 -m scripts.package_skill <源码目录> <输出目录>`。上架前按[合同评审](../contract-reviewer/SKILL.md)处理致命问题。按原单走独立验收、PR 和主线读回。
 
 创建、评测和合并均不自动安装、登记或发布。另获安装授权时，`bash skill-creator/scripts/register-skill.sh core skill-creator "" "$PWD/skill-creator"` 在 ~/.agents/skills/zj-skill-creator 生成只引用原文的入口，保留系统 skill-creator。保持被引用的源目录有效，回收工作树前按分发流程切换到持久版本。消费者另按授权更新固定版本，验证还原，不提交生成正文。

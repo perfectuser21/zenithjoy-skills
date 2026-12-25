@@ -4,7 +4,6 @@ Quick validation script for skills - minimal version
 """
 
 import sys
-import os
 import re
 import yaml
 from pathlib import Path
@@ -91,6 +90,40 @@ def validate_skill(skill_path):
         if len(compatibility) > 500:
             return False, f"Compatibility is too long ({len(compatibility)} characters). Maximum is 500 characters."
 
+    return validate_body(skill_path, content[match.end():])
+
+
+def validate_body(skill_path, body):
+    if not body.strip():
+        return False, "SKILL.md 正文为空"
+
+    fence = None
+    for line in body.splitlines():
+        line = line.strip()
+        if line.startswith(('```', '~~~')) and not fence:
+            fence = line[:3]
+            shell = line[3:].strip() in {'bash', 'sh', 'zsh', 'shell', 'console', ''}
+            continue
+        if fence and line.startswith(fence) and not line.strip(fence[0]):
+            fence = None
+            continue
+        if fence and not shell:
+            continue
+        if not fence:
+            step = re.sub(r'^(?:[-*+]|\d+[.)])\s+', '', line)
+            if step == 'Describe the verified steps.' or re.match(
+                r'(?i)^\[?TODO(?:[:：\]]|$)', step
+            ):
+                return False, f"SKILL.md 步骤未完成: {line}"
+
+        for match in re.finditer(
+            r"""(?:\]\(|`|^|\b(?:python3?|bash|sh|node|bun)\s+)["']?(?:\./)?"""
+            r"""(scripts/[\w./-]+\.[\w-]+)(?=[\s`"'#)]|$)""",
+            line,
+        ):
+            path = match.group(1)
+            if not (skill_path / path).is_file():
+                return False, f"SKILL.md 引用的脚本不存在: {path}"
     return True, "Skill is valid!"
 
 if __name__ == "__main__":
