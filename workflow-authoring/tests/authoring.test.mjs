@@ -520,7 +520,44 @@ test('整链缺独立原件、伪造最终或步骤引用、同指针篡改内�
 
 
 const snapshot = () => JSON.parse(readFileSync(new URL('./audit.json', import.meta.url)));
+function comparison(run) {
+  const {trigger,actor,reader,workflow_id,activity_id,skill,entry,version,revision} = run;
+  const terms = {workflow_id,workload:'batch/1',quality:'suite/1',model:'model/1',pricing:'rate/1',
+    environment:'isolated',rates:{input:2,cache_write:3,cache_read:1,output:4},steps:[activity_id,'deliver']};
+  const baseline = {entry:'manual',version:'1',revision:'b'.repeat(40)};
+  const script = {entry,version,revision};
+  const orders = ['baseline','reuse','reuse','exploration','exception'].map((phase,i) => {
+    const ref = trigger+'/order/'+i;
+    const charges = ['main','child','main'].map((agent,j) => ({
+      order:ref,ref:ref+'/bill/'+j,agent,model:terms.model,attempt:j === 2 ? 2 : 1,
+      input:i === 0 ? 10 : 1,cache_write:1,cache_read:2,output:1
+    }));
+    return {...structuredClone(terms),phase,actor,reader,ref,readback:ref+'/check',scope:'workflow',
+      receipts:terms.steps.map(id => ref+'/'+id),status:'passed',score:95,quality_pass:true,charges,children:['child'],retries:1,
+      implementation:structuredClone(i ? script : baseline),
+      ...(phase === 'reuse' && {skill,entry,version,revision,activity_id,normal:true,reused:true,script_receipt:ref+'/script'})};
+  });
+  return {...terms,trigger,reader,source:'billing',ref:trigger+'/freeze',baseline,script,orders};
+}
+
+function measured(data) {
+  data.costs = data.runs.map(comparison);
+  return data;
+}
+
 function audit(data, ...args) {
+  if (!data?.costs) return invokeAudit(data,...args);
+  const dir = mkdtempSync(join(tmpdir(),'cost-'));
+  try {
+    const path = join(dir,'original.json');
+    writeFileSync(path,JSON.stringify(data.costs));
+    return invokeAudit(data,...args,'--costs',path);
+  } finally {
+    rmSync(dir,{recursive:true});
+  }
+}
+
+function invokeAudit(data, ...args) {
   const result = spawnSync(process.execPath, [
     fileURLToPath(new URL('../scripts/audit.mjs', import.meta.url)), '-', ...args
   ], {input:JSON.stringify(data), encoding:'utf8'});
@@ -531,7 +568,7 @@ function audit(data, ...args) {
 }
 
 test('合法活动脚本须有活动回执，模拟回放仍缺实测', () => {
-  const data = snapshot();
+  const data = measured(snapshot());
   assert.deepEqual(audit(data).gaps, ['daily:实测']);
   data.runs[0].environment = 'isolated';
   assert.deepEqual(audit(data).gaps, []);
@@ -558,7 +595,7 @@ function inventory(items) {
       return {...row,trigger:'t'+i,ref:'run/'+i,readback:'check/'+i,activity_receipt:{...row.activity_receipt,ref:'step/'+i,run:'run/'+i},environment:'isolated'};
     }).filter(Boolean);
   }
-  return data;
+  return measured(data);
 }
 
 test('三个 101 同族默认版本冲突，实验、候选与退役须限定范围', () => {
@@ -583,6 +620,7 @@ test('旧包、空清单、错版、同人读回和缺 Eval 均报缺口', () =>
   const s = data.skills[0];
   s.mode = 'ai';
   data.triggers[0].kind = data.runs[0].kind = 'activity_run';
+  delete data.costs;
   s.script = 'none';
   s.eval.boundary = {na:'不涉及业务阈值'};
   assert.deepEqual(audit(data).gaps,[]);
@@ -615,6 +653,7 @@ test('002 脚本共享须有活动回执，视觉与 AI 可无脚本，越界触
   for (const mode of ['visual','ai']) {
     const s = data.skills[0];
     s.mode = mode;
+    delete data.costs;
     s.script = 'none';
     data.triggers[0].kind = data.runs[0].kind = 'script_run';
     assert.ok(audit(data).gaps.includes('处理:无脚本却触发脚本'));
@@ -640,4 +679,66 @@ test('002 实际验收拒绝错读回，缺件待核，异常清除并重新核�
   assert.throws(accept,/样例结论不符/);
   runs.trial.readback = original;
   assert.deepEqual(accept().results.map(r => r.verdict),['PASS','FAIL','UNKNOWN']);
+});
+
+test('可脚本化的清单没有整单费用不能通过', () => {
+  const data = snapshot();
+  data.runs[0].environment = 'isolated';
+  assert.ok(audit(data).gaps.includes('daily:缺整单成本'));
+  data.skills[0].mode = 'ai';
+  data.skills[0].script = 'none';
+  data.skills[0].scriptable = true;
+  data.triggers[0].kind = data.runs[0].kind = 'activity_run';
+  assert.ok(audit(data).gaps.includes('101-v1:未实现脚本'));
+});
+
+test('整单费用含缓存、主子与重试，探索和异常单列，独立文件必需', () => {
+  const data = inventory([['101','default']]);
+  assert.deepEqual(audit(data),{formal_release:false,gaps:[],costs:[
+    {trigger:'t0',repeats:2,baseline:'87',reuse:'66',exploration:'33',exception:'33'}
+  ]});
+  assert.ok(invokeAudit(data).gaps.length);
+  const dir = mkdtempSync(join(tmpdir(),'mismatch-'));
+  try {
+    const path = join(dir,'trusted');
+    writeFileSync(path,JSON.stringify(data.costs));
+    data.costs[0].orders[1].charges[0].input = 0;
+    assert.ok(invokeAudit(data,'--costs',path).gaps.length);
+  } finally {
+    rmSync(dir,{recursive:true});
+  }
+});
+
+test('成本不得通过局部省钱、降质、漏账或不可比样本过关', () => {
+  for (const change of [
+    (o,p) => p.orders.splice(2,1), (o,p) => p.orders.shift(),
+    (o,p) => p.source = 'ledger/1', (o,p) => p.reader = 'runner',
+    o => o.scope = 'activity', o => o.steps.pop(), o => o.receipts.pop(), o => o.status = 'failed',
+    o => o.quality_pass = false, o => o.score--, o => o.normal = false, o => o.reused = false,
+    o => delete o.script_receipt, o => o.implementation.revision = 'c'.repeat(40),
+    o => o.rates.output++, o => o.charges.pop(), o => o.charges.splice(1,1),
+    o => delete o.charges[1].cache_write, o => o.charges[2].output = 29,
+    o => o.charges[1].cache_read += 108, o => o.charges[1].input = -1,
+    o => o.charges.push(o.charges[0]), (o,p) => o.ref = p.orders[2].ref,
+    ...['workload','quality','model','pricing','environment','workflow_id','revision'].map(k => o => o[k] = 'different')
+  ]) {
+    const data = inventory([['101','default']]);
+    const plan = data.costs[0];
+    change(plan.orders[1],plan);
+    assert.ok(audit(data).gaps.length,String(change));
+  }
+});
+
+test('无脚本旧清单兼容，缺账不输出虚假费用', () => {
+  for (const mode of ['mixed','orchestration','tool']) {
+    const data = snapshot();
+    Object.assign(data.skills[0],{mode,script:'none'});
+    data.triggers[0].kind = data.runs[0].kind = 'workflow_run';
+    data.runs[0].environment = 'isolated';
+    assert.deepEqual(audit(data).gaps,[]);
+    data.skills[0].scriptable = true;
+    const report = audit(data);
+    assert.ok(report.gaps.includes('101-v1:未实现脚本'));
+    assert.deepEqual(report.costs,[]);
+  }
 });

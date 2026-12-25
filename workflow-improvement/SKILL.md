@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，交人工审核。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.0.0"
+  version: "4.1.0"
   changelog:
+    - "4.1.0 复盘未降本环节并同口径复跑。"
     - "4.0.0 交人工前须核对独立评分原件。"
     - "3.1.0 新增执行标签和入口复查。"
     - "3.0.0 盲评新增必填独立原件文件，历史评分仍可隔离回放。"
@@ -17,6 +18,8 @@ metadata:
 按固定 P-Stack `2f87c854fe3e2fcda44ca86b46ede35aad3c46b7` 的 [reflect](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/reflect/SKILL.md)、[correct](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/correct/SKILL.md)、[eval](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/eval.md) 处理。
 
 003 自身标记为 mixed / package。创建、变更和每轮周期复查均先查历史决定、旧版及失败回执，再重读实际入口、登记与运行原件，更新[执行清单](../workflow-authoring/audit.md)中的标签。在同发行根目录必须运行 `node workflow-authoring/scripts/audit.mjs inventory.json`，检查重复版本、旁路和缺证。复查三者自身时另跑 `node workflow-authoring/scripts/audit.mjs authors.json --self`。沿下列事件门槛、提案、盲评和人工审核处理，禁止自行切换生产。
+
+003 对可脚本化流程按执行清单追加 `--costs "$TRUSTED_COSTS"`，含 --self。整单未降本或质量下降立即停下投产建议，按账单定位高成本动作、缓存、子 Agent 和重试。保留探索和异常费用，交 002 修复并固定新版，回 001 同口径重跑整单，由 [通用核验](../workflow-verification/SKILL.md) 复验。通过后仍交人工审核。
 
 ## 复盘与提案
 
