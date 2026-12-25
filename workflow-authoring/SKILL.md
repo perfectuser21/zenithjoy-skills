@@ -66,7 +66,7 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 
 1. intake 和 reuse 后将 status 返回的完整状态保存为 state.json。plan.json 包含 workflow（下节定义去掉 activities，补 source.repo、runtime.transport、input_schema 和 output_schema）、有序 steps（逐项写 key、goal 和 input_mapping）及 output_mapping。连线只取 `$input.字段` 或 `$activity.上游key.字段`，最终输出只能取活动结果。
 2. 初次用空对象作为 packages.json。运行 `node workflow-authoring/scripts/compose.mjs compose state.json plan.json packages.json`。逐项按 gaps 调用[创建与更新活动](../activity-authoring/SKILL.md)，优先交回已验证的复用包。候选编号仅用于查找，核实共享版本和合同再引用。每个 key 对应一份 `{spec,suite,runs}`。缺失文件或无权限时停在原单。补齐后重跑同一命令。仅正常三段基线或新建的只读流程，成功输出的 `{definition}` 可直接作为 compose 的 --output 文件。保留独立验收包和原件，Brain 冻结来源文件要与定义去掉 source 后的内容一致。
-3. 用隔离试跑的真实逐步原件运行 `node workflow-authoring/scripts/compose.mjs replay state.json plan.json packages.json trial.json`。trial.order 含 id、actor、ref、fingerprint（定义的 digest）、input、expected、source。steps 按 key 保存各活动同单 packet，readback 提供独立最终 output、来源、单号、指纹、执行者及指针。对正常、错交件、缺证和重跑分别核对预期。任一步错接、异常或整链不符时停止采信，查原件和影响范围后复验。主 Agent 默认只取结论、差异与证据指针，不改结论或授权。
+3. 用隔离试跑的真实逐步原件运行 `node workflow-authoring/scripts/compose.mjs replay state.json plan.json packages.json trial.json originals.json`。trial.order 含 id、actor、ref、fingerprint（定义的 digest）、input、expected、source。steps 按 key 保存各活动同单 packet，readback 提供独立最终 output、来源、单号、指纹、执行者及指针。由独立核验人按[通用核验](../workflow-verification/SKILL.md)从获准来源另行导出 originals.json，按 order、delivery、readback、review 分组，每组为完整原件数组。包含整链原单和最终读回、各步骤原单、交件、读回及所需语义复核（judgment 或 review 均归 review）。禁止从 trial 复制或按包内指针取文件。程序按角色、ref 与全文比对，来源身份由核验人确认。历史包缺独立原件时不能取得 PASS。对正常、错交件、缺证和重跑分别核对预期。任一步错接、异常或整链不符时停止采信，查原件和影响范围后复验。主 Agent 默认只取结论、差异与证据指针，不改结论或授权。
 
 ### 显式测试资格
 
@@ -87,7 +87,7 @@ node activity-authoring/scripts/activity.mjs draft "$sample/spec.json"
 node activity-authoring/scripts/activity.mjs verify "$sample/spec.json" "$sample/suite.json" "$sample/runs.json"
 node activity-authoring/scripts/activity.mjs check "$sample/spec.json" "$sample/packet.json"
 node workflow-authoring/scripts/compose.mjs compose "$sample/state.json" "$sample/plan.json" "$sample/packages.json"
-node workflow-authoring/scripts/compose.mjs replay "$sample/state.json" "$sample/plan.json" "$sample/packages.json" "$sample/trial.json"
+node workflow-authoring/scripts/compose.mjs replay "$sample/state.json" "$sample/plan.json" "$sample/packages.json" "$sample/trial.json" "$sample/originals.json"
 ```
 
 ## 组装定义

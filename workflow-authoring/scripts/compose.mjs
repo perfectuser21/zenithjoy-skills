@@ -1,5 +1,6 @@
 import { isDeepStrictEqual as equal } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { originalsMatch } from '../../workflow-verification/scripts/originals.mjs';
 import { check, cli, conforms, digest, fields, key, newer, requireValue, text, uuid, verify, version } from '../../activity-authoring/scripts/activity.mjs';
 
 function connect(mapping, schema, sources) {
@@ -97,11 +98,11 @@ export function compose(state, plan, packages) {
   return {definition};
 }
 
-export function replay(state, plan, packages, trial) {
-  return {...inspectTrial(state,plan,packages,trial),formal_release:false,retry_allowed:false};
+export function replay(state, plan, packages, trial, originals) {
+  return {...inspectTrial(state,plan,packages,trial,originals),formal_release:false,retry_allowed:false};
 }
 
-function inspectTrial(state, plan, packages, trial) {
+function inspectTrial(state, plan, packages, trial, originals) {
   const {definition:d,gaps} = compose(state,plan,packages);
   if (gaps) return {gaps};
   const {order,steps,readback} = trial;
@@ -112,6 +113,7 @@ function inspectTrial(state, plan, packages, trial) {
   const project = mapping => Object.fromEntries(Object.entries(mapping).map(([k,v]) => [k,values.get(v)]));
   const keys = new Set();
   const refs = [order.ref];
+  const records = {order:[order],delivery:[],readback:[readback],review:[]};
   if (order.anomaly || readback?.anomaly) return {verdict:'FAIL',differences:['整链异常'],reverify:true,refs};
   requireValue(Object.keys(steps).length === d.activities.length, '整链活动数量不符');
   for (const activity of d.activities) {
@@ -126,6 +128,11 @@ function inspectTrial(state, plan, packages, trial) {
     if (result.reverify) return {...result,step:activity.key};
     requireValue(result.refs.every(ref => !refs.includes(ref)), '活动原件重复');
     refs.push(...result.refs);
+    records.order.push(run.order);
+    records.delivery.push(run.delivery);
+    records.readback.push(run.readback);
+    const review = activity.mutation_intent === 'none' ? run.judgment : run.review;
+    if (review) records.review.push(review);
     for (const [k,v] of Object.entries(run.delivery.output)) values.set('$activity.' + activity.key + '.' + k,v);
   }
   if (!equal(project(d.output_mapping),order.expected)) return {verdict:'FAIL',differences:['最终交件'],reverify:true,refs};
@@ -135,6 +142,9 @@ function inspectTrial(state, plan, packages, trial) {
     && readback.actor !== order.actor && readback.id === order.id && readback.fingerprint === fingerprint
     && text(order.source) && readback.source === order.source, '整链缺独立读回或来源不符');
   const ok = equal(readback.output,order.expected);
+  if (ok && !originalsMatch(originals,records)) {
+    return {verdict:'UNKNOWN',missing:['与整链及各步骤一致的独立原件'],reverify:true,refs};
+  }
   return {verdict:ok?'PASS':'FAIL',reverify:!ok,refs:[...refs,readback.ref],fingerprint,formal_release:false};
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) cli({compose,replay});

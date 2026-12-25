@@ -47,7 +47,13 @@ export function example(skill = randomUUID(), cap = randomUUID()) {
   const identity = {id:'trial',fingerprint:digest(definition),source:'最终快照'};
   const trial = {order:{...identity,ref:'整链需求',actor:'业务验收者',input,expected},steps,
     readback:{...identity,ref:'整链读回',actor:'观察者',output:value}};
-  return {state,plan,packages,trial,...packages.trim,packet:steps.trim};
+  return {state,plan,packages,trial,originals:sampleOriginals(trial),...packages.trim,packet:steps.trim};
+}
+
+export function sampleOriginals({order,steps,readback}) {
+  const runs = Object.values(steps);
+  return structuredClone({order:[order,...runs.map(r => r.order)],delivery:runs.map(r => r.delivery),
+    readback:[readback,...runs.map(r => r.readback)],review:runs.flatMap(r => r.review ? [r.review] : [])});
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const [name,data] of Object.entries(example())) {

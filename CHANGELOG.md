@@ -1,3 +1,7 @@
+## [2026-12-25] workflow-authoring、workflow-verification、workflow-improvement — 隔离核对原件
+
+整链回放过去只检查包内引用，盲评只检查来源标识是否重复。现在由独立核验人另行提供原件，按角色、指针与全文核对。旧回放缺证不能通过，旧票仍可复查评分并标明来源未经核实。未更改生产引用。
+
 ## [2026-12-25] workflow-authoring、activity-authoring、workflow-improvement — updated（隔离回放与盲评）
 
 **症状**: 两段旧版无法升级，模拟写入与只读声明混用，同次回放的不同指针可被当成独立证据。

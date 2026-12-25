@@ -72,11 +72,18 @@ function review({request, order, nonce, packet}, {id, judge, grades}) {
 
 try {
   const [action, ...paths] = process.argv.slice(2);
-  check((action === 'blind' && paths.length === 1) || (action === 'review' && paths.length === 2),
-    '用法为 blind 请求.json 或 review 私有包.json 评分.json');
-  const [input, ballot] = paths.map(p => JSON.parse(readFileSync(p, 'utf8')));
-  const report = action === 'blind' ? prepare(input, input.cases.map(() => randomInt(2)), randomUUID()) : review(input, ballot);
-  console.log(JSON.stringify({...report, applied:false, formal_release:false}));
+  const blind = action === 'blind';
+  check((blind || action === 'review') && paths.length === 2,
+    '用法为 blind 请求.json 独立原件.json 或 review 私有包.json 评分.json');
+  const [input, evidence] = paths.map(p => JSON.parse(readFileSync(p, 'utf8')));
+  if (blind) {
+    const {originalsMatch} = await import('../../workflow-verification/scripts/originals.mjs');
+    check(originalsMatch(evidence, {
+      finding:input.findings, run:input.cases.flatMap(c => c.runs)
+    }), '缺独立原件或事件、回放与原件不符');
+  }
+  const report = blind ? prepare(input, input.cases.map(() => randomInt(2)), randomUUID()) : review(input, evidence);
+  console.log(JSON.stringify({...report, originals_checked:blind, applied:false, formal_release:false}));
 } catch (error) {
   console.log(JSON.stringify({status:'invalid', applied:false, formal_release:false,
     reason:error.constructor === Error ? error.message : '请检查文件和 JSON 结构'}));
