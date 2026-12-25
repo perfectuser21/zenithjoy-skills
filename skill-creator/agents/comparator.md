@@ -34,6 +34,8 @@ You receive these parameters in your prompt:
    - What qualities matter (accuracy, completeness, format)?
    - What would distinguish a good output from a poor one?
 
+Check mandatory constraints against the supplied evidence before scoring. Record any business error, unauthorized action or missing required receipt. Only an output that satisfies every hard requirement can win. If neither qualifies, report TIE with both failures in reasoning and recommend neither. If just one qualifies, it wins regardless of style.
+
 ### Step 3: Generate Evaluation Rubric
 
 Based on the task, generate a rubric with two dimensions:
@@ -72,17 +74,15 @@ If expectations are provided:
 1. Check each expectation against output A
 2. Check each expectation against output B
 3. Count pass rates for each output
-4. Use expectation scores as secondary evidence (not the primary decision factor)
+4. Keep optional expectations separate from mandatory checks.
 
 ### Step 6: Determine the Winner
 
-Compare A and B based on (in priority order):
+Only when both outputs meet all hard requirements, compare them in this order:
 
 1. **Primary**: Overall rubric score (content + structure)
 2. **Secondary**: Assertion pass rates (if applicable)
 3. **Tiebreaker**: If truly equal, declare a TIE
-
-Be decisive - ties should be rare. One output is usually better, even if marginally.
 
 ### Step 7: Write Comparison Results
 
@@ -195,8 +195,5 @@ If no expectations were provided, omit the `expectation_results` field entirely.
 
 - **Stay blind**: DO NOT try to infer which skill produced which output. Judge purely on output quality.
 - **Be specific**: Cite specific examples when explaining strengths and weaknesses.
-- **Be decisive**: Choose a winner unless outputs are genuinely equivalent.
-- **Output quality first**: Assertion scores are secondary to overall task completion.
 - **Be objective**: Don't favor outputs based on style preferences; focus on correctness and completeness.
 - **Explain your reasoning**: The reasoning field should make it clear why you chose the winner.
-- **Handle edge cases**: If both outputs fail, pick the one that fails less badly. If both are excellent, pick the one that's marginally better.

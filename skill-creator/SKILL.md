@@ -20,7 +20,7 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 ## 验证
 
 1. 先冻结自然请求、正常与历史失败样例、可观察结果和判据。结构改动先让回归在基线失败。用相同脱敏输入在干净目录分别运行候选和旧版（新建时用无技能基线），让未参与编写的执行者只看自然请求、必要素材和本轮可用工具，从头交件，隐藏评分细则、参考答案和另一版本。检查实际交件、原始回执、缺依赖、异常和恢复，结果未知先读回。
-2. 先核对权限、交件正确性和必需回执，硬条件失败或缺证不能靠文风等偏好分抵消。每轮在仓外按 `eval-N/{with_skill,without_skill}/run-1/` 保存 outputs、执行记录和耗时。按[数据格式](references/schemas.md)交给未参与编写的[独立评分者](agents/grader.md)逐条核验证据，保存 grading.json。盲评时随机隐藏版本和文件线索，交[比较者](agents/comparator.md)判定，再揭盲交[分析者](agents/analyzer.md)定位差异。无法独立验证时注明缺口。
+2. 先核对权限、交件正确性和必需回执，硬条件失败或缺证不能靠文风等偏好分抵消。每轮在仓外按 `eval-N/{with_skill,without_skill}/run-1/` 保存 outputs、执行记录和耗时。按[数据格式](references/schemas.md)交给未参与编写的[独立评分者](agents/grader.md)逐条核验证据，保存 grading.json。盲评时随机隐藏版本和文件线索，交[比较者](agents/comparator.md)判定。两份均未达标时记录双方缺口，不选赢家。有胜方再揭盲交[分析者](agents/analyzer.md)定位差异。无法独立验证时注明缺口。
 3. 在 skill-creator 目录运行 `python3 -m scripts.aggregate_benchmark <轮次目录>`，用 `python3 eval-viewer/generate_review.py <轮次目录> --static <报告路径>` 复核原件。记录通过数、总数、失败原因和反馈，从失败轨迹找出判断错在哪一步，换一组参数或相近意图检验修正，避免逐句追加例外。重跑旧例后，用从未参与调参的样例做最终验证。用过结果来改稿的样例转入开发集，另留新例。管理技能按[四项本地评测](../workflow-authoring/eval.md)复验。
 
 ### RPA 技能评测
