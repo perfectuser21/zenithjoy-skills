@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { digest, draft, text } from '../../activity-authoring/scripts/activity.mjs';
+import { digest, draft, text } from '../../activity-authoring/scripts/definition.mjs';
 
 function schema(properties) {
   return {type:'object', properties, required:Object.keys(properties), additionalProperties:false};

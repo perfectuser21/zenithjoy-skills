@@ -477,4 +477,9 @@ test('单装活动入口可草拟和验证只读包，作用缺共享核验时�
   assert.equal(result.code,1);
   assert.equal(result.formal_release,false);
   assert.ok(result.gaps.length);
+  cpSync(new URL('../../workflow-verification',import.meta.url),join(dir,'workflow-verification'),{recursive:true});
+  const verified = cli('verify',effect.spec,effect.suite,effect.runs);
+  assert.equal(verified.code,0);
+  assert.deepEqual(verified.results.map(r => r.verdict),['PASS','FAIL','UNKNOWN']);
+  assert.equal(cli('check',effect.spec,effect.trial.steps.trim).verdict,'PASS');
 });
