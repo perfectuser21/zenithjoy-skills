@@ -728,3 +728,17 @@ test('成本不得通过局部省钱、降质、漏账或不可比样本过关',
     assert.ok(audit(data).gaps.length,String(change));
   }
 });
+
+test('无脚本旧清单兼容，缺账不输出虚假费用', () => {
+  for (const mode of ['mixed','orchestration','tool']) {
+    const data = snapshot();
+    Object.assign(data.skills[0],{mode,script:'none'});
+    data.triggers[0].kind = data.runs[0].kind = 'workflow_run';
+    data.runs[0].environment = 'isolated';
+    assert.deepEqual(audit(data).gaps,[]);
+    data.skills[0].scriptable = true;
+    const report = audit(data);
+    assert.ok(report.gaps.includes('101-v1:未实现脚本'));
+    assert.deepEqual(report.costs,[]);
+  }
+});

@@ -75,7 +75,6 @@ function auditCost(plan, run, used, gap) {
       || !attempts.has(1) || order.charges.some(c => c.attempt > attempts.size)
       || !Array.isArray(order.children) || !unique(order.children)
       || order.children.length !== children.size || order.children.some(id => !children.has(id))) gap('缺主子或重试明细');
-
     totals[phase] += cost;
   }
   if (bases !== 1 || repeats < 2) gap('缺基线或多次复跑');
@@ -130,10 +129,7 @@ function audit(data, checkSelf, trusted, costs) {
     if (!modes.includes(s.mode) || !['package','shared','none'].includes(s.script)
       || (s.mode === 'script' && s.script === 'none')) gap('执行标签');
     if (s.scriptable !== undefined && typeof s.scriptable !== 'boolean') gap('脚本适用性');
-    if (s.role !== 'retired' && s.script === 'none') {
-      if (s.scriptable === true) gap('未实现脚本');
-      if (['mixed','orchestration'].includes(s.mode) && s.scriptable !== false) gap('未核定脚本适用性');
-    }
+    if (s.role !== 'retired' && s.script === 'none' && s.scriptable === true) gap('未实现脚本');
     if (!pinned(s)) gap('入口或固定版本');
     if (s.role === 'default' ? s.scope !== undefined : (!['experiment','candidate','retired'].includes(s.role) || !text(s.scope))) gap('角色或范围');
     for (const key of ['normal','wrong','missing','boundary','exception','recovery']) {
@@ -152,7 +148,7 @@ function audit(data, checkSelf, trusted, costs) {
     if (!skills.some(s => s.id === reg.skill)) gaps.push(reg.skill+':缺标签');
   }
   for (const t of triggers) {
-    const gap = reason => gaps.push(t.id+':'+reason);
+    const gap = reason => { gaps.push(t.id+':'+reason); };
     const reg = registry.find(r => r.skill === t.skill);
     if (!reg || !fields(t,binding) || !matches(t,reg,[...binding,'scope'])
       || !['script_run','workflow_run','activity_run'].includes(t.kind)) gap('无人管理');
