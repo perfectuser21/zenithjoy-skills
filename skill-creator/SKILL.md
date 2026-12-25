@@ -23,7 +23,7 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 
 ## 触发与迭代
 
-仅在获准使用 Team 6 的 ChatGPT 订阅时，在源码 skill-creator 目录用脱敏样例执行。输入 JSON 如 `[{"query":"帮团队评测中心仓技能","should_trigger":true},{"query":"把一句话翻译成英文","should_trigger":false}]`。
+沿用当前获授权的 Codex 订阅，不选择或切换账号，拒绝 API 登录。在源码 skill-creator 目录用脱敏样例执行。输入 JSON 如 `[{"query":"帮团队评测中心仓技能","should_trigger":true},{"query":"把一句话翻译成英文","should_trigger":false}]`。
 
 ```bash
 python3 -m scripts.run_eval --skill-path . --eval-set "$CASES"
