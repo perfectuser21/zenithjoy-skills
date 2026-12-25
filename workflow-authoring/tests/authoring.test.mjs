@@ -11,7 +11,7 @@ import { compose, replay } from '../scripts/compose.mjs';
 import { createAuthoringClient } from '../scripts/client.mjs';
 import {simulate} from '../scripts/local.mjs';
 import {fixture} from './local.mjs';
-import { example } from './example.mjs';
+import { example, sampleOriginals } from './example.mjs';
 
 test('独立活动返回可组装定义，验收不启用', () => {
   const {spec,suite,runs} = example();
@@ -84,15 +84,15 @@ test('升级活动检查使用方和旧版', () => {
 });
 
 test('缺口交给活动入口，补齐后检查连线和整链最终结果', () => {
-  const {state,plan,packages,trial} = example();
+  const {state,plan,packages,trial,originals} = example();
   assert.deepEqual(compose(state,plan,{}).gaps.map(g => g.skill),['activity-authoring','activity-authoring']);
-  assert.equal(replay(state,plan,packages,trial).verdict,'PASS');
+  assert.equal(replay(state,plan,packages,trial,originals).verdict,'PASS');
   trial.readback.output = {text:'错误'};
-  assert.equal(replay(state,plan,packages,trial).verdict,'FAIL');
+  assert.equal(replay(state,plan,packages,trial,originals).verdict,'FAIL');
   delete trial.readback;
-  assert.equal(replay(state,plan,packages,trial).verdict,'UNKNOWN');
+  assert.equal(replay(state,plan,packages,trial,originals).verdict,'UNKNOWN');
   trial.steps.upper.order.input = {text:'绕过上游'};
-  assert.throws(() => replay(state,plan,packages,trial),/上游/);
+  assert.throws(() => replay(state,plan,packages,trial,originals),/上游/);
   plan.output_mapping.text = '$activity.none.text';
   assert.throws(() => compose(state,plan,packages),/连线/);
 });
@@ -153,8 +153,8 @@ test('原协议不推进，显式协议只推进一次，测试资格不能正�
 });
 
 test('整链异常和冻结版本漂移不得采信，组装不能附带发布决定', () => {
-  const {state,plan,packages,trial} = example();
-  const run = () => replay(state,plan,packages,trial);
+  const {state,plan,packages,trial,originals} = example();
+  const run = () => replay(state,plan,packages,trial,originals);
   trial.order.anomaly = '原单已撤销';
   assert.equal(run().reverify,true);
   delete trial.order.anomaly;
@@ -349,7 +349,8 @@ test('写入、计费和发送只回放原件，整链未知不重放，不得�
     assert.equal(result.definition.activities[0].mutation_intent,action);
     assert.equal(result.definition.activities[0].fingerprint,draft(spec).fingerprint);
     trial.order.fingerprint = trial.readback.fingerprint = digest(result.definition);
-    const run = () => replay(state,plan,packages,trial);
+    const originals = sampleOriginals(trial);
+    const run = () => replay(state,plan,packages,trial,originals);
     assert.equal(run().verdict,'PASS');
     assert.equal(run().formal_release,false);
     const calls = [];

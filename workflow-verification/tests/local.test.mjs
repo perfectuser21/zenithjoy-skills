@@ -1,3 +1,4 @@
+import {originalsMatch} from '../scripts/originals.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -93,4 +94,16 @@ test('自取原件不能用非 JSON 值冒充一致证据',async()=>{
     p.order.expected=p.delivery.output=p.readback.output={state};
     assert.equal((await runActivity(input,k=>p[k])).verdict,'UNKNOWN');
   }
+});
+
+test('原件按角色与指针只读查找，拒绝重名、错侧与混入请求字段', () => {
+  const {order,readback} = packet();
+  const claims = {order:[order],readback:[readback]};
+  const originals = structuredClone(claims);
+  assert.equal(originalsMatch(originals,claims),true);
+  assert.deepEqual(originals,claims);
+  assert.equal(originalsMatch({order:[readback],readback:[order]},claims),false);
+  assert.equal(originalsMatch({...originals,order:[order,order]},claims),false);
+  assert.equal(originalsMatch({...originals,steps:{}},claims),false);
+  assert.equal(originalsMatch(originals,{...claims,order:[order,order]}),false);
 });

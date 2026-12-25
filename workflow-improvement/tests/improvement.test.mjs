@@ -43,7 +43,14 @@ test('请求自报的独立来源不能替代原件', () => {
 
 test('按独立清单逐项核实事件和回放，拒绝同指针冒用和缺证', () => {
   const originals = JSON.parse(readFileSync(new URL('../examples/originals.json', import.meta.url)));
-  assert.ok(run('blind', request(), originals).packet);
+  const bundle = run('blind', request(), originals);
+  assert.ok(bundle.packet);
+  assert.equal(bundle.originals_checked, true);
+  delete bundle.originals_checked;
+  const historical = run('review', bundle, judge(bundle));
+  assert.equal(historical.status, 'pending_human_review');
+  assert.equal(historical.originals_checked, false);
+  assert.equal(run('blind', request(), {...request(), ...originals}).status, 'invalid');
   for (const change of [
     x => x.findings[1].source_id = '虚构事件',
     x => x.findings[0].feedback = '替换反馈',

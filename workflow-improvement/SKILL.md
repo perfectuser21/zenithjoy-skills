@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 工作流主管收到用户纠正，或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，交人工审核。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "2.0.0"
+  version: "3.0.0"
   changelog:
+    - "3.0.0 盲评新增必填独立原件文件，历史评分仍可隔离回放。"
     - "2.0.0 新增事件和回放来源校验，评分绑定脱敏交件摘要。旧包须补证重评。"
 ---
 
@@ -25,11 +26,12 @@ metadata:
 
 1. 先冻结输入、预期业务结果和三至六条判据。至少包含同类历史失败反例和旧版有效的正常整单。用相同自然请求，主 Agent 在两个独立环境并行组织旧新回放。执行者只看到各自版本、自然请求和必要背景。清理目录、文件名和提示里的评测线索，不透露预期、评分标准及其他版本。按原版安排不同模型与跨模型家族评审，受环境限制时标明缺口，禁止声称已完成独立实测。
 2. 主 Agent 从各自原件取实际结果和脱敏输出，按旧、新顺序填写 runs。核对同一输入、版本、真实身份和唯一指针。从获准的当前任务执行记录确认实际读取了哪些文件，不采信自述。去掉输出中的身份和版本线索，保留原意。脚本只核对提供的数据，不能识别同源别名、鉴定材料真伪、执行模型或替代语义判断。
-3. 在本技能目录用 Node.js 22+ 生成私有包。下例只演示虚构数据。真实材料存入受控目录，禁止提交仓库。
+3. 独立核验者从获准的只读上游导出[原件清单](examples/originals.json)，只含 finding 和 run 两个数组，分别存完整事件和回放记录。禁止从请求复制清单或按包内路径取证。使用同版 [workflow-verification](../workflow-verification/SKILL.md)，按角色和 ref 核对每条完整记录。清单缺失或不符时停止。
+4. 在本技能目录用 Node.js 22+ 生成私有包。下例只演示虚构数据。真实材料存入受控目录，禁止提交仓库。
 
 ```bash
 work=$(mktemp -d)
-node scripts/local.mjs blind examples/request.json > "$work/private.json"
+node scripts/local.mjs blind examples/request.json examples/originals.json > "$work/private.json"
 jq '.packet' "$work/private.json" > "$work/pairs.json"
 ```
 
@@ -47,6 +49,8 @@ node --test tests/improvement.test.mjs
 ```
 
 ## 交审核
+
+blind 成功时 originals_checked=true 仅表示与独立提供的清单一致，清单来源由核验者确认。review 只回放评分，兼容历史票，始终标注 originals_checked=false。禁止用评分回放代替原件核验。
 
 输入错配或缺证返回 invalid，退出码 1。其余按 status 判断。每例须业务结果与 expected 完全一致且全部判据通过才算该版成功。历史反例须旧败新过，正常样本须双过。未达标或同一输出评分矛盾返回 revise。其余仅为 pending_human_review，始终 applied=false、formal_release=false。摘要只用于发现错配，不证明来源或授权。
 

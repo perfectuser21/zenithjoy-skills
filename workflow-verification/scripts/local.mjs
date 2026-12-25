@@ -1,3 +1,4 @@
+import {validOriginal} from './originals.mjs';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
@@ -98,7 +99,7 @@ export async function runActivity(input, fetchOriginal) {
     if (!text(ref)) continue;
     try {
       const record = structuredClone(await fetchOriginal(key,ref));
-      if (record?.ref === ref && equal(record,JSON.parse(JSON.stringify(record)))) packet[key] = record;
+      if (validOriginal(record,ref)) packet[key] = record;
     } catch {
       continue;
     }
