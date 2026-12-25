@@ -52,7 +52,9 @@ class Evidence(unittest.TestCase):
 
     def test_hour_independent(self):
         self.probe("hour", "def evaluate(): raise AssertionError()", healthy=True)
-        for extra in ['snapshot[1]["在计划"]=2', 'row["千川计划ID"]="Q"', 'del row["点击"]', 'row["消耗"]="NaN"',
+        for extra in ['snapshot[1]["在计划"]=2', 'snapshot[1]["在计划"]=True',
+                      'snapshot=({"F": row}, {"错误":"未知"}, now, None)',
+                      'row["点击"]=0.8', 'row["千川计划ID"]="Q"', 'del row["点击"]', 'row["消耗"]="NaN"',
                       'snapshot[1]["千川计划ID"]="Q"', 'snapshot=({}, snapshot[1], now, 0)',
                       'snapshot=(snapshot[0], snapshot[1], now-timedelta(hours=2), 0)',
                       'snapshot=(snapshot[0], snapshot[1], now.replace(tzinfo=None), 0)',

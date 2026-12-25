@@ -49,10 +49,11 @@ def present(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def metric(value):
+def metric(field, value):
     try:
         number = Decimal(str(value))
-        return number.is_finite() and number >= 0
+        return (number.is_finite() and number >= 0
+                and (field == "消耗" or number == number.to_integral_value()))
     except InvalidOperation:
         return False
 
@@ -66,7 +67,8 @@ def snapshot(item, data, plan_id, hours):
     if not isinstance(plan, dict) or not plan:
         item["diff"].append("缺计划汇总")
     else:
-        if "在计划" in plan and plan["在计划"] != len(facts):
+        count = plan.get("在计划")
+        if type(count) is not int or count != len(facts):
             item["diff"].append("汇总数量不符")
         for field in ("千川计划ID", "plan_id"):
             if field in plan and str(plan[field]) != plan_id:
@@ -83,7 +85,7 @@ def snapshot(item, data, plan_id, hours):
         if not present(row.get("审核状态")):
             item["diff"].append(f"{key} 缺审核状态")
         for field in fields:
-            if not metric(row.get(field)):
+            if not metric(field, row.get(field)):
                 item["diff"].append(f"{key} {field}缺失或无效")
 
 
