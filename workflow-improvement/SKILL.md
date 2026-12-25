@@ -64,3 +64,5 @@ blind 成功时 originals_checked=true 仅表示与独立提供的清单一致�
 输入错配或缺证返回 invalid，退出码 1。其余按 status 判断。每例须业务结果与 expected 完全一致且全部判据通过才算该版成功。历史反例须旧败新过，正常样本须双过。未达标或同一输出评分矛盾返回 revise。其余仅为 pending_human_review，始终 applied=false、formal_release=false。摘要只用于发现错配，不证明来源或授权。
 
 主 Agent 读完两份输出与评分，逐条核对分歧。把结论、提案、风险、回退方案及私有原件指针交有权的人审核。有分歧、证据不足、被驳回或版本已变则停下，补证后重新盲评。只有人工明确批准对应版本和范围后，才可另按[创建与更新工作流](../workflow-authoring/SKILL.md)或[创建与更新活动](../activity-authoring/SKILL.md)走原有变更与发布门禁。批准记录不改变本地回放的性质。
+
+仅研发或改版时用 `$zj-skill-creator` 做[同版依赖与本地评测](../workflow-authoring/eval.md)。业务运行不加载创建技能。

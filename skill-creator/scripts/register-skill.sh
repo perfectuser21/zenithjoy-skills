@@ -2,7 +2,6 @@
 # Legacy classification CLI retained; installation is now a reference only.
 set -euo pipefail
 python3 - "$@" <<'PY'
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -36,8 +35,24 @@ try:
     source = Path(path).resolve()
     if source != workspace / name or (workspace / name).is_symlink() or not (source / 'SKILL.md').is_file():
         raise ValueError('Register only a real skill directory at the current central worktree root.')
-    destination = Path.home() / '.claude' / 'skills' / name
-    if destination.is_symlink() and destination.resolve() == source:
+    skills = Path.home() / '.agents' / 'skills'
+    destination = skills / name
+    if name == 'zj-skill-creator':
+        raise ValueError('Register the central skill-creator source instead.')
+    if name == 'skill-creator':
+        destination = skills / 'zj-skill-creator'
+        header = (source / 'SKILL.md').read_text().split('---', 2)[1]
+        entry = '---' + header.replace('name: skill-creator\n','name: zj-skill-creator\n') + '---\n'
+        entry += f'读取并执行 [{source.name}]({source}/SKILL.md)，资源相对该源目录解析。\n'
+        target = destination / 'SKILL.md'
+        if destination.is_symlink() or target.is_symlink():
+            raise ValueError('Existing installation preserved: ' + str(destination))
+        if not destination.exists():
+            destination.mkdir(parents=True)
+            target.write_text(entry)
+        elif not target.is_file() or target.read_text() != entry:
+            raise ValueError('Existing installation preserved: ' + str(destination))
+    elif destination.is_symlink() and destination.resolve() == source:
         pass
     elif destination.exists() or destination.is_symlink():
         raise ValueError('Existing installation preserved: ' + str(destination))

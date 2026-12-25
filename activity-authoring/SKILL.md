@@ -55,3 +55,5 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 ## 复用核验与改进
 
 主 Agent 查目录时优先复用 [workflow-verification](../workflow-verification/SKILL.md) 的 verification。用其 definition 生成活动 spec，沿上文 draft、verify 验收，保留原 check 入口。向 runActivity 传原单、交件、独立读回和语义复核指针。按真实来源取证，逐项核对对象、时效与副作用。业务结论非 PASS 时暂停依赖动作。用户纠正或重复错误交主管按 [workflow-improvement](../workflow-improvement/SKILL.md) 组织旧新盲测，人工批准后才可另走版本更新。
+
+仅研发或改版时用 `$zj-skill-creator` 做[同版依赖与本地评测](../workflow-authoring/eval.md)。业务运行不加载创建技能。

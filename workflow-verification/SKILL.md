@@ -39,3 +39,5 @@ node --test workflow-verification/tests/local.test.mjs
 [入口模块](scripts/local.mjs)的 runActivity(input, fetchOriginal) 接收四个字符串指针 order、delivery、readback、review。无需复核时 review 传空串。由受信调用方按角色和指针实现只读 fetchOriginal(role, ref)，不接受外部任意路径。直接调用 verify(packet, now, original) 时第三参传独立取得的完整读回。缺件或全文不一致记入 missing，已有业务差异仍判 FAIL。[输出样例](examples/result.json)对应历史样例在 1700000003000 毫秒的回放，今天直接跑会过期。
 
 只在 verdict=PASS 时继续。FAIL 停止并核对 differences，UNKNOWN 按 missing 补证，均退出非零。保留 refs 和摘要，命令或文件无效时先纠正输入。模拟不代表上线。反复误判或收到纠正时交主管按[持续改进](../workflow-improvement/SKILL.md)复盘。
+
+仅研发或改版时用 `$zj-skill-creator` 做[同版依赖与本地评测](../workflow-authoring/eval.md)。业务运行不加载创建技能。

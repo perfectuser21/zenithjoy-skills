@@ -44,4 +44,28 @@ def parse_skill_md(skill_path: Path) -> tuple[str, str, str]:
                 description = value.strip('"').strip("'")
         i += 1
 
+    if name == 'skill-creator':
+        name = 'zj-skill-creator'
     return name, description, content
+
+def codex(prompt, root, model, timeout, *, events=False):
+    """Only use the active Team 6 ChatGPT login."""
+    import os
+    import subprocess
+
+    env = {k: v for k, v in os.environ.items()
+           if k not in {'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL'}}
+    if Path(env.get('CODEX_HOME', '')).resolve() != (Path.home() / '.codex-team6').resolve():
+        raise RuntimeError('需要 Team 6 的 CODEX_HOME')
+    login = subprocess.run(['codex', 'login', 'status'], cwd=root, env=env,
+                           capture_output=True, text=True, timeout=15, check=True)
+    if 'Logged in using ChatGPT' not in login.stdout + login.stderr:
+        raise RuntimeError('需要 ChatGPT 订阅登录')
+    cmd = ['codex', 'exec', '--ignore-user-config', '--ephemeral', '--skip-git-repo-check',
+           '--sandbox', 'read-only']
+    if events:
+        cmd.append('--json')
+    if model:
+        cmd.extend(['--model', model])
+    return subprocess.run(cmd + ['-'], cwd=root, env=env, input=prompt,
+                          text=True, stdout=subprocess.PIPE, check=True, timeout=timeout).stdout

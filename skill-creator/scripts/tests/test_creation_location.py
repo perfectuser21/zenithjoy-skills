@@ -40,15 +40,24 @@ class CreationLocationTests(unittest.TestCase):
         return subprocess.run(['bash', str(self.work / 'skill-creator/scripts' / name), *args],
                               cwd=cwd or self.work, env=self.env, capture_output=True, text=True)
 
-    def test_creation_has_central_body_and_reference_only_installation(self):
+    def test_creation_has_central_body_without_installation(self):
         result = self.run_script('create-skill.sh', 'new-skill', 'Quoted "description"', 'complex')
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue((self.work / 'new-skill/SKILL.md').is_file())
         self.assertTrue((self.work / 'new-skill/scripts').is_dir())
-        link = self.home / '.claude/skills/new-skill'
-        self.assertTrue(link.is_symlink())
-        self.assertEqual(link.resolve(), (self.work / 'new-skill').resolve())
-        self.assertFalse((self.home / '.claude/skills-registry.local.json').exists())
+        self.assertFalse((self.home / '.agents').exists())
+        self.assertFalse((self.home / '.claude').exists())
+
+    def test_creator_alias_preserves_system_name(self):
+        source = self.work / 'skill-creator'
+        shutil.copyfile(SCRIPTS.parent / 'SKILL.md', source / 'SKILL.md')
+        system = self.home / '.agents/skills/skill-creator'
+        system.mkdir(parents=True)
+        r = self.run_script('register-skill.sh','core','skill-creator','creator',str(source))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        alias = (system.parent / 'zj-skill-creator/SKILL.md').read_text()
+        self.assertIn(str(source.resolve() / 'SKILL.md'),alias)
+        self.assertIn('\nname: zj-skill-creator\n',alias)
 
     def test_business_cwd_is_rejected_before_writing(self):
         business = self.root / 'business'
@@ -76,7 +85,7 @@ class CreationLocationTests(unittest.TestCase):
             result = self.run_script('register-skill.sh', classification, 'existing', 'description', str(source))
             self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((source / 'SKILL.md').read_text(), 'body')
-        self.assertTrue((self.home / '.claude/skills/existing').is_symlink())
+        self.assertTrue((self.home / '.agents/skills/existing').is_symlink())
         self.assertFalse((self.home / 'perfect21').exists())
 
     def test_main_checkout_is_rejected(self):
@@ -85,7 +94,7 @@ class CreationLocationTests(unittest.TestCase):
         self.assertFalse((self.repo / 'wrong-skill').exists())
 
     def test_existing_installation_is_preserved_before_body_creation(self):
-        existing = self.home / '.claude/skills/new-skill'
+        existing = self.home / '.agents/skills/new-skill'
         existing.mkdir(parents=True)
         (existing / 'keep').write_text('local')
         result = self.run_script('create-skill.sh', 'new-skill', 'description')
@@ -99,14 +108,14 @@ class CreationLocationTests(unittest.TestCase):
         (source / 'SKILL.md').write_text('body')
         result = self.run_script('register-skill.sh', 'core', 'existing', 'description', str(source))
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertTrue((self.home / '.claude/skills/existing').is_symlink())
+        self.assertTrue((self.home / '.agents/skills/existing').is_symlink())
         self.assertNotIn('engine/skills', result.stdout)
         external = self.root / 'external'
         external.mkdir()
         (external / 'SKILL.md').write_text('outside')
         result = self.run_script('register-skill.sh', 'personal', 'external', 'description', str(external))
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse((self.home / '.claude/skills/external').exists())
+        self.assertFalse((self.home / '.agents/skills/external').exists())
 
 
 if __name__ == '__main__':
