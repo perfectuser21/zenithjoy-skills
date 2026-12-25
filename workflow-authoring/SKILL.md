@@ -9,7 +9,9 @@ description: 当用户要求创建、注册或更新 workflow，或把已经跑�
 
 001 自身标记为 orchestration / package。创建和更新在 reuse 盘点真实触发，compose 核对每个活动的执行标签，verify 提交前及 register 读回后必须按[执行清单](audit.md)运行 `node workflow-authoring/scripts/audit.mjs inventory.json`。逐项核对实际入口、登记、回执和固定版本。发现同族多个默认、无人管理或版本偏差，停在当前阶段，交 003 查历史。登记后有缺口只查证，不重复登记。
 
-001 在 reuse 列出可脚本化的重复动作、仍需判断的部分和理由，先冻结原做法的整单基线、负载、质量、各角色的模型分配和对应费率。把每次成功的整单平均成本严格下降且质量不降写进研发验收。自动推进也须在提交 compose 前完成隔离对照，登记后复核。按执行清单追加 `--costs "$TRUSTED_COSTS"`，由 [通用核验](../workflow-verification/SKILL.md) 独立核账。缺脚本回 build，缺证或未降本交 003，不得建议投产。
+001 在 reuse 按完整步骤冻结 opportunities，逐项标出可脚本化机会、已有工具适用性、拟用版本和理由。优先覆盖确定性批量操作。保留 Agent 对现场、授权和终点的判断。正常复跑前安排隔离故障演练，演练费用单列。
+
+001 在 reuse 列出可脚本化的重复动作、仍需判断的部分和理由，先冻结原做法的整单基线、负载、质量、各角色的模型分配和对应费率。把每次成功的整单平均成本严格下降且质量不降写进研发验收。自动推进也须在提交 compose 前完成隔离对照，登记后复核。按执行清单追加 `--costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"`，由 [通用核验](../workflow-verification/SKILL.md) 独立核账。缺脚本回 build，缺证或未降本交 003，不得建议投产。
 
 ## 调用入口
 

@@ -69,7 +69,7 @@ function auditCost(plan, run, used, gap) {
       repeats++;
       if (!matches(order,run,binding) || !isDeepStrictEqual(order.implementation,plan.script)
         || order.reused !== true || order.normal !== true) gap('非正常复用');
-      record(order.script_receipt);
+
     }
     const single = text(plan.model);
     let cost = 0n;
@@ -98,7 +98,81 @@ function auditCost(plan, run, used, gap) {
   return {trigger:run.trigger,repeats,...Object.fromEntries(Object.entries(totals).map(([k,v]) => [k,String(v)]))};
 }
 
-function audit(data, checkSelf, trusted, costs) {
+function auditExecution(plan,run,log,used,gap) {
+  const frozen = plan.opportunities;
+  const orders = plan.orders.filter(o => ['reuse','exception'].includes(o.phase));
+  if (!log || log.freeze !== plan.ref || !unique([log.source,plan.source,run.actor,run.reader])
+    || !Array.isArray(log.orders) || log.orders.length !== orders.length
+    || !Array.isArray(frozen) || frozen.length !== plan.steps.length
+    || frozen.some((s,i) => s?.id !== plan.steps[i] || !text(s.reason)
+      || typeof s.scriptable !== 'boolean' || (s.existing !== null && !pinned(s.existing))
+      || (!s.scriptable && (s.existing || s.tool !== null))
+      || (s.tool !== null && !pinned(s.tool))
+      || (s.id === run.activity_id && !isDeepStrictEqual(s.tool,plan.script)))) {
+    return gap('缺冻结机会或独立执行记录');
+  }
+  const coverage = [0,0], reuse = [0,0], success = [0,0], recovery = [0,0];
+  function evidence(...refs) {
+    for (const ref of refs) {
+      if (!text(ref) || used.has(ref)) gap('缺失或重复执行原件');
+      used.add(ref);
+    }
+  }
+  for (const [i,order] of orders.entries()) {
+    const event = log.orders[i];
+    const normal = order.phase === 'reuse';
+    if (!event || !matches(event,order,['ref','actor','reader','readback'])
+      || !Array.isArray(event.steps) || event.steps.length !== frozen.length) return gap('整单交付未核实');
+    if (event.delivery !== 'passed') gap('交付待核或失败');
+    let failures = 0;
+    for (const [j,slot] of frozen.entries()) {
+      const step = event.steps[j];
+      if (step?.id !== slot.id || step.receipt !== order.receipts[j]) return gap('步骤回执不符');
+      if (normal && slot.scriptable) coverage[1]++;
+      if (normal && slot.existing) reuse[1]++;
+      const {call,recovery:fix} = step;
+      if (!slot.tool) {
+        if (!text(step.manual) || call !== undefined || fix !== undefined) gap('人工判断记录不符');
+        continue;
+      }
+      if (!call || step.manual !== undefined || call.actor !== run.actor || call.initiator !== 'agent'
+        || !isDeepStrictEqual(call.implementation,slot.tool)
+        || !['ok','failed','unknown'].includes(call.status) || typeof call.verified !== 'boolean'
+        || (call.status !== 'ok' && call.verified)) return gap('调用身份、版本或结果不符');
+      evidence(call.decision,call.ref,call.output,call.check);
+      if (normal) {
+        if (slot.id === run.activity_id && call.ref !== order.script_receipt) gap('非本单脚本');
+        coverage[0]++;
+        if (isDeepStrictEqual(slot.existing,slot.tool)) reuse[0]++;
+        success[1]++;
+        if (call.verified) success[0]++;
+        else gap('正常单脚本未验真');
+      }
+      if (normal || call.verified) {
+        if (fix !== undefined) gap('多余恢复');
+        continue;
+      }
+      failures++;
+      recovery[1]++;
+      if (!fix || fix.actor !== run.actor || !text(fix.reason) || fix.verified !== true
+        || (fix.mode === 'readback' ? fix.effect !== 'confirmed' : fix.effect !== 'absent')
+        || !['visual','rewrite','readback'].includes(fix.mode)
+        || (fix.mode !== 'rewrite' ? fix.implementation !== undefined :
+          !pinned(fix.implementation) || fix.implementation.revision === slot.tool.revision
+          || fix.implementation.version === slot.tool.version)) {
+        gap('接管、查证或复验不完整');
+        continue;
+      }
+      evidence(fix.takeover,fix.probe,fix.action,fix.output,fix.check);
+      recovery[0]++;
+    }
+    if (!normal && !failures) gap('异常单无故障');
+  }
+  if (!recovery[1]) gap('缺隔离恢复演练');
+  return {trigger:run.trigger,coverage,reuse,success,recovery};
+}
+
+function audit(data, checkSelf, trusted, costs, execution, metrics) {
   const used = new Set();
   const gaps = [];
   function rows(key, id) {
@@ -123,11 +197,22 @@ function audit(data, checkSelf, trusted, costs) {
   const registry = rows('registry','skill');
   const triggers = rows('triggers','id');
   const runs = rows('runs','trigger');
+  for (const run of runs) {
+    used.add(run.ref);
+    used.add(run.readback);
+    used.add(run.activity_receipt?.ref);
+  }
   if (data?.costs !== undefined || trusted !== undefined) {
     if (!Array.isArray(data?.costs) || !isDeepStrictEqual(data.costs,trusted)
       || data.costs.length !== new Set(data.costs.map(c => c.trigger)).size
       || data.costs.some(c => !triggers.some(t => t.id === c.trigger)
         || Object.values(data.sources).includes(c.source))) gaps.push('成本来源不独立或不符');
+  }
+  if (data?.execution !== undefined || execution !== undefined || data?.costs?.length) {
+    if (!Array.isArray(execution) || !isDeepStrictEqual(data.execution,execution)
+      || execution.length !== data.costs?.length || !unique(execution.map(e => e.trigger))
+      || execution.some(e => !data.costs.some(c => c.trigger === e.trigger)
+        || Object.values(data.sources).includes(e.source))) gaps.push('执行来源不独立或不符');
   }
   if (checkSelf) {
     for (const [id,mode] of Object.entries(self)) {
@@ -182,7 +267,11 @@ function audit(data, checkSelf, trusted, costs) {
       if (plan && registry.some(r => r.workflow_id === run.workflow_id && r.role !== 'retired'
         && !plan.steps?.includes(r.activity_id))) gap('整单缺登记活动');
       const summary = auditCost(plan,run,used,gap);
-      if (summary) costs.push(summary);
+      if (summary) {
+        costs.push(summary);
+        const rates = auditExecution(plan,run,execution?.find(e => e.trigger === t.id),used,gap);
+        if (rates) metrics.push(rates);
+      }
     }
     if (t.kind === 'script_run') {
       const receipt = run.activity_receipt;
@@ -200,23 +289,28 @@ function audit(data, checkSelf, trusted, costs) {
 }
 
 const [file,...args] = process.argv.slice(2);
-const costs = [];
+const costs = [], metrics = [];
 let gaps;
 try {
   const data = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
   const checkSelf = args[0] === '--self';
   if (checkSelf) args.shift();
-  let trusted;
-  if (args.length) {
-    if (args.length !== 2 || args[0] !== '--costs') throw Error();
-    const original = statSync(args[1]);
-    const input = file === '-' ? fstatSync(0) : statSync(file);
-    if (!original.isFile() || (original.dev === input.dev && original.ino === input.ino)) throw Error();
-    trusted = JSON.parse(readFileSync(args[1],'utf8'));
+  const files = [file === '-' ? fstatSync(0) : statSync(file)];
+  function original(flag) {
+    if (args[0] !== flag) return;
+    args.shift();
+    const path = args.shift();
+    const stat = statSync(path);
+    if (!stat.isFile() || files.some(f => f.dev === stat.dev && f.ino === stat.ino)) throw Error();
+    files.push(stat);
+    return JSON.parse(readFileSync(path,'utf8'));
   }
-  gaps = audit(data,checkSelf,trusted,costs);
+  const trusted = original('--costs');
+  const execution = original('--execution');
+  if (args.length) throw Error();
+  gaps = audit(data,checkSelf,trusted,costs,execution,metrics);
 } catch {
-  gaps = ['无法读取清单或独立成本原件'];
+  gaps = ['无法读取清单、成本或执行原件'];
 }
-console.log(JSON.stringify({gaps,costs,formal_release:false}));
+console.log(JSON.stringify({gaps,costs,metrics,formal_release:false}));
 process.exitCode = gaps.length ? 1 : 0;

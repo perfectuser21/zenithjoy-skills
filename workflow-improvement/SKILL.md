@@ -19,7 +19,9 @@ metadata:
 
 003 自身标记为 mixed / package。创建、变更和每轮周期复查均先查历史决定、旧版及失败回执，再重读实际入口、登记与运行原件，更新[执行清单](../workflow-authoring/audit.md)中的标签。在同发行根目录必须运行 `node workflow-authoring/scripts/audit.mjs inventory.json`，检查重复版本、旁路和缺证。复查三者自身时另跑 `node workflow-authoring/scripts/audit.mjs authors.json --self`。沿下列事件门槛、提案、盲评和人工审核处理，禁止自行切换生产。
 
-003 对可脚本化流程按执行清单追加 `--costs "$TRUSTED_COSTS"`，含 --self。整单未降本或质量下降立即停下投产建议，按账单定位高成本动作、缓存、子 Agent 和重试。保留探索和异常费用，交 002 修复并固定新版，回 001 同口径重跑整单，由 [通用核验](../workflow-verification/SKILL.md) 复验。通过后仍交人工审核。
+003 逐项复盘 metrics 的覆盖率、复用率、成功率、异常恢复率及分子分母。零分母记不适用。区分调用返回、产出验真和业务交付，逐单追查漏用、失败和接管对应的 Token 与费用，修订后重做隔离演练。
+
+003 对可脚本化流程按执行清单追加 `--costs "$TRUSTED_COSTS" --execution "$TRUSTED_EXECUTION"`，含 --self。整单未降本或质量下降立即停下投产建议，按账单定位高成本动作、缓存、子 Agent 和重试。保留探索和异常费用，交 002 修复并固定新版，回 001 同口径重跑整单，由 [通用核验](../workflow-verification/SKILL.md) 复验。通过后仍交人工审核。
 
 ## 复盘与提案
 
