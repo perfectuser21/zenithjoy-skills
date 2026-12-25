@@ -13,11 +13,12 @@ function prepare({steps,ends}, input) {
   }
   const paths = new Set(Object.keys(input).map(k => '$input.' + k));
   const used = new Set();
+  const state = new Map();
   function visit(key) {
     const node = nodes.get(key);
-    requireValue(node && !node.visiting, '未知或循环依赖 ' + key);
-    if (node.ready) return;
-    node.visiting = true;
+    requireValue(node && state.get(key) !== 'visiting', '未知或循环依赖 ' + key);
+    if (state.get(key) === 'ready') return;
+    state.set(key,'visiting');
     const {contract,needs,when} = node;
     const available = new Set(paths);
     for (const parent of needs) {
@@ -28,8 +29,7 @@ function prepare({steps,ends}, input) {
     requireValue(equal(Object.keys(contract.sources).sort(),fields(contract.inputs))
       && Object.values(contract.sources).every(path => available.has(path)), '输入未连到直接依赖 ' + key);
     if (when !== undefined) requireValue(available.has(when?.path) && typeof when.equals === 'boolean','条件无效');
-    node.visiting = false;
-    node.ready = true;
+    state.set(key,'ready');
   }
   for (const key of nodes.keys()) visit(key);
   requireValue(Array.isArray(ends) && ends.length && new Set(ends).size === ends.length

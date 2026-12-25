@@ -259,6 +259,7 @@ test('非法图、缺契约或真实写入在任何动作前拒绝', async () =>
     p => p.steps[0].needs.push('save'),
     p => p.steps[2].needs = [],
     p => p.ends.pop(),
+    p => Object.assign(p.steps[1],{ready:true,when:{path:'$input.enabled',equals:'true'}}),
     p => delete p.steps[1].contract.retry_if,
     p => p.steps[3].contract.side_effects = 'write',
   ]) {
