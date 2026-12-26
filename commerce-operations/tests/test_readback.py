@@ -73,6 +73,18 @@ snapshot[1]["在计划"] = 2
                 self.assertEqual(data["totals"]["拒审"], 0)
         self.assertEqual(self.local("review", 'row["审核状态"]="未知"')["status"], "待核")
 
+    def test_market_window_end(self):
+        extra = """
+class db:
+    def sql(query):
+        assert "coalesce(j->>'window_end', j->>'date'" in query
+        today = now.astimezone(timezone(timedelta(hours=8))).date()
+        return f"甲|{today}|3"
+"""
+        data = self.local("market", extra)
+        self.assertEqual(data["status"], "已核")
+        self.assertEqual(data["current"][0]["samples"], 3)
+
     def test_market(self):
         extra = """
 class db:

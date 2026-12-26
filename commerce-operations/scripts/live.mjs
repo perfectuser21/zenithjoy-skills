@@ -1,0 +1,228 @@
+import {readFile} from 'node:fs/promises'
+import {setTimeout as sleep} from 'node:timers/promises'
+
+const [account, plan, product] = process.argv.slice(2)
+const today = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'})
+const day = today()
+const url = new URL('https://qianchuan.jinritemai.com/uni-prom')
+url.searchParams.set('aavid', account)
+url.searchParams.set('dr', [day, day].join(','))
+
+function inspect(expected, day, plan, page, previous) {
+  if (new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'}) !== day)
+    return {error: '采集跨天'}
+  if (location.href === 'about:blank' && !page && !previous) return {waiting: '等待计划页加载'}
+  const locationURL = new URL(location.href)
+  const target = new URL(expected)
+  if (locationURL.origin !== target.origin || locationURL.pathname !== target.pathname ||
+      [...target.searchParams].some(([key, value]) =>
+        locationURL.searchParams.getAll(key).length !== 1 || locationURL.searchParams.get(key) !== value))
+    return {error: '账户、日期或页面不符'}
+
+  if (!document.body) return {waiting: '等待页面加载'}
+  const visible = e => e.checkVisibility({opacityProperty: true, visibilityProperty: true}) &&
+    e.getClientRects().length > 0
+  const all = (root, selector) => [...root.querySelectorAll(selector)].filter(visible)
+  const total = e => {
+    const matches = [...e.innerText.matchAll(/共\s*(\d+)\s*条记录/g)]
+    return matches.length === 1 ? Number(matches[0][1]) : null
+  }
+  const planIds = text => [...text.matchAll(/(?:^|\s)ID\s*[:：]\s*(\d{10,})(?=\s|$)/g)]
+  const drawers = all(document, '.oc-drawer-body-wrap')
+  if (!page) {
+    if (drawers.length) return {error: '计划页已有抽屉'}
+    const plans = []
+    let row
+    for (const tr of all(document, 'tr')) {
+      const ids = planIds(tr.innerText)
+      if (!ids.length) continue
+      if (ids.length !== 1) return {error: '计划标识不唯一'}
+      plans.push(ids[0][1])
+      if (ids[0][1] === plan) row = tr
+    }
+    const snapshot = {plans, total: total(document.body)}
+    if (!row || plans.length !== snapshot.total || new Set(plans).size !== plans.length)
+      return {waiting: '计划清单不全、重复或缺指定计划'}
+    if (previous && JSON.stringify(snapshot) === previous) {
+      const button = all(row, '*').filter(e => e.innerText?.trim() === '素材').at(-1)
+      if (!button) return {waiting: '缺素材入口'}
+      button.click()
+    }
+    return snapshot
+  }
+
+  if (!drawers.length) return {waiting: '缺视频抽屉'}
+  if (drawers.length !== 1) return {error: '多个视频抽屉'}
+  const [drawer] = drawers
+  const text = drawer.innerText
+  const dates = all(drawer, 'input')
+  const ids = planIds(text.split(/当前周期\s*[:：]/, 1)[0])
+  if (!/投放状态\s*[:：]\s*投放中(?=\s|$)/.test(text)) return {waiting: '投放状态缺失或非投放中'}
+  if (!ids.length || dates.length < 2 || !dates[0].value || !dates[1].value || !text.includes('添加视频')) return {waiting: '抽屉信息缺失'}
+  if (ids.length !== 1 || ids[0][1] !== plan ||
+      dates[0].value !== day || dates[1].value !== day) return {error: '计划、投放状态或日期不符'}
+
+  const bars = all(drawer, '.oc-table-pagination')
+  if (bars.length !== 1) return {waiting: '分页信息不全'}
+  const [bar] = bars
+  const count = total(bar)
+  const active = all(bar, '.ovui-page-turner__item--active')
+  if (!Number.isSafeInteger(count) || !count || active.length !== 1 ||
+      active[0].innerText.trim() !== String(page)) return {waiting: '总数或页码待核'}
+
+  function identifier(value, label) {
+    if (value.match(/ID\s*[:：]/g)?.length !== 1) return
+    return value.match(label)?.[1]
+  }
+  const rows = []
+  for (const tr of all(drawer, 'tr')) {
+    if (!tr.innerText.includes('素材ID')) continue
+    if (tr.cells.length !== 32) return {waiting: '视频列数不符'}
+    const cell = i => visible(tr.cells[i]) ? tr.cells[i].innerText.trim() : ''
+    const id = identifier(cell(1), /(?:^|\s)素材ID\s*[:：]\s*(\d{10,})(?=\s|$)/)
+    const audit = cell(4).split('\n')[0].trim()
+    const item = cell(5) === '商品已删除' ? null :
+      identifier(cell(5), /(?:^|\s|商品\s*)ID\s*[:：]\s*(\d{10,})(?=\s|$)/)
+    const metrics = [8, 9, 12, 13, 28].map(i => cell(i))
+    if (!id || item === undefined || !['审核通过', '审核通过可优化', '审核不通过', '-'].includes(audit) ||
+        metrics.some((v, i) => !(i === 2 ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(v) ||
+          !Number.isSafeInteger(Number(i === 2 ? v.replace('.', '') : v))))
+      return {waiting: '视频字段待核'}
+    rows.push({id, audit, item, metrics})
+  }
+  if (rows.length !== Math.min(10, count - 10 * (page - 1))) return {waiting: '视频页行数不符'}
+  const snapshot = {count, rows}
+  if (previous === JSON.stringify(snapshot) && page * 10 < count) {
+    const buttons = all(bar, '.ovui-page-turner__item').filter(e => e.innerText.trim() === String(page + 1))
+    if (buttons.length !== 1) return {error: '下一页缺失或重复'}
+    buttons[0].click()
+  }
+  return snapshot
+}
+
+const result = {status: '待核', usable: false, day, pages: 0, unique: 0, pending: 0}
+function fail(reason) {
+  result.reason = reason
+  throw new Error()
+}
+
+async function collect(call) {
+  const seen = new Set()
+  const totals = [0, 0, 0, 0, 0]
+  const audits = {}
+  async function stable(page) {
+    const deadline = Date.now() + 180000
+    let previous
+    let reason = '页面未稳定'
+    while (Date.now() < deadline) {
+      if (today() !== day) fail('采集跨天')
+      const args = JSON.stringify([url.href, day, plan, page, previous])
+      const reply = await call('Runtime.evaluate', {
+        expression: `(${inspect})(...${args})`, returnByValue: true
+      })
+      const data = reply.result.value
+      if (data.error) fail(data.error)
+      if (data.waiting) {
+        reason = data.waiting
+        previous = undefined
+        await sleep(1000)
+        continue
+      }
+      if (page) {
+        if (result.total !== undefined && data.count !== result.total) fail('视频总数变化')
+        const ids = data.rows.map(row => row.id)
+        if (new Set(ids).size !== ids.length) fail('页内素材重复')
+        if (ids.some(id => seen.has(id))) {
+          reason = '跨页素材重复'
+          previous = undefined
+          await sleep(1000)
+          continue
+        }
+        if (data.rows.some(row => row.item && row.item !== product)) fail('商品不符')
+      }
+      const current = JSON.stringify(data)
+      if (current === previous) return data
+      previous = current
+      await sleep(data.rows?.some(row => !row.item || row.audit === '-') ? 5000 : 1000)
+    }
+    fail(reason)
+  }
+
+  result.plans = (await stable(0)).plans
+  do {
+    const {rows, count} = await stable(result.pages + 1)
+    result.total = count
+    result.pages++
+    for (const {id, item, audit, metrics} of rows) {
+      seen.add(id)
+      if (!item || audit === '-') result.pending++
+      audits[audit] = (audits[audit] ?? 0) + 1
+      metrics.forEach((v, i) => {
+        const [whole, fraction = ''] = v.split('.')
+        totals[i] += i === 2 ? Number(whole + fraction.padEnd(2, '0')) : Number(v)
+        if (!Number.isSafeInteger(totals[i])) fail('统计超限')
+      })
+    }
+    result.unique = seen.size
+  } while (result.unique < result.total)
+  if (result.pending) fail('商品归属或审核待核')
+  const [曝光, 点击, 消耗分, 支付订单, 净单] = totals
+  Object.assign(result, {plan, product, audits, totals: {曝光, 点击, 消耗分, 支付订单, 净单}})
+}
+
+async function run() {
+  if (process.argv.length !== 5 || ![account, plan, product].every(id => /^\d{10,}$/.test(id)))
+    fail('参数须为三个十进制长编号')
+  const [port, path] = (await readFile('browser/DevToolsActivePort', 'utf8')).trim().split(/\r?\n/)
+  if (!/^\d{1,5}$/.test(port) || !/^\/devtools\/browser\/[a-f0-9-]+$/i.test(path)) fail('本地浏览器入口无效')
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`)
+  let sequence = 0
+  let sessionId
+  function exchange(send, timeout = 15000) {
+    let timer
+    return new Promise((resolve, reject) => {
+      timer = setTimeout(reject, timeout)
+      ws.onclose = ws.onerror = () => reject()
+      send(resolve, reject)
+    }).finally(() => clearTimeout(timer))
+  }
+  function call(method, params = {}) {
+    const id = ++sequence
+    return exchange((resolve, reject) => {
+      ws.onmessage = event => {
+        const msg = JSON.parse(event.data)
+        if (msg.id !== id || msg.sessionId !== sessionId) return
+        if (msg.error || msg.result.exceptionDetails) reject()
+        else resolve(msg.result)
+      }
+      ws.send(JSON.stringify({id, method, params, sessionId}))
+    }, method === 'Page.navigate' ? 180000 : undefined)
+  }
+  try {
+    await exchange(resolve => { ws.onopen = () => resolve() })
+    const {targetId} = await call('Target.createTarget', {url: 'about:blank', background: true})
+    if (!targetId) fail('临时页创建失败')
+    try {
+      sessionId = (await call('Target.attachToTarget', {targetId, flatten: true})).sessionId
+      if (!sessionId) fail('临时页连接失败')
+      const navigation = await call('Page.navigate', {url: url.href})
+      if (navigation.errorText || !navigation.loaderId) fail('导航失败')
+      await collect(call)
+    } finally {
+      sessionId = undefined
+      if (!(await call('Target.closeTarget', {targetId})).success) fail('临时页关闭待核')
+    }
+  } finally {
+    ws.close()
+  }
+}
+
+try {
+  await run()
+  if (today() !== day) fail('采集跨天')
+  Object.assign(result, {status: '已核', usable: true})
+} catch {
+  result.reason ??= '本地浏览器读取或关闭失败'
+  process.exitCode = 1
+}
+console.log(JSON.stringify(result))
