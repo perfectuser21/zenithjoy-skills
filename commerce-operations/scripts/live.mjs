@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 
-const [account, plan, product] = process.argv.slice(2)
+const [account, plan, product, mode] = process.argv.slice(2)
 const today = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'})
 const day = today()
 const url = new URL('https://qianchuan.jinritemai.com/uni-prom')
@@ -156,7 +156,7 @@ async function collect(call) {
     for (const {id, item, audit, metrics} of rows) {
       seen.add(id)
       if (!item || audit === '-') result.pending++
-      audits[audit] = (audits[audit] ?? 0) + 1
+      else audits[audit] = (audits[audit] ?? 0) + 1
       metrics.forEach((v, i) => {
         const [whole, fraction = ''] = v.split('.')
         totals[i] += i === 2 ? Number(whole + fraction.padEnd(2, '0')) : Number(v)
@@ -165,14 +165,14 @@ async function collect(call) {
     }
     result.unique = seen.size
   } while (result.unique < result.total)
-  if (result.pending) fail('商品归属或审核待核')
   const [曝光, 点击, 消耗分, 支付订单, 净单] = totals
   Object.assign(result, {plan, product, audits, totals: {曝光, 点击, 消耗分, 支付订单, 净单}})
+  if (result.pending) fail('商品归属或审核待核')
 }
 
 async function run() {
-  if (process.argv.length !== 5 || ![account, plan, product].every(id => /^\d{10,}$/.test(id)))
-    fail('参数须为三个十进制长编号')
+  if ((process.argv.length !== 5 && !(process.argv.length === 6 && mode === '--window')) || ![account, plan, product].every(id => /^\d{10,}$/.test(id)))
+    fail('参数须为三个十进制长编号，可追加 --window')
   const [port, path] = (await readFile('browser/DevToolsActivePort', 'utf8')).trim().split(/\r?\n/)
   if (!/^\d{1,5}$/.test(port) || !/^\/devtools\/browser\/[a-f0-9-]+$/i.test(path)) fail('本地浏览器入口无效')
   const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`)
@@ -200,7 +200,9 @@ async function run() {
   }
   try {
     await exchange(resolve => { ws.onopen = () => resolve() })
-    const {targetId} = await call('Target.createTarget', {url: 'about:blank', background: true})
+    const {targetId} = await call('Target.createTarget', mode
+      ? {url: 'about:blank', background: false, newWindow: true}
+      : {url: 'about:blank', background: true})
     if (!targetId) fail('临时页创建失败')
     try {
       sessionId = (await call('Target.attachToTarget', {targetId, flatten: true})).sessionId

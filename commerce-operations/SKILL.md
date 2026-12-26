@@ -1,9 +1,10 @@
 ---
 name: commerce-operations
-description: 电商主管或 Brain 要只读复盘小时快照、分析罗盘关键词、只读核对千川全域计划和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
+description: 电商主管或 Brain 要只读复盘小时快照、分析罗盘关键词、只读核对千川全域计划、乘方首批 500 条素材和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.8.0"
+  version: "1.9.0"
   changelog:
+    - "1.9.0 全域支持独立窗口，乘方仅核验当天专用窗口。"
     - "1.8.0 增加实时只读盘点，罗盘优先取 window_end。"
     - "1.7.0 独立核对复盘、市场和多户可见计划。"
     - "1.6.0 增加主管内部接力和沙箱试剪。"
@@ -21,7 +22,15 @@ metadata:
 
 仅授权主会话在 xian-m4 的 Chrome A 目录用 Node 22.4+ 执行 [live.mjs](scripts/live.mjs)。从标准输入传脚本，命令为 `node --input-type=module - 账户号 计划号 商品号`，三个参数都换成至少十位十进制数字。脚本从当前目录的 browser/DevToolsActivePort 连接本地浏览器，在后台临时页核对北京时间今天的计划清单，只打开指定计划的素材并逐页读取，结束关闭该页。
 
-只读 stdout 的单个 JSON。退出码为 0 且 usable 为真才可引用 plans、plan、product、视频总数 total、页数 pages、唯一数 unique、审核分布 audits 和 totals（消耗以分计）。计划超过单页、范围变化或任何缺证均待核。pending 记录已读页中商品已删除或审核未知的视频数，不能推算空位或补片。不得切换账号、操作投放、入库或外发。部署与定时配置由主会话处理。
+后台页的抽屉持续为空时，在商品号后追加 `--window`，改用新建的独立前台窗口。两种模式都只关闭本次创建的目标。遇到商品已删除或审核为 `-`，在原页等 5 秒再读。仍未确认的行计入 pending，每行只计一次。全页读完后，即使有待核行，也保留 pages、unique、已核行的 audits 和全量 totals（含待核行，消耗以分计），仅供排查。
+
+### 乘方首批 500 条
+
+运维先在已授权的 macOS Chrome 进程中打开唯一的专用窗口，单标签停在仅含指定计划的列表，地址为 `https://qianchuan.jinritemai.com/overall-prom?aavid=账户号&dateRange=YYYY-MM-DD%2CYYYY-MM-DD#ops-audit`。两端均填北京时间今天。不得给已有业务窗口加标识。保持窗口独占，确保辅助功能能读取页面和工具栏。
+
+主会话用 [overall.swift](scripts/overall.swift) 执行 `swift commerce-operations/scripts/overall.swift PID 账户号 计划号 商品号`，四项均用纯数字。入口只刷新专窗、点指定计划的“素材”和数字页码。刷新未确认、窗口不唯一、范围变化、页码或素材重复时停止核验。只接受每页 10 条、50 页、500 个唯一素材的首批窗口。其他规模不适用。
+
+两个入口各输出一个 JSON。只有退出码为 0 且 usable 为真才能引用本次核验。乘方只返回脱敏统计 pages、unique、audits、pending 和可用性，失败附原因。全域另含 plans、plan、product、total 和 totals。非零退出或缺证均待核，禁止据此推算容量、空位或补片。不得切换账号、操作投放、入库或外发。部署与定时配置由主会话处理。
 
 ## Brain 只读复盘和市场核对
 
