@@ -1088,6 +1088,27 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         ):
             self.assertIn(required, body)
 
+    def test_leadgen_readback_contracts(self):
+        def method(name):
+            return (self.base / f"skills/douyin-leadgen-{name}/SKILL.md").read_text()
+
+        for activity in ("101-collect-videos", "102-dedup"):
+            with self.subTest(activity=activity):
+                body = method("activity-" + activity)
+                for rule in ("原生 HTTPS HEAD", "不带凭据", "最多两跳", "不自动跟跳",
+                             "v.douyin.com", "www.douyin.com", "www.iesdouyin.com"):
+                    self.assertIn(rule, body)
+        cases = {
+            "activity-102-dedup": ("shared_capabilities 不列 HTTPS", "旧短链", "保持未认领"),
+            "activity-103-scoring": ("来源未决", "不算空批"),
+            "activity-104-preflight": ("尝试时间", "回执是否存在", "未读", "不得发送"),
+            "104-readonly": ("checked = excluded + unresolved + candidate_count", "unchecked"),
+        }
+        for name, rules in cases.items():
+            with self.subTest(name=name):
+                for rule in rules:
+                    self.assertIn(rule, method(name))
+
     def test_commander_delivery_boundaries(self):
         cases = {
             "video_discovery": ["outputs.Run", "status", "stop_reason", "all_results_scanned",
