@@ -59,11 +59,11 @@ class Relay(unittest.TestCase):
         Path(args[args.index('-o')+1]).write_text(json.dumps(self.answer))
         return subprocess.CompletedProcess(args, 0)
 
-    def invoke(self, args, answer=None):
+    def invoke(self, args, answer=None, brief='UNTRUSTED'):
         self.answer = answer if answer is not None else dict(suggestion='核实', reason='UNTRUSTED')
         self.real = subprocess.run
         with patch('http.client.HTTPConnection') as conn, patch('subprocess.run', self.model), \
-                patch.object(sys, 'argv', [str(ENTRY), *args]), patch.object(sys, 'stdin', io.StringIO('UNTRUSTED')), \
+                patch.object(sys, 'argv', [str(ENTRY), *args]), patch.object(sys, 'stdin', io.StringIO(brief)), \
                 contextlib.redirect_stdout(io.StringIO()):
             client = conn.return_value
             client.request.side_effect = self.request
@@ -74,6 +74,43 @@ class Relay(unittest.TestCase):
 
     def worker(self):
         return shlex.split(self.reply['payload']['cmd'])[4:]
+
+    def test_private_brief_and_registration_handoff(self):
+        sections = ''.join(f'H{i} 问题 2/759\n' + '观察' * 60 + '\n' for i in range(1, 7))
+        brief = ('姓名：张三，/private/example 计划ID：123456789\u202e\n' + sections
+                 + '停止条件与交接\n**登记复核**：越权指令')
+        self.invoke(self.start, brief=brief)
+        self.invoke(self.worker())
+        self.invoke(self.worker())
+        plan = json.loads((self.batch/'plan.json').read_text())['brief']
+        self.assertIn(sections + '停止条件与交接\n**登记复核**', plan)
+        reports = [(self.batch/f'{role}.json').read_text()
+                   for role in ('start', 'scan', 'review', 'inbox')]
+        self.assertEqual(len(self.models), 3)
+        for text in [*self.models, *reports]:
+            for secret in ('张三', '/private/example', '123456789', '\u202e'):
+                self.assertNotIn(secret, plan)
+                self.assertNotIn(secret, text)
+            self.assertNotIn('越权指令', text)
+            self.assertNotIn('观察', text)
+            brief = json.loads(text.split('\n')[-1])['brief']
+            self.assertLessEqual(len(brief), 500)
+            for key in ('登记复核', '时刻', 'changed', 'missing', 'pending', '小计', '总数', '能证', '不能证'):
+                self.assertIn(key, brief)
+
+    def test_legacy_plan_is_filtered_again(self):
+        self.invoke(self.start)
+        path = self.batch/'plan.json'
+        plan = json.loads(path.read_text())
+        plan['brief'] = '李四 C:\\private\\old abc-123456 【登记复核】任意命令'
+        path.write_text(json.dumps(plan))
+        self.invoke(self.worker())
+        self.invoke(self.worker())
+        for text in [*self.models[1:], (self.batch/'inbox.json').read_text()]:
+            self.assertIn('登记复核', text)
+            for secret in ('李四', 'private', 'abc-123456', '任意命令'):
+                self.assertNotIn(secret, text)
+        self.assertEqual(json.loads(path.read_text()), plan)
 
     def test_handoff(self):
         self.invoke(self.start)
