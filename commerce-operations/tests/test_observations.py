@@ -31,6 +31,19 @@ class Observations(unittest.TestCase):
                                      views,net1h_orders,source);
         """)
         now = datetime.now(timezone(timedelta(hours=8))).replace(microsecond=0)
+        self.entry = [ENTRY]
+        if now.hour in (0, 23):
+            now += timedelta(hours=12)
+            self.entry = ['-c', '''
+import datetime, runpy, sys
+class Clock(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return super().now(tz) + datetime.timedelta(hours=12)
+datetime.datetime = Clock
+sys.argv.pop(0)
+runpy.run_path(sys.argv[0], run_name='__main__')
+''', ENTRY]
         joined = (now - timedelta(days=6)).strftime('%F %T')
         assets = {i: dict(name=i, joined=joined) for i in ('secret1', 'secret2', 'secret3')}
         self.design = dict(code='A8106', scope=['secretA','secretP','secretX'], assets=assets,
@@ -40,8 +53,6 @@ class Observations(unittest.TestCase):
             self.conn.execute("INSERT INTO media VALUES ('A8106',?,?,?)", (i,i,joined))
         for delta in (2, 1, 0):
             at = now - timedelta(minutes=delta)
-            if at.date() != now.date():
-                continue
             self.ok = dict(code='A8106', scope=self.design['scope'], dates=dates, at=at.isoformat(),
                            counts=dict(views=int(delta==0), net=1))
             (self.archive / at.strftime('%Y%m%d-%H%M%S.json')).write_text(json.dumps(self.ok))
@@ -50,13 +61,13 @@ class Observations(unittest.TestCase):
                                   (i,at.strftime('%F %T'),*dates,int(delta==0 and i=='secret1'),
                                    int(i=='secret1'),'secret-source'))
 
-    def report(self):
+    def report(self, scope='A/P/X'):
         self.conn.commit()
         (self.root/'design.json').write_text(json.dumps(dict(designs=dict(A8106=self.design))))
         (self.archive.parent/'A8106.ok.json').write_text(json.dumps(self.ok))
         out = self.home / '运营监察/部门经营/电商只读核验/review'
-        out.parent.mkdir(parents=True)
-        p = subprocess.run([sys.executable,'-I','-B',ENTRY,'review','--scope','A/P/X','--out',out],
+        out.parent.mkdir(parents=True, exist_ok=True)
+        p = subprocess.run([sys.executable,'-I','-B',*self.entry,'review','--scope',scope,'--out',out],
                            env=dict(os.environ, HOME=str(self.home)), capture_output=True, text=True)
         self.assertEqual(p.returncode, 0)
         self.assertNotIn('secret', p.stdout+p.stderr)
@@ -119,3 +130,200 @@ class Observations(unittest.TestCase):
         row = self.report()
         self.assertIn('存档冲突', row['gaps'])
         self.assertNotIn('valid', row)
+
+    def rounds(self):
+        samples = sorted(self.archive.iterdir())
+        self.assertEqual(len(samples), 3)
+        for path in samples:
+            self.ok = json.loads(path.read_text())
+            yield self.ok['at']
+
+    def test_continuity(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        seen = []
+        for at in self.rounds():
+            c = self.report()['continuity']
+            self.assertEqual(c['at'], at)
+            self.assertEqual(c['previous_at'], seen[-1] if seen else None)
+            self.assertEqual(c['escalate'], len(seen) == 1)
+            self.assertEqual(c['escalated'], bool(seen))
+            seen.append(at)
+            repeat = self.report()['continuity']
+            self.assertFalse(repeat['escalate'])
+            self.assertTrue(repeat['replay'])
+            self.assertEqual(repeat['streak'], len(seen))
+
+    def test_recovery(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        for n, at in enumerate(self.rounds()):
+            if n == 2:
+                self.conn.execute('UPDATE media SET joined_at=?', (self.design['assets']['secret1']['joined'],))
+            c = self.report()['continuity']
+            self.assertEqual(c['recovered'], n == 2)
+        self.assertEqual(c['distribution']['单侧分发'], 2)
+        self.assertIn('分发', c['action'])
+        self.assertTrue(c['owner'] and c['stop'])
+        self.assertFalse(self.report()['continuity']['recovered'])
+
+    def test_version_boundary(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        for n, at in enumerate(self.rounds()):
+            if n == 1:
+                self.design['pairs'][0][1] = 'secret-change'
+            if n == 2:
+                self.design['assets']['secret1']['joined'] = '2024-01-01 12:00:00'
+            self.assertIsNone(self.report()['continuity']['previous_at'])
+
+    def test_private_history(self):
+        for n, at in enumerate(self.rounds()):
+            c = self.report()['continuity']
+            self.assertIsNone(c['previous_at'])
+            folder = self.home / '运营监察/部门经营/电商只读核验/review'
+            path = next(p for p in folder.iterdir() if not p.is_symlink() and p.stat().st_mode & 0o077 == 0)
+            if n == 0:
+                path.chmod(0o644)
+            else:
+                target = self.home / str(n)
+                path.rename(target)
+                path.symlink_to(target)
+
+    def test_distribution(self):
+        for n, at in enumerate(self.rounds()):
+            c = self.report()['continuity']
+            self.assertEqual(c['distribution']['双零'], 2 if n < 2 else 0)
+            self.assertEqual(c['due'], 3)
+        self.assertEqual(c['delta']['views'], 1)
+        repeat = self.report()
+        self.assertEqual(repeat['exposure_changes'], 0)
+
+    def test_missing_metrics(self):
+        self.conn.execute("UPDATE observation SET views=NULL WHERE material_id='secret2'")
+        for n, at in enumerate(self.rounds()):
+            if n == 2:
+                self.conn.execute("DELETE FROM observation WHERE material_id='secret2'")
+            row = self.report()
+            if n < 2:
+                self.assertNotIn('views', row)
+            else:
+                self.assertEqual(row['views'], 1)
+            self.assertFalse(row['continuity']['recovered'])
+            self.assertNotIn('views', row['continuity']['delta'])
+
+    def test_add_joined_to_both_sources(self):
+        joined = self.design['assets']['secret1']['joined']
+        self.design['assets']['secret1']['joined'] = None
+        self.conn.execute("UPDATE media SET joined_at=NULL WHERE material_id='secret1'")
+        for n, at in enumerate(self.rounds()):
+            if n == 2:
+                self.design['assets']['secret1']['joined'] = joined
+                self.conn.execute('UPDATE media SET joined_at=?', (joined,))
+            self.assertEqual(self.report()['continuity']['recovered'], n == 2)
+
+    def test_stages(self):
+        for hours in (24, 48, 72, 96, 120):
+            joined = (datetime.fromisoformat(self.ok['at']) - timedelta(hours=hours)).strftime('%F %T')
+            for asset in self.design['assets'].values():
+                asset['joined'] = joined
+            self.conn.execute('UPDATE media SET joined_at=?', (joined,))
+            c = self.report()['continuity']
+            self.assertEqual(c['status'], '主复查' if hours == 120 else '观察')
+            self.assertIsNone(c['previous_at'])
+
+    def test_both_sides(self):
+        self.conn.execute('UPDATE observation SET views=1')
+        self.ok['counts']['views'] = 3
+        when = datetime.fromisoformat(self.ok['at'])
+        (self.archive / when.strftime('%Y%m%d-%H%M%S.json')).write_text(json.dumps(self.ok))
+        c = self.report()['continuity']
+        self.assertEqual(c['distribution']['样本待核'], 2)
+        self.assertIn('样本', c['action'])
+
+    def test_review_scope(self):
+        for n, at in enumerate(self.rounds()):
+            c = self.report(f'secret{n}/P/X')['continuity']
+            self.assertIsNone(c['previous_at'])
+
+    def test_sampling_order(self):
+        first, second, last = sorted(self.archive.iterdir())
+        for path in (second, first, last):
+            self.ok = json.loads(path.read_text())
+            c = self.report()['continuity']
+        self.assertEqual(c['previous_at'], json.loads(second.read_text())['at'])
+
+    def test_no_recovery_after_replacement(self):
+        for n, at in enumerate(self.rounds()):
+            if n == 0:
+                self.conn.execute('UPDATE media SET joined_at=NULL')
+            else:
+                self.conn.execute('UPDATE media SET joined_at=?', ('2024-01-01 00:00:00',))
+                for asset in self.design['assets'].values():
+                    asset['joined'] = '2024-01-01 00:00:00'
+            c = self.report()['continuity']
+            self.assertFalse(c['recovered'])
+
+    def test_partial_repair(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        self.conn.execute("UPDATE observation SET net1h_orders=NULL WHERE material_id='secret2'")
+        for n, at in enumerate(self.rounds()):
+            if n == 2:
+                self.conn.execute('UPDATE media SET joined_at=?', (self.design['assets']['secret1']['joined'],))
+            row = self.report()
+            self.assertEqual(row['gaps']['缺指标或来源'], 1)
+            self.assertEqual(row['continuity']['escalated'], n > 0)
+            self.assertEqual(row['continuity']['escalate'], n == 1)
+            self.assertFalse(row['continuity']['recovered'])
+
+    def test_partial_distribution(self):
+        self.conn.execute("DELETE FROM observation WHERE material_id='secret3'")
+        for n, at in enumerate(self.rounds()):
+            row = self.report()
+            c = row['continuity']
+            self.assertEqual(row['views'], int(n == 2))
+            self.assertEqual(c['coverage'], '部分')
+            self.assertIn('分发', c['action'])
+        self.assertEqual(c['delta']['views'], 1)
+        self.assertEqual(c['delta']['distribution']['单侧分发'], 1)
+
+    def test_different_coverage(self):
+        for n, at in enumerate(self.rounds()):
+            self.conn.execute("DELETE FROM observation WHERE material_id=? AND observed_bjt=?",
+                              ('secret2' if n == 1 else 'secret3', datetime.fromisoformat(at).strftime('%F %T')))
+            c = self.report()['continuity']
+            self.assertNotIn('views', c['delta'])
+            self.assertNotIn('distribution', c['delta'])
+
+    def test_same_sample_fraction(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        at = datetime.fromisoformat(next(self.rounds()))
+        (self.archive / at.strftime('%Y%m%d-%H%M%S.json')).unlink()
+        self.report()
+        self.ok['at'] = at.replace(microsecond=123).isoformat()
+        c = self.report()['continuity']
+        self.assertTrue(c['replay'])
+        self.assertFalse(c['escalate'])
+
+    def test_boolean_total(self):
+        self.ok['counts']['net'] = True
+        self.assertIn('汇总不符', self.report()['gaps'])
+
+    def test_repair_same_sample(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        self.report()
+        self.conn.execute('UPDATE media SET joined_at=?', (self.design['assets']['secret1']['joined'],))
+        self.assertTrue(self.report()['continuity']['recovered'])
+        self.assertFalse(self.report()['continuity']['recovered'])
+
+    def test_archive_limit(self):
+        samples = list(sorted(self.archive.iterdir()))
+        prefix = samples[0].name[:9]
+        extras = [self.archive / f'{prefix}extra{i}.json' for i in range(96)]
+        for path in extras:
+            path.touch()
+        for n, path in enumerate(samples):
+            if n == 2:
+                for extra in extras:
+                    extra.unlink()
+            self.ok = json.loads(path.read_text())
+            c = self.report()['continuity']
+            self.assertEqual(c['escalate'], n == 1)
+            self.assertEqual(c['recovered'], n == 2)

@@ -390,7 +390,7 @@ def main():
                 hourly_review(args.scope, result)
                 try:
                     import observations
-                    result["batches"] = observations.summary(result["at"])
+                    result["batches"] = observations.summary(result["at"], args.out, args.scope)
                 except Exception:
                     result["batches"] = {"gap": "观测来源不可用"}
             else:

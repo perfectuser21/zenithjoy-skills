@@ -3,8 +3,10 @@ import sqlite3
 from collections import Counter
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from itertools import islice
 from pathlib import Path
 
+import continuity
 from supervisor import unique
 
 BJT = timezone(timedelta(hours=8))
@@ -18,7 +20,7 @@ def load(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique)
 
 
-def snapshot(db, code, receipt, dates, assets, gaps):
+def snapshot(db, code, receipt, dates, assets, gaps, starts=None):
     at = datetime.fromisoformat(receipt['at'])
     stamp = at.strftime('%F %T')
     rows = db.execute("""
@@ -35,10 +37,19 @@ def snapshot(db, code, receipt, dates, assets, gaps):
             return {}, None
         seen.add(key)
         asset = assets[key]
+        if starts is not None:
+            starts[key] = asset.get('joined') or joined
+        if type(impressions) is not int or impressions < 0:
+            gaps['曝光无效'] += 1
         if type(impressions) is int:
             views += impressions
         if type(orders) is int:
             net += orders
+        invalid = not source or any(type(v) is not int or v < 0 for v in (impressions, orders))
+        if invalid:
+            gaps['缺指标或来源'] += 1
+        if type(orders) is not int or orders < 0:
+            gaps['净单无效'] += 1
         if not key or not name:
             gaps['缺ID'] += 1
         elif name != asset['name']:
@@ -47,16 +58,15 @@ def snapshot(db, code, receipt, dates, assets, gaps):
             gaps['缺加入时间'] += 1
         elif joined != asset['joined'] or joined > stamp:
             gaps['换版'] += 1
-        elif not source or any(type(v) is not int or v < 0 for v in (impressions, orders)):
-            gaps['缺指标或来源'] += 1
-        else:
+        elif not invalid:
             start = datetime.strptime(joined, '%Y-%m-%d %H:%M:%S').replace(tzinfo=BJT)
             materials[key] = dict(id=key, joined_at=start.isoformat(), impressions=impressions, net=orders)
     missing = assets.keys() - seen
     if missing:
         gaps['未见'] += len(missing)
     counts = receipt['counts']
-    if type(counts['views']) is not int or views != counts['views'] or (code != 'B6073' and net != counts['net']):
+    if (type(counts['views']) is not int or views != counts['views']
+            or code != 'B6073' and (type(counts['net']) is not int or net != counts['net'])):
         gaps['汇总不符'] += 1
         return {}, len(seen)
     return materials, len(seen)
@@ -74,12 +84,16 @@ def evaluate(groups, now, previous):
         raise ValueError()
     due = set()
     changes = set()
+    distribution = dict.fromkeys(continuity.DISTRIBUTIONS, 0)
+    next_at = []
     valid = 0
     for group, report in zip(groups, reports):
         if report['id'] != group['id'] or report['status'] not in ('观察', '主复查', '阻断'):
             raise ValueError()
         if report['status'] == '阻断':
             continue
+        distribution[report['distribution']] += 1
+        next_at.append(report['next_at'])
         valid += 1
         due.update(report['due'])
         latest = group['observations'][-1]['source']
@@ -88,12 +102,13 @@ def evaluate(groups, now, previous):
                 change = (event['kind'], event['id'])
                 if change not in previous:
                     changes.add(change)
-    return dict(valid=valid, blocked=len(groups)-valid, due=len(due),
+    return dict(distribution=distribution, next_at=min(next_at, default=None),
+                valid=valid, blocked=len(groups)-valid, due=len(due),
                 exposure_changes=sum(kind == '零转有' for kind, _ in changes),
                 net_changes=sum(kind == '首单' for kind, _ in changes))
 
 
-def batch(db, folder, code, design, now, result):
+def batch(db, folder, code, design, now, result, review_scope):
     gaps = result['gaps']
     ok = load(folder / (code + '.ok.json'))
     scope = db.execute('SELECT account_id, plan_id, product_link FROM scope WHERE scope=?',
@@ -113,12 +128,16 @@ def batch(db, folder, code, design, now, result):
     if not now - timedelta(hours=1) <= at <= now or at.date() != now.date():
         gaps['过期或未来'] += 1
         return
-    current, observed = snapshot(db, code, ok, dates, assets, gaps)
+    starts = {}
+    current, observed = snapshot(db, code, ok, dates, assets, gaps, starts)
+    version = None
+    if not gaps['换版'] and not gaps['重复或未知素材']:
+        version = continuity.identity(design, dates, starts, current, review_scope)
     result.update(usable=len(current), eligible=0, observed=observed)
-    if not gaps['汇总不符'] and not gaps['重复或未知素材']:
+    if observed and not gaps['汇总不符'] and not gaps['曝光无效']:
         result['views'] = ok['counts']['views']
     if not design['pairs']:
-        return
+        return version
     pairs = {}
     for number, variable, left, right in design['pairs']:
         key = tuple(sorted((left, right))) if left and right else ()
@@ -130,7 +149,15 @@ def batch(db, folder, code, design, now, result):
             pairs[key] = number
     history = {}
     current_stem = at.strftime('%Y%m%d-%H%M%S')
-    for path in sorted((folder / code).glob(at.strftime('%Y%m%d-*.json'))):
+    archive = folder / code
+    if archive.resolve() != archive:
+        gaps['历史不符'] += 1
+        return
+    paths = list(islice(archive.glob(at.strftime('%Y%m%d-*.json')), 97))
+    if len(paths) > 96:
+        gaps['存档超限'] += 1
+        return version
+    for path in sorted(paths):
         if path.stem == current_stem:
             if load(path) != ok:
                 gaps['存档冲突'] += 1
@@ -166,14 +193,16 @@ def batch(db, folder, code, design, now, result):
         result.update(evaluate(groups, now, previous))
     except Exception:
         result['rules'] = '规则未就绪'
+    return version
 
 
-def summary(at):
+def summary(at, directory=None, review_scope=None):
     home = Path.home()
     root = home / '.local/share/zenithjoy/ecommerce-assets/auto1226'
     db = home / '重力眼罩盘点1225/台账/只读复盘/素材评估/回溯1226/电商部复盘1226/电商部观察样库1226.sqlite'
     designs = load(root / 'design.json')['designs']
     now = datetime.fromisoformat(at).astimezone(BJT)
+    history = list(continuity.reports(directory, now)) if directory else []
     results = {}
     if db.resolve() != db:
         raise ValueError()
@@ -182,7 +211,9 @@ def summary(at):
         for code in PERIODS:
             row = results[code] = dict(gaps=Counter())
             try:
-                batch(conn, root / 'status', code, designs[code], now, row)
+                version = batch(conn, root / 'status', code, designs[code], now, row, review_scope)
+                row['continuity'] = continuity.handoff(code, row, history, version)
             except Exception:
                 row['gaps']['来源缺失或异常'] += 1
+                row['continuity'] = continuity.handoff(code, row, [], None)
     return results
