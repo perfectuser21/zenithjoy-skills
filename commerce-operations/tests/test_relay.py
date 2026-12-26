@@ -586,3 +586,18 @@ class Relay(unittest.TestCase):
         facts = self.receipt()
         self.assertEqual(facts['scan_incomparable']['A3413'], '窗口不同')
         self.assertEqual(facts['recheck_status'], '证据不足')
+
+    def test_partial_preserves_scan_change(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        path = self.status/'A8106.ok.json'
+        row = json.loads(path.read_text())
+        row['counts']['views'] += 5
+        path.write_text(json.dumps(row))
+        self.invoke(self.worker())
+        (self.latest.parent/'partial.json').write_text('{}')
+        facts = self.receipt()
+        self.assertEqual(facts['scan_changes'], {'A8106': '新证'})
+        self.assertEqual(facts['recheck_status'], '缺复查')
+        self.assertNotIn('batches', facts)
+        self.assertNotIn('matched', facts)

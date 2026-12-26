@@ -287,11 +287,11 @@ def run(args, cfg, batch):
         elif observed is not None and baseline is not None:
             prior = evidence['previous'].get('recheck', baseline)
             evidence['recheck'] = recheck(prior, observed)
-            if 'recheck' in evidence['previous']:
-                scan = recheck(baseline, prior)
-                for key in ('changes', 'incomparable', 'refreshed'):
-                    if scan.get(key):
-                        evidence['scan_' + key] = scan[key]
+        if baseline is not None and 'recheck' in evidence['previous']:
+            scan = recheck(baseline, evidence['previous']['recheck'])
+            for key in ('changes', 'incomparable', 'refreshed'):
+                if scan.get(key):
+                    evidence['scan_' + key] = scan[key]
         if role == 'review':
             evidence['fact_summary'] = fact_summary(evidence)
         history = evidence['previous']

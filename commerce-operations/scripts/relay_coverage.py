@@ -151,13 +151,13 @@ def fact_summary(evidence):
               'pending', 'pending_by_kind')
     result = {k: facts[k] for k in fields if k in facts}
     result['说明'] = '登记与复查事实以本摘要为准，advice 仅为模型建议。待核不代表失败。'
+    for key in ('scan_changes', 'scan_incomparable', 'scan_refreshed'):
+        if key in evidence:
+            result[key] = evidence[key]
     current = evidence.get('recheck')
     if current is None:
         result['recheck_status'] = '缺复查'
         return result
-    for key in ('scan_changes', 'scan_incomparable', 'scan_refreshed'):
-        if key in evidence:
-            result[key] = evidence[key]
     for key in ('run_at', 'changes', 'incomparable', 'refreshed', 'batches'):
         if key in current:
             result[key] = current[key]
