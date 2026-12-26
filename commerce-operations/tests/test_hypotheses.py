@@ -53,3 +53,98 @@ class Hypotheses(unittest.TestCase):
         row['evidence'] = dict(source='observations#7', observation='对照净单持平',
                                at='2026-12-26T09:00:00+08:00')
         self.assertEqual(len(self.invoke()['actions']), 5)
+
+
+class Experiments(unittest.TestCase):
+    invoke = Hypotheses.invoke
+
+    def setUp(self):
+        self.data = json.loads((ROOT / 'examples/experiments.json').read_text())
+        self.group = self.data['experiments'][0]
+        self.first, self.last = self.group['observations']
+
+    def review(self):
+        return self.invoke()['experiment_reviews'][0]
+
+    def test_late_start(self):
+        result = self.review()
+        self.assertEqual(result['status'], '观察')
+        self.assertEqual(result['sources'], ['演示#1', '演示#2'])
+        self.assertEqual([s['kind'] for s in result['signals']], ['零转有', '首单'])
+        self.assertIn('保护', result['advice'])
+        a, b = result['materials']
+        self.assertEqual((a['hours'], b['hours']), (74.64, 48))
+        self.assertEqual(a['due_at'], '2026-12-28T09:21:36+08:00')
+        self.group['read_through'] = self.last['source']
+        self.assertEqual(self.review()['signals'], [])
+
+    def test_mixed(self):
+        old = json.loads((ROOT / 'examples/hypotheses.json').read_text())
+        self.data.update(old)
+        result = self.invoke()
+        self.assertEqual(result.pop('experiment_reviews')[0]['id'], 'E-demo')
+        self.data = old
+        self.assertEqual(result, self.invoke())
+
+    def test_due(self):
+        for obs in (self.first, self.last):
+            for row in obs['materials']:
+                row['joined_at'] = '2026-12-21T04:00:00Z'
+        for counts, reason in [((9, 0), '单侧分发'), ((0, 0), '双零'), ((2, 3), '样本待核')]:
+            for row, count in zip(self.last['materials'], counts):
+                row.update(impressions=count, net=0)
+            result = self.review()
+            self.assertEqual(result['status'], '主复查')
+            self.assertEqual(result['distribution'], reason)
+            self.assertIn('不判胜负', result['advice'])
+
+    def test_no_replay(self):
+        self.first.update(coverage='registration_only', materials=[])
+        self.group['observations'] = [self.first, dict(self.first, at=self.last['at'])]
+        self.assertFalse(self.review()['escalate'])
+        self.group['observations'][1]['source'] = '演示#3'
+        result = self.review()
+        self.assertTrue(result['escalate'])
+        self.assertEqual(result['status'], '阻断')
+        self.assertFalse(result['materials'])
+        self.group['read_through'] = '演示#3'
+        self.assertFalse(self.review()['escalate'])
+
+    def test_isolate(self):
+        good = dict(self.group, id='08')
+        for change in [dict(account='乙'), dict(materials=[]), dict(at='2027-01-01T00:00Z'),
+                       dict(materials=[dict(self.last['materials'][0], joined_at=None)]),
+                       dict(coverage='registration_only'), dict(materials=self.last['materials'][:1])]:
+            self.data['experiments'] = [dict(self.group, observations=[self.first, dict(self.last, **change)]), good]
+            bad, valid = self.invoke()['experiment_reviews']
+            self.assertEqual((bad['status'], valid['status']), ('阻断', '观察'))
+            self.assertFalse(bad['signals'])
+            self.assertFalse(bad['escalate'])
+
+    def test_insufficient_evidence(self):
+        for change in [dict(net=True), dict(impressions=-1), dict(plan='错计划'),
+                       dict(experiment_id='Q'), dict(joined_at='2026-12-21T00:00Z')]:
+            old = self.last['materials'][0]
+            self.last['materials'][0] = dict(old, **change)
+            self.assertEqual(self.review()['status'], '阻断')
+            self.last['materials'][0] = old
+        self.data['as_of'] = '2026-12-26T13:00:01+08:00'
+        self.assertEqual(self.review()['status'], '阻断')
+
+    def test_separate_scopes(self):
+        self.data['experiments'].extend(dict(self.group, **{key: '乙'})
+                                        for key in ('account', 'plan', 'product', 'id'))
+        self.assertEqual([r['status'] for r in self.invoke()['experiment_reviews']], ['观察'] * 5)
+        self.data['experiments'].append(self.group)
+        self.assertEqual(self.review()['status'], '阻断')
+
+    def test_staggered_due_and_read(self):
+        for obs in (self.first, self.last):
+            obs['materials'][1]['joined_at'] = '2026-12-21T01:21:36Z'
+        result = self.review()
+        self.assertEqual(result['due'], ['片乙'])
+        self.assertTrue(result['escalate'])
+        self.group['read_through'] = self.last['source']
+        result = self.review()
+        self.assertFalse(result['due'])
+        self.assertFalse(result['escalate'])
