@@ -216,4 +216,13 @@ def summary(at, directory=None, review_scope=None):
             except Exception:
                 row['gaps']['来源缺失或异常'] += 1
                 row['continuity'] = continuity.handoff(code, row, [], None)
+            if code == 'B6073':
+                try:
+                    import plan_creation
+                    row['plan_creation'] = plan_creation.summary(conn, root, designs[code], row)
+                except Exception:
+                    design = designs.get(code) if isinstance(designs, dict) else None
+                    assets = design.get('assets') if isinstance(design, dict) else None
+                    missing = len(assets) if isinstance(assets, dict) else None
+                    row['plan_creation'] = dict(count=0, missing=missing, windows=[], gap='计划素材创建缺证')
     return results

@@ -440,3 +440,16 @@ class PlanCreation(ReviewFixture):
         for minutes in (-61, 5):
             self.sample(self.at + timedelta(minutes=minutes))
             self.missing()
+
+    def test_latest_success_required(self):
+        state = self.folder/'B6073.json'
+        state.write_text(json.dumps(dict(state='running', at=self.at.isoformat())))
+        self.missing()
+        self.sample(self.at)
+        self.conn.execute("""UPDATE observation SET observed_bjt=?
+                             WHERE scope='B6073' AND material_id=?""",
+                          ((self.at+timedelta(seconds=1)).strftime('%F %T'), self.ids[0]))
+        self.missing()
+        self.sample(self.at)
+        (self.folder/'B6073.source.json').write_text('{"at":0,"at":1}')
+        self.missing()
