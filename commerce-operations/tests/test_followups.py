@@ -177,7 +177,8 @@ class Followups(test_relay.Relay):
     def test_padded_invalid(self):
         rows = [line(1), line(1).replace('H1', '\tH1 '), line(2).replace('主管', ' \t'),
                 line(3).replace('曝光', '曝\n光'), line(4).replace('00+08', '00.123456+28'),
-                line(5, '成立'+PROOF.replace('00Z', '00.654321Zx')), line(6, '成立'+PROOF.replace('全轮', '局部'))]
+                line(5, '成立'+PROOF.replace('00Z', '00.654321Zx')), line(6, '成立'+PROOF.replace('全轮', '局部')),
+                line(7, '待验\r证')]
         path = self.start_round('invalid', [row.replace('|', ' | ') for row in rows])
         frozen = json.loads((path.parent/'plan.json').read_text())['brief']
         self.assertNotRegex(frozen, '123456|654321')
