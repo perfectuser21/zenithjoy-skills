@@ -53,3 +53,11 @@ node workflow-authoring/scripts/audit.mjs management.json --self-all --costs "$T
 - steps 逐步对应 id 和 receipt。人工步骤填 manual 判断依据。脚本步骤填 call，保留 initiator=agent、actor、发起决定 decision、调用 ref、实际 implementation、状态 status（ok、failed 或 unknown）、输出或错误原件 output、验真记录 check 和布尔 verified。正常单的触发活动调用须对应 script_receipt。一次机会一条记录，禁止把读源码、重复调用或旧回执当新增机会。
 - exception 在隔离环境注入故障。每个失败或未验真的步骤附 recovery，含接管人 actor、原因 reason、接管记录 takeover、查证记录 probe 和副作用 effect。未决即停。confirmed 只允许 readback，absent 可 visual 或 rewrite。保留 mode、动作 action、产出 output、复验 check、verified=true。仅 rewrite 附新版 implementation，须更换版本和提交。逐项查原件时序和授权，复验通过才可提候选。
 - metrics 按触发输出 [分子,分母]。正常复跑按单和步骤计数。coverage 为实调数除以可脚本化机会，reuse 为匹配已有版本的调用数除以已有适用机会，success 为返回成功且验真的调用数除以实际调用数。recovery 单算隔离演练中复验成功数除以异常数。零分母保留 [0,0]，表示不适用。无演练不能验收复用。gaps 非空时数字仅供排查，不支持投产。
+
+## 改写后的新单
+
+按[合成样例 repaired](tests/authoring.test.mjs)复用上述两份受信导出。先在原异常单查证并复验。只完成这一步可报恢复，仍缺修复版复用。把故障原件带入新一轮冻结对照，保留旧计划和失败账。existing 固定故障版，tool 固定修复版，按升级规则交回依据。触发活动改写时 plan.script 和候选触发均绑定修复版，exception 的实际 implementation 与失败 call 仍填故障版，recovery.implementation 填修复版。
+
+1. 成本 orders 各填上游独立 task_id 和 started_at（正整数 Unix 毫秒），执行 orders 同步读回两字段。按实际顺序列异常及后续正常单。每步一次改写一轮对照。异常单 recovery.verified_at 填通过复验的时刻，同一时间单位。
+2. 至少两笔正常 reuse 都须在复验后以不同新任务启动。由 Agent 判断并调用修复版，该步 call.repair 引用原 recovery.check，另留本单决定、调用、输出、验真和终点读回。核对真实任务来源和时间，拒绝重试换号、同单拆分和复制原件。纯判断仍填 manual。
+3. metrics.repair_reuse 只在改写时列出通过后续复用核验的步数与改写步数。清单有缺口时不确认复用。原 reuse 仍衡量旧版沿用，recovery 只衡量异常恢复。获准的隔离新单可验证候选，合成样例只验程序。无需先投产。整单质量不降、平均费用下降且全部通过才可提投产建议，投产另按授权与实际读回判定。

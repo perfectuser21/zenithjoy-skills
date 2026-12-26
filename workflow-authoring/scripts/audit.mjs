@@ -66,8 +66,6 @@ function auditCost(plan, run, used, gap) {
     if (phase === 'baseline') {
       bases++;
       if (!isDeepStrictEqual(order.implementation,plan.baseline)) gap('基线版本不符');
-    } else if (phase === 'exception') {
-      if (!isDeepStrictEqual(order.implementation,plan.script)) gap('演练脚本版本不符');
     } else if (phase === 'reuse') {
       repeats++;
       if (!matches(order,run,binding) || !isDeepStrictEqual(order.implementation,plan.script)
@@ -115,6 +113,12 @@ function auditExecution(plan,run,log,used,gap) {
     return gap('缺冻结机会或独立执行记录');
   }
   const coverage = [0,0], reuse = [0,0], success = [0,0], recovery = [0,0];
+  const repairs = new Map();
+  const rewrites = log.orders.some(e => e?.steps?.some(s => s?.recovery?.mode === 'rewrite'));
+  if (rewrites && (!unique(plan.orders.map(o => o.task_id))
+    || plan.orders.some(o => !Number.isSafeInteger(o.started_at) || o.started_at <= 0))) {
+    gap('修复对照缺独立任务或开始时间');
+  }
   function evidence(...refs) {
     for (const ref of refs) {
       if (!text(ref) || used.has(ref)) gap('缺失或重复执行原件');
@@ -132,6 +136,7 @@ function auditExecution(plan,run,log,used,gap) {
     const normal = order.phase === 'reuse';
     if (!event || !matches(event,order,['ref','actor','reader','readback'])
       || !Array.isArray(event.steps) || event.steps.length !== frozen.length) return gap('整单交付未核实');
+    if (rewrites && !matches(event,order,['task_id','started_at'])) gap('任务或时间与账单不符');
     if (event.delivery !== 'passed') gap('交付待核或失败');
     let failures = 0;
     for (const [j,slot] of frozen.entries()) {
@@ -145,8 +150,12 @@ function auditExecution(plan,run,log,used,gap) {
         if (!text(step.manual) || call !== undefined || fix !== undefined) gap('人工判断记录不符');
         continue;
       }
+      const historical = !normal && fix?.mode === 'rewrite' && slot.existing
+        && isDeepStrictEqual(fix.implementation,slot.tool);
+      const expected = historical ? slot.existing : slot.tool;
+      if (slot.id === run.activity_id && !isDeepStrictEqual(order.implementation,expected)) gap('整单脚本版本不符');
       if (!call || step.manual !== undefined || call.actor !== run.actor || call.initiator !== 'agent'
-        || !isDeepStrictEqual(call.implementation,slot.tool)
+        || !isDeepStrictEqual(call.implementation,expected)
         || !['ok','failed','unknown'].includes(call.status) || typeof call.verified !== 'boolean'
         || (call.status !== 'ok' && call.verified)) return gap('调用身份、版本或结果不符');
       evidence(call.decision,call.ref,call.output,call.check);
@@ -168,18 +177,35 @@ function auditExecution(plan,run,log,used,gap) {
         || (fix.mode === 'readback' ? fix.effect !== 'confirmed' : fix.effect !== 'absent')
         || !['visual','rewrite','readback'].includes(fix.mode)
         || (fix.mode !== 'rewrite' ? fix.implementation !== undefined :
-          !pinned(fix.implementation) || fix.implementation.revision === slot.tool.revision
-          || fix.implementation.version === slot.tool.version)) {
+          !pinned(fix.implementation) || fix.implementation.revision === expected.revision
+          || fix.implementation.version === expected.version)) {
         gap('接管、查证或复验不完整');
         continue;
       }
       evidence(fix.takeover,fix.probe,fix.action,fix.output,fix.check);
       recovery[0]++;
+      if (fix.mode === 'rewrite') {
+        if (repairs.has(slot.id)) gap('同一步多次改写须分别冻结对照');
+        repairs.set(slot.id,{fix,order,historical,position:i,stepIndex:j});
+      }
     }
     if (!normal && !failures) gap('异常单无故障');
   }
   if (!recovery[1]) gap('缺隔离恢复演练');
-  return {trigger:run.trigger,coverage,reuse,success,recovery};
+  const metrics = {trigger:run.trigger,coverage,reuse,success,recovery};
+  if (repairs.size) {
+    let verified = 0;
+    for (const [id,{fix,order,historical,position,stepIndex}] of repairs) {
+      const linked = historical && Number.isSafeInteger(fix.verified_at) && fix.verified_at >= order.started_at
+        && orders.every((next,i) => next.phase !== 'reuse' || (i > position
+          && next.started_at > fix.verified_at && next.task_id !== order.task_id
+          && log.orders[i].steps[stepIndex].call.repair === fix.check));
+      if (linked) verified++;
+      else gap(id+' 缺修复版后续独立复跑');
+    }
+    metrics.repair_reuse = [verified,repairs.size];
+  }
+  return metrics;
 }
 
 function audit(data, checkSelf, trusted, costs, execution, metrics) {
@@ -299,6 +325,9 @@ function audit(data, checkSelf, trusted, costs, execution, metrics) {
   }
   for (const run of runs) {
     if (!triggers.some(t => t.id === run.trigger)) gaps.push(run.trigger+':未知触发');
+  }
+  if (gaps.length) {
+    for (const row of metrics) if (row.repair_reuse) row.repair_reuse[0] = 0;
   }
   return gaps;
 }

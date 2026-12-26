@@ -817,8 +817,7 @@ function execution(plan) {
       implementation:structuredClone(plan.script),status:normal?'ok':'failed',
       output:ref+'/output',check:ref+'/inspect',verified:normal};
     const recovery = {actor,reason:'输出异常',takeover:ref+'/takeover',effect:'absent',probe:ref+'/probe',
-      mode:'rewrite',action:ref+'/fix',output:ref+'/fixed',check:ref+'/recheck',verified:true,
-      implementation:{...plan.script,version:'next',revision:'d'.repeat(40)}};
+      mode:'visual',action:ref+'/fix',output:ref+'/fixed',check:ref+'/recheck',verified:true};
     return {ref,actor,reader,readback,delivery:'passed',steps:[
       {id:plan.steps[0],receipt:o.receipts[0],call,...(!normal && {recovery})},
       {id:'deliver',receipt:o.receipts[1],manual:'现场决定'}
@@ -828,6 +827,69 @@ function execution(plan) {
 }
 
 const rates = {trigger:'t0',coverage:[2,2],reuse:[2,2],success:[2,2],recovery:[1,1]};
+
+function repaired() {
+  const data = inventory([['101','default']]);
+  const plan = data.costs[0], log = data.execution[0];
+  const slot = plan.opportunities[0];
+  slot.existing = {...slot.tool,version:'0.9.0',revision:'c'.repeat(40)};
+  slot.upgrade = {reason:'修复分页',check:'suite/repair'};
+  const fault = plan.orders.pop();
+  plan.orders.splice(1,0,fault);
+  fault.implementation = structuredClone(slot.existing);
+  const event = log.orders.pop();
+  log.orders.unshift(event);
+  const step = event.steps[0];
+  step.call.implementation = structuredClone(slot.existing);
+  Object.assign(step.recovery,{mode:'rewrite',implementation:structuredClone(slot.tool),verified_at:21});
+  for (const [i,order] of plan.orders.entries()) {
+    order.task_id = 'task/'+i;
+    order.started_at = (i+1)*10;
+    const row = log.orders.find(e => e.ref === order.ref);
+    if (!row) continue;
+    Object.assign(row,{task_id:order.task_id,started_at:order.started_at});
+    if (order.phase === 'reuse') row.steps[0].call.repair = step.recovery.check;
+  }
+  return data;
+}
+
+test('修好当次且已有旧版复跑，仍缺修复版后续新单', () => {
+  const data = inventory([['101','default']]);
+  const fix = data.execution[0].orders[2].steps[0].recovery;
+  Object.assign(fix,{mode:'rewrite',implementation:{...data.costs[0].script,version:'next',revision:'d'.repeat(40)}});
+  const result = audit(data);
+  assert.deepEqual(result.metrics[0].recovery,[1,1]);
+  assert.deepEqual(result.metrics[0].repair_reuse,[0,1]);
+  assert.ok(result.gaps.length);
+});
+
+test('修复版由 Agent 在后续独立整单调用，分开核对恢复和复用', () => {
+  const result = audit(repaired());
+  assert.deepEqual(result.gaps,[]);
+  assert.deepEqual(result.metrics,[{...rates,reuse:[0,2],repair_reuse:[1,1]}]);
+  assert.equal(result.costs[0].repeats,2);
+});
+
+test('不能冒领同单、早于复验、错版、漏账或用自报抵扣修复版缺证', () => {
+  for (const change of [
+    (o,e,f) => o.task_id = e.task_id = f.task_id,
+    (o,e) => o.started_at = e.started_at = 21,
+    (o,e) => delete e.task_id, (o,e) => delete e.steps[0].call.repair,
+    (o,e) => e.steps[0].call.initiator = 'timer',
+    (o,e,f) => e.steps[0].call.implementation = f.steps[0].call.implementation,
+    (o,e,f) => e.steps[0].call.check = f.steps[0].recovery.check,
+    (o,e,f) => f.steps[0].recovery.implementation.entry = 'other',
+    (o,e,f) => delete f.steps[0].recovery.verified_at,
+    (o,e) => e.delivery = 'unknown', o => o.charges.pop(), o => o.score--
+  ]) {
+    const data = repaired();
+    const [fault,first] = data.execution[0].orders;
+    change(data.costs[0].orders[2],first,fault);
+    const report = audit(data);
+    assert.ok(report.gaps.length,String(change));
+    assert.equal(report.metrics[0]?.repair_reuse?.[0] ?? 0,0);
+  }
+});
 
 test('旧账单即使声称复用也不能代替调用和恢复原件', () => {
   const data = inventory([['101','default']]);

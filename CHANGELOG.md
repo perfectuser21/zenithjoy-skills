@@ -1,3 +1,7 @@
+## [2026-12-26] 管理技能纠正与复用 — updated
+
+[003](workflow-improvement/SKILL.md) 可在修订前从原件生成研发交接。沿反馈引用核对盲评和复验。[四项基线](workflow-authoring/eval.md)区分研发评估和运行核验。[执行清单](workflow-authoring/audit.md)分别核对恢复、修复版后续新单和投产依据。
+
 ## [2026-12-26] commerce-operations — updated
 
 小时复盘曾漏读本机盘点，历史假设与主管交件也缺少跨轮核对。[主管活动规程](commerce-operations/activities.md)分列现场和旧库，新增只读假设台账与主管派单核对。无投放、派单或定时变更。
