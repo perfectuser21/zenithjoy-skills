@@ -16,7 +16,7 @@ class Live(unittest.TestCase):
             (browser / "DevToolsActivePort").write_text("9222\n/devtools/browser/abc")
             proc = subprocess.run([
                 "node", "--import", ROOT / "tests/mock-browser.mjs", "--input-type=module", "-",
-                "100000000000", "200000000000", "300000000000", *(["--window"] if scenario == "window" else [])
+                "100000000000", "200000000000", "300000000000", *(["--window"] if scenario in ("window", "settings", "noGMV", "noNet", "rejected") else [])
             ], cwd=directory, input=(ROOT / "scripts/live.mjs").read_text(),
                 env=dict(os.environ, SCENARIO=scenario), text=True, capture_output=True, timeout=10)
         self.assertNotIn("PRIVATE", proc.stdout)
@@ -34,6 +34,15 @@ class Live(unittest.TestCase):
             self.assertEqual((data["pages"], data["unique"], data["total"]), (2, 11, 11))
             self.assertEqual(data["totals"], dict(曝光=22, 点击=22, 消耗分=1155, 支付订单=22, 净单=22))
             self.assertEqual(data["audits"], {"审核通过可优化": 11})
+
+    def test_window_proof(self):
+        data = self.collect("settings", True)
+        self.assertEqual(data["money"], {"gmv": 1110989, "net_gmv": 8811})
+        self.assertEqual(data["settings"], [1500, 1.8])
+        self.assertEqual(self.collect("window", True)["settings"], [None, None])
+        self.assertEqual(self.collect("rejected", True)["rejected_paid"], 1)
+        for case in ("noGMV", "noNet"):
+            self.collect(case)
 
     def test_pending(self):
         for scenario in ["extraVideo", "extraProduct", "duplicate", "missing", "date", "wrong", "changed", "gap", "midnight", "close", "bad", "drift", "repeat"]:
