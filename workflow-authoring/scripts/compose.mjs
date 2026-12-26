@@ -165,4 +165,5 @@ function inspectTrial(state, plan, packages, trial, originals) {
   }
   return {verdict:ok?'PASS':'FAIL',reverify:!ok,refs:[...refs,readback.ref],fingerprint,formal_release:false};
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) cli({compose,replay});
+const entry = process.argv[1] && pathToFileURL(process.argv[1]).href;
+if (import.meta.main ?? (entry && (import.meta.url === entry || import.meta.url === import.meta.resolve(entry)))) cli({compose,replay});

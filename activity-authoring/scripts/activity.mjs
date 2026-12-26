@@ -128,4 +128,5 @@ export function cli(commands) {
     process.exitCode = 1;
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) cli({draft,verify,check});
+const entry = process.argv[1] && pathToFileURL(process.argv[1]).href;
+if (import.meta.main ?? (entry && (import.meta.url === entry || import.meta.url === import.meta.resolve(entry)))) cli({draft,verify,check});

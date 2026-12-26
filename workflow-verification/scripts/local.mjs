@@ -143,7 +143,8 @@ function read(file) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const entry = process.argv[1] && pathToFileURL(process.argv[1]).href;
+if (import.meta.main ?? (entry && (import.meta.url === entry || import.meta.url === import.meta.resolve(entry)))) {
   const [, , command,...args] = process.argv;
   try {
     if (command === 'definition' && args.length === 4) console.log(JSON.stringify(definition(...args)));
