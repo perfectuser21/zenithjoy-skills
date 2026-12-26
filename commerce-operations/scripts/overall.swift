@@ -126,7 +126,7 @@ struct Snapshot {
                 }
             }
         } else if toolbar, role == "AXButton",
-                  ["重新加载此页", "重新加载此页面", "Reload this page"].contains(text(node, "AXDescription")) {
+                  ["重新加载此页", "重新加载此页面", "Reload", "Reload this page"].contains(text(node, "AXDescription")) {
             reload.append(node)
         }
         guard let children = attr(node, "AXChildren") as? [Element], !children.isEmpty else { return }
@@ -174,20 +174,27 @@ func rows(_ view: Snapshot) -> [Row]? {
           lines[17] == "整体展示次数", lines[21] == "整体消耗(元)", lines[22] == "净成交订单数",
           lines[28] == "整体点击率", lines[29] == "整体成交订单数" else { return nil }
     let indexes = lines.indices.filter { lines[$0].hasPrefix("素材ID") }
-    guard indexes.count == 10 else { return nil }
+    guard indexes.count == 10 || indexes.count == 20 else { return nil }
     var result = [Row]()
-    for i in indexes {
+    for i in indexes.prefix(10) {
         guard i > 0, i + 11 < lines.count, lines[i-1].hasPrefix("YZ"), lines[i-1].hasSuffix(".mp4")
         else { return nil }
         let id = String(lines[i].dropFirst(4)).trimmingCharacters(in: CharacterSet(charactersIn: " :："))
         let fields = lines[(i+1)...(i+11)]
         guard digits(id), let k = fields.firstIndex(of: "自选投放素材"), k < i + 11 else { return nil }
-        let products = fields.filter { $0.hasPrefix("ID:") || $0.hasPrefix("ID：") || $0 == "商品已删除" }
+        let products = lines[(i+4)...(i+11)].filter { $0.hasPrefix("ID:") || $0.hasPrefix("ID：") || $0 == "商品已删除" }
         guard products.count == 1, products[0] == "ID:" + product || products[0] == "商品已删除"
         else { fail("商品不符") }
         let audit = lines[k+1]
         guard ["审核通过", "审核通过可优化", "审核不通过", "-"].contains(audit) else { return nil }
         result.append(Row(name: lines[i-1], id: id, audit: products[0] == "商品已删除" || audit == "-" ? nil : audit))
+    }
+    if indexes.count == 20 {
+        var originals = Set(indexes.prefix(10).map { [lines[$0-1], lines[$0]] })
+        for (offset, i) in indexes.suffix(10).enumerated() {
+            guard i >= indexes[9] + 13, i == indexes[10] + 2 * offset,
+                  originals.remove([lines[i-1], lines[i]]) != nil else { fail("固定列素材不符") }
+        }
     }
     return result
 }
@@ -211,7 +218,7 @@ for page in 1...50 {
             continue
         }
         guard view.cycles == 1, view.planOK, view.dates == [today, today, "10条/页"],
-              lines.filter({ $0.hasPrefix("共") && $0.hasSuffix("个视频") }) == ["共500个视频"],
+              Set(lines.filter({ $0.hasPrefix("共") && $0.hasSuffix("个视频") })) == ["共500个视频"],
               view.active.count == 1, !lines.contains("加载中...") else { continue }
         if view.active != [String(page)] {
             guard !turned, page > 1, view.active == [String(page - 1)],

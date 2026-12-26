@@ -1,6 +1,7 @@
 import Foundation
 
 let scenario = ProcessInfo.processInfo.environment["CASE"]!
+let mirrored = scenario.hasPrefix("mirror")
 var page = -1
 
 class Element: NSObject {
@@ -20,7 +21,7 @@ var next: Element?
 
 func chrome(_ pid: Int32) -> Element {
     precondition(pid == 321)
-    reload.values["AXDescription"] = "重新加载此页"
+    reload.values["AXDescription"] = mirrored ? "Reload" : "重新加载此页"
     return app
 }
 
@@ -71,14 +72,27 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
         lines[28] = "整体点击率"
         lines[29] = "整体成交订单数"
         lines[30] = scenario == "total" ? "共501个视频" : "共500个视频"
+        var copies = [String]()
+        if mirrored {
+            lines += Array(repeating: "共500个视频", count: 5)
+            lines.append(scenario == "mirrorTotal" ? "共501个视频" : "共500个视频")
+        }
         for index in 0..<10 {
             let id = page * 10 + index
             let name = scenario == "name" ? 1 : id
             let deleted = scenario == "pending" && id == 10
-            lines += ["YZPRIVATE\(name).mp4", "素材ID：\(scenario == "repeat" ? index : id)",
+            let filename = "YZPRIVATE\(name).mp4"
+            let material = "素材ID: \(scenario == "repeat" ? index : id)"
+            copies += [scenario == "mirrorName" ? "YZOTHER.mp4" : filename,
+                       scenario == "mirrorID" ? "素材ID: 999" : material]
+            lines += [filename, material, "追投", "编辑", "删除",
                       "自选投放素材", scenario == "pending" && id == 20 ? "-" : "审核通过",
                       "PRIVATE", deleted ? "商品已删除" : scenario == "product" ? "ID:999" : "ID:789"]
-            lines += Array(repeating: "PRIVATE", count: 7)
+            lines += Array(repeating: "PRIVATE", count: 4)
+        }
+        if mirrored {
+            if scenario == "mirrorDuplicate" { copies[0...1] = copies[2...3] }
+            lines += copies
         }
         var nodes = [label(scenario == "plan" ? "ID:999" : "ID:456")] + lines.map(label)
         nodes += [today, scenario == "dates" ? "other" : today, "10条/页"].map { Element("AXTextField", $0) }

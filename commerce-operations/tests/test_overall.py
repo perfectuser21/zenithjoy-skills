@@ -34,12 +34,12 @@ class Overall(unittest.TestCase):
                              env={"CASE": scenario}, text=True, timeout=15)
         data = json.loads(run.stdout)
         self.assertNotIn("PRIVATE", run.stdout)
-        self.assertEqual(run.returncode, 0 if scenario == "ok" else 1)
-        self.assertEqual(data["usable"], scenario == "ok", data)
+        self.assertEqual(run.returncode, 0 if scenario in ("ok", "mirror") else 1)
+        self.assertEqual(data["usable"], scenario in ("ok", "mirror"), data)
         return data
 
     def test_inventory(self):
-        for scenario in ["ok", "pending"]:
+        for scenario in ["ok", "mirror", "pending"]:
             data = self.read(scenario)
             self.assertEqual((data["pages"], data["unique"]), (50, 500))
             count = 2 if scenario == "pending" else 0
@@ -47,7 +47,8 @@ class Overall(unittest.TestCase):
             self.assertEqual(data["audits"], {"审核通过": 500 - count})
 
     def test_scope(self):
-        for case in ["duplicateWindow", "fragment", "account", "date", "path", "host", "stale",
+        for case in ["mirrorName", "mirrorID", "mirrorTotal", "mirrorDuplicate",
+                     "duplicateWindow", "fragment", "account", "date", "path", "host", "stale",
                      "plan", "dates", "total", "product", "repeat", "page", "drift", "name"]:
             with self.subTest(case=case):
                 self.assertLess(self.read(case)["pages"], 50)

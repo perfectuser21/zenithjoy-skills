@@ -72,11 +72,13 @@ globalThis.WebSocket = class {
   }
   send(message) {
     const {id, sessionId, method, params} = JSON.parse(message)
+    if (method === 'Target.closeTarget') console.error('Target.closing', JSON.stringify(params))
     console.error(method)
     let result
     if (method === 'Target.createTarget') {
       assert.deepEqual(params, scenario === 'window' ? {url: 'about:blank', background: false, newWindow: true} : {url: 'about:blank', background: true})
       result = {targetId: 'new'}
+      console.error('Target.created', JSON.stringify({params, ...result}))
     } else if (method === 'Target.attachToTarget') {
       assert.deepEqual(params, {targetId: 'new', flatten: true})
       result = {sessionId: 'attached'}
