@@ -155,9 +155,64 @@ def original(root, relative, limit, *, public=False, heartbeat=False):
         return raw, trusted
 
 
-def stream_contract(source):
+def scope_source(tree, scope, *, bridge=None):
+    bindings = []
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "SCOPE"
+                and isinstance(node.value, ast.Constant) and node.value.value == scope):
+            bindings.append((node.targets[0], None))
+        if isinstance(node, ast.ImportFrom) and not node.level:
+            bindings.extend((alias, node.module) for alias in node.names
+                            if alias.name == "SCOPE" and alias.asname is None)
+    (binding, module), = bindings
+    allowed = {binding}
+    if bridge is not None:
+        for stmt in tree.body:
+            if not isinstance(stmt, ast.ImportFrom) or stmt.level or stmt.names[0].name != "*":
+                continue
+            if stmt.lineno < binding.lineno:
+                allowed.add(stmt.names[0])
+            elif stmt.module == "port_rules":
+                raw, _ = original(bridge, "port_rules.py", 131072, public=True)
+                rules = ast.parse(raw.decode("utf-8"))
+                if any(isinstance(t, ast.alias) and t.name == "*" or
+                       getattr(t, "id", None) == "SCOPE" or getattr(t, "name", None) == "SCOPE"
+                       or getattr(t, "asname", None) == "SCOPE" for t in ast.walk(rules)):
+                    raise ValueError()
+                allowed.add(stmt.names[0])
+    for node in ast.walk(tree):
+        if node in allowed:
+            continue
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            name = node.id
+        elif isinstance(node, ast.alias):
+            name = node.asname or node.name.split(".")[0]
+        elif isinstance(node, (ast.ClassDef, ast.AsyncFunctionDef, ast.FunctionDef)):
+            if isinstance(node, ast.FunctionDef) and node in tree.body and node.name in ("enabled", "mode"):
+                continue
+            name = node.name
+        else:
+            continue
+        if name in {"SCOPE", "enabled", "mode", "*"}:
+            raise ValueError()
+    return module
+
+
+def stream_contract(root, scope):
+    source, _ = original(root, "stream.py", 131072)
+    tree = ast.parse(source.decode("utf-8"))
+    module = scope_source(tree, scope)
+    if module is not None:
+        if module != "port_run":
+            raise ValueError()
+        for filename in ("port_run.py", "ops_health.py"):
+            raw, _ = original(root, filename, 131072)
+            bridge = root if filename == "port_run.py" else None
+            if scope_source(ast.parse(raw.decode("utf-8")), scope, bridge=bridge) != "hourly_review":
+                raise ValueError()
     # 只认已核对的两个函数结构。业务逻辑变化时退回待核，绝不导入执行。
-    functions = [node for node in ast.parse(source.decode("utf-8")).body
+    functions = [node for node in tree.body
                  if isinstance(node, ast.FunctionDef) and node.name in ("enabled", "mode")]
     enabled, mode = functions
     budget, roi = (term.comparators[0] for term in enabled.body[0].value.values[2:])
@@ -192,8 +247,7 @@ def confirmed_off(root, scope):
     try:
         if not re.fullmatch(r"[0-9]{10,}(?:/[0-9]{10,}){2}", scope):
             return False
-        source, _ = original(root, "stream.py", 131072)
-        budget, roi, config, marker = stream_contract(source)
+        budget, roi, config, marker = stream_contract(root, scope)
         if config.count("/") != 1 or not config.endswith(".json") or not marker.startswith("portfolio/"):
             return False
         raw, _ = original(root, config, 16384)

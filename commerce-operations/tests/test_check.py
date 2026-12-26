@@ -34,9 +34,11 @@ class Check(unittest.TestCase):
     def path(self, role):
         return self.assets / 'portfolio' / f'stream-{role}.json'
 
-    def check(self, code=1, scope=SCOPE):
-        (self.assets / 'ops_health.py').write_text(
-            f'SCOPE = "{SCOPE}"\ndef evaluate(): return {self.flows!r}\n')
+    def check(self, code=1, scope=SCOPE, imported=False):
+        binding = 'from hourly_review import SCOPE' if imported else f'SCOPE = "{SCOPE}"'
+        health = self.assets / 'ops_health.py'
+        health.write_text(f'{binding}\ndef evaluate(): return {self.flows!r}\n')
+        health.chmod(0o600)
         before = {p: p.stat().st_mtime_ns for p in self.home.rglob('*')}
         run = subprocess.run([sys.executable, '-IB', ENTRY, 'check', '--task-id', TASK,
                               '--scope', scope], cwd=self.assets, env=dict(os.environ, HOME=str(self.home)),
@@ -219,3 +221,17 @@ def mode():
                         original + '\nenabled = lambda c: False', original + '\nSCOPE = "SECRET"'):
             source.write_text(changed)
             self.assert_uncertain()
+
+    def test_imported_scope_must_have_same_source(self):
+        self.closed_fixture()
+        source = self.assets / 'stream.py'
+        source.write_text(source.read_text().replace(f'SCOPE = {SCOPE!r}', 'from port_run import SCOPE'))
+        (self.assets / 'hourly_review.py').write_text(f'SCOPE = {SCOPE!r}')
+        bridge = self.assets / 'port_run.py'
+        bridge.write_text('from hourly_review import SCOPE\nfrom port_rules import *')
+        bridge.chmod(0o600)
+        rules = self.assets / 'port_rules.py'
+        rules.write_text('raise RuntimeError("SECRET")')
+        self.assertIn('保持关闭', self.check(imported=True)['diagnostics']['policy'])
+        rules.write_text('SCOPE = "SECRET"')
+        self.assertNotIn('保持关闭', str(self.check(imported=True)))
