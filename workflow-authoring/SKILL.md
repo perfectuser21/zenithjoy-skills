@@ -155,6 +155,8 @@ node <本skill绝对路径>/scripts/client.mjs finish --task-id <task_id>
 
 ## 复用核验与改进
 
+收到 003 的 pending_development 时沿原单核对 sources、target、base、owner、scope 和 retest。按 [001–004 基线](eval.md)冻结失败反例与正常回归。流程修订由 001 负责，活动变更交 002，复验时把原反馈引用、实际候选和回放原件交回 003。
+
 主 Agent 在 reuse 查找共享活动 verification，在 compose 按[通用核验](../workflow-verification/SKILL.md)绑定原单、交件、独立读回和可选语义复核的原件指针。关键动作前和终点调用 runActivity，逐项核实对象、时效与副作用。显式检查输出 verdict，只有 PASS 可推进。若执行器只能验证结构，停止并报告缺口。保留原活动验收与整链验证。主管收到用户纠正或发现重复错误时按[持续改进](../workflow-improvement/SKILL.md)组织提案和旧新盲测，人工批准后另走更新流程。两项能力均需核实同版安装与正式登记。
 
 仅研发或改版时用 `$zj-skill-creator` 做[同版依赖与本地评测](eval.md)。业务运行不加载创建技能。

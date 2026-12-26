@@ -249,3 +249,87 @@ test('003 旧命令、同文件、改署名和改依据无效，恢复独立评�
   assert.equal(restored.grades_checked,true);
   assert.equal(restored.status,'pending_human_review');
 });
+
+function correction() {
+  const {supervisor,owner,target,base,findings} = request();
+  return {supervisor,owner,target,base,route:'002',scope:'修正按姓名查询活动',retest:'同名时补证，按单号查询仍成功',
+    findings:[{...findings[0],target,base}]};
+}
+
+test('003 首次纠正凭独立原件交研发，隐藏原话与附加字段，无候选或回放', () => {
+  const input = correction();
+  input.findings[0].private = '内部材料';
+  input.approved = true;
+  assert.deepEqual(run('handoff',input,{finding:input.findings}), {
+    supervisor:'主管一',owner:'流程维护人',target:'订单核对',base:'订单核对@1.0.0',
+    sources:[{ref:'反馈一',source_id:'订单系统/事件/31'}],category:'错单',
+    route:'002',scope:'修正按姓名查询活动',retest:'同名时补证，按单号查询仍成功',
+    status:'pending_development',originals_checked:true,applied:false,formal_release:false
+  });
+  assert.equal(run('handoff',input).status,'invalid');
+  assert.equal(run('handoff',input,{finding:[{...input.findings[0],feedback:'不同原话'}]}).status,'invalid');
+  for (const field of ['base','target','supervisor','owner','route','scope','retest']) {
+    assert.equal(run('handoff',{...input,[field]:''},{finding:input.findings}).status,'invalid');
+  }
+});
+
+test('003 同类独立事件交 001，拒绝复制、跨类、错版或缺证', () => {
+  const input = correction();
+  input.route = '001';
+  const [first] = input.findings;
+  first.source = 'incident';
+  const submit = data => run('handoff',data,{finding:data.findings});
+  assert.equal(submit(input).status,'invalid');
+  input.findings.push({...first,...request().findings[1]});
+  const result = submit(input);
+  assert.equal(result.status,'pending_development');
+  assert.equal(result.route,'001');
+  assert.deepEqual(result.sources.map(s => s.source_id),['订单系统/事件/31','订单系统/事件/32']);
+  for (const mismatch of [{source_id:first.source_id},{ref:first.ref},{source_id:''},
+    {category:'其他'},{feedback:''},{target:'其他'},{base:'旧版二'}]) {
+    const copy = structuredClone(input);
+    Object.assign(copy.findings[1],mismatch);
+    assert.equal(submit(copy).status,'invalid');
+  }
+  assert.equal(submit({...input,route:'003'}).status,'invalid');
+});
+
+test('003 同一纠正贯穿交接、反例、正常回归和复验，错关联不出盲包', () => {
+  const issue = correction();
+  const handoff = run('handoff',issue,{finding:issue.findings});
+  const input = {...request(),findings:issue.findings,handoff};
+  input.cases[1].finding = '反馈一';
+  for (const sample of input.cases) for (const replay of sample.runs) replay.finding = sample.finding;
+  const archive = structuredClone(handoff);
+  const replay = x => run('blind',x,{finding:x.findings,run:x.cases.flatMap(c => c.runs),handoff:archive});
+  assert.equal(blind(input).status,'invalid');
+  assert.equal(blind({...input,handoff:undefined}).status,'invalid');
+  const bundle = replay(input);
+  assert.ok(bundle.packet);
+  assert.equal(JSON.stringify(bundle.packet).includes('反馈一'),false);
+  const report = review(bundle,judge(bundle));
+  assert.equal(report.status,'pending_human_review');
+  assert.deepEqual(report.handoff,handoff);
+  assert.deepEqual(report.results.map(r => [r.finding,r.source_id,r.run_ids,r.pass]), [
+    ['反馈一','订单系统/事件/31',['隔离回放/41','隔离回放/42'],true],
+    ['反馈一','订单系统/事件/31',['隔离回放/43','隔离回放/44'],true]
+  ]);
+  for (const change of [
+    i => i.findings[0].source_id = '另一单',
+    i => i.owner = '换人',
+    i => i.handoff.base = '错版',
+    i => i.handoff.applied = true,
+    i => i.handoff.scope = '扩大范围',
+    i => i.handoff.retest = '取消反例',
+    i => i.handoff.route = '001',
+    i => delete i.handoff,
+    i => delete i.cases[1].runs[0].finding,
+    i => i.cases[0].runs[1].finding = '别单',
+    i => delete i.cases[1].finding,
+    i => i.cases[0].finding = '另一单'
+  ]) {
+    const copy = structuredClone(input);
+    change(copy);
+    assert.equal(replay(copy).status,'invalid');
+  }
+});

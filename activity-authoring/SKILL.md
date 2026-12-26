@@ -11,6 +11,8 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 
 ## 交件
 
+收到 003 的 002 交接时核对原活动、base、owner 和授权。按 scope 修改合同或实现，把 sources 的反馈引用带入反例和回归。按 retest 交回调用原件和结果，交 001 复验使用方，再由 003 组织盲评。
+
 在本技能源目录用 Node.js 22+ 运行下列命令。输入均为独立保存的 JSON 文件。可在同发行的[本地样例](../workflow-authoring/tests/example.mjs)查看字段，运行方式见[工作流入口](../workflow-authoring/SKILL.md)。只有活动入口时按下面的字段准备文件。
 
 1. `node scripts/activity.mjs draft spec.json` 生成 Brain 可组装的 activity 和指纹。把 spec 与指纹一起保存。草稿没有测试资格。
