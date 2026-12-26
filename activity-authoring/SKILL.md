@@ -24,21 +24,21 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 - inputs、outputs 使用封闭的对象 schema，properties 全部列入 required，additionalProperties 为 false。值支持字符串、数字、整数、布尔、null、这些类型的联合及数组，可限定 enum。sources 逐字段标明来源，组装时写成实际连线。destination、readback 分别写结果去向和独立读取来源。补全 failure、missing、idempotency、dependencies、side_effects 和 semantic。只读纯 Skill 自动装配仅接受 side_effects 为 none。涉及写入先交授权、幂等键、未知结果查询方法和补偿缺口，禁止降格为只读。
 - 更新附 previous 的 key、version、ref，查真实引用清单 consumers_ref，逐一列出 consumers 的 workflow、version、retest。确认无引用才用空数组。共享引用附 shared 的 id、version_id、sha256，保持旧版可回退。不能证明兼容时保留旧版并分叉。
 - packet 含 order、delivery、readback。每份分别写同一单号 id、活动 fingerprint，以及各自真实 actor 和 ref。order 给出 input 和由上游独立确定的 expected，delivery 给出 destination 和 output，readback 给出 source 和 output。逐字段精确比较。集合等需先按业务标准规范化。已知冲突判 FAIL，无冲突但证据不足判 UNKNOWN，全部一致才 PASS。业务输出本身可以是“拒绝”。出现异常在对应原件标 anomaly。
-- 语义需判断时 semantic 设 true。另交 judgment，含相同单号、指纹、独立判断人 actor、原件 ref、verdict 和 evidence_sha256。用脚本导出的 digest 对 `{order,delivery,readback}` 计算摘要。判断人核对原件后自行出具结论。
+- 只读合同或原单要求语义时设 semantic=true。另交 judgment，含相同单号、指纹、独立判断人 actor、原件 ref、verdict 和 evidence_sha256。用脚本导出的 digest 对 `{order,delivery,readback}` 计算摘要。判断人核对原件后自行出具结论。
 - suite 固定独立 actor、ref、goal、fingerprint、cases。每例含 order 与期望的 Checker verdict。runs 以样例单号索引剩余原件。至少包括真实正确交件 PASS、格式合法但内容错误 FAIL、缺读回 UNKNOWN。另按业务补入边界输入、错误目标、重试、并发、凭据过期等样例或注明不适用理由。
 
 脚本仅复核文件，不认证身份、不自行访问业务系统。验证者从受信任务或签发系统核实身份、时效、版本和原件，不能只凭 JSON 中的姓名验收。主 Agent 只调度、追证和转交，不能改判、代签、授予权限或启用业务。
 
 ## 隔离作用合同
 
-作用核验使用 Node.js 22.12+，在同版中心仓执行 draft、verify 和 check。单装只读入口不依赖共享核验模块。每个活动只声明一种 side_effects，取 write、cost 或 send。强制 semantic=true。写清 authorization_ref（隔离授权原件）、idempotency（业务查重规则）、retry_if（确认未执行且授权有效的条件）和 compensation（补偿方案或人工停点）。复用已有 active 技能。暂不支持直接复用有作用的共享活动、组合动作或正式发布。
+作用核验使用 Node.js 22.12+，在同版中心仓执行 draft、verify 和 check。单装只读入口不依赖共享核验模块。每个活动只声明一种 side_effects，取 write、cost 或 send。合同与原单分别显式声明布尔值 semantic，按[通用核验](../workflow-verification/SKILL.md)确定是否需语义判断。写清 authorization_ref（隔离授权原件）、idempotency（业务查重规则）、retry_if（确认未执行且授权有效的条件）和 compensation（补偿方案或人工停点）。复用已有 active 技能。暂不支持直接复用有作用的共享活动、组合动作或正式发布。
 
 作用包须由核验者另从指定来源导出完整读回，禁止从待验包反填。单次运行用 `node scripts/activity.mjs check spec.json packet.json original.json`，末参是单条读回。验收用 `node scripts/activity.mjs verify spec.json suite.json runs.json readbacks.json`，末参按原单 id 映射到完整读回。只读包沿用原调用。
 
-按[作用样例](../workflow-authoring/tests/effects.mjs)交包。沿用原单、交件和独立读回，另按[共享核验](../workflow-verification/SKILL.md)提交 review，替代只读语义判断的 judgment。
+按[作用样例](../workflow-authoring/tests/effects.mjs)交包。沿用原单、交件和独立读回，需要语义判断时提交 review，替代只读语义判断的 judgment。
 
-- 三份原件带相同 id、fingerprint、run_id、object_id、phase（活动键/end）、idempotency_key 和 side_effects（单项数组，如 `["send"]`）。每份提供独立 actor、source、ref 和真实毫秒时间 at。原单另含 max_age_ms、via（合同 readback）和 semantic=true。不同试跑、同链不同活动不得共用幂等键。
-- 由独立人员按 run-verify 出具绑定三份原件摘要的逐项判断，确认 success。缺证、断线或 UNKNOWN 只查既有原件，禁止重做动作。脚本不执行动作，也不跨进程保存幂等状态。PASS 只证明该组隔离证据一致，不证明已获生产权限或实际发生业务动作。
+- 三份原件带相同 id、fingerprint、run_id、object_id、phase（活动键/end）、idempotency_key 和 side_effects（单项数组，如 `["send"]`）。每份提供独立 actor、source、ref 和真实毫秒时间 at。原单另含 max_age_ms、via（合同 readback）和 semantic。不同试跑、同链不同活动不得共用幂等键。
+- 如需 review，沿用绑定三份原件且确认 success 的独立判断。缺证、断线或 UNKNOWN 只查既有原件，禁止重做动作。脚本不执行动作，也不跨进程保存幂等状态。PASS 只证明该组隔离证据一致，不证明已获生产权限或实际发生业务动作。
 
 ## 本地依赖图的活动契约
 
