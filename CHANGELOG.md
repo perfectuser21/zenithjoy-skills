@@ -1,3 +1,7 @@
+## [2026-12-26] 电商主管原生核验 — updated
+
+commerce-operations 1.11.0 增加单主 Agent 四活动快照核验、主管收件和独立结果校验。保留原定时与接力入口。
+
 ## [2026-12-26] 电商主管 — updated
 
 commerce-operations 1.10.0 用 activity.py 封装五项只读核验与模型判断后的主管接力，按原单返回脱敏状态。
