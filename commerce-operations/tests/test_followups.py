@@ -146,3 +146,41 @@ class Followups(test_relay.Relay):
                                              '全轮有效3/8', '全部由通过转为拒绝', '全轮有量→无量'], 1)]
         report = json.loads(self.start_round('counter', rows + FULL[6:]).read_text())
         self.assertEqual([row['status'] for row in report['items'][:6]], ['证伪'] * 6)
+
+    def test_markdown_breaks(self):
+        rows = [row + '  ' for row in FULL[:5]] + [line(6)]
+        path = self.start_round('markdown', rows)
+        content = path.read_bytes()
+        data = json.loads(content)
+        self.assertEqual(len(data['items']), 6)
+        self.assertFalse(data['issues'])
+        self.start_round('markdown', [])
+        self.assertEqual(path.read_bytes(), content)
+
+    def test_padded_fields(self):
+        proof = PROOF.replace('00Z', '00.654321Z')
+        rows = [line(1, '成立'+proof), *FULL[1:6]]
+        rows = [row.replace('00+08', '00.123456+08').replace('】', '】 \t').replace('|', '\t | \t') + '  '
+                for row in rows]
+        brief = '\r\n'.join(['正文  保留', *rows, '【登记复核】双侧有量几组？'])
+        self.invoke(self.start, brief=brief)
+        self.assertEqual(json.loads((self.batch/'plan.json').read_text())['brief'], brief)
+        report = json.loads((self.batch/'followups.json').read_text())
+        self.assertFalse(report['issues'])
+        self.assertEqual(len(report['items']), 6)
+        self.assertEqual(report['items'][0]['evidence']['at'], '2025-01-02T12:00:00.654321Z')
+        self.invoke(self.worker())
+        self.invoke(self.worker())
+        self.assertIn('双侧有量几组', self.models[-1])
+        self.assertNotRegex(str(self.models) + str(self.tasks), '缺对照|【跟进】|654321')
+
+    def test_padded_invalid(self):
+        rows = [line(1), line(1).replace('H1', '\tH1 '), line(2).replace('主管', ' \t'),
+                line(3).replace('曝光', '曝\n光'), line(4).replace('00+08', '00.123456+28'),
+                line(5, '成立'+PROOF.replace('00Z', '00.654321Zx')), line(6, '成立'+PROOF.replace('全轮', '局部'))]
+        path = self.start_round('invalid', [row.replace('|', ' | ') for row in rows])
+        frozen = json.loads((path.parent/'plan.json').read_text())['brief']
+        self.assertNotRegex(frozen, '123456|654321')
+        data = json.loads(path.read_text())
+        self.assertEqual([(r['id'], r['status']) for r in data['items']], [('H5', '待验证'), ('H6', '待验证')])
+        self.assertIn('H1 重复未核', data['issues'])
