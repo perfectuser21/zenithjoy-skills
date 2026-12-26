@@ -97,3 +97,88 @@ class Check(unittest.TestCase):
         self.assertNotIn(CONFIG, str(diag))
         self.assertIn('采样或商品研究记录待核', diag['business']['market'])
         self.assertIn('缺角色回执', diag['business']['review'])
+
+    def closed_fixture(self):
+        self.assets.chmod(0o700)
+        for role in ROLES:
+            self.path(role).chmod(0o600)
+        source = self.assets / 'stream.py'
+        source.write_text("""
+from pathlib import Path as P
+import json
+raise RuntimeError("SECRET")
+
+def enabled(c):
+    return (c.get('auto_reviewed') is True and c.get('scope') == SCOPE
+            and c.get('budget') == 713 and c.get('roi') == 8.375)
+
+def mode():
+    c = json.loads(P('fixture/options.json').read_text())
+    if not P('portfolio/flag').exists() or not enabled(c):
+        raise RuntimeError('SECRET')
+    return c
+""")
+        source.chmod(0o600)
+        self.marker = self.assets / 'portfolio/flag'
+        self.marker.touch()
+        self.marker.chmod(0o644)
+        self.config = self.assets / 'fixture/options.json'
+        self.config.parent.mkdir()
+        self.config.parent.chmod(0o755)
+        self.options = dict(scope=SCOPE, auto_reviewed=False, budget=713, roi=8.375, join=[7])
+        self.config.write_text(json.dumps(self.options))
+        self.config.chmod(0o600)
+
+    def test_confirmed_off_preserves_blockers(self):
+        before = self.check()
+        self.closed_fixture()
+        after = self.check()
+        new = after.pop('diagnostics')
+        old = before.pop('diagnostics')
+        self.assertEqual(before, after)
+        self.assertEqual(old['business'], new['business'])
+        self.assertIn('自动补片已关闭，保持关闭', new['policy'])
+        self.assertNotIn('未确认', str(new))
+        self.assertNotIn('713', str(new))
+        self.assertNotIn('8.375', str(new))
+
+    def assert_uncertain(self):
+        self.assertNotIn('保持关闭', str(self.check()))
+
+    def test_unconfirmed_options(self):
+        self.closed_fixture()
+        for change in [dict(auto_reviewed=v) for v in (True, 0, None, 'false')] + [
+                dict(scope=SCOPE+'0'), dict(budget=714), dict(roi=8.5), dict(join=['SECRET'])]:
+            self.config.write_text(json.dumps(dict(self.options, **change)))
+            self.assert_uncertain()
+        for raw in ['{', '[]', '{"scope":"SECRET",' + json.dumps(self.options)[1:],
+                    json.dumps(self.options).replace('8.375', 'NaN')]:
+            self.config.write_text(raw)
+            self.assert_uncertain()
+
+    def test_partial_confirmation(self):
+        self.closed_fixture()
+        path = self.path('send')
+        for row in [dict(time=self.row['time'], state='推进中'), dict(self.row, error=CONFIG+'SECRET'),
+                    dict(self.row, time=(self.now - timedelta(minutes=21)).isoformat())]:
+            path.write_text(json.dumps(row))
+            self.assert_uncertain()
+        path.unlink()
+        self.assert_uncertain()
+
+    def test_untrusted_files(self):
+        self.closed_fixture()
+        for path, mode in [(self.assets, 0o755), (self.config.parent, 0o777),
+                           (self.marker.parent, 0o775), (self.config, 0o644),
+                           (self.marker, 0o666), (self.path('plan'), 0o644)]:
+            original = path.stat().st_mode
+            path.chmod(mode)
+            self.assert_uncertain()
+            path.chmod(original)
+        for path in (self.config, self.marker, self.path('verify'), self.config.parent):
+            other = path.rename(path.with_suffix('.other'))
+            self.assert_uncertain()
+            path.symlink_to(other)
+            self.assert_uncertain()
+            path.unlink()
+            other.rename(path)
