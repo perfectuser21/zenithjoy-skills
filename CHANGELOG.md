@@ -1,3 +1,7 @@
+## [2026-12-26] workflow-authoring — updated
+
+[研发核验](workflow-authoring/audit.md)现在会报告在用混合与编排任务在 `script: none` 时漏填 `scriptable` 的缺口。纯判断与视觉任务仍可沿用旧清单。
+
 ## [2026-12-26] 管理技能纠正与复用 — updated
 
 [003](workflow-improvement/SKILL.md) 可在修订前从原件生成研发交接。沿反馈引用核对盲评和复验。[四项基线](workflow-authoring/eval.md)区分研发评估和运行核验。[执行清单](workflow-authoring/audit.md)分别核对恢复、修复版后续新单和投产依据。
