@@ -4,6 +4,7 @@ let scenario = ProcessInfo.processInfo.environment["CASE"]!
 let mirrored = scenario.hasPrefix("mirror")
 var page = -1
 var loading = false
+var pageReads = 0
 
 class Element: NSObject {
     var values: [String: Any]
@@ -81,6 +82,7 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
         if page == 0 {
             return [label("ID：123"), label("ID：456"), label("共1条计划"), label("素材"), tab] as AnyObject
         }
+        if page == 2 { pageReads += 1 }
         var lines = Array(repeating: "PRIVATE", count: 45)
         lines[0] = "当前周期："
         lines[17] = "整体展示次数"
@@ -98,6 +100,7 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
             let id = page * 10 + index
             let name = scenario == "name" ? 1 : id
             let deleted = scenario == "pending" && id == 10
+            let missing = page == 2 && (scenario == "missing" || scenario == "delayed" && pageReads <= 2)
             let filename = "YZPRIVATE\(name).mp4"
             let material = "素材ID: \(scenario == "repeat" ? index : id)"
             copies += [scenario == "mirrorName" ? "YZOTHER.mp4" : filename,
@@ -110,7 +113,7 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
             if scenario == "mirrorBadTag" { copies.append("PRIVATE") }
             lines += ["追投", "编辑", "删除",
                       "自选投放素材", scenario == "pending" && id == 20 ? "-" : "审核通过",
-                      "PRIVATE", deleted ? "商品已删除" : scenario == "product" ? "ID:999" : "ID:789"]
+                      "PRIVATE", missing ? "" : deleted ? "商品已删除" : scenario == "product" ? "ID:999" : "ID:789"]
             lines += Array(repeating: "PRIVATE", count: 4)
         }
         if mirrored {

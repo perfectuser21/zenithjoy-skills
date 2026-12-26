@@ -199,6 +199,7 @@ func rows(_ view: Snapshot) -> [Row]? {
         let fields = lines[(i+1)...(i+11)]
         guard digits(id), let k = fields.firstIndex(of: "自选投放素材"), k < i + 11 else { return nil }
         let products = lines[(i+4)...(i+11)].filter { $0.hasPrefix("ID:") || $0.hasPrefix("ID：") || $0 == "商品已删除" }
+        if products.isEmpty { return nil }
         guard products.count == 1, products[0] == "ID:" + product || products[0] == "商品已删除"
         else { fail("商品不符") }
         let audit = lines[k+1]
