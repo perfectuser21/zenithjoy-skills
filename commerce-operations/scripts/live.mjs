@@ -46,7 +46,8 @@ function inspect(expected, day, plan, page, previous, detailed) {
     const snapshot = {plans, total: total(document.body)}
     if (!row || plans.length !== snapshot.total || new Set(plans).size !== plans.length) {
       const text = document.body.innerText
-      const noResults = /暂无|没有符合|无匹配|未找到|没有计划|无计划|无数据|未查询到/.test(text)
+      const noResults = snapshot.total === 0 ||
+        /暂无|没有符合|无匹配|未找到|没有计划|无计划|无数据|未查询到|(?:未|没有|尚无|还没).*计划/.test(text)
       const blocked = /登录|登陆|扫码|验证|异常|失败|错误|权限|受限|重试|出错|故障|error|login|sign in/i.test(text)
       const empty = !noResults && !blocked && !/计划\s*ID\s*[:：]/i.test(text) &&
         !rows.some(tr => /ID\s*[:：]/i.test(tr.innerText))

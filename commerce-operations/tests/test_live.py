@@ -29,7 +29,7 @@ class Live(unittest.TestCase):
         return data
 
     def test_first_page_recovery(self):
-        for case, earliest in (("recover", 60000), ("interrupted", 106000)):
+        for case, earliest in (("recover", 60000), ("bare", 60000), ("interrupted", 106000)):
             data = self.collect(case, True)
             self.assertEqual((data["pages"], data["unique"], data["totals"]["曝光"]), (2, 11, 22))
             self.assertEqual(self.trace.count("开抽屉"), 1)
@@ -47,7 +47,7 @@ class Live(unittest.TestCase):
                 self.assertLessEqual(int(self.trace[-1].split()[-1]), 180000)
 
     def test_no_replay(self):
-        for case in ("noData", "noPlans", "filtered", "invalidId",
+        for case in ("notCreated", "zeroTotal", "uncreated", "noData", "noPlans", "filtered", "invalidId",
                      "seen", "partialSeen", "duplicate", "missing", "noTarget", "login", "error",
                      "lateEmpty", "expired", "rollover", "wrongDay", "wrongAccount", "date", "repeat", "zero"):
             with self.subTest(case=case):

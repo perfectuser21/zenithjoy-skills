@@ -35,8 +35,12 @@ function dom() {
       for (let i = 0; i < 4; i++) rows.push(element('ID：80000000000' + i))
       body.innerText = elapsed < 70000 ? '共 0 条记录' : '共 6 条记录'
     }
+    if (scenario === 'bare' && navigations === 1) return element('', {}, {body: element('')})
     if (scenario === 'recover') body.innerText = '账户 ID：' + account + '\n共 2 条记录'
-    const message = {noData: '暂无数据 共 0 条记录', noPlans: '暂无计划', filtered: '没有符合条件的计划'}[scenario]
+    const message = {
+      notCreated: '尚未创建任何计划 共 0 条记录', zeroTotal: '共 0 条记录', uncreated: '还未创建推广计划',
+      noData: '暂无数据 共 0 条记录', noPlans: '暂无计划', filtered: '没有符合条件的计划'
+    }[scenario]
     if (message) return element('', {}, {body: element(message)})
     if (scenario === 'invalidId') return element('', {tr: [element('ID：***')]}, {body})
     if (scenario === 'login') body.innerText = '请登录'
