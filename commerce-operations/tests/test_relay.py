@@ -98,6 +98,44 @@ class Relay(unittest.TestCase):
             for key in ('登记复核', '时刻', 'changed', 'missing', 'pending', '小计', '总数', '能证', '不能证'):
                 self.assertIn(key, brief)
 
+    def test_review_question_changes_with_last_marker(self):
+        body = '【登记复核】不应透传' + '试验' * 300
+        for i, (marker, question) in enumerate([
+            ('【登记复核】', 'A8106 双侧有量有几组？请区分双过审与双侧有量，证据不足标待核。'),
+            ('**登记复核**', '若仅一户失效，其他账户还能核到几条计划？区分单批成功与全轮未核。'),
+        ]):
+            slot = f'question{i}'
+            self.invoke([slot if a == 'slot1' else a for a in self.start], brief=body + marker + question)
+            self.invoke(self.worker())
+            self.invoke(self.worker())
+            reports = [(self.state/slot/f'{role}.json').read_text()
+                       for role in ('start', 'scan', 'review', 'inbox')]
+            for text in [*self.models[-3:], *reports]:
+                brief = json.loads(text.split('\n')[-1])['brief']
+                self.assertIn(question, brief)
+                self.assertIn('pending', brief)
+                self.assertNotIn('不应透传', brief)
+                self.assertLessEqual(len(brief), 500)
+
+    def test_names_in_model_and_legacy_advice(self):
+        self.invoke(self.start, dict(suggestion='经办人：张三，核查', reason='对 接 人 李四'),
+                    brief='经办人 王五，电话 12345678901【登记复核】A8106 对接人：李四，外发？')
+        for name in ('plan', 'start'):
+            self.assertNotRegex((self.batch/f'{name}.json').read_text(), '张三|李四|王五|12345678901')
+        self.assertNotIn('外发', self.models[0].split('\n')[-1])
+        source = self.batch/'start.json'
+        old = json.loads(source.read_text())
+        old['advice']['reason'] = '经办人 ： 赵六，核实'
+        source.write_text(json.dumps(old))
+        request = self.batch/'scan.request.json'
+        data = json.loads(request.read_text())
+        data['payload']['source_sha256'] = hashlib.sha256(source.read_bytes()).hexdigest()
+        request.write_text(json.dumps(data))
+        self.invoke(self.worker())
+        self.invoke(self.worker())
+        for text in [*self.models, (self.batch/'scan.json').read_text(), (self.batch/'inbox.json').read_text()]:
+            self.assertNotRegex(text, '张三|李四|王五|赵六|12345678901')
+
     def test_adjacent_path_and_handoff(self):
         advice = dict(suggestion='核查/srv/commerce/secret.csv，2/759', reason='待核')
         self.invoke(self.start, advice, brief='核查/other/files/secret.csv，负责人：张三、交接【登记复核】')

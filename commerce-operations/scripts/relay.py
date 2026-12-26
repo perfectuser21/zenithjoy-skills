@@ -16,6 +16,7 @@ from uuid import UUID
 
 ENTRY = Path(__file__).resolve()
 sys.path.insert(0, str(ENTRY.parent))
+from observations import PERIODS
 from relay_coverage import INVALID, load, observe, recheck
 
 RENDER = ENTRY.parents[2] / 'qianchuan-remix/scripts/render.py'
@@ -88,15 +89,33 @@ def registration(root):
 
 def redact(text):
     text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]', '', text)
-    text = re.sub(r'((?:姓名|联系人|负责人|ID)[ \t]*[:：=][ \t]*)[^\s，。；,;、｜|【*]+', r'\1…', text, flags=re.I)
+    labels = r'姓[ \t]*名|(?:联[ \t]*系|负[ \t]*责|经[ \t]*办|对[ \t]*接)[ \t]*人|ID'
+    text = re.sub(rf'((?:{labels})(?:[ \t]*[:：=][ \t]*|[ \t]+))[^\s，。；,;、｜|【*]+',
+                  r'\1…', text, flags=re.I)
     return re.sub(r'(?:[A-Za-z]:\\|\\|(?<!\w)/|(?<![a-zA-Z0-9])/[a-zA-Z_.-][a-zA-Z0-9_.-]*/)[^\s，。；,;、｜|【*]+'
                   r'|[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}|\d{6,}', '…', text)
+
+
+def review_question(text):
+    tail = re.split(r'【登记复核】|\*\*登记复核\*\*', text)
+    if len(tail) == 1:
+        return ''
+    question = tail[-1].strip().lstrip('：:').strip()
+    if len(question) > 300 or not re.search('[？?]', question):
+        return ''
+    words = (r'双侧有量|双过审|单侧有量|过审|有量|计划|账户|账号|商品|素材|登记|待核|'
+             r'单批|全轮|成功|未核|失效|有效|匹配|覆盖|证据|不足|区分|请|标|其他|'
+             r'若|仅|一户|还能|核到|能证|不能证|多少|几|组|条|户|个|有|与|和|的|'
+             r'changed|missing|pending|[ ，。？、,?]')
+    if re.sub('|'.join(PERIODS) + '|' + words, '', question):
+        return ''
+    return '仅核对证据问题：' + question
 
 
 def scan_brief(text):
     if '登记复核' in text:
         return ('登记复核：列出快照时刻、changed、missing、pending 按类别小计与总数，'
-                '分别说明能证和不能证的事项。缺证标待核，不推断平台余位。')
+                '分别说明能证和不能证的事项。缺证标待核，不推断平台余位。' + review_question(text))
     return '仅核对本轮登记证据，缺证待核。' if text else ''
 
 
