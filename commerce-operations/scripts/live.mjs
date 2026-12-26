@@ -196,10 +196,6 @@ async function collect(call) {
   const [曝光, 点击, 消耗分, 支付订单, 净单] = totals
   Object.assign(result, {plan, product, audits, totals: {曝光, 点击, 消耗分, 支付订单, 净单}})
   if (mode) {
-    if (key) {
-      result.materials = materials
-      result.material_hash = createHash('sha256').update(JSON.stringify(materials)).digest('hex')
-    }
     const digest = text => createHash('sha256').update(text).digest('hex')
     Object.assign(result, {
       scope_hash: digest([account, plan, product].join('/')),
@@ -207,6 +203,10 @@ async function collect(call) {
       at: new Date().toISOString(), settings: listing.settings, rejected_paid: rejectedPaid,
       money: {gmv: totals[5], net_gmv: totals[6]}
     })
+    if (key) {
+      result.materials = materials
+      result.material_hash = digest(JSON.stringify([result.id_hash, materials]))
+    }
   }
 }
 
