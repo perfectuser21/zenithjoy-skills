@@ -67,7 +67,9 @@ class Evidence(unittest.TestCase):
         self.probe("market", blocked, healthy=True)
         self.probe("review", blocked, healthy=True)
         self.assertEqual(len(self.probe("check", blocked)), 4)
-        self.probe("check", 'roles["review"]["state"]="ok"', healthy=True)
+        self.probe("check", 'for role in roles.values(): role.update(state="ok")', healthy=True)
+        items = self.probe("check", 'roles["review"]["state"]="ok"')
+        self.assertEqual([i["role"] for i in items if i["healthy"]], ["review"])
         for extra in ['del roles["review"]', 'roles["review"]["at"]="bad"',
                       'roles["review"]["at"]=now-timedelta(days=2)',
                       'roles["review"]["state"]="done"', 'del roles["review"]["detail"]']:

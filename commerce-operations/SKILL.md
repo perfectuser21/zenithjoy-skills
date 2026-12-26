@@ -2,8 +2,9 @@
 name: commerce-operations
 description: 电商主管或 Brain 要原生单主 Agent 核验 audit_change、只读复盘小时快照、分析罗盘关键词、只读核对千川全域计划、乘方首批 500 条素材和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.11.1"
+  version: "1.12.0"
   changelog:
+    - "1.12.0 独立窗口提供当日完整指标，复盘分开核对采集和角色回执。"
     - "1.11.1 按宿主规则核验已恢复问题和改进建议。"
     - "1.11.0 增加原生四活动只读核验与主管收件。"
     - "1.10.0 六个定时活动统一入口，主管保留外部模型判断。"
@@ -65,8 +66,8 @@ python3 -I -B "$ENTRY" live --task-id "$TASK_ID" --scope "$SCOPE"
 | discover | 固定 M4 登记源，沿用 千川200登记对账，pending 非空报待核，失败查 partial.json。 |
 | review | 小时报告写 review 子目录，缺证看待核及 issues。 |
 | market | 罗盘报告写 market 子目录，历史样本不算当日证据，待核查 issues。 |
-| check | 仅回四流程巡检状态，业务阻断时核原角色回执。 |
-| live | 仅 A，在 live 子目录通过固定 xian-m4 和独立窗口盘点。读 A-北京时间-随机串.json，计划仅保留尾四位。无有效回执失败。远端非零仅在商品归属或审核待核、50 页、唯一数等于总数（缺总数按 500）、待核大于零且审核数加待核等于唯一数时容许退出零，仍待核。 |
+| check | 四流程逐项核验，阻断时 blockers 按角色列脱敏原因。等待中也阻断。 |
+| live | 仅 A，在 live 子目录通过固定 xian-m4 和独立窗口盘点。读 A-北京时间-随机串.json，计划仅保留尾四位。缺证、远端失败或任一素材归属或审核待核时退出非零，保留诊断。 |
 | manager | 简报原样送入 relay start，批号固定为 scan-加原单 UUID。已接力仅确认内部派单回执，后续查原批次 inbox.json。禁止试制或改批，结果未知按下文 source_id 查证。 |
 
 ## 手工核对登记
@@ -80,6 +81,8 @@ python3 -I -B "$ENTRY" live --task-id "$TASK_ID" --scope "$SCOPE"
 仅授权主会话在 xian-m4 的 Chrome A 目录用 Node 22.4+ 执行 [live.mjs](scripts/live.mjs)。从标准输入传脚本，命令为 `node --input-type=module - 账户号 计划号 商品号`，三个参数都换成至少十位十进制数字。脚本从当前目录的 browser/DevToolsActivePort 连接本地浏览器，在后台临时页核对北京时间今天的计划清单，只打开指定计划的素材并逐页读取，结束关闭该页。
 
 后台页的抽屉持续为空时，在商品号后追加 `--window`，改用新建的独立前台窗口。两种模式都只关闭本次创建的目标。遇到商品已删除或审核为 `-`，在原页等 5 秒再读。仍未确认的行计入 pending，每行只计一次。全页读完后，即使有待核行，也保留 pages、unique、已核行的 audits 和全量 totals（含待核行，消耗以分计），仅供排查。
+
+台账和复盘用 `--window`。独立窗口从指定计划行读取每日预算和 1 小时净成交 ROI 目标，分别缺失或不唯一时 settings 对应项为 null。每页还须读全 GMV 和净 GMV，money 中 gmv 和 net_gmv 均以分计。只在全部审核和归属明确时使用采集时间 at、范围摘要 scope_hash、排序后以换行连接的素材编号集合摘要 id_hash 和拒审仍出单素材数 rejected_paid。两种摘要均为 SHA-256。原始输出仅交 [窗口校验器](scripts/window_proof.py)，禁止转发标识或页面原文。
 
 ### 乘方首批 500 条
 
@@ -101,7 +104,8 @@ python3 -I -B commerce-operations/scripts/readback.py coverage --latest /private
 
 前两条把 A/P/X 换成本机授权的完整范围。先用 [evidence.py](scripts/evidence.py) 核旧回执，等待中、失效或缺回执均待核。范围不符立即停。报告不回显素材名、原摘要和异常正文。
 
-- review 汇总曝光、点击、消耗、支付订单和 1 小时净订单，消耗用十进制字符串。过审、拒审按素材计，拒审仍出单指拒审且支付订单大于零的素材数。超过 1 小时的快照标为 historical，仅供回顾，严禁据此补片。
+- review 优先读私有 live 目录采集时间最新的 A 回执。核对完整范围、当日、采集起止、最近一小时和逐页唯一数。失败保留原因，不用旧件覆盖。新回执另报 GMV、净 GMV 和设置。角色时间独立判断，采集成功不代表角色交件。
+- 没有独立窗口回执时兼容旧快照。review 汇总曝光、点击、消耗、支付订单和 1 小时净订单，消耗用十进制字符串。过审、拒审按素材计，拒审仍出单指拒审且支付订单大于零的素材数。超过 1 小时的快照标为 historical，仅供回顾，严禁据此补片。
 - market 只查本机 portfolio.market。按关键词取最新日期的行数，按北京时间把当天和历史样本分列在 current 和 historical。历史样本不证明当前行情。支持 keyword 或关键词，日期列用 date、day、日期、dt、stat_date 或 sample_date。db.sql 返回三列行、字典行或竖线、制表符分隔的无表头文本。
 - coverage 只接本次获准采集的脱敏 JSON 数组。每户一项，at 带时区，account 用完整数字字符串，slot 用 200 登记入口。total 是页面声明的总数，翻完全部页才填 complete 为真。plans 列全部可见计划，plan 和已核商品链接 product 都用数字字符串，未知商品省略。旧库绑定停用填 binding_active 为假，原错误放 error。仅传脱敏错误，禁止附页面、凭据或客户资料。
 

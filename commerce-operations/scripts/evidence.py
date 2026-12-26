@@ -9,6 +9,9 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import window_proof
+
 FLOWS = json.loads(Path(__file__).resolve().parents[1].joinpath("flows.json").read_text())
 TARGETS = {
     "hour": ("scan", "capture", 1),
@@ -93,13 +96,18 @@ def receipt(item, record, hours):
     if not isinstance(record, dict):
         item["diff"].append("缺角色回执")
         return
-    timestamp(item, record.get("at"), hours)
+    try:
+        timestamp(item, record.get("at"), hours)
+    except (ValueError, OverflowError):
+        item["diff"].append("来源格式错误")
     state = record.get("state")
-    item["state"] = state if isinstance(state, str) else None
+    item["state"] = state if state in ("ok", "waiting", "blocked") else None
     if item["state"] not in ("ok", "waiting"):
         item["diff"].append("角色状态阻断或未知")
     if present(record.get("summary")):
-        item["summary"] = record["summary"]
+        item["summary"] = "有角色摘要"
+        if any(marker in record["summary"] for marker in ("绑定停用", "绑定已停用", "绑定失效")):
+            item["diff"].append("旧库绑定停用或失效")
     else:
         item["diff"].append("缺回执摘要")
     if not isinstance(record.get("detail"), dict):
@@ -110,6 +118,7 @@ def probe(mode, scope):
     keys = ["market", "production", "operations", "review"] if mode == "check" else [mode]
     parts = scope.split("/")
     error = None
+    authorized = False
     try:
         if len(parts) != 3 or any(not p or p != p.strip() for p in parts):
             error = "范围格式错误"
@@ -118,6 +127,7 @@ def probe(mode, scope):
             if health.SCOPE != scope:
                 error = "本机范围不符"
             else:
+                authorized = True
                 data = health._snapshot() if mode == "hour" else health.evaluate()
     except Exception as exc:
         error = f"读取失败 {type(exc).__name__}"
@@ -135,8 +145,18 @@ def probe(mode, scope):
                     snapshot(item, data, parts[1], hours)
                 else:
                     receipt(item, data.get(key), hours)
-            except (ValueError, TypeError, AttributeError, OverflowError):
+            except Exception:
                 item["diff"].append("来源格式错误")
+        if key == "review" and authorized:
+            try:
+                proof = window_proof.latest(scope)
+                if proof:
+                    item["window"] = proof
+            except window_proof.Invalid as exc:
+                item["window_issue"] = str(exc)
+                item["diff"].append(str(exc))
+        if mode == "check" and item.get("state") == "waiting":
+            item["diff"].append("角色仍在等待")
         item["healthy"] = not item["diff"]
         items.append(item)
     healthy = all(i["healthy"] for i in items)
@@ -149,7 +169,7 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=("hour", "review", "check", "market"))
     parser.add_argument("--scope", required=True)
     args = parser.parse_args()
-    with contextlib.redirect_stdout(sys.stderr):
+    with contextlib.redirect_stdout(None), contextlib.redirect_stderr(None):
         result = probe(args.mode, args.scope)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False))
     sys.exit(0 if result["healthy"] else 1)

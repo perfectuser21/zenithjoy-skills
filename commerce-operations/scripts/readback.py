@@ -90,15 +90,31 @@ def local(mode, scope, result):
     issues.extend(item["diff"])
     state = item.get("state")
     result.update(receipt_at=item["at"], state=state if state in ("ok", "waiting") else None)
-    if any(marker in item["summary"] for marker in ("绑定停用", "绑定已停用", "绑定失效")):
-        issues.append("旧库绑定停用或失效")
+    if state == "waiting":
+        issues.append("旧回执仍在等待")
+    if "window_issue" in item:
+        result.update(source="window", historical=item["window_issue"] == "独立窗口已过期")
+        return 0
+    if "window" in item:
+        proof = item["window"]
+        totals, audits = proof["totals"], proof["audits"]
+        rejected = audits.get("审核不通过", 0)
+        result.update(source="window", snapshot_at=proof["at"], historical=False,
+                      id_hash=proof["id_hash"], count=proof["unique"], settings=proof["settings"],
+                      totals={"曝光": totals["曝光"], "点击": totals["点击"],
+                              "消耗": format(Decimal(totals["消耗分"]) / 100, ".2f"),
+                              "支付订单": totals["支付订单"], "1小时净订单": totals["净单"],
+                              "GMV": format(Decimal(proof["money"]["gmv"]) / 100, ".2f"),
+                              "净GMV": format(Decimal(proof["money"]["net_gmv"]) / 100, ".2f"),
+                              "过审": proof["unique"] - rejected, "拒审": rejected,
+                              "拒审仍出单": proof["rejected_paid"]})
+        return 0
+    if "旧库绑定停用或失效" in issues:
         return 0
     if any(i.startswith("读取失败 ") for i in issues):
         return int("读取失败 FileNotFoundError" not in issues)
     if "范围格式错误" in issues or "本机范围不符" in issues:
         return 0
-    if state == "waiting":
-        issues.append("旧回执仍在等待")
     health = evidence.load_health()
     if health.SCOPE != scope:
         issues.append("本机范围不符")

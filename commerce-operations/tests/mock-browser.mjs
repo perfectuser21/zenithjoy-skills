@@ -23,7 +23,7 @@ function dom() {
   const body = scenario === 'loading' && time - started < 5000 ? null : element('PRIVATE 共 2 条记录')
   if (!page) {
     const button = element('素材', {}, {click() { page = 1 }})
-    const row = element('名称\nID：' + plan, {'*': [element('投放'), element('素材'), button]})
+    const row = element('名称\nID：' + plan + (scenario === 'settings' ? '\n预算（元）：每日1,500.00\n1 小时净成交 ROI 目标: 1.80' : ''), {'*': [element('投放'), element('素材'), button]})
     const other = element('ID：999999999999')
     const rows = [row, scenario === 'duplicate' ? row : other]
     if (scenario === 'missing') rows.pop()
@@ -35,24 +35,27 @@ function dom() {
   }
   read++
   if (scenario === 'drift') href = href.replace(account, '0')
-  const count = scenario === 'changed' && page === 2 ? 12 : 11
+  const count = scenario === 'pending40' ? 500 : scenario === 'changed' && page === 2 ? 12 : 11
   const bar = element('共 ' + count + ' 条记录', {
     '.ovui-page-turner__item--active': [element(String(page))],
-    '.ovui-page-turner__item': [element('22'), element(scenario === 'gap' ? '3' : '2', {}, {
-      click() { assert.equal(page, 1); page++ }
+    '.ovui-page-turner__item': [element('0'), element(scenario === 'gap' ? '3' : String(page + 1), {}, {
+      click() { page++ }
     })]
   })
-  const rows = Array.from({length: page === 1 ? 10 : count - 10}, (_, i) => {
-    const id = 400000000000 + i + (scenario === 'repeat' ? 0 : page * 10)
+  const rows = Array.from({length: Math.min(10, count - (page - 1) * 10)}, (_, i) => {
+    const id = 4000000000000000 + i + (scenario === 'repeat' ? 0 : page * 10)
     const cells = Array.from({length: 32}, () => element('PRIVATE'))
     cells[1] = element('素材ID:' + id + (scenario === 'extraVideo' ? '\n素材ID:444444444444' : ''))
     const first = page === 1 && i === 0
-    cells[4] = element((first && scenario === 'unknown') || scenario === 'deleted' ? '-' : '审核通过可优化\nPRIVATE')
+    cells[4] = element((first && scenario === 'unknown') || scenario === 'deleted' || (scenario === 'pending40' && page <= 4) ? '-' : '审核通过可优化\nPRIVATE')
     cells[5] = element((first && scenario === 'removed') || scenario === 'deleted' || (scenario === 'slow' && read === 1)
       ? '商品已删除' : (scenario === 'legacy' ? '商品 ID: ' : 'PRIVATE商品名称\nID:') +
         (scenario === 'wrong' ? plan : product) + (scenario === 'extraProduct' ? '\n商品 ID: 456789000000' : ''))
     for (const j of [8, 9, 13, 28]) cells[j] = element('2')
     cells[12] = element(scenario === 'bad' ? '3元' : '1.05')
+    cells[14] = element(scenario === 'noGMV' ? '-' : '1,009.99')
+    cells[27] = element(scenario === 'noNet' ? '' : '8.01')
+    if (scenario === 'rejected' && first) cells[4] = element('审核不通过')
     return element('素材ID', {}, {cells})
   })
   const loading = scenario === 'partial' && read < 4
@@ -76,7 +79,7 @@ globalThis.WebSocket = class {
     console.error(method)
     let result
     if (method === 'Target.createTarget') {
-      assert.deepEqual(params, scenario === 'window' ? {url: 'about:blank', background: false, newWindow: true} : {url: 'about:blank', background: true})
+      assert.deepEqual(params, process.argv[5] === '--window' ? {url: 'about:blank', background: false, newWindow: true} : {url: 'about:blank', background: true})
       result = {targetId: 'new'}
       console.error('Target.created', JSON.stringify({params, ...result}))
     } else if (method === 'Target.attachToTarget') {

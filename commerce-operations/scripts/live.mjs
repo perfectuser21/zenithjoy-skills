@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 
@@ -8,7 +9,7 @@ const url = new URL('https://qianchuan.jinritemai.com/uni-prom')
 url.searchParams.set('aavid', account)
 url.searchParams.set('dr', [day, day].join(','))
 
-function inspect(expected, day, plan, page, previous) {
+function inspect(expected, day, plan, page, previous, detailed) {
   if (new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'}) !== day)
     return {error: '采集跨天'}
   if (location.href === 'about:blank' && !page && !previous) return {waiting: '等待计划页加载'}
@@ -43,6 +44,17 @@ function inspect(expected, day, plan, page, previous) {
     const snapshot = {plans, total: total(document.body)}
     if (!row || plans.length !== snapshot.total || new Set(plans).size !== plans.length)
       return {waiting: '计划清单不全、重复或缺指定计划'}
+    if (detailed) {
+      const setting = pattern => {
+        const matches = [...row.innerText.matchAll(pattern)]
+        const number = matches.length === 1 && Number(matches[0][1].replaceAll(',', ''))
+        return number > 0 && number < 1e12 ? number : null
+      }
+      snapshot.settings = [
+        setting(/(?:^|\n)\s*预算\s*[(（]\s*元\s*[)）]\s*[:：]\s*每日\s*[¥￥]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?=\s|元|$)/g),
+        setting(/(?:^|\n)\s*1\s*小时净成交\s*ROI\s*目标\s*[:：]\s*(\d+(?:\.\d{1,4})?)(?=\s|$)/g)
+      ]
+    }
     if (previous && JSON.stringify(snapshot) === previous) {
       const button = all(row, '*').filter(e => e.innerText?.trim() === '素材').at(-1)
       if (!button) return {waiting: '缺素材入口'}
@@ -83,11 +95,18 @@ function inspect(expected, day, plan, page, previous) {
     const audit = cell(4).split('\n')[0].trim()
     const item = cell(5) === '商品已删除' ? null :
       identifier(cell(5), /(?:^|\s|商品\s*)ID\s*[:：]\s*(\d{10,})(?=\s|$)/)
-    const metrics = [8, 9, 12, 13, 28].map(i => cell(i))
+    const columns = detailed ? [8, 9, 12, 13, 28, 14, 27] : [8, 9, 12, 13, 28]
+    const metrics = columns.map(i => {
+      const money = [12, 14, 27].includes(i)
+      const raw = cell(i)
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(raw)) return null
+      const [whole, fraction = ''] = raw.replaceAll(',', '').split('.')
+      if (!money && fraction) return null
+      const value = Number(money ? whole + fraction.padEnd(2, '0') : whole)
+      return Number.isSafeInteger(value) ? value : null
+    })
     if (!id || item === undefined || !['审核通过', '审核通过可优化', '审核不通过', '-'].includes(audit) ||
-        metrics.some((v, i) => !(i === 2 ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(v) ||
-          !Number.isSafeInteger(Number(i === 2 ? v.replace('.', '') : v))))
-      return {waiting: '视频字段待核'}
+        metrics.includes(null)) return {waiting: '视频字段待核'}
     rows.push({id, audit, item, metrics})
   }
   if (rows.length !== Math.min(10, count - 10 * (page - 1))) return {waiting: '视频页行数不符'}
@@ -108,7 +127,8 @@ function fail(reason) {
 
 async function collect(call) {
   const seen = new Set()
-  const totals = [0, 0, 0, 0, 0]
+  const totals = Array(mode ? 7 : 5).fill(0)
+  let rejectedPaid = 0
   const audits = {}
   async function stable(page) {
     const deadline = Date.now() + 180000
@@ -116,7 +136,7 @@ async function collect(call) {
     let reason = '页面未稳定'
     while (Date.now() < deadline) {
       if (today() !== day) fail('采集跨天')
-      const args = JSON.stringify([url.href, day, plan, page, previous])
+      const args = JSON.stringify([url.href, day, plan, page, previous, Boolean(mode)])
       const reply = await call('Runtime.evaluate', {
         expression: `(${inspect})(...${args})`, returnByValue: true
       })
@@ -129,6 +149,7 @@ async function collect(call) {
         continue
       }
       if (page) {
+        if (mode && data.count > 500) fail('统计超限')
         if (result.total !== undefined && data.count !== result.total) fail('视频总数变化')
         const ids = data.rows.map(row => row.id)
         if (new Set(ids).size !== ids.length) fail('页内素材重复')
@@ -148,7 +169,8 @@ async function collect(call) {
     fail(reason)
   }
 
-  result.plans = (await stable(0)).plans
+  const listing = await stable(0)
+  result.plans = listing.plans
   do {
     const {rows, count} = await stable(result.pages + 1)
     result.total = count
@@ -157,9 +179,9 @@ async function collect(call) {
       seen.add(id)
       if (!item || audit === '-') result.pending++
       else audits[audit] = (audits[audit] ?? 0) + 1
+      if (audit === '审核不通过' && metrics[3] > 0) rejectedPaid++
       metrics.forEach((v, i) => {
-        const [whole, fraction = ''] = v.split('.')
-        totals[i] += i === 2 ? Number(whole + fraction.padEnd(2, '0')) : Number(v)
+        totals[i] += v
         if (!Number.isSafeInteger(totals[i])) fail('统计超限')
       })
     }
@@ -168,6 +190,15 @@ async function collect(call) {
   const [曝光, 点击, 消耗分, 支付订单, 净单] = totals
   Object.assign(result, {plan, product, audits, totals: {曝光, 点击, 消耗分, 支付订单, 净单}})
   if (result.pending) fail('商品归属或审核待核')
+  if (mode) {
+    const digest = text => createHash('sha256').update(text).digest('hex')
+    Object.assign(result, {
+      scope_hash: digest([account, plan, product].join('/')),
+      id_hash: digest([...seen].sort().join('\n')),
+      at: new Date().toISOString(), settings: listing.settings, rejected_paid: rejectedPaid,
+      money: {gmv: totals[5], net_gmv: totals[6]}
+    })
+  }
 }
 
 async function run() {

@@ -1,6 +1,6 @@
 """定时任务的封闭入口。只回传业务状态，不转发子进程日志。"""
 import contextlib
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -15,7 +15,10 @@ OPS = Path.home() / '运营监察/部门经营'
 ASSETS = Path.home() / '.local/share/zenithjoy/ecommerce-assets'
 REPORTS = OPS / '电商只读核验'
 SCOPED = {'review', 'market', 'check', 'live'}
-PENDING = '商品归属或审核待核'
+sys.path.insert(0, str(HERE))
+import window_proof as window
+
+PENDING = window.PENDING
 REASONS = {
     PENDING, '采集跨天', '等待计划页加载', '账户、日期或页面不符', '等待页面加载',
     '计划页已有抽屉', '计划标识不唯一', '计划清单不全、重复或缺指定计划', '缺素材入口',
@@ -44,15 +47,7 @@ def manager(task):
     return ['relay.py', 'start', '--config', str(cfg), '--batch', 'scan-' + task], brief
 
 
-def stamp():
-    return datetime.now(timezone(timedelta(hours=8))).strftime('%FT%T%z')
-
-
-def count(value):
-    return type(value) is int and 0 <= value <= 2**53 - 1
-
-
-def inventory(raw, rc, plan, product):
+def inventory(raw, rc, scope, start, finish):
     try:
         data = json.loads(raw)
         require(type(data['usable']) is bool)
@@ -63,53 +58,69 @@ def inventory(raw, rc, plan, product):
         require(row['reason'] in REASONS | {None} and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', row['day']))
         for key in ('pages', 'unique', 'pending', 'total'):
             row[key] = data.get(key)
-            require(row[key] is None or count(row[key]))
-        for key, allowed in [('audits', {'审核通过', '审核通过可优化', '审核不通过'}),
-                             ('totals', {'曝光', '点击', '消耗分', '支付订单', '净单'})]:
+            require(row[key] is None or window.count(row[key]))
+        for key, allowed in [('audits', window.AUDITS), ('totals', window.TOTALS)]:
             values = data.get(key)
             require(values is None or (isinstance(values, dict) and values.keys() <= allowed
-                                       and all(map(count, values.values()))))
+                                       and all(map(window.count, values.values()))))
             row[key] = values
-        if row['usable'] or row['reason'] == PENDING:
-            require(plan in plans and data.get('plan', plan) == plan and data.get('product', product) == product)
-            require(row['pages'] and row['unique'] and row['unique'] == (
-                row['total'] if row['total'] is not None else 500)
-                and sum(row['audits'].values()) + row['pending'] == row['unique'])
         if row['usable']:
-            require(row['pending'] == 0 and not row['reason'] and row['totals'] and len(row['totals']) == 5)
-        tolerated = (row['reason'] == PENDING and row['pages'] == 50 and row['pending'] > 0)
-        return row, int(rc != 0 and not tolerated)
+            row.update(window.received(data, rc, scope, start, finish))
+        return row, int(not row['usable'])
+    except window.Invalid as error:
+        return dict(reason=str(error), usable=False), 1
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return dict(reason='无有效回执', usable=False), 1
 
 
 def live(scope):
     folder = REPORTS / 'live'
-    require(folder.is_dir() and folder.resolve() == folder and folder.stat().st_uid == os.getuid()
-            and not folder.stat().st_mode & 0o077)
+    require(folder.is_dir() and window.private(folder))
     account, plan, product = scope.split('/')
     remote = ('cd "$HOME/Library/Application Support/ZenithJoy/Qianchuan" && '
               f'/opt/homebrew/bin/node --input-type=module - {account} {plan} {product} --window')
-    start = stamp()
+    start = datetime.now(window.TZ)
     try:
         result = subprocess.run(['/usr/bin/ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
                                  'xian-m4', remote], cwd=folder, input=(HERE/'live.mjs').read_bytes(),
-                                capture_output=True)
+                                capture_output=True, timeout=570)
         raw, rc = result.stdout, result.returncode
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         raw, rc = b'', 1
-    row, code = inventory(raw, rc, plan, product)
+    finish = datetime.now(window.TZ)
+    row, code = inventory(raw, rc, scope, start, finish)
     status = '已核' if row['usable'] and rc == 0 else '待核'
-    row.update(slot='A', plan_tail=plan[-4:], started=start, finished=stamp(), exit=rc,
-               scope='仅数量核对，逐条审核以待核状态为准，禁止推断余位或自动补片', status=status)
+    row.update(slot='A', plan_tail=plan[-4:], started=start.isoformat(), finished=finish.isoformat(), exit=rc,
+               scope='仅当日只读核对，禁止推断余位或自动补片', status=status)
     with tempfile.NamedTemporaryFile(dir=folder, prefix='.A.', mode='w', delete=False) as tmp:
         json.dump(row, tmp, ensure_ascii=False)
     path = Path(tmp.name)
-    path.replace(folder / f'A-{start}-{path.name[3:]}.json')
+    path.replace(folder / f'A-{start.strftime("%FT%T%z")}-{path.name[3:]}.json')
     return status, code
 
 
-def run(name, task, args):
+def check_roles(data, blockers):
+    roles = ['market', 'production', 'operations', 'review']
+    require([i['role'] for i in data['items']] == roles)
+    for item in data['items']:
+        reasons = item['diff']
+        require(isinstance(reasons, list))
+        if reasons:
+            blockers[item['role']] = [r if r in CHECK_REASONS else '角色读取失败' for r in reasons]
+        else:
+            require(item['healthy'] is True and item['state'] == 'ok')
+    require(data['healthy'] is (not blockers))
+
+
+CHECK_REASONS = {
+    '缺角色回执', '来源格式错误', '缺带时区的来源时间', '来源时间超出最近3小时', '来源时间超出最近24小时',
+    '角色状态阻断或未知', '旧库绑定停用或失效', '缺回执摘要', '缺回执明细', '角色仍在等待',
+    '范围格式错误', '本机范围不符', '独立窗口已过期', '独立窗口范围不符', '独立窗口待核',
+    '独立窗口采集时间不符', '独立窗口文件不可信', '独立窗口目录不可信', '独立窗口证据不全', PENDING,
+}
+
+
+def run(name, task, args, blockers):
     cwd = ASSETS if name in SCOPED else OPS
     require(Path.cwd() == cwd)
     brief = b''
@@ -117,7 +128,6 @@ def run(name, task, args):
         require(len(args) == 2 and args[0] == '--scope')
         scope = args[1]
         require(re.fullmatch('[0-9]{10,}(/[0-9]{10,}){2}', scope))
-        sys.path.insert(0, str(HERE))
         import evidence
         try:
             authorized = evidence.load_health().SCOPE
@@ -145,8 +155,10 @@ def run(name, task, args):
     rc = result.returncode
     try:
         data = json.loads(result.stdout)
-        if name == 'check' and data['healthy'] is False:
-            return '业务阻断', rc or 1
+        if name == 'check':
+            check_roles(data, blockers)
+            if blockers:
+                return '业务阻断', rc or 1
         if rc:
             return '异常', rc
         if name == 'manager':
@@ -156,7 +168,6 @@ def run(name, task, args):
             require(data['ok'] is True and isinstance(data['pending'], list))
             return ('待核' if data['pending'] else '已核'), 0
         if name == 'check':
-            require(data['healthy'] is True)
             return '已核', 0
         require(data['status'] in ('已核', '待核'))
         return data['status'], 0
@@ -167,6 +178,7 @@ def run(name, task, args):
 def main(argv):
     os.umask(0o077)
     os.environ['PGOPTIONS'] = '-c default_transaction_read_only=on'
+    blockers = {}
     task = name = None
     try:
         action, flag, value, *args = argv
@@ -175,12 +187,15 @@ def main(argv):
         require(action in SCOPED | {'manager', 'discover'})
         name = action
         with contextlib.redirect_stdout(None), contextlib.redirect_stderr(None):
-            status, code = run(name, task, args)
+            status, code = run(name, task, args, blockers)
     except (ValueError, KeyError, TypeError):
         status, code = '拒绝', 2
     except Exception:
         status, code = '异常', 1
-    print(json.dumps(dict(task_id=task, activity=name, status=status, exit=code), ensure_ascii=False))
+    receipt = dict(task_id=task, activity=name, status=status, exit=code)
+    if blockers:
+        receipt['blockers'] = blockers
+    print(json.dumps(receipt, ensure_ascii=False))
     return code
 
 

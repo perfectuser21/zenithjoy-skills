@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import subprocess
@@ -18,7 +19,14 @@ def fake(cmd, **kw):
     assert not kw.get('shell')
     pathlib.Path(os.environ['HOME'], 'call').write_text(json.dumps(
         [cmd, kw.get('cwd', os.getcwd()), kw.get('input', b'').decode()], default=str))
-    return subprocess.CompletedProcess(cmd, int(os.environ['RC']), os.environ['DATA'].encode(), b'SECRET')
+    raw = os.environ['DATA']
+    if '"at": "NOW"' in raw:
+        from datetime import datetime, timezone, timedelta
+        data = json.loads(raw)
+        now = datetime.now(timezone(timedelta(hours=8)))
+        data.update(at=now.isoformat(), day=now.date().isoformat())
+        raw = json.dumps(data)
+    return subprocess.CompletedProcess(cmd, int(os.environ['RC']), raw.encode(), b'SECRET')
 subprocess.run = fake
 sys.argv.pop(0)
 runpy.run_path(sys.argv[0], run_name='__main__')
@@ -63,8 +71,10 @@ class Activity(unittest.TestCase):
         return receipt['status']
 
     def test_readers(self):
+        items = [dict(role=k, diff=[], state='ok', healthy=True)
+                 for k in ('market', 'production', 'operations', 'review')]
         for name, data, script in [('discover', dict(ok=True, pending=[]), 'discover.py'),
-                                   ('check', dict(healthy=True), 'evidence.py'),
+                                   ('check', dict(healthy=True, items=items), 'evidence.py'),
                                    ('review', dict(status='已核'), 'readback.py'),
                                    ('market', dict(status='已核'), 'readback.py')]:
             self.assertEqual(self.invoke(name, data), '已核')
@@ -77,7 +87,9 @@ class Activity(unittest.TestCase):
                 if name != 'check':
                     self.assertEqual(cmd[7:], ['--out', str(self.live.parent / name)])
             self.invoke(name, 'SECRET', 1, 1)
-        self.assertEqual(self.invoke('check', dict(healthy=False), 1, 1), '业务阻断')
+        items[2].update(diff=['缺回执摘要'], healthy=False)
+        self.assertEqual(self.invoke('check', dict(healthy=False, items=items), 1, 1), '业务阻断')
+        self.assertEqual(self.invoke('check', dict(healthy=True), expected=1), '异常')
         self.assertEqual(self.invoke('review', dict(status='待核')), '待核')
         self.assertEqual(self.invoke('discover', dict(ok=True, pending=['SECRET'])), '待核')
 
@@ -92,7 +104,11 @@ class Activity(unittest.TestCase):
         self.invoke('manager', {}, expected=2, brief='SECRET')
 
     def test_window(self):
-        self.assertEqual(self.invoke('live', LIVE), '已核')
+        live = dict(LIVE, at='NOW', plan=SCOPE.split('/')[1],
+                    product=SCOPE.split('/')[2], scope_hash=sha256(SCOPE.encode()).hexdigest(),
+                    status='已核', money=dict(gmv=0, net_gmv=0), settings=[None, None],
+                    rejected_paid=0, id_hash='b'*64)
+        self.assertEqual(self.invoke('live', live), '已核')
         cmd, cwd, source = json.loads(self.call.read_text())
         self.assertEqual(cwd, str(self.live))
         self.assertEqual(cmd[-2], 'xian-m4')
@@ -102,8 +118,9 @@ class Activity(unittest.TestCase):
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertNotIn('SECRET', path.read_text())
         self.assertEqual(json.loads(path.read_text())['plans'], ['2222'])
+        self.assertEqual(self.invoke('live', LIVE, expected=1), '待核')
         pending = dict(LIVE, usable=False, reason='商品归属或审核待核', pending=2, audits={'审核通过': 498})
-        self.assertEqual(self.invoke('live', pending, 1), '待核')
+        self.assertEqual(self.invoke('live', pending, 1, 1), '待核')
         self.invoke('live', dict(LIVE, plan='99999999999'), expected=1)
         self.invoke('live', '{}{}', expected=1)
         for bad in [dict(pending, pages=49), dict(pending, unique=499), dict(pending, pending=3),
