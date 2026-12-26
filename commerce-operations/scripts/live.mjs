@@ -43,8 +43,11 @@ function inspect(expected, day, plan, page, previous, detailed) {
       if (ids[0][1] === plan) row = tr
     }
     const snapshot = {plans, total: total(document.body)}
-    if (!row || plans.length !== snapshot.total || new Set(plans).size !== plans.length)
-      return {waiting: '计划清单不全、重复或缺指定计划'}
+    if (!row || plans.length !== snapshot.total || new Set(plans).size !== plans.length) {
+      const empty = !plans.length &&
+        !/计划\s*ID\s*[:：]|登录|登陆|扫码|验证|异常|失败|错误|权限|受限|重试|出错|故障|error|login|sign in/i.test(document.body.innerText)
+      return {waiting: '计划清单不全、重复或缺指定计划', empty}
+    }
     if (detailed) {
       const setting = pattern => {
         const matches = [...row.innerText.matchAll(pattern)]
@@ -126,7 +129,7 @@ function fail(reason) {
   throw new Error()
 }
 
-async function collect(call) {
+async function collect(call, navigate) {
   const seen = new Set()
   const totals = Array(mode ? 7 : 5).fill(0)
   let rejectedPaid = 0
@@ -135,7 +138,9 @@ async function collect(call) {
   let extraWait = 20000
   const key = mode && typeof materialKey === 'string' ? Buffer.from(materialKey, 'hex') : null
   async function stable(page) {
-    const deadline = Date.now() + 180000
+    const deadline = Math.min(Date.now() + 180000, runDeadline - 20000)
+    let canRecover = page === 0
+    let emptySince
     let observed = false
     let previous
     let reason = '页面未稳定'
@@ -144,13 +149,26 @@ async function collect(call) {
       const args = JSON.stringify([url.href, day, plan, page, previous, Boolean(mode)])
       const reply = await call('Runtime.evaluate', {
         expression: `(${inspect})(...${args})`, returnByValue: true
-      })
+      }, Math.min(15000, deadline - Date.now()))
       const data = reply.result.value
+      if (today() !== day) fail('采集跨天')
+      if (Date.now() >= deadline) fail(reason)
       if (data.error) fail(data.error)
+      if (data.plans || data.empty === false) canRecover = false
+      if (!data.empty) emptySince = undefined
       if (data.waiting) {
         reason = data.waiting
         previous = undefined
-        await sleep(1000)
+        if (canRecover && data.empty) {
+          emptySince ??= Date.now()
+          const remaining = deadline - Date.now()
+          if (Date.now() - emptySince >= 60000 && remaining > 30000) {
+            canRecover = false
+            await navigate(remaining - 30000)
+            continue
+          }
+        }
+        await sleep(Math.min(1000, deadline - Date.now()))
         continue
       }
       if (page) {
@@ -236,7 +254,7 @@ async function run() {
       send(resolve, reject)
     }).finally(() => clearTimeout(timer))
   }
-  function call(method, params = {}) {
+  function call(method, params = {}, timeout) {
     const id = ++sequence
     return exchange((resolve, reject) => {
       ws.onmessage = event => {
@@ -246,7 +264,11 @@ async function run() {
         else resolve(msg.result)
       }
       ws.send(JSON.stringify({id, method, params, sessionId}))
-    }, method === 'Page.navigate' ? 180000 : undefined)
+    }, timeout)
+  }
+  async function navigate(timeout) {
+    const navigation = await call('Page.navigate', {url: url.href}, timeout)
+    if (navigation.errorText || !navigation.loaderId) fail('导航失败')
   }
   try {
     await exchange(resolve => { ws.onopen = () => resolve() })
@@ -257,9 +279,8 @@ async function run() {
     try {
       sessionId = (await call('Target.attachToTarget', {targetId, flatten: true})).sessionId
       if (!sessionId) fail('临时页连接失败')
-      const navigation = await call('Page.navigate', {url: url.href})
-      if (navigation.errorText || !navigation.loaderId) fail('导航失败')
-      await collect(call)
+      await navigate(180000)
+      await collect(call, navigate)
     } finally {
       sessionId = undefined
       if (!(await call('Target.closeTarget', {targetId})).success) fail('临时页关闭待核')

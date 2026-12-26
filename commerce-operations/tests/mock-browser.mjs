@@ -15,6 +15,7 @@ let page = 0
 let read = 0
 let entered
 let firstPending
+let navigations = 0
 let href
 function element(innerText, children = {}, props = {}) {
   return {innerText, querySelectorAll: key => children[key] ?? [],
@@ -23,11 +24,24 @@ function element(innerText, children = {}, props = {}) {
 function dom() {
   const body = scenario === 'loading' && time - started < 5000 ? null : element('PRIVATE 共 2 条记录')
   if (!page) {
-    const button = element('素材', {}, {click() { page = 1; entered = time }})
+    const button = element('素材', {}, {click() { console.error('开抽屉'); page = 1; entered = time }})
     const row = element('名称\nID：' + plan + (scenario === 'settings' ? '\n预算（元）：每日1,500.00\n1 小时净成交 ROI 目标: 1.80' : ''), {'*': [element('投放'), element('素材'), button]})
     const other = element('ID：999999999999')
     const rows = [row, scenario === 'duplicate' ? row : other]
     if (scenario === 'missing') rows.pop()
+    const elapsed = time - started
+    if (scenario === 'noTarget') rows.splice(0, 1)
+    if (scenario === 'zero' && elapsed < 70000) body.innerText = '共 0 条记录'
+    if (scenario === 'login') body.innerText = '请登录'
+    if (scenario === 'error') body.innerText = '加载失败'
+    if (scenario === 'lateEmpty' && elapsed < 130000) return element('', {}, {body: null})
+    if (['seen', 'partialSeen'].includes(scenario) && elapsed ||
+        ['stuck', 'lateEmpty', 'login', 'error', 'expired', 'rollover', 'wrongDay', 'wrongAccount'].includes(scenario) ||
+        navigations === 1 && ['recover', 'navError', 'navSlow', 'interrupted'].includes(scenario)) rows.length = 0
+    if (scenario === 'partialSeen' && !elapsed) rows.pop()
+    if (scenario === 'interrupted' && elapsed === 45000) return element('', {}, {body: null})
+    if (scenario === 'wrongDay') href = href.replace(day, '2099-01-01')
+    if (scenario === 'wrongAccount') href = href.replace(account, '0')
     return element('', {tr: rows}, {body})
   }
   if (page === 1 && ['unknown', 'removed', 'slow'].includes(scenario)) {
@@ -111,7 +125,11 @@ globalThis.WebSocket = class {
       if (method === 'Page.navigate') {
         assert.equal(params.url, `https://qianchuan.jinritemai.com/uni-prom?aavid=${account}&dr=${day}%2C${day}`)
         href = params.url + '&extra=1'
+        navigations++
+        console.error('导航', time - started)
         result = {loaderId: 'loaded'}
+        if (navigations === 2 && scenario === 'navError') result.errorText = 'failed'
+        if (navigations === 2 && scenario === 'navSlow') time += 120000
       } else {
         assert.equal(method, 'Runtime.evaluate')
         const document = dom()
@@ -120,6 +138,8 @@ globalThis.WebSocket = class {
         }
         if (scenario === 'loading' && time - started < 120000) document.querySelectorAll = () => []
         const value = runInNewContext(params.expression, {document, location: {href}, URL, Date})
+        if (time - started >= 60000 && scenario === 'rollover') Date.prototype.toLocaleDateString = () => '2099-01-01'
+        if (time - started >= 60000 && scenario === 'expired') time = started + 550000
         result = {result: {value}}
       }
     }
