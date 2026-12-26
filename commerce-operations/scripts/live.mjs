@@ -35,7 +35,8 @@ function inspect(expected, day, plan, page, previous, detailed) {
     if (drawers.length) return {error: '计划页已有抽屉'}
     const plans = []
     let row
-    for (const tr of all(document, 'tr')) {
+    const rows = all(document, 'tr')
+    for (const tr of rows) {
       const ids = planIds(tr.innerText)
       if (!ids.length) continue
       if (ids.length !== 1) return {error: '计划标识不唯一'}
@@ -44,8 +45,11 @@ function inspect(expected, day, plan, page, previous, detailed) {
     }
     const snapshot = {plans, total: total(document.body)}
     if (!row || plans.length !== snapshot.total || new Set(plans).size !== plans.length) {
-      const empty = !plans.length &&
-        !/计划\s*ID\s*[:：]|登录|登陆|扫码|验证|异常|失败|错误|权限|受限|重试|出错|故障|error|login|sign in/i.test(document.body.innerText)
+      const text = document.body.innerText
+      const noResults = /暂无|没有符合|无匹配|未找到|没有计划|无计划|无数据|未查询到/.test(text)
+      const blocked = /登录|登陆|扫码|验证|异常|失败|错误|权限|受限|重试|出错|故障|error|login|sign in/i.test(text)
+      const empty = !noResults && !blocked && !/计划\s*ID\s*[:：]/i.test(text) &&
+        !rows.some(tr => /ID\s*[:：]/i.test(tr.innerText))
       return {waiting: '计划清单不全、重复或缺指定计划', empty}
     }
     if (detailed) {

@@ -47,7 +47,8 @@ class Live(unittest.TestCase):
                 self.assertLessEqual(int(self.trace[-1].split()[-1]), 180000)
 
     def test_no_replay(self):
-        for case in ("seen", "partialSeen", "duplicate", "missing", "noTarget", "login", "error",
+        for case in ("noData", "noPlans", "filtered", "invalidId",
+                     "seen", "partialSeen", "duplicate", "missing", "noTarget", "login", "error",
                      "lateEmpty", "expired", "rollover", "wrongDay", "wrongAccount", "date", "repeat", "zero"):
             with self.subTest(case=case):
                 self.collect(case, case == "zero")

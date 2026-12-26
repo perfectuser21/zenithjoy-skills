@@ -31,7 +31,14 @@ function dom() {
     if (scenario === 'missing') rows.pop()
     const elapsed = time - started
     if (scenario === 'noTarget') rows.splice(0, 1)
-    if (scenario === 'zero' && elapsed < 70000) body.innerText = '共 0 条记录'
+    if (scenario === 'zero') {
+      for (let i = 0; i < 4; i++) rows.push(element('ID：80000000000' + i))
+      body.innerText = elapsed < 70000 ? '共 0 条记录' : '共 6 条记录'
+    }
+    if (scenario === 'recover') body.innerText = '账户 ID：' + account + '\n共 2 条记录'
+    const message = {noData: '暂无数据 共 0 条记录', noPlans: '暂无计划', filtered: '没有符合条件的计划'}[scenario]
+    if (message) return element('', {}, {body: element(message)})
+    if (scenario === 'invalidId') return element('', {tr: [element('ID：***')]}, {body})
     if (scenario === 'login') body.innerText = '请登录'
     if (scenario === 'error') body.innerText = '加载失败'
     if (scenario === 'lateEmpty' && elapsed < 130000) return element('', {}, {body: null})
