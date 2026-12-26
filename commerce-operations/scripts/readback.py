@@ -34,9 +34,10 @@ def review(health, plan, result):
     result["totals"] = {key: str(value) if key == "消耗" else int(value)
                         for key, value in totals.items()}
     statuses = [row["审核状态"] for row in rows]
-    passed = ("通过", "过审", "审核通过")
+    passed = ("通过", "过审", "审核通过", "通过可优化", "审核通过可优化")
     rejected = ("拒审", "拒绝", "审核拒绝", "审核不通过", "不通过")
-    if any(s not in passed + rejected + ("审核中", "待审核") for s in statuses):
+    pending = ("审核中", "待审核", "未审核", "未送审")
+    if any(s not in passed + rejected + pending for s in statuses):
         result["issues"].append("未知审核状态")
         return
     result["totals"].update(过审=sum(s in passed for s in statuses),

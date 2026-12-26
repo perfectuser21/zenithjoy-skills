@@ -64,6 +64,15 @@ snapshot[1]["在计划"] = 2
         self.assertNotIn("totals", self.local("review", 'del row["点击"]'))
         self.assertEqual(self.local("review", 'roles["review"]["state"]="waiting"')["status"], "待核")
 
+    def test_audit_labels(self):
+        for label, approved in [("通过可优化", 1), ("审核通过可优化", 1), ("未送审", 0), ("未审核", 0)]:
+            with self.subTest(label=label):
+                data = self.local("review", f'row["审核状态"] = "{label}"')
+                self.assertEqual(data["status"], "已核")
+                self.assertEqual(data["totals"]["过审"], approved)
+                self.assertEqual(data["totals"]["拒审"], 0)
+        self.assertEqual(self.local("review", 'row["审核状态"]="未知"')["status"], "待核")
+
     def test_market(self):
         extra = """
 class db:
