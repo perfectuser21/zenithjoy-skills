@@ -163,11 +163,12 @@ func snapshot() -> Snapshot {
 func refresh() {
     let before = snapshot()
     guard before.web.count == 1, before.reload.count == 1, !before.loading else { fail("刷新入口待核") }
+    let wasLoaded = attr(before.web[0], "AXLoaded") as? Bool == true
     press(before.reload[0])
     for _ in 1...60 {
         checkWindow()
         if stopLabels.contains(text(before.reload[0], "AXDescription")) ||
-           attr(before.web[0], "AXLoaded") as? Bool == false {
+           (wasLoaded && attr(before.web[0], "AXLoaded") as? Bool == false) {
             return
         }
         let current = snapshot()
@@ -228,7 +229,7 @@ for page in 1...50 {
         waitSeconds(1)
         let view = snapshot()
         let lines = view.lines
-        guard !view.loading, view.web.count == 1, attr(view.web[0], "AXLoaded") as? Bool != false else { continue }
+        guard !view.loading, view.web.count == 1 else { continue }
         if page == 1 && !opened && view.cycles == 0 {
             guard lines.filter({ $0.hasPrefix("ID：") }).sorted() == ["ID：" + account, "ID：" + plan].sorted(),
                   lines.contains("共1条计划"), view.labels.count == 2 else { continue }

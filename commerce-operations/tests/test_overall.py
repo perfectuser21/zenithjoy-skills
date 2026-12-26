@@ -29,7 +29,7 @@ class Overall(unittest.TestCase):
             self.assertNotEqual(run.returncode, 0)
             self.assertFalse(json.loads(run.stdout)["usable"])
 
-    successes = ("ok", "mirror", "suffix", "drawer", "mirrorTag", "reuse")
+    successes = ("ok", "mirror", "suffix", "drawer", "mirrorTag", "reuse", "drawerFalse", "transition")
 
     def read(self, scenario):
         run = subprocess.run([self.replay, "321", "123", "456", "789"], capture_output=True,
@@ -49,7 +49,7 @@ class Overall(unittest.TestCase):
             self.assertEqual(data["audits"], {"审核通过": 500 - count})
 
     def test_scope(self):
-        for case in ["stuck", "mirrorBadTag", "twoWeb", "drawerWrongPlan", "mirrorName", "mirrorID", "mirrorTotal", "mirrorDuplicate",
+        for case in ["constantFalse", "stuck", "mirrorBadTag", "twoWeb", "drawerWrongPlan", "mirrorName", "mirrorID", "mirrorTotal", "mirrorDuplicate",
                      "duplicateWindow", "fragment", "account", "date", "path", "host", "stale",
                      "plan", "dates", "total", "product", "repeat", "page", "drift", "name"]:
             with self.subTest(case=case):

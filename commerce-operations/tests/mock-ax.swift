@@ -45,6 +45,10 @@ func press(_ element: Element) {
 }
 
 func attr(_ node: Element, _ key: String) -> AnyObject? {
+    if key == "AXLoaded" {
+        if scenario == "transition" { return (page == -1) as NSNumber }
+        if ["drawerFalse", "constantFalse"].contains(scenario) { return false as NSNumber }
+    }
     if node === reload && key == "AXDescription" && loading { return "Stop" as NSString }
     if node === app && key == "AXWindows" {
         return (scenario == "duplicateWindow" ? [win, win] : [win]) as AnyObject
@@ -65,7 +69,7 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
         return (url + (scenario == "fragment" ? "#ops-audit2?marGoal=1" : "#ops-audit")) as NSString
     }
     if node === win && key == "AXChildren" {
-        var contents = [Element("AXToolbar", "", [reload]), page < 0 && !["reuse", "stuck"].contains(scenario) ? old : web]
+        var contents = [Element("AXToolbar", "", [reload]), page < 0 && !["reuse", "stuck", "constantFalse", "transition"].contains(scenario) ? old : web]
         if scenario == "twoWeb" { contents.append(Element("AXWebArea")) }
         return contents as AnyObject
     }
