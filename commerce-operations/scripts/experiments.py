@@ -16,7 +16,6 @@ def timeline(group, now):
     observations = group.get('observations')
     check(isinstance(observations, list) and observations, '缺观测原件')
     sources = {}
-    rounds = {}
     for obs in observations:
         fields(obs, 'source', 'at')
         source = obs['source']
@@ -24,17 +23,21 @@ def timeline(group, now):
         at = instant(obs['at'])
         check(at <= now, '未来观测')
         if source in sources:
-            old = rounds[sources[source]]
+            earliest, old = sources[source]
             check(dict(old, at=obs['at']) == obs, '同来源内容冲突')
-            if at >= sources[source]:
+            if at >= earliest:
                 continue
-            del rounds[sources[source]]
-        check(at not in rounds, '同轮来源冲突')
-        sources[source] = at
-        rounds[at] = obs
+        sources[source] = (at, obs)
+    rounds = sorted(sources.values(), key=lambda item: item[0])
+    check(len({at for at, obs in rounds}) == len(rounds), '同轮来源冲突')
+    windows = [obs.get('window', group.get('window')) for at, obs in rounds
+               if obs.get('coverage') == 'material']
+    if any(w is not None for w in windows):
+        check(all(isinstance(w, str) and w.strip() and w == windows[0] for w in windows),
+              '统计窗口不一致，请按同窗原件复核')
     cursor = group.get('read_through')
     check(cursor is None or cursor in sources, '已读来源不在原件中')
-    return sorted(rounds.items()), sources.get(cursor)
+    return rounds, sources[cursor][0] if cursor is not None else None
 
 
 def snapshot(group, at, obs, joined):
@@ -70,7 +73,7 @@ def review(group, now, result):
     previous = {}
     signals = []
     seen = set()
-    repeated = 0
+    escalation_at = None
     reviewed = set()
     reason = None
     for at, obs in rounds:
@@ -82,7 +85,10 @@ def review(group, now, result):
         else:
             gap = tuple(sorted(k for k, (start, views, _) in current.items()
                                if at >= start + 120 * HOUR and not views))
-        repeated = repeated + 1 if gap and reason == gap else 1
+        if gap != reason:
+            escalation_at = None
+        elif gap and escalation_at is None:
+            escalation_at = at
         reason = gap
         if current is None:
             continue
@@ -94,11 +100,12 @@ def review(group, now, result):
                 if count and event not in seen:
                     seen.add(event)
                     if (key in previous or kind == '首单') and (cursor is None or at > cursor):
-                        signals.append(dict(id=key, kind=kind, at=obs['at'], source=obs['source'],
-                                            previous=previous.get(key)))
+                        meaning = '可比样本内首见净单' if kind == '首单' else '曝光从零转正'
+                        signals.append(dict(id=key, kind=kind, meaning=meaning, at=obs['at'],
+                                            source=obs['source'], previous=previous.get(key)))
             previous[key] = obs['source']
     check(now - at <= HOUR, '最新观测过期')
-    escalate = repeated == 2 and (cursor is None or at > cursor)
+    escalate = escalation_at is not None and (cursor is None or escalation_at > cursor)
     if current is None:
         result.update(reason=reason, escalate=escalate,
                       advice='请主管补核原件，' + reason)

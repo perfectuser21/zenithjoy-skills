@@ -148,3 +148,30 @@ class Experiments(unittest.TestCase):
         result = self.review()
         self.assertFalse(result['due'])
         self.assertFalse(result['escalate'])
+
+    def test_replay_order(self):
+        original = self.review()
+        replay = dict(self.first, at=self.last['at'])
+        self.group['observations'] = [replay, self.last, self.first]
+        self.assertEqual(self.review(), original)
+
+    def test_late_reader(self):
+        self.group['observations'] = [
+            dict(self.first, coverage='registration_only', materials=[],
+                 at=f'2026-12-26T{hour}:00:00+08:00', source=f'记录#{hour}')
+            for hour in range(10, 13)]
+        self.assertTrue(self.review()['escalate'])
+        for hour in range(10, 13):
+            self.group['read_through'] = f'记录#{hour}'
+            self.assertEqual(self.review()['escalate'], hour == 10)
+
+    def test_window_and_first_seen(self):
+        self.first['window'] = '当日'
+        self.last['window'] = '近七日'
+        result = self.review()
+        self.assertEqual(result['status'], '阻断')
+        self.assertFalse(result['signals'])
+        self.group['observations'] = [self.last]
+        result = self.review()
+        self.assertEqual(result['signals'][0]['kind'], '首单')
+        self.assertIn('样本内首见净单', result['signals'][0]['meaning'])

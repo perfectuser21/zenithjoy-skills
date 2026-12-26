@@ -228,6 +228,6 @@ python3 -I -B commerce-operations/scripts/hypotheses.py commerce-operations/exam
 
 - 用带时区的 as_of 指定复查时刻。rounds 沿用 H1 至 H6 及后续原编号。experiments 可单传或与 rounds 同传。只有传入 experiments 才增加 experiment_reviews。
 - 按 account、plan、product、id 四项合并同一实验的完整 observations，保留原编号和 owner。先从原件核对实际登录户、计划、链接和实验号。观测和素材可带 account、plan、product、experiment_id 供复核。未填时沿用组内范围，脚本无法独立证明登录身份。
-- 每轮 at 和每片加入计划的 joined_at 都带时区。source 用“原件#行”。material 每轮列全素材，impressions 和 net 为同口径非负整数。registration_only 只能证明登记，不能回答单片改审或效果。最新观测超过一小时或到龄后还没有新观测时，按 reason 补核。历史轮只供对照。
+- 每轮 at 和每片加入计划的 joined_at 都带时区。source 用“原件#行”。material 每轮列全素材，impressions 和 net 为同口径非负整数。可在各轮用 window 标明同一统计窗口，口径不一致先补同窗原件。首单只表示可比样本内首见净单，不能推断历史第一笔。registration_only 只能证明登记，不能回答单片改审或效果。最新观测超过一小时或到龄后还没有新观测时，按 reason 补核。历史轮只供对照。
 - 看 materials 的 hours 和 stage。24、48、72、96 小时只观察。到 due_at 满 120 小时先核分发。单侧或双零先查计划和审核原件，两侧均有分发再交经营分析核样本。按 signals 和 protect 保护迟起量或首单片，不判胜负，不自动退役或扩大。
-- 按 sources 回查原件，按 advice 和 next_at 复核。相同来源重播沿用最早时间。连续两轮同因缺证或同一批到龄片零曝光才提示升级。主管已处理后可在该实验填 read_through 为最后读完的 source。重传完整历史，signals、due 和 escalate 排除已读提醒。脚本不保存游标。
+- 按 sources 回查原件，按 advice 和 next_at 复核。相同来源重播沿用最早时间。连续两轮同因缺证或同一批到龄片零曝光才提示升级。首次读取已超过两轮时，第二轮仍未读就提示。主管已处理后可在该实验填 read_through 为最后读完的 source。重传完整历史，signals、due 和 escalate 排除已读提醒。脚本不保存游标。
