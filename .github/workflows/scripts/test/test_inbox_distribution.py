@@ -1,6 +1,7 @@
 """Verify the distributed Activity methods as installed by a workflow consumer."""
 import hashlib
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -85,6 +86,9 @@ class InboxDistribution(unittest.TestCase):
         for term in ("原始像素", "显示尺寸", "方向", "控件树为空", "信息流",
                      "收藏", "误触", "不撤销", "保留水位"):
             self.assertIn(term, navigation)
+
+    def test_readonly_metrics_against_originals(self):
+        subprocess.run(["node", Path(__file__).with_name("check_inbox_receipts.mjs"), "--metrics"], check=True)
 
     def test_workflow_receipts(self):
         workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-105/SKILL.md")

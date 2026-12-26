@@ -266,7 +266,8 @@ class RegisteredActivityMethods(unittest.TestCase):
         ]:
             self.assertIn("  version: " + version, self.method(suffix))
             self.assertIn("  activity_version: " + activity_version, self.method(suffix))
-        for token in ("runtime_config", "created_at", "payload", "同公司", "空队列"):
+        for token in ("runtime_config", "created_at", "payload", "同公司", "空队列",
+                      "zenithjoy.yuesheng_outreach_queue_readonly", "qualification_status", "不补读底表"):
             self.assertIn(token, self.method("104-preflight"))
         for token in ("SeekBar", "STOPPED/0", "中间轮"):
             self.assertIn(token, self.method("102-qualification"))
@@ -278,6 +279,8 @@ class RegisteredActivityMethods(unittest.TestCase):
             body = self.method("102-" + step)
             for field in ("历史全部排除", "excluded_count", "eligible_count", "exclusions", "done", "不送 103"):
                 self.assertIn(field, body)
+        self.assertNotIn("empty/skipped", self.method("102-dedup"))
+        self.assertRegex(self.method("104-preflight"), r"unresolved > 0.*保留证据.*needs_review")
         self.assertNotIn("判为 empty，流程进 cleanup", self.method("102-qualification"))
         self.assertIn("activity_version: 3.3.20", self.method("102-dedup"))
 

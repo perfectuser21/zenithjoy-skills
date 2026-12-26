@@ -14,7 +14,7 @@ metadata:
 
 # 取得已授权触达上下文
 
-冻结两项只读合同下不触机、不领锁、不写回，不发送。生产只读 tenant_company_profiles.config_version、config_status 等获准列，禁止读取 runtime_config、outbox.created_at 和 payload。必须有服务端同公司有序清单与范围证据，缺少时待核，不称空队列。仅接受 company_queue，按下文只读筛选规则核实冻结排序、检查上限和同批原件，首张合格即停。按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。缺证待核。只读至此返回，下文设备和实发要求不适用。
+冻结两项只读合同下不触机、不领锁、不写回，不发送。两项只读合同的队列查询仅用获准视图 zenithjoy.yuesheng_outreach_queue_readonly，核实绑定的固定企业、业务线与最早三张范围，只取 id、created_at、state、qualification_status。未启用、范围不符、检查上限超出可证范围或证据不足即待核，不补读底表，不读 runtime_config、outbox.created_at 或 payload。列状态不能证明实发、未发或发送授权。必须有服务端同公司有序清单与范围证据，缺少时待核，不称空队列。仅接受 company_queue，只按授权视图核实冻结排序、检查上限和同批原件，首张合格即停。按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。unresolved > 0 时保留证据，交 needs_review，不报成功。缺证待核。只读至此返回，下文设备和实发要求不适用。
 
 
 仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.11`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
