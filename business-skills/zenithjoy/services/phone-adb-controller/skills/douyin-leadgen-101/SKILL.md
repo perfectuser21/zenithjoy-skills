@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.5 核对实载方法、分支交件与整单复用证据"
-  version: 0.15.5
+  change_summary: "0.15.6 按同屏批查与本轮授权核分享链接"
+  version: 0.15.6
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -61,6 +61,8 @@ metadata:
 
 独立核验者从获准来源取原件，核 Task/run、对象、版本、时效、预期字段与按序保留重复的实际副作用，动作前核拟执行参数和前置状态。语义项由未参与执行的复核人按 run-verify 逐条对照原单和技能标准，结论绑定同批证据摘要，原件变更重验。用共享入口时由受信宿主向 `runActivity` 传 order、delivery、readback、review 原件指针和只读取证函数，无需语义复核时 review 传空串。仅 verdict=PASS 放行，FAIL 查差异，UNKNOWN 补证。
 
+向下游交同一 VID 的规范链接、实际分享原件及解析回执引用，不继承网络授权。
+
 可并查冻结的设备账号绑定与关键词、筛选和配额。领锁后串行操作。写入或刷新前核同一 VID 的原卡、发布时间、筛选意图、正评论数和去重结果。采集终点按公司、业务线和 VID 查视频正本与同片指标，分开核实新增、重复、排除、未决和真实空态。收尾核双锁账。
 
 本版 `collect_videos` 的 `outputs.Run` 仅含 `status`、`stop_reason`、`all_results_scanned`。前两项须为有原件依据的非空字符串，末项为布尔值。达到配额不证明搜尽。缺字段或混入统计即退回原采集者按原件重交，缺事实保留待核。关键词、配额和实际计数另存脱敏证据，在 summary 汇总并用 evidence 引用，不重采。
@@ -76,7 +78,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.4` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.5` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。

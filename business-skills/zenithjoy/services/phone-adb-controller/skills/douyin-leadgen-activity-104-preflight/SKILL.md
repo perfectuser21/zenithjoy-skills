@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.10.0
+  version: 1.10.1
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.11
   validation: awaiting-real-run
@@ -14,7 +14,13 @@ metadata:
 
 # 取得已授权触达上下文
 
-冻结两项只读合同下不触机、不领锁、不写回，不发送。两项只读合同的队列查询仅用获准视图 zenithjoy.yuesheng_outreach_queue_readonly，核实绑定的固定企业、业务线与最早三张范围，只取 id、created_at、state、qualification_status。未启用、范围不符、检查上限超出可证范围或证据不足即待核，不补读底表，不读 runtime_config、outbox.created_at 或 payload。列状态不能证明实发、未发或发送授权。必须有服务端同公司有序清单与范围证据，缺少时待核，不称空队列。仅接受 company_queue，只按授权视图核实冻结排序、检查上限和同批原件，首张合格即停。按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。unresolved > 0 时保留证据，交 needs_review，不报成功。缺证待核。只读至此返回，下文设备和实发要求不适用。
+冻结两项只读合同下不触机、不领锁、不写回，不发送。两项只读合同的队列查询仅用获准视图 zenithjoy.yuesheng_outreach_queue_readonly，核实绑定的固定企业、业务线与最早三张范围，只取 id、created_at、state、qualification_status。未启用、范围不符、检查上限超出可证范围或证据不足即待核，不补读底表，不读 runtime_config、outbox.created_at 或 payload。列状态不能证明实发、未发或发送授权。必须有服务端同公司有序清单与范围证据，缺少时待核，不称空队列。
+
+仅接受 company_queue，只按授权视图核实冻结排序、检查上限和同批原件，最早三张内不超过冻结上限，不向后补位。先核下方冻结声明、版本、实载摘要与调用权限。Agent 用 records.dedup 一次核同批脱敏订单键，按原下标核顺序和唯一性。脚本失败改对有序原件，清单冲突停查。
+
+先复用同批获准历史原件。仅在另有冻结只读视图授权时按同公司同批编号批查订单编号、尝试时间、状态及回执是否存在，不读正文。查无行不证明从未尝试。区分已读状态 unknown、查无记录、查询失败与尚未读。实际查过但历史缺失、矛盾或尝试未明记 unresolved，不得发送或写入。范围可信且订单独立时继续顺序核余项，首张确证合格即停。未读计 unchecked。候选不授权发送。
+
+按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。unresolved > 0 时保留证据，交 needs_review，不报成功。缺证待核。只读至此返回，下文设备和实发要求不适用。
 
 
 仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.11`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。

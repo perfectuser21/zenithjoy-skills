@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.25.4
+version: 0.25.5
 changelog:
+  - "区分来源未决和可证空批"
   - "同步 103 工作流在 #550 更新的活动方法版本。"
   - "同步 mark_leads 按授权列写入和核实失败事务的方法变更。"
   - "分开核验指定评论和队列检查量。"

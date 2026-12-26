@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.17.1 逐条核对评论与当批合格视频"
-  version: 0.17.1
+  change_summary: "0.17.2 区分原生短链授权与共享脚本清单"
+  version: 0.17.2
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -66,7 +66,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.11.0` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.11.1` |
 | `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.6` |
 | `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.13.1` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
@@ -74,6 +74,8 @@ metadata:
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
 主 Agent 复核同片评论总量、来源与判重分流依据。零评论不得进入资格判定。来源缺失或冲突先交判重补证，未核清不新领，已有本人认领的交收尾。
+
+派发判重时原样传本单冻结的原生 HTTPS HEAD 权限、域名、跳数和已验 101 来源引用。共享脚本清单不授予或撤销原生权限。只凭旧链接不得认领。
 
 本版受管 scope.video_ids 只接单 VID，空或多项在派发前退回。仅对独立授权且合同支持多 VID 的批次，核实历史排除与本轮认领判定互斥、并集等于冻结全集。任何遗漏、争用、重复或未决均停交。A 有证历史排除、B 本轮明确 rejected 时，核实未采集后交 Comment=[]，Video 只列 B 的真实拒绝记录，evidence.run 在 scope、qualification、readback 外用 exclusions 单列 A 的原件。不采集、不写入、不送 103。存在 matched 时仅采已验收的合格项。
 

@@ -1,3 +1,7 @@
+## [2026-12-26] 抖音获客 101–104 — updated
+
+101 同屏批查。102 按本轮原生授权核新短链。103 分开来源未决与空批。104 只读核对最早三单及历史尝试，四步合同错配时退回。同步活动索引和工作流 Commander，实机效果待验。
+
 ## [2026-12-26] workflow-authoring — updated
 
 [研发核验](workflow-authoring/audit.md)现在会报告在用混合与编排任务在 `script: none` 时漏填 `scriptable` 的缺口。纯判断与视觉任务仍可沿用旧清单。

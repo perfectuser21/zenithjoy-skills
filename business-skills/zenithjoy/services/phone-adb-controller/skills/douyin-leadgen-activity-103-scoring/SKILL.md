@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.23.3
+  version: 0.23.4
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.10
@@ -61,6 +61,8 @@ metadata:
 只在同次原件补齐且符合合同后继续。查完仍缺动作或时间断档，记为历史缺证，列出查过的来源及待补项。若原件摘要不符、点到别行或身份矛盾，记为证据冲突，列出冲突双方。均不得评分、排除或晋级。禁止用事后复述、其他批次或新拍截图替代。若共用来源可靠且合同允许逐条处理，继续同批其余获授权的评论。
 
 ## 输入与交付
+
+同批已提交评论键一次交 records.dedup，按原下标核重复项与 PG 来源，冲突单列。来源未决不算空批。队列查询确证符合条件的记录为零时才按合同交 skipped，历史积压另列，不报评分成功。
 
 输入真实Task/run、公司/租户/line、当前冻结政策、处理数量/截止、已提交评论与关联视频原文、稳定身份、资格/采样来源证明和本轮评分与数据授权。`source_run`、评论ID清单或sources映射只有调用方明确给出才限批；不从前一个102、环境残留或本地文件名自动继承。
 

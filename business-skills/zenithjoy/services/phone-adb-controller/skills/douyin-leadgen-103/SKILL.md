@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.5 核对实载方法、分支交件与整单复用证据"
-  version: 0.27.5
+  change_summary: "0.27.6 区分来源未决和可证空批"
+  version: 0.27.6
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -38,6 +38,8 @@ metadata:
 将本单同一公司的产品、画像、竞品资料及评分规则的实际来源交给评分子 Agent。按评论 ID 交接原采集 Task/run、批次、评论与视频记录和获授权的原件引用。原行未附点击细节时，先由评分子 Agent 追溯同次采集归档，主 Agent 独立读回。
 
 收到 `business.scope.input_mode=company_queue` 时，向评分 Agent 原样交接绑定、顺序与上限，要求先核公司再选批。不得改写成显式部分采集或采样批次。
+
+限定新评论时只核本轮已提交 ID，未提交不从历史补位。无新输入不报业务成功。
 
 公司队列查得可评分零条时，独立核对同次 PG 查询的范围、资格条件及结果，分列尚未满足条件的上游积压。确认为空就保留 scoring 的 `skipped` 原件，按合同实际委派 `mark_leads` 核验空输入。只传该批空清单、冻结范围和查询证据，不补取历史评论。恢复时已有评分交件就从缺失的标记核验继续，不重选批次。
 
@@ -87,7 +89,7 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.3` |
+| `scoring` | [douyin-leadgen-activity-103-scoring](../douyin-leadgen-activity-103-scoring/SKILL.md) | `0.23.4` |
 | `mark_leads` | [douyin-leadgen-activity-103-mark-leads](../douyin-leadgen-activity-103-mark-leads/SKILL.md) | `0.22.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。
