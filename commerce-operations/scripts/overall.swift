@@ -95,9 +95,11 @@ func checkWindow() {
     guard dedicated() == window else { fail("窗口变化") }
 }
 
+let stopLabels = ["Stop", "Stop loading this page", "停止加载此页"]
 struct Snapshot {
     var web = [Element]()
     var reload = [Element]()
+    var loading = false
     var labels = [Element]()
     var lines = [String]()
     var dates = [String]()
@@ -134,9 +136,12 @@ struct Snapshot {
                     if classes.contains(where: { $0.hasSuffix("--active") }) { active.append(value) }
                 }
             }
-        } else if toolbar, role == "AXButton",
-                  ["重新加载此页", "重新加载此页面", "Reload", "Reload this page"].contains(text(node, "AXDescription")) {
-            reload.append(node)
+        } else if toolbar, role == "AXButton" {
+            let label = text(node, "AXDescription")
+            if stopLabels.contains(label) { loading = true }
+            if ["重新加载此页", "重新加载此页面", "Reload", "Reload this page"].contains(label) {
+                reload.append(node)
+            }
         }
         guard let children = attr(node, "AXChildren") as? [Element], !children.isEmpty else { return }
         let css = attr(node, "AXDOMClassList") as? [String] ?? []
@@ -157,16 +162,17 @@ func snapshot() -> Snapshot {
 
 func refresh() {
     let before = snapshot()
-    guard before.web.count == 1, before.reload.count == 1 else { fail("刷新入口待核") }
+    guard before.web.count == 1, before.reload.count == 1, !before.loading else { fail("刷新入口待核") }
     press(before.reload[0])
     for _ in 1...60 {
-        waitSeconds(0.25)
         checkWindow()
-        if attr(before.web[0], "AXLoaded") as? Bool == false {
+        if stopLabels.contains(text(before.reload[0], "AXDescription")) ||
+           attr(before.web[0], "AXLoaded") as? Bool == false {
             return
         }
         let current = snapshot()
-        if current.web.count == 1 && current.web[0] != before.web[0] { return }
+        if current.loading || (current.web.count == 1 && current.web[0] != before.web[0]) { return }
+        waitSeconds(0.25)
     }
     fail("未确认刷新")
 }
@@ -200,9 +206,13 @@ func rows(_ view: Snapshot) -> [Row]? {
     }
     if indexes.count == 20 {
         var originals = Set(indexes.prefix(10).map { [lines[$0-1], lines[$0]] })
-        for (offset, i) in indexes.suffix(10).enumerated() {
-            guard i >= indexes[9] + 13, i == indexes[10] + 2 * offset,
-                  originals.remove([lines[i-1], lines[i]]) != nil else { fail("固定列素材不符") }
+        var expected = indexes[10]
+        guard expected >= indexes[9] + 13 else { fail("固定列位置不符") }
+        for i in indexes.suffix(10) {
+            guard i == expected, originals.remove([lines[i-1], lines[i]]) != nil else {
+                fail("固定列素材不符")
+            }
+            expected = i + (i + 1 < lines.count && lines[i+1] == "首发" ? 3 : 2)
         }
     }
     return result
@@ -218,7 +228,7 @@ for page in 1...50 {
         waitSeconds(1)
         let view = snapshot()
         let lines = view.lines
-        guard view.web.count == 1, attr(view.web[0], "AXLoaded") as? Bool != false else { continue }
+        guard !view.loading, view.web.count == 1, attr(view.web[0], "AXLoaded") as? Bool != false else { continue }
         if page == 1 && !opened && view.cycles == 0 {
             guard lines.filter({ $0.hasPrefix("ID：") }).sorted() == ["ID：" + account, "ID：" + plan].sorted(),
                   lines.contains("共1条计划"), view.labels.count == 2 else { continue }

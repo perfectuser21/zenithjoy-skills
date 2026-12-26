@@ -3,6 +3,7 @@ import Foundation
 let scenario = ProcessInfo.processInfo.environment["CASE"]!
 let mirrored = scenario.hasPrefix("mirror")
 var page = -1
+var loading = false
 
 class Element: NSObject {
     var values: [String: Any]
@@ -25,11 +26,14 @@ func chrome(_ pid: Int32) -> Element {
     return app
 }
 
-func waitSeconds(_ seconds: Double) {}
+func waitSeconds(_ seconds: Double) {
+    if seconds >= 1, scenario == "reuse" { loading = false }
+}
 
 func press(_ element: Element) {
     if page == -1 {
         precondition(element === reload)
+        loading = ["reuse", "stuck"].contains(scenario)
         if scenario != "stale" { page = scenario.hasPrefix("drawer") ? 1 : 0 }
     } else if page == 0 {
         precondition(element === tab)
@@ -41,6 +45,7 @@ func press(_ element: Element) {
 }
 
 func attr(_ node: Element, _ key: String) -> AnyObject? {
+    if node === reload && key == "AXDescription" && loading { return "Stop" as NSString }
     if node === app && key == "AXWindows" {
         return (scenario == "duplicateWindow" ? [win, win] : [win]) as AnyObject
     }
@@ -60,7 +65,7 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
         return (url + (scenario == "fragment" ? "#ops-audit2?marGoal=1" : "#ops-audit")) as NSString
     }
     if node === win && key == "AXChildren" {
-        var contents = [Element("AXToolbar", "", [reload]), page < 0 ? old : web]
+        var contents = [Element("AXToolbar", "", [reload]), page < 0 && !["reuse", "stuck"].contains(scenario) ? old : web]
         if scenario == "twoWeb" { contents.append(Element("AXWebArea")) }
         return contents as AnyObject
     }
@@ -93,7 +98,13 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
             let material = "素材ID: \(scenario == "repeat" ? index : id)"
             copies += [scenario == "mirrorName" ? "YZOTHER.mp4" : filename,
                        scenario == "mirrorID" ? "素材ID: 999" : material]
-            lines += [filename, material, "追投", "编辑", "删除",
+            lines += [filename, material]
+            if scenario == "mirrorTag" && index % 3 == 1 {
+                copies.append("首发")
+                lines.append("首发")
+            }
+            if scenario == "mirrorBadTag" { copies.append("PRIVATE") }
+            lines += ["追投", "编辑", "删除",
                       "自选投放素材", scenario == "pending" && id == 20 ? "-" : "审核通过",
                       "PRIVATE", deleted ? "商品已删除" : scenario == "product" ? "ID:999" : "ID:789"]
             lines += Array(repeating: "PRIVATE", count: 4)
