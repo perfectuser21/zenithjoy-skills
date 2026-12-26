@@ -1,5 +1,9 @@
 ## [2026-12-26] commerce-operations — updated
 
+千川只读采集遇到整页商品归属和审核同时缺失时，在原时限内同页复读一次。整次最多追加 20 秒等待，字段仍缺失时保留待核。
+
+## [2026-12-26] commerce-operations — updated
+
 小时复盘 1.14.0 在正式报告中只读汇总四批观测，按同窗配对复用实验规则，单列缺口和到期片数。
 
 ## [2026-12-26] commerce-operations — updated

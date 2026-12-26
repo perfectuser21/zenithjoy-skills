@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 
 const [account, plan, product, mode] = process.argv.slice(2)
+const runDeadline = Date.now() + 570000
 const today = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'})
 const day = today()
 const url = new URL('https://qianchuan.jinritemai.com/uni-prom')
@@ -131,9 +132,11 @@ async function collect(call) {
   let rejectedPaid = 0
   const audits = {}
   const materials = []
+  let extraWait = 20000
   const key = mode && typeof materialKey === 'string' ? Buffer.from(materialKey, 'hex') : null
   async function stable(page) {
     const deadline = Date.now() + 180000
+    let observed = false
     let previous
     let reason = '页面未稳定'
     while (Date.now() < deadline) {
@@ -166,6 +169,13 @@ async function collect(call) {
       const current = JSON.stringify(data)
       if (current === previous) return data
       previous = current
+      if (!observed && extraWait >= 5000 && data.rows?.length &&
+          data.rows.every(row => row.item === null && row.audit === '-') &&
+          Date.now() + 10000 < Math.min(deadline, runDeadline)) {
+        observed = true
+        extraWait -= 5000
+        previous = undefined
+      }
       await sleep(data.rows?.some(row => !row.item || row.audit === '-') ? 5000 : 1000)
     }
     fail(reason)
