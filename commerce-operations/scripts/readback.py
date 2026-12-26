@@ -1,9 +1,11 @@
 """只读核对小时复盘、罗盘样本或本轮可见计划。"""
 import argparse
 import contextlib
+import hashlib
 import hmac
 import json
 import os
+import re
 import sys
 import tempfile
 from datetime import date, datetime, timedelta, timezone
@@ -209,41 +211,115 @@ def review(health, plan, result):
 
 
 MARKET = """
-SELECT DISTINCT ON (keyword) keyword, day, count(*) AS samples
+SELECT coalesce(jsonb_agg(observation), '[]')
 FROM (
-    SELECT coalesce(j->>'keyword', j->>'关键词') AS keyword,
-           coalesce(j->>'window_end', j->>'date', j->>'day', j->>'日期', j->>'dt', j->>'stat_date', j->>'sample_date')::date AS day
-    FROM (SELECT to_jsonb(m) AS j FROM portfolio.market AS m) AS source
+    SELECT DISTINCT ON (keyword)
+           CASE WHEN ranked THEN jsonb_build_object(
+               'keyword', keyword, 'window_end', stamp,
+               'rows', jsonb_agg(jsonb_build_object(
+                   'category', j->'research_scope', 'video_key', j->'video_key',
+                   'shop', j->'payload'->'shop', 'product', j->'payload'->'product',
+                   'scope', j->'payload'->'category', 'period', j->'payload'->'period',
+                   'key', j->'payload'->'key')))
+           ELSE jsonb_build_object('keyword', keyword, 'day', stamp, 'samples', count(*))
+           END AS observation
+    FROM (
+        SELECT coalesce(nullif(j->'keyword', 'null'::jsonb), j->'关键词') AS keyword, ranked,
+               CASE WHEN ranked THEN j->>'window_end'
+                    ELSE coalesce(j->>'date', j->>'day', j->>'日期', j->>'dt', j->>'stat_date', j->>'sample_date')
+               END AS stamp, j
+        FROM (SELECT to_jsonb(m) AS j FROM portfolio.market AS m) AS source
+        CROSS JOIN LATERAL (SELECT j ?| array['window_end','window_start','payload','video_key',
+                                              'research_scope','captured_at','start_date','end_date'] AS ranked) AS kind
+    ) AS samples
+    GROUP BY keyword, ranked, stamp
+    ORDER BY keyword, ranked DESC, stamp DESC
 ) AS observations
-GROUP BY keyword, day ORDER BY keyword, day DESC
 """
+
+
+def market_batch(health, result, today, rows):
+    require(result["state"] == "ok" and not result["issues"])
+    require(health.SCOPE == "/".join((health.ACCOUNT, health.PLAN, health.PID)))
+    anchor = json.loads((Path(health.__file__).parent / "portfolio/anchor.json").read_text())
+    plan, category, shop = (str(UUID(anchor[k])) for k in ("plan", "cat", "research_shop"))
+    q = health.q
+    batch = json.loads(health.db.sql(f"""
+        SELECT json_build_object('at', r.at, 'status', r.status, 'slot', r.details->'slot',
+                                 'end', b.window_end, 'product', b.product, 'body', b.body)
+        FROM (SELECT * FROM portfolio.runs AS runs WHERE phase='调度' AND scope='market'
+              ORDER BY at DESC, id DESC LIMIT 1) AS r
+        CROSS JOIN portfolio.briefs AS b
+        WHERE b.shop='{shop}'::uuid AND b.research_scope='{category}'::uuid AND b.keyword='消毒片'
+          AND b.product=(SELECT (array_agg(product))[1] FROM portfolio.bindings AS binding WHERE active
+              AND plan_page='{plan}'::uuid AND category='{category}'::uuid
+              AND account={q(health.ACCOUNT)} AND plan={q(health.PLAN)}
+              AND platform_product={q(health.PID)} HAVING count(*)=1)
+        ORDER BY b.window_end DESC LIMIT 1
+    """))
+    at = datetime.fromisoformat(batch["at"])
+    require(batch["status"] == "完成" and batch["slot"] == str(today)
+            and at.utcoffset() is not None and at == datetime.fromisoformat(result["receipt_at"])
+            and at.astimezone(window.TZ).date() == today and at <= datetime.now(timezone.utc))
+    end = str(today - timedelta(days=1))
+    start = str(today - timedelta(days=7))
+    body = batch["body"]
+    product = str(UUID(batch["product"]))
+    require(batch["end"] == end and body["keyword"] == "消毒片" and body["shop"] == shop
+            and body["category"] == category and body["product"] == product)
+    keys = body["samples"]
+    require(isinstance(keys, list) and keys and all(re.fullmatch("[a-f0-9]{64}", key) for key in keys))
+    expected = set(keys)
+    require(len(keys) == len(expected))
+    group, = (row for row in rows if row["keyword"] == "消毒片" and row["window_end"] == end)
+    require(isinstance(group["rows"], list))
+    prefix = "/".join((shop, category, product, "消毒片", end))
+    matched = []
+    for row in group["rows"]:
+        if (row["shop"] == shop and row["category"] == row["scope"] == category
+                and row["product"] == product and row["period"] == start and row["key"] in expected
+                and row["video_key"] == hashlib.sha256((prefix + row["key"]).encode()).hexdigest()):
+            matched.append(row["key"])
+    require(len(matched) == len(expected) and set(matched) == expected)
+    return dict(keyword="消毒片", day=str(today), samples=len(matched))
 
 
 def market(health, result):
     rows = health.db.sql(MARKET)
-    if isinstance(rows, str):
-        rows = [line.split("\t" if "\t" in line else "|") for line in rows.strip().splitlines()]
-    if not rows:
-        result["issues"].append("缺罗盘样本")
-        return
     result.update(current=[], historical=[])
-    today = datetime.now(timezone(timedelta(hours=8))).date()
-    for row in rows:
-        if isinstance(row, dict):
-            key, day, count = row["keyword"], row["day"], row["samples"]
-        else:
-            key, day, count = row
-        if not evidence.present(key) or not day or not identifier(str(count)) or int(count) < 1:
-            result["issues"].append("关键词、日期或样本数缺失")
-            continue
-        observed = date.fromisoformat(str(day))
-        if observed > today:
-            result["issues"].append("样本日期在未来")
-            continue
-        bucket = "current" if observed == today else "historical"
-        result[bucket].append(dict(keyword=key, day=str(day), samples=int(count)))
-    if result["historical"]:
-        result["issues"].append("含历史样本")
+    today = datetime.now(window.TZ).date()
+    try:
+        if isinstance(rows, str):
+            if rows.lstrip().startswith("["):
+                rows = json.loads(rows)
+            else:
+                rows = [line.split("\t" if "\t" in line else "|") for line in rows.strip().splitlines()]
+        if not rows:
+            result["issues"].append("缺罗盘样本")
+            return
+        require(isinstance(rows, (list, tuple)))
+        if any(isinstance(row, dict) and "window_end" in row for row in rows):
+            result["current"].append(market_batch(health, result, today, rows))
+            return
+        for row in rows:
+            if isinstance(row, dict):
+                require(row.keys() == {"keyword", "day", "samples"})
+                key, day, count = row["keyword"], row["day"], row["samples"]
+            else:
+                require(isinstance(row, (list, tuple)))
+                key, day, count = row
+            require(evidence.present(key) and key.isprintable() and day and identifier(str(count)) and int(count) > 0)
+            observed = date.fromisoformat(str(day))
+            require(str(observed) == str(day))
+            if observed > today:
+                result["issues"].append("样本日期在未来")
+                continue
+            bucket = "current" if observed == today else "historical"
+            result[bucket].append(dict(keyword=key, day=str(day), samples=int(count)))
+        if result["historical"]:
+            result["issues"].append("含历史样本")
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, OverflowError):
+        result["issues"].append("缺同批完整罗盘采样证据")
 
 
 def local(mode, scope, result):

@@ -25,6 +25,8 @@ class db:
             "runs": "id bigint, at timestamptz, phase text, scope text, status text, details jsonb",
             "bindings": "plan_page uuid, category uuid, product uuid, account text, plan text, platform_product text, active boolean",
         }
+        if Path("daily").exists():
+            schemas["market"] = "关键词 text, " + Path("daily").read_text() + " date"
         for name, rows in json.loads(Path("rows.json").read_text()).items():
             source = "jsonb_to_recordset(" + q(json.dumps(rows)) + "::jsonb) as fixture(" + schemas[name] + ")"
             query = query.replace("portfolio." + name, "(select * from " + source + ")")
@@ -106,3 +108,31 @@ class MarketWindow(unittest.TestCase):
         ])
         data = self.read()
         self.assertEqual(data["current"], [dict(keyword="消毒片", day=str(self.today), samples=1)])
+
+    def test_daily_schema(self):
+        for field in ("date", "day", "日期", "dt", "stat_date", "sample_date"):
+            with self.subTest(field=field):
+                (self.root / "daily").write_text(field)
+                daily = [{"关键词": "甲", field: str(self.today - timedelta(days=n))} for n in (0, 1, 0)]
+                (self.root / "rows.json").write_text(json.dumps(dict(market=daily)))
+                data = self.local("market", DATABASE)
+                self.assertEqual(data["current"], [dict(keyword="甲", day=str(self.today), samples=2)])
+
+
+class MarketShape(unittest.TestCase):
+    setUp = test_readback.Readback.setUp
+    cli = test_readback.Readback.cli
+    local = test_readback.Readback.local
+
+    def test_no_daily_fallback(self):
+        for invalid in ({"window_end": None}, {"payload": []}, {"captured_at": "PRIVATE"},
+                        {"samples": True}, {"samples": 0}, {"keyword": ["PRIVATE"]}):
+            with self.subTest(invalid=invalid):
+                data = self.local("market", f"""
+class db:
+    def sql(query):
+        day = now.astimezone(timezone(timedelta(hours=8))).date()
+        return [dict(keyword="甲", day=str(day), samples=1) | {invalid!r}]
+""")
+                self.assertFalse(data.get("current"))
+                self.assertEqual(data["status"], "待核")
