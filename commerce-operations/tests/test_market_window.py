@@ -26,7 +26,7 @@ class db:
             "bindings": "plan_page uuid, category uuid, product uuid, account text, plan text, platform_product text, active boolean",
         }
         if Path("daily").exists():
-            schemas["market"] = "关键词 text, " + Path("daily").read_text() + " date"
+            schemas["market"] = "关键词 text, " + Path("daily").read_text()
         for name, rows in json.loads(Path("rows.json").read_text()).items():
             source = "jsonb_to_recordset(" + q(json.dumps(rows)) + "::jsonb) as fixture(" + schemas[name] + ")"
             query = query.replace("portfolio." + name, "(select * from " + source + ")")
@@ -56,7 +56,7 @@ class MarketWindow(unittest.TestCase):
         key = "a" * 64
         prefix = "/".join((shop, cat, product, word, end))
         video = hashlib.sha256((prefix + key).encode()).hexdigest()
-        self.payload = dict(scope, period=str(self.today - timedelta(days=7)), key=key, title="PRIVATE")
+        self.payload = dict(scope, period=str(self.today - timedelta(days=7)), key=key, title="PRIVATE", state="待核洗衣口播")
         self.row = dict(research_scope=cat, keyword=word, window_end=end, video_key=video,
                         notion_id=notion, payload=self.payload)
         self.run = dict(id=1, phase="调度", scope="market", status="完成", at=now.isoformat(),
@@ -89,6 +89,7 @@ class MarketWindow(unittest.TestCase):
             (self.row, "video_key", ["b" * 64]),
             (self.row, "window_end", [None, str(self.today)]),
             (self.payload, "period", [None, str(self.today - timedelta(days=6))]),
+            (self.payload, "state", ["用途不符或不明，排除", None]),
             (self.payload, "shop", [str(UUID(int=7))]),
             (self.row, "payload", [None, []]),
         ]:
@@ -104,6 +105,7 @@ class MarketWindow(unittest.TestCase):
     def test_unrelated_rows_do_not_inflate_samples(self):
         self.rows["market"].extend([
             dict(self.row, research_scope=str(UUID(int=8))),
+            dict(self.row, research_scope=str(UUID(int=9)), window_end=str(self.today)),
             dict(self.row, keyword="乙"),
         ])
         data = self.read()
@@ -112,7 +114,7 @@ class MarketWindow(unittest.TestCase):
     def test_daily_schema(self):
         for field in ("date", "day", "日期", "dt", "stat_date", "sample_date"):
             with self.subTest(field=field):
-                (self.root / "daily").write_text(field)
+                (self.root / "daily").write_text(field + (" timestamp" if field == "sample_date" else " date"))
                 daily = [{"关键词": "甲", field: str(self.today - timedelta(days=n))} for n in (0, 1, 0)]
                 (self.root / "rows.json").write_text(json.dumps(dict(market=daily)))
                 data = self.local("market", DATABASE)
@@ -123,6 +125,15 @@ class MarketShape(unittest.TestCase):
     setUp = test_readback.Readback.setUp
     cli = test_readback.Readback.cli
     local = test_readback.Readback.local
+
+    def test_legacy_brackets(self):
+        data = self.local("market", """
+class db:
+    def sql(query):
+        day = now.astimezone(timezone(timedelta(hours=8))).date()
+        return f"[甲]|{day}|3"
+""")
+        self.assertEqual(data["current"][0]["keyword"], "[甲]")
 
     def test_no_daily_fallback(self):
         for invalid in ({"window_end": None}, {"payload": []}, {"captured_at": "PRIVATE"},
