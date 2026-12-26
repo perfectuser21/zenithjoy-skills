@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_processing
-version: 0.15.0
+version: 0.15.1
 changelog:
+  - "核验评论与当批合格视频的绑定。"
   - "同步 102 冻结交件范围与活动方法版本。"
   - "同步 102 工作流在 #550 更新的活动方法版本。"
   - "同步返回评论面板时的原生截图核验方法。"
@@ -71,6 +72,8 @@ description: "抖音视频处理 wf_run 陪跑说明：显式加载本次冻结�
 本次只组织冻结Workflow及其明确Activity；执行者使用当前提供的独立Activity Skill和获授权工具，不要求先制造Code失败或调用旧handler。接手不能重跑整流程、伪造旧broker请求、并发接管活run或绕过源/身份/资源权限；失败与未知保留原件。
 
 只处理102资格与评论采集。按冻结任务的来源模式核验同租户持久视频或已验收的上游 source_run；保持实际VID、音频、评论者身份、正文和返回面板守卫。首轮5评论与后续分档按授权及业务Skill支持情况执行，未实施分档不能冒称自动支持。
+
+存在 matched 时，`outputs.Video` 每项必交非空 `video_id` 和 `judgment_status=matched`。每条评论只能绑定当批 `outputs.Video` 中已核实 matched 的 VID。
 
 历史全部排除或本轮全部拒绝仍核对五项真实交件，按冻结方法区分两种只读结果，不交评分。仅实际采集后的交接须保留本轮 qualification 主 span 的逐 VID 身份、旧判断 run 与 collection 主 span 的精确评论 ID；旧 PG 判断 run 不重写。交接只报告实际运行、逐活动/Step核验、清理及业务读回；代码退出0、合同可加载或 planned登记均不等于业务PASS。未知外部副作用先取合法读回，不能补造证据或重放动作。
 
