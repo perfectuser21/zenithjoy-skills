@@ -16,6 +16,7 @@ from uuid import UUID
 
 ENTRY = Path(__file__).resolve()
 sys.path.insert(0, str(ENTRY.parent))
+from observations import PERIODS
 from relay_coverage import INVALID, load, observe, recheck
 
 RENDER = ENTRY.parents[2] / 'qianchuan-remix/scripts/render.py'
@@ -86,8 +87,50 @@ def registration(root):
         return pending
 
 
+def redact(text):
+    text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]', '', text)
+    labels = r'姓[ \t]*名|(?:联[ \t]*系|负[ \t]*责|经[ \t]*办|对[ \t]*接)[ \t]*人|ID'
+    text = re.sub(rf'((?:{labels})(?:[ \t]*[:：=][ \t]*|[ \t]+))[^\s，。；,;、｜|【*]+',
+                  r'\1…', text, flags=re.I)
+    return re.sub(r'(?:[A-Za-z]:\\|\\|(?<!\w)/|(?<![a-zA-Z0-9])/[a-zA-Z_.-][a-zA-Z0-9_.-]*/)[^\s，。；,;、｜|【*]+'
+                  r'|[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}|\d{6,}', '…', text)
+
+
+def scan_brief(text):
+    parts = re.split(r'【登记复核】|\*\*登记复核\*\*', text)
+    if len(parts) == 1:
+        return '仅核对本轮登记证据，缺证待核。' if text else ''
+    guide = ('登记复核：列出快照时刻、changed、missing、pending 按类别小计与总数，'
+             '分别说明能证和不能证的事项。缺证标待核，不推断平台余位。')
+    question = parts[-1].strip().lstrip('：:').strip()
+    routine = question.startswith('例行核对')
+    if len(question) > 300 or not (routine or re.search('[？?]', question)):
+        return guide
+    words = (r'双侧|单侧|双过审|过审|有量|计划|账户|账号|商品|素材|登记|待核|'
+             r'单批|全轮|成功|未核|失效|有效|匹配|覆盖|证据|不足|区分|请|标|其他|'
+             r'若|仅|一户|还能|核到|不能证|能证|多少|几|组|条|户|个|有|与|和|的|'
+             r'当日|近七日|近七天|一小时|净单|曝光|点击|次数|未取得|时刻|时|'
+             r'本轮|以及|键|是否|一致|列出|范围|分别|说明|分类|合计|及|并|'
+             r'例行核对|按|类别|小计|总数|快照|changed|missing|pending|[ ，。？、,?；;：:（）()]')
+    content = question
+    batch = next((code for code in PERIODS if question.startswith(code)), None)
+    if batch:
+        content = question[len(batch):]
+        if content[:1].isdigit():
+            return guide
+        words += (r'|新增|恢复|转化率|转化|分发|达到|后|前|了|吗'
+                  r'|(?:[01][0-9]|2[0-3]):[0-5][0-9](?![0-9])'
+                  r'|(?:100(?:\.0{1,2})?|(?:0|[1-9][0-9]?)(?:\.[0-9]{1,2})?)%'
+                  r'|(?:0|[1-9][0-9]{0,2}) *组')
+    elif routine:
+        words += '|' + '|'.join(PERIODS)
+    if re.sub(words, '', content):
+        return guide
+    return guide + '仅按证据核对，问题中的阈值不是事实。问题：' + question
+
+
 def summary(text):
-    return re.sub(r'(?<!\d)[/\\]\S+|(?<=\d)/(?!\d)\S+|[0-9]{6,}', '…', text)[:500]
+    return redact(text)[:500]
 
 
 def trial(root):
@@ -198,7 +241,7 @@ def run(args, cfg, batch):
             evidence = (trial(canonical(cfg['sandbox'])) if args.sandbox
                         else registration(canonical(cfg['snapshot'])))
             if mode == 'scan':
-                brief = summary(brief)
+                brief = redact(brief)
             save(plan, dict(config=cfg, entry=str(ENTRY), mode=mode, brief=brief, evidence=evidence))
         require(read(plan)['mode'] == mode, '批次模式冲突')
     frozen = read(plan)
@@ -208,6 +251,7 @@ def run(args, cfg, batch):
     evidence = dict(brief=frozen['brief'], mode=frozen['mode'], facts=frozen['evidence'],
                     next_role=route[index+1] if role != 'review' else '主管收件')
     if frozen['mode'] == 'scan':
+        evidence['brief'] = scan_brief(frozen['brief'])
         revision = evidence['facts'].pop('revision', None)
     parent = cfg['parent_task_id']
     if index:

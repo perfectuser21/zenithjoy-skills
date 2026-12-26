@@ -4,6 +4,10 @@
 
 ## [2026-12-26] commerce-operations — updated
 
+主管私有计划保留脱敏简报全文和实验交接。三棒模型及回执只接收核验指引和符合格式的末尾业务问题，旧计划续跑时也不透传简报原文。
+
+## [2026-12-26] commerce-operations — updated
+
 主管巡检在同一脱敏回执分列四流程查证方向和六角色心跳，配置变化单列待核，保留原阻断与退出码。
 
 ## [2026-12-26] commerce-operations — updated
