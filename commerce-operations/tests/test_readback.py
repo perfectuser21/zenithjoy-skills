@@ -55,6 +55,12 @@ snapshot[1]["在计划"] = 2
         self.assertEqual(old["status"], "待核")
         self.assertTrue(old["historical"])
         self.assertEqual(old["totals"], data["totals"])
+        invalid = self.local("review", 'row["曝光"] = -1')
+        self.assertNotIn("totals", invalid)
+        self.assertFalse(invalid["historical"])
+        future = self.local("review", "snapshot=(*snapshot[:2],now+timedelta(hours=2),None)")
+        self.assertNotIn("totals", future)
+        self.assertFalse(future["historical"])
         self.assertNotIn("totals", self.local("review", 'del row["点击"]'))
         self.assertEqual(self.local("review", 'roles["review"]["state"]="waiting"')["status"], "待核")
 

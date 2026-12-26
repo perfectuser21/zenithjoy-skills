@@ -21,13 +21,13 @@ def review(health, plan, result):
         return
     check = dict(diff=[], at=None)
     evidence.snapshot(check, data, plan, 1)
-    result.update(snapshot_at=check["at"], historical=True)
+    observed = datetime.fromisoformat(check["at"]) if check["at"] else None
+    historical = bool(observed and observed < datetime.now(timezone.utc) - timedelta(hours=1))
+    result.update(snapshot_at=check["at"], historical=historical)
     if check["diff"]:
         result["issues"].extend(sorted({issue.rsplit(" ", 1)[-1] for issue in check["diff"]}))
-        if check["diff"] != ["来源时间超出最近1小时"]:
+        if not historical or check["diff"] != ["来源时间超出最近1小时"]:
             return
-    else:
-        result["historical"] = False
     rows = data[0].values()
     totals = {field: sum(Decimal(str(row[field])) for row in rows)
               for field in ("曝光", "点击", "消耗", "支付订单", "1小时净订单")}
