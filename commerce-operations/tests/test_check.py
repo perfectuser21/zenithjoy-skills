@@ -83,3 +83,17 @@ class Check(unittest.TestCase):
             self.path(role).write_text(json.dumps(dict(time=self.row['time'], state='等待新任务')))
         self.assertEqual(self.check(0)['status'], '已核')
         self.assertNotIn('diagnostics', self.check(2, SCOPE[:-1] + '4'))
+
+    def test_invalid_proof_and_record(self):
+        self.flows['market'].update(state='blocked', summary='采样或商品研究记录待核')
+        self.flows.pop('review')
+        for key, change in zip(ROLES, [
+                dict(time=self.now.replace(tzinfo=None).isoformat()), dict(role='SECRET'),
+                dict(error=['SECRET']), dict(state='推进中'), dict(time='SECRET'), {}]):
+            self.path(key).write_text(json.dumps(dict(self.row, **change)))
+        self.path('project').write_text('{"state":"SECRET",' + json.dumps(self.row)[1:])
+        diag = self.check()['diagnostics']
+        self.assertNotIn('policy', diag)
+        self.assertNotIn(CONFIG, str(diag))
+        self.assertIn('采样或商品研究记录待核', diag['business']['market'])
+        self.assertIn('缺角色回执', diag['business']['review'])
