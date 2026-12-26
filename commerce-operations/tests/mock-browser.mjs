@@ -19,7 +19,7 @@ function element(innerText, children = {}, props = {}) {
     checkVisibility: () => true, getClientRects: () => [1], ...props}
 }
 function dom() {
-  const body = element('PRIVATE 共 2 条记录')
+  const body = scenario === 'loading' && time - started < 5000 ? null : element('PRIVATE 共 2 条记录')
   if (!page) {
     const button = element('素材', {}, {click() { page = 1 }})
     const row = element('名称\nID：' + plan, {'*': [element('投放'), element('素材'), button]})
@@ -40,16 +40,20 @@ function dom() {
   const rows = Array.from({length: page === 1 ? 10 : count - 10}, (_, i) => {
     const id = 400000000000 + i + (scenario === 'repeat' ? 0 : page * 10)
     const cells = Array.from({length: 32}, () => element('PRIVATE'))
-    cells[1] = element('素材ID:' + id)
-    cells[4] = element('审核通过可优化\nPRIVATE')
+    cells[1] = element('素材ID:' + id + (scenario === 'extraVideo' ? '\n素材ID:444444444444' : ''))
+    cells[4] = element(scenario === 'deleted' ? '-' : '审核通过可优化\nPRIVATE')
     cells[5] = element(scenario === 'deleted' || (scenario === 'slow' && read === 1)
-      ? '商品已删除' : '商品 ID: ' + (scenario === 'wrong' ? plan : product))
+      ? '商品已删除' : (scenario === 'legacy' ? '商品 ID: ' : 'PRIVATE商品名称\nID:') +
+        (scenario === 'wrong' ? plan : product) + (scenario === 'extraProduct' ? '\n商品 ID: 456789000000' : ''))
     for (const j of [8, 9, 13, 28]) cells[j] = element('2')
     cells[12] = element(scenario === 'bad' ? '3元' : '1.05')
     return element('素材ID', {}, {cells})
   })
-  const drawer = element('ID：' + plan + '\n投放状态：投放中\n添加视频\n商品 ID: ' + product, {
-    input: [{...element(''), value: day}, {...element(''), value: scenario === 'date' ? '' : day}],
+  const loading = scenario === 'partial' && read < 4
+  const status = loading ? '' : '投放状态：投放中'
+  const drawer = element('ID：' + plan + '\n当前周期：今天\n' + status + '\n添加视频\n' +
+    rows.map(row => row.cells[5].innerText).join('\n'), {
+    input: [{...element(''), value: loading && read === 1 ? '' : day}, {...element(''), value: scenario === 'date' ? '' : day}],
     '.oc-table-pagination': [bar], tr: rows
   })
   return element('', {'.oc-drawer-body-wrap': [drawer]}, {body})

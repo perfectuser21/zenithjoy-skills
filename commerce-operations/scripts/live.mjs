@@ -19,6 +19,7 @@ function inspect(expected, day, plan, page, previous) {
         locationURL.searchParams.getAll(key).length !== 1 || locationURL.searchParams.get(key) !== value))
     return {error: '账户、日期或页面不符'}
 
+  if (!document.body) return {waiting: '等待页面加载'}
   const visible = e => e.checkVisibility({opacityProperty: true, visibilityProperty: true}) &&
     e.getClientRects().length > 0
   const all = (root, selector) => [...root.querySelectorAll(selector)].filter(visible)
@@ -26,7 +27,7 @@ function inspect(expected, day, plan, page, previous) {
     const matches = [...e.innerText.matchAll(/共\s*(\d+)\s*条记录/g)]
     return matches.length === 1 ? Number(matches[0][1]) : null
   }
-  const planIds = text => [...text.matchAll(/(?<!商品\s*)(?:^|\s)ID\s*[:：]\s*(\d{10,})(?=\s|$)/g)]
+  const planIds = text => [...text.matchAll(/(?:^|\s)ID\s*[:：]\s*(\d{10,})(?=\s|$)/g)]
   const drawers = all(document, '.oc-drawer-body-wrap')
   if (!page) {
     if (drawers.length) return {error: '计划页已有抽屉'}
@@ -55,9 +56,10 @@ function inspect(expected, day, plan, page, previous) {
   const [drawer] = drawers
   const text = drawer.innerText
   const dates = all(drawer, 'input')
-  const ids = planIds(text)
+  const ids = planIds(text.split(/当前周期\s*[:：]/, 1)[0])
+  if (!/投放状态\s*[:：]\s*投放中(?=\s|$)/.test(text)) return {waiting: '投放状态缺失或非投放中'}
   if (!ids.length || dates.length < 2 || !dates[0].value || !dates[1].value || !text.includes('添加视频')) return {waiting: '抽屉信息缺失'}
-  if (ids.length !== 1 || ids[0][1] !== plan || !/投放状态\s*[:：]\s*投放中(?=\s|$)/.test(text) ||
+  if (ids.length !== 1 || ids[0][1] !== plan ||
       dates[0].value !== day || dates[1].value !== day) return {error: '计划、投放状态或日期不符'}
 
   const bars = all(drawer, '.oc-table-pagination')
@@ -68,15 +70,19 @@ function inspect(expected, day, plan, page, previous) {
   if (!Number.isSafeInteger(count) || !count || active.length !== 1 ||
       active[0].innerText.trim() !== String(page)) return {waiting: '总数或页码待核'}
 
+  function identifier(value, label) {
+    if (value.match(/ID\s*[:：]/g)?.length !== 1) return
+    return value.match(label)?.[1]
+  }
   const rows = []
   for (const tr of all(drawer, 'tr')) {
     if (!tr.innerText.includes('素材ID')) continue
     if (tr.cells.length !== 32) return {waiting: '视频列数不符'}
     const cell = i => visible(tr.cells[i]) ? tr.cells[i].innerText.trim() : ''
-    const id = cell(1).match(/(?:^|\s)素材ID\s*[:：]\s*(\d{10,})(?=\s|$)/)?.[1]
+    const id = identifier(cell(1), /(?:^|\s)素材ID\s*[:：]\s*(\d{10,})(?=\s|$)/)
     const audit = cell(4).split('\n')[0].trim()
     const item = cell(5) === '商品已删除' ? null :
-      cell(5).match(/商品\s*ID\s*[:：]\s*(\d{10,})(?=\s|$)/)?.[1]
+      identifier(cell(5), /(?:^|\s|商品\s*)ID\s*[:：]\s*(\d{10,})(?=\s|$)/)
     const metrics = [8, 9, 12, 13, 28].map(i => cell(i))
     if (!id || item === undefined || !['审核通过', '审核通过可优化', '审核不通过', '-'].includes(audit) ||
         metrics.some((v, i) => !(i === 2 ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(v) ||
@@ -172,10 +178,10 @@ async function run() {
   const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`)
   let sequence = 0
   let sessionId
-  function exchange(send) {
+  function exchange(send, timeout = 15000) {
     let timer
     return new Promise((resolve, reject) => {
-      timer = setTimeout(reject, 15000)
+      timer = setTimeout(reject, timeout)
       ws.onclose = ws.onerror = () => reject()
       send(resolve, reject)
     }).finally(() => clearTimeout(timer))
@@ -190,7 +196,7 @@ async function run() {
         else resolve(msg.result)
       }
       ws.send(JSON.stringify({id, method, params, sessionId}))
-    })
+    }, method === 'Page.navigate' ? 180000 : undefined)
   }
   try {
     await exchange(resolve => { ws.onopen = () => resolve() })

@@ -28,7 +28,7 @@ class Live(unittest.TestCase):
         return data
 
     def test_complete(self):
-        for scenario in ["normal", "slow", "loading"]:
+        for scenario in ["normal", "slow", "loading", "partial", "legacy"]:
             data = self.collect(scenario, True)
             self.assertEqual(data["plans"], ["200000000000", "999999999999"])
             self.assertEqual((data["pages"], data["unique"], data["total"]), (2, 11, 11))
@@ -36,7 +36,8 @@ class Live(unittest.TestCase):
             self.assertEqual(data["audits"], {"审核通过可优化": 11})
 
     def test_pending(self):
-        for scenario in ["duplicate", "missing", "date", "wrong", "changed", "gap", "midnight", "close", "bad", "drift", "repeat"]:
+        for scenario in ["extraVideo", "extraProduct", "duplicate", "missing", "date", "wrong", "changed", "gap", "midnight", "close", "bad", "drift", "repeat"]:
             with self.subTest(scenario=scenario):
                 self.assertEqual(self.collect(scenario)["status"], "待核")
-        self.assertEqual(self.collect("deleted")["pending"], 11)
+        deleted = self.collect("deleted")
+        self.assertEqual((deleted["pages"], deleted["pending"]), (2, 11))
