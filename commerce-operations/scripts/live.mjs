@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto'
+import {createHash, createHmac} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {setTimeout as sleep} from 'node:timers/promises'
 
@@ -130,6 +130,8 @@ async function collect(call) {
   const totals = Array(mode ? 7 : 5).fill(0)
   let rejectedPaid = 0
   const audits = {}
+  const materials = []
+  const key = mode && typeof materialKey === 'string' ? Buffer.from(materialKey, 'hex') : null
   async function stable(page) {
     const deadline = Date.now() + 180000
     let previous
@@ -177,6 +179,10 @@ async function collect(call) {
     result.pages++
     for (const {id, item, audit, metrics} of rows) {
       seen.add(id)
+      if (key) materials.push({
+        tag: createHmac('sha256', key).update(id).digest('hex'),
+        audit: audit === '-' ? null : audit, product: Boolean(item)
+      })
       if (!item || audit === '-') result.pending++
       else audits[audit] = (audits[audit] ?? 0) + 1
       if (audit === '审核不通过' && metrics[3] > 0) rejectedPaid++
@@ -189,7 +195,6 @@ async function collect(call) {
   } while (result.unique < result.total)
   const [曝光, 点击, 消耗分, 支付订单, 净单] = totals
   Object.assign(result, {plan, product, audits, totals: {曝光, 点击, 消耗分, 支付订单, 净单}})
-  if (result.pending) fail('商品归属或审核待核')
   if (mode) {
     const digest = text => createHash('sha256').update(text).digest('hex')
     Object.assign(result, {
@@ -198,6 +203,10 @@ async function collect(call) {
       at: new Date().toISOString(), settings: listing.settings, rejected_paid: rejectedPaid,
       money: {gmv: totals[5], net_gmv: totals[6]}
     })
+    if (key) {
+      result.materials = materials
+      result.material_hash = digest(JSON.stringify([result.id_hash, materials]))
+    }
   }
 }
 
@@ -253,8 +262,13 @@ async function run() {
 try {
   await run()
   if (today() !== day) fail('采集跨天')
+  if (result.pending) fail('商品归属或审核待核')
   Object.assign(result, {status: '已核', usable: true})
 } catch {
+  if (result.reason !== '商品归属或审核待核') {
+    delete result.materials
+    delete result.material_hash
+  }
   result.reason ??= '本地浏览器读取或关闭失败'
   process.exitCode = 1
 }

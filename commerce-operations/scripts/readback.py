@@ -1,6 +1,7 @@
 """只读核对小时复盘、罗盘样本或本轮可见计划。"""
 import argparse
 import contextlib
+import hmac
 import json
 import os
 import sys
@@ -24,7 +25,8 @@ def hourly(scope, result):
     result["live"] = live
     require(folder.resolve() == folder and folder.is_dir() and folder.stat().st_uid == os.getuid()
             and not folder.stat().st_mode & 0o077)
-    latest = None
+    paths = []
+    live["comparison"] = dict(available=False, reason="缺同范围完整逐条原件")
     tag = None
     for path in sorted(folder.glob("A-*.json"), reverse=True):
         require(path.resolve() == path and path.is_file() and path.stat().st_uid == os.getuid()
@@ -36,16 +38,29 @@ def hourly(scope, result):
             continue
         if tag is None:
             tag = activity.scope_tag(folder, scope)
-        if parts[-2] == tag and latest is None:
-            latest = path
-    if not latest:
+        if parts[-2] == tag:
+            paths.append(path)
+    if not paths:
         live["reason"] = "无同范围现场"
         return
+    now = datetime.fromisoformat(result["at"]).astimezone(window.TZ)
+    current, proof = observation(paths[0], scope, tag, now, live)
+    if current is None or len(paths) < 2:
+        return proof
+    try:
+        previous, _ = observation(paths[1], scope, tag, now, {})
+        require(previous and datetime.fromisoformat(previous["finished"]) <= datetime.fromisoformat(current["started"]))
+        live["comparison"] = compare_materials(previous, current)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+        live["comparison"]["reason"] = "前次缺证、异常、过期、采集重叠或毫秒时刻未递增"
+    return proof
+
+
+def observation(latest, scope, tag, now, live):
     row = json.loads(latest.read_bytes())
     require(row["slot"] == "A" and row["scope_tag"] == tag
             and row["plan_tail"] == scope.split("/")[1][-4:]
             and str(UUID(row["task_id"])) == row["task_id"])
-    now = datetime.fromisoformat(result["at"]).astimezone(timezone(timedelta(hours=8)))
     start, end = (datetime.fromisoformat(row[k]) for k in ("started", "finished"))
     require(latest.name.startswith(f"A-{start.strftime('%FT%T%z')}-{start.microsecond:06d}-")
             and start.utcoffset() == end.utcoffset() == now.utcoffset())
@@ -54,16 +69,20 @@ def hourly(scope, result):
         require(row["reason"] in activity.REASONS | {"无有效回执", "独立窗口采集失败", "独立窗口范围不符",
                                                   "独立窗口采集时间不符", "独立窗口证据不全"})
         live["reason"] = row["reason"]
-        return
+        return None, None
     if not (now - timedelta(hours=1) <= start <= end <= now
             and str(start.date()) == row.get("day") == str(now.date())):
         live["reason"] = "超出当日最近一小时或时间异常"
-        return
+        return None, None
+    detailed = any(k in row for k in ("materials", "material_hash", "receipt_mac"))
+    if detailed:
+        require(hmac.compare_digest(row["receipt_mac"], activity.receipt_mac(latest.parent, row)))
+        activity.check_materials(row)
     if row.get("reason") is None:
         _, proof = window.read_report(latest, latest.name[2:26], scope)
         live.update(valid=True, at=proof["at"], pages=proof["pages"], total=proof["total"],
                     pending=0, rejected=proof["audits"].get("审核不通过", 0), totals=proof["totals"])
-        return proof
+        return (row if detailed else None), proof
     require(row["pending"] > 0 and row["usable"] is False and row["status"] == "待核")
     total = row["total"]
     audits, totals = row["audits"], row["totals"]
@@ -73,8 +92,46 @@ def hourly(scope, result):
             and all(map(window.count, audits.values())) and sum(audits.values()) + row["pending"] == total
             and totals.keys() == window.TOTALS
             and all(map(window.count, totals.values())))
+    if detailed:
+        require(window.count(row["exit"]) and row["exit"] == 1)
     live.update(pages=row["pages"], total=total, pending=row["pending"], reason=window.PENDING,
                 rejected=audits.get("审核不通过", 0), totals=totals)
+    return (row if detailed else None), None
+
+
+def snapshot(row):
+    at = datetime.fromisoformat(row["at"]).astimezone(window.TZ)
+    return dict(at=at.isoformat(timespec="milliseconds"), pages=row["pages"], total=row["total"],
+                unique=row["unique"], pending=row["pending"], rejected=row["audits"].get("审核不通过", 0))
+
+
+def compare_materials(previous, current):
+    first, last = snapshot(previous), snapshot(current)
+    require(first["at"] < last["at"])
+    before, after = ({m["tag"]: m for m in row["materials"]} for row in (previous, current))
+    pending_a, pending_b = ({k for k, m in batch.items() if not m["audit"] or not m["product"]}
+                            for batch in (before, after))
+    changes = []
+    recovered, missing = {}, {}
+    seen_both = sorted(before.keys() & after.keys())
+    for tag in seen_both:
+        a, b = before[tag], after[tag]
+        for field in ("audit", "product"):
+            if a[field] and not b[field]:
+                missing.setdefault(field, []).append(tag)
+            elif b[field] and not a[field]:
+                recovered.setdefault(field, []).append(tag)
+        if a["audit"] and b["audit"] and a["audit"] != b["audit"]:
+            changes.append(dict(tag=tag, before=a["audit"], after=b["audit"]))
+    return dict(available=True, before=previous["at"], after=current["at"],
+                snapshots=dict(before=first, after=last),
+                pending_both=sorted(pending_a & pending_b),
+                pending_before_only=sorted(pending_a - pending_b),
+                pending_after_only=sorted(pending_b - pending_a),
+                only_before=sorted(before.keys() - after.keys()), only_after=sorted(after.keys() - before.keys()),
+                seen_both=seen_both, audit_changes=changes,
+                recovered=recovered, new_missing=missing,
+                limit="仅为两次观察，不能据此认定平台改审、删片或补片")
 
 
 def hourly_review(scope, result):
