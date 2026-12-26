@@ -40,11 +40,12 @@ def timestamp(text):
 
 
 def redact_brief(brief, redact):
-    lines = re.split(r'([\r\n]+)', brief)
-    for i in range(0, len(lines), 2):
-        line = lines[i]
-        if not line.startswith('【跟进】'):
-            lines[i] = redact(line)
+    lines = []
+    for raw in brief.splitlines(keepends=True):
+        line = raw.splitlines()[0]
+        ending = raw[len(line):]
+        if not line.lstrip(' \t').startswith('【跟进】'):
+            lines.append(redact(line) + ending)
             continue
         parts = line.split('|')
         for index, value in enumerate(parts):
@@ -55,7 +56,7 @@ def redact_brief(brief, redact):
                 except ValueError:
                     pass
             parts[index] = redact(value)
-        lines[i] = '|'.join(parts)
+        lines.append('|'.join(parts) + ending)
     return ''.join(lines)
 
 
@@ -86,7 +87,8 @@ def parse(parts, at, issues):
 
 def advance(previous, brief, at, issues):
     groups = defaultdict(list)
-    for line in brief.splitlines():
+    for raw in brief.splitlines():
+        line = raw.lstrip(' \t')
         if line.startswith('【跟进】'):
             parts = [value.strip(' \t') for value in line[4:].split('|')]
             if re.fullmatch(r'H[1-9][0-9]*', parts[0]):
