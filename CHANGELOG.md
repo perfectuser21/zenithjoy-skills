@@ -1,5 +1,9 @@
 ## [2026-12-27] commerce-operations — updated
 
+主管收件按登记原件列出待核分类、匹配分母和分批配对。复查区分采集时间刷新、实质变化和证据不足，保留模型建议。
+
+## [2026-12-27] commerce-operations — updated
+
 千川首屏连续 60 秒未取得计划行时，在原时限内只重载一次原网址。见过计划行、登录提示或错误后不重载。
 
 ## [2026-12-26] commerce-operations — updated
