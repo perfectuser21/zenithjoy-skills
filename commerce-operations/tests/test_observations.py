@@ -111,3 +111,11 @@ class Observations(unittest.TestCase):
         row = self.report()
         self.assertEqual(row['eligible'], 1)
         self.assertEqual(row['gaps']['缺ID'], 1)
+
+    def test_same_second_conflict(self):
+        when = datetime.fromisoformat(self.ok['at'])
+        other = dict(self.ok, at=when.replace(microsecond=500000).isoformat())
+        (self.archive / when.strftime('%Y%m%d-%H%M%S.json')).write_text(json.dumps(other))
+        row = self.report()
+        self.assertIn('存档冲突', row['gaps'])
+        self.assertNotIn('valid', row)

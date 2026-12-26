@@ -128,26 +128,29 @@ def batch(db, folder, code, design, now, result):
             gaps['重复配对'] += 1
         elif left in current and right in current:
             pairs[key] = number
-    result['eligible'] = len(pairs)
     history = {}
+    current_stem = at.strftime('%Y%m%d-%H%M%S')
     for path in sorted((folder / code).glob(at.strftime('%Y%m%d-*.json'))):
+        if path.stem == current_stem:
+            if load(path) != ok:
+                gaps['存档冲突'] += 1
+                return
+            continue
         try:
             old = load(path)
             when = datetime.fromisoformat(old['at'])
             if (when.tzinfo != BJT or path.stem != when.strftime('%Y%m%d-%H%M%S')
                     or old['dates'] != dates or old['scope'] != list(scope) or old['code'] != code):
                 gaps['历史不符'] += 1
-            elif when < at and when.replace(microsecond=0) != at.replace(microsecond=0):
+            elif when < at:
                 past, _ = snapshot(db, code, old, dates, assets, Counter())
                 if past:
                     history[when] = past
                 else:
                     gaps['历史缺证'] += 1
-            elif when == at and old != ok:
-                gaps['存档冲突'] += 1
-                return
         except (ValueError, KeyError, TypeError, OSError):
             gaps['历史不符'] += 1
+    result['eligible'] = len(pairs)
     previous = {(kind, key) for rows in history.values() for key, row in rows.items()
                 for kind, metric in [('零转有', 'impressions'), ('首单', 'net')] if row[metric]}
     history[at] = current
