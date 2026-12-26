@@ -1,5 +1,5 @@
 import contextlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import json
@@ -184,3 +184,157 @@ class Relay(unittest.TestCase):
         self.invoke(review)
         self.assertTrue((self.batch/'inbox.json').exists())
         self.assertEqual(len(self.tasks), 2)
+
+    def prepare_scan(self):
+        home = patch.dict('os.environ', HOME=str(self.root))
+        home.start()
+        self.addCleanup(home.stop)
+        root = self.root/'运营监察/部门经营/千川200登记对账'
+        root.mkdir(parents=True)
+        self.data['snapshot'] = str(root)
+        self.config.write_text(json.dumps(self.data))
+        self.latest = root/'latest.json'
+        self.status = self.root/'.local/share/zenithjoy/ecommerce-assets/auto1226/status'
+        self.status.mkdir(parents=True)
+        now = datetime.now(timezone(timedelta(hours=8)))
+        self.run_data = dict(at=now.isoformat(), verified=True, exit={})
+        records = {'account:123456789': {}}
+        for i, code in enumerate(('A3413', 'A3544', 'A8106', 'B6073')):
+            product = '990000' + code[1:]
+            plan = str(777000 + i)
+            records['plan:123456789:' + plan] = dict(product=product)
+            self.run_data['exit'][code] = 0
+            day = code == 'B6073'
+            dates = [str(now.date()-timedelta(days=0 if day else 6)), str(now.date())]
+            pairs = dict(total=2, missing=0, audit_incomplete=1, approved=1, neither=0,
+                         one=1, both=0, mature_both=0, mature_clicked=0, unique_shown_ids=0)
+            counts = dict(views=12, clicks=None if day else 2, cost=1.2, paid=1, net=1, revenue=4)
+            row = dict(at=now.isoformat(), code=code, scope=['123456789', plan, product],
+                       dates=dates, review=dict(pairs=pairs), counts=counts)
+            (self.status/f'{code}.ok.json').write_text(json.dumps(row))
+        (self.status/'run.json').write_text(json.dumps(self.run_data))
+        records['plan:123456789:777004'] = dict(product='9900002222')
+        self.reg = dict(at=now.isoformat(), ok=True, coverage='registration_only', accounts=1,
+                        plans=5, records=records, changed=[], missing=[], pending=['account:123456789']*19)
+        self.latest.write_text(json.dumps(self.reg))
+
+    def test_coverage(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        self.invoke(self.worker())
+        self.invoke(self.worker())
+        raw = (self.batch/'inbox.json').read_text()
+        for text in [*self.models, raw]:
+            for secret in ('123456789', '777000', '9900003413', str(self.root)):
+                self.assertNotIn(secret, text)
+        facts = json.loads(raw)['facts']
+        self.assertEqual((facts['pending'], facts['plans']), (19, 5))
+        obs = facts['observations']
+        self.assertEqual((obs['matched'], obs['unmatched']), (4, 1))
+        self.assertIsNone(obs['batches']['B6073']['counts']['clicks'])
+        self.assertEqual(obs['batches']['A3413']['pairs']['approved'], 1)
+
+    def test_recovery(self):
+        self.prepare_scan()
+        target = self.status/'run.json'
+        self.run_data['exit']['A3413'] = 1
+        target.write_text(json.dumps(self.run_data))
+        self.invoke(self.start)
+        self.invoke(self.worker())
+        self.run_data['exit']['A3413'] = 0
+        target.write_text(json.dumps(self.run_data))
+        self.invoke(self.worker())
+        report = json.loads((self.batch/'inbox.json').read_text())
+        self.assertEqual(report['facts']['observations']['matched'], 3)
+        self.assertEqual(report['recheck']['matched'], 4)
+        self.assertEqual(report['recheck']['changes']['A3413'], '恢复')
+        self.assertEqual(report['facts']['plans'], 5)
+
+    def test_isolation_and_change(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        for code, defect in [('A3413', 'product'), ('A3544', 'counts'), ('A8106', 'dates')]:
+            path = self.status/f'{code}.ok.json'
+            row = json.loads(path.read_text())
+            if defect == 'product':
+                row['scope'][2] = '8800003413'
+            elif defect == 'counts':
+                del row['counts']['net']
+            else:
+                row['dates'].reverse()
+            path.write_text(json.dumps(row))
+        self.invoke(self.worker())
+        self.invoke(self.worker())
+        report = json.loads((self.batch/'inbox.json').read_text())
+        self.assertEqual(report['facts']['observations']['matched'], 4)
+        self.assertEqual(report['recheck']['matched'], 1)
+        self.assertEqual(report['scan_changes']['A3413'], '未匹配')
+        for code in ('A3413', 'A3544', 'A8106'):
+            self.assertNotIn('counts', report['recheck']['batches'][code])
+
+    def test_duplicate_and_future(self):
+        self.prepare_scan()
+        path = self.status/'A3413.ok.json'
+        row = json.loads(path.read_text())
+        row['scope'] = json.loads((self.status/'A3544.ok.json').read_text())['scope']
+        path.write_text(json.dumps(row))
+        path = self.status/'B6073.ok.json'
+        row = json.loads(path.read_text())
+        row['at'] = '2099-01-01T00:00:00+08:00'
+        path.write_text(json.dumps(row))
+        self.invoke(self.start)
+        obs = json.loads((self.batch/'start.json').read_text())['facts']['observations']
+        self.assertEqual(obs['matched'], 1)
+        self.assertEqual(obs['batches']['A3413']['reason'], '重复三键')
+        self.assertIn('counts', obs['batches']['A8106'])
+
+    def test_registrations_grow(self):
+        self.prepare_scan()
+        self.reg['records']['account:88888888'] = {}
+        self.reg['accounts'] += 1
+        self.reg['records']['plan:88888888:777000'] = dict(product='9900003413')
+        self.reg['plans'] += 1
+        self.reg['records']['plan:123456789:777001']['product'] = '100002345'
+        self.latest.write_text(json.dumps(self.reg))
+        self.invoke(self.start)
+        obs = json.loads((self.batch/'start.json').read_text())['facts']['observations']
+        self.assertEqual((obs['matched'], obs['unmatched'], obs['accounts_without_match']), (3, 3, 1))
+
+    def test_expiry_and_unverified_run(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        target = self.status/'A3413.ok.json'
+        row = json.loads(target.read_text())
+        row['at'] = (datetime.fromisoformat(row['at']) - timedelta(hours=2)).isoformat()
+        target.write_text(json.dumps(row))
+        self.invoke(self.worker())
+        self.run_data['verified'] = False
+        (self.status/'run.json').write_text(json.dumps(self.run_data))
+        self.invoke(self.worker())
+        report = json.loads((self.batch/'inbox.json').read_text())
+        self.assertEqual(report['facts']['observations']['matched'], 4)
+        self.assertEqual(report['scan_changes']['A3413'], '过期')
+        self.assertEqual(report['recheck']['status'], '待核')
+        self.assertFalse(any('counts' in row for row in report['recheck']['batches'].values()))
+
+    def test_partial_run_and_registration_refresh(self):
+        self.prepare_scan()
+        original = self.reg['at']
+        self.reg['at'] = (datetime.fromisoformat(original) - timedelta(seconds=10)).isoformat()
+        self.latest.write_text(json.dumps(self.reg))
+        self.invoke(self.start, dict(suggestion='核对 2/759', reason='查 /private/example 123456789'))
+        self.reg['at'] = original
+        self.latest.write_text(json.dumps(self.reg))
+        self.run_data['exit']['A8106'] = 1
+        self.run_data['verified'] = False
+        (self.status/'run.json').write_text(json.dumps(self.run_data))
+        self.invoke(self.worker())
+        self.assertIn('2/759', self.models[-1])
+        self.assertNotIn('/private/example', self.models[-1])
+        self.invoke(self.worker())
+        report = json.loads((self.batch/'inbox.json').read_text())
+        self.assertEqual(report['facts']['observations']['matched'], 4)
+        self.assertNotEqual(report['facts']['at'], original)
+        self.assertEqual(report['recheck']['matched'], 3)
+        self.assertEqual(report['recheck']['status'], '全轮未核验，仅单批证据')
+        self.assertEqual(report['recheck']['batches']['A8106']['reason'], '本批失败')
