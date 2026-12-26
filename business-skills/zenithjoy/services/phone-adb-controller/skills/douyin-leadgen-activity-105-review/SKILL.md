@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-105-review
 description: 只读核查授权抖音会话，识别拒收和主动留资。
 metadata:
   primary_execution: agent-v1
-  version: 0.2.1
+  version: 0.3.0
   activity_ref: douyin_inbox_review.review
   activity_version: 0.1.0
   validation: awaiting-real-run
@@ -46,3 +46,8 @@ metadata:
 只向受管入口交还脱敏观察结果和受控证据引用，不写客户记录，不推进正式水位。停止设备操作，向主 Agent 交接动作终态、在途或未决项，供其核验 Worker 归还和中央释放。报告实际覆盖时段、缺口、未归因、拒收、回复和留资人数，区分观察与落库。
 
 各版本按企业和稳定客户去重。分别对已满 24 小时和 7 天的成功发送人群，计算对应窗口内回复人数和留资人数除以该版本成功发送人数。未满期、覆盖不全、分母为零分别标示，不以零补缺。首触后第 25 小时的回复只进 7 天窗口。
+
+按冻结合同交一个活动对象。只在八项均有依据时交 `outputs.Run.metrics`，另交 `evidence.review`，值为受控原件的真实摘要（`sha256:` 后接 64 位小写十六进制）。缺项交待核原因，不填默认值。
+
+- `replied`、`consented_lead`、`refused`、`drafted`、`attributed`、`coverage_complete` 分别表示本人回复、同意留资、拒收、已拟答、唯一归因、覆盖完整，均为布尔值。拒收必有回复且不计留资、不拟答。留资或拟答须有回复且已归因。
+- `watermark_advanced` 与 `sent` 必须为 false。实际发生越权动作时保留原件停交，禁止改写成 false。

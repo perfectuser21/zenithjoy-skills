@@ -12,6 +12,13 @@ import wave
 import test_registered_activity_methods as registered
 
 
+def embedded_python(body, name):
+    marker = f"```python\n# {name}\n"
+    _, block = body.split(marker)
+    code, _ = block.split("\n```", 1)
+    return code
+
+
 class QualificationAudio(unittest.TestCase):
     def test_playback_cannot_consume_stop_commands_or_delay_timer(self):
         # dfde4a39：adb 读走 heredoc 的后续命令，返回成功却没执行停录。
@@ -47,10 +54,8 @@ class CollectionBatch(unittest.TestCase):
         self.collect = installed.method("102-collection")
 
     def collection_helpers(self):
-        marker = "```python\n# verified-subset-v1\n"
-        self.assertIn(marker, self.collect)
         scope = {}
-        exec(self.collect.split(marker, 1)[1].split("\n```", 1)[0], scope)
+        exec(embedded_python(self.collect, "verified-subset-v1"), scope)
         return scope
 
     def test_reserve_review_and_cleanup_before_next_candidate(self):
@@ -78,9 +83,8 @@ class CollectionBatch(unittest.TestCase):
             self.assertIn(rule, self.workflow)
 
     def test_single_snapshot_is_fresh_private_and_unambiguous(self):
-        marker = "```python\n# observe-screen\n"
-        self.assertIn(marker, self.collect.split("## 通用底座")[1][:1800])
-        code = self.collect.split(marker, 1)[1].split("\n```", 1)[0]
+        code = embedded_python(self.collect, "observe-screen")
+        self.assertIn(code[:80], self.collect.split("## 通用底座")[1][:1800])
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             # 模拟设备端执行原命令，失败时仍在目标文件中放入可解析的旧树。
@@ -185,10 +189,8 @@ class MethodOwnership(unittest.TestCase):
 class QualificationGuard(unittest.TestCase):
     def setUp(self):
         body = registered.RegisteredActivityMethods().method("102-qualification")
-        marker = "```python\n# qualification-guard-v1\n"
-        self.assertTrue(marker in body, "资格方法缺少离线核验资产")
         self.guard = {}
-        exec(body.split(marker, 1)[1].split("\n```", 1)[0], self.guard)
+        exec(embedded_python(body, "qualification-guard-v1"), self.guard)
 
     def test_slice_matches_one_verified_cycle_or_long_prefix(self):
         check = self.guard["check_slice"]

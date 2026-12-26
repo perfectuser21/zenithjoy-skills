@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.14.4 核对实载方法、分支交件与整单复用证据"
-  version: 0.14.4
+  change_summary: "0.15.0 按冻结范围核实活动交件与原件"
+  version: 0.15.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -41,7 +41,7 @@ metadata:
 
 由获授权的子 Agent 执行业务写入。凭据仅限获授权的原生客户端进程内使用，不暴露连接串、密钥或原生异常。不调用业务服务。核验参数化读写范围绑定租户、公司、业务线及目标，要求提交回执与独立读回。
 
-每个已完成的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。合同允许的空对象也须有当轮证据，若最终接口要求非空则保留证据报待核，不伪造。只有交件覆盖本次合同的全部 Activity，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
+每个已完成的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。合同允许的空对象也须有当轮证据，若最终接口要求非空则保留证据报待核，不伪造。按受信宿主的冻结范围逐项独立复核，禁止自行删减。活动 evidence 按对象和字段嵌套非空原件引用，终态只留 evidence[].ref。缺证或与宿主全量要求冲突时交 needs_review。交齐冻结合同的全部活动，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
 
 ## 合同、执行提案与独立验收
 
@@ -73,10 +73,10 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.9.4` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.10.0` |
 | `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.9.2` |
 | `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.5.2` |
-| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.10.2` |
+| `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.11.0` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)。每个Activity使用自己的完整方法；只消费前驱持久结果，不要求回读本目录或旧手册。
 
@@ -84,7 +84,7 @@ metadata:
 
 每次获授权开启下一轮时，先交预检核本次范围内的未决订单、尝试、额度和双侧回执。只有明确尚未准备、未尝试、归本人并符合释放条件的认领可交收尾。
 
-本入口的 `company_queue` 是只读选单任务。下文实发所需的写权限、双锁和额度占位不适用于只读选单。选单结果单列在 `summary`，未执行的活动不造交件。若合同要求全部实发活动，则如实报告选单结果和整单验收缺口。只交预检子 Agent 核对，返回候选或未选原因后收尾，不启动发送和业务写回。不得把候选当实发授权。
+仅 company_queue 且 read_only=true 可用以下两项只读范围。指定单保留原约束，不进入两项合同。只读选单仅用受信宿主另行冻结的 douyin-leadgen-104-readonly 和两项合同 `preflight → cleanup`。只读不启动 send_dm 或 write_back。四项合同收到只读请求不得改合同或触达，保留证据并报 needs_review。下文实发所需的写权限、双锁和额度占位不适用于只读选单。选单结果单列在 `summary`，未执行的活动不造交件。若合同要求全部实发活动，则如实报告选单结果和整单验收缺口。由预检子 Agent 核对，返回候选或未选原因后委派只读收尾，不启动发送和业务写回。不得把候选当实发授权。
 
 只读选单时，主 Agent 先核预检交回的有序 PG 主键、检查上限和已检查清单，飞书再按原批次核对两端 ID 和精确匹配证据。缺少飞书关联的原单仍占检查名额。恢复只补同批缺证，拒收批外候选，不在另一端另取一批。逐单分列已排除、未决、未查及入选，达到上限仍无匹配就报告本批未选原因，不能推断全公司无单。
 

@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.5
+  version: 0.12.6
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
-  activity_version: 3.6.21
+  activity_version: 3.6.22
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -15,9 +15,11 @@ metadata:
 
 # 交出有证据的视频资格结论
 
-仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.21`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
+仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.22`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
 
 ## 合同、执行提案与独立验收
+
+历史全部排除时，先独立核冻结的非空 VID 全集、同公司持久行和逐条排除原件。每条须确证历史终态或同片自有作者，无有效或争议认领。空范围、零评论本身、争用或缺证均待核。仅全数确证时只读交 outputs.Video=[]、outputs.Run.metrics={excluded_count:实际排除数,eligible_count:0}，附 evidence.run 的 scope、exclusions、readback 三个真实非空引用。核实后记 done，交 collection 只读核对。不伪造本轮 rejected，不认领、不录音、不采集、不写入、不送 103。此分支到此返回。
 
 按本单冻结的 Activity 合同、公司政策和交件要求执行。子 Agent 直接读回关键业务结果，把原始回执与未确认项交给主 Agent。主 Agent 据此判断后续步骤，最终交付可从业务系统独立读回的记录。
 
@@ -105,6 +107,8 @@ metadata:
 对照目标音频、转写和原政策给出 verdict、reason、quote、policy_quote。在同公司、line、VID 及本轮有效租约内用条件 `UPDATE` 比较最新原行的 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch`、`judgment_status`、`judgment_config`、`transcript`（含 null），按真实字段保存判断与原文，关联百炼原始回执及公司政策原件。独立读回原行、同版政策、决策运行、真实状态、转写及引用。冲突或未知只查原行；不能把缺证写为 rejected。
 
 公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。已确认当前设备通道允许且支持粘贴时，可从未提交且焦点已核实的搜索输入框读回本轮剪贴板结果。用当前受管连接的前后详情原件核对同一 VID。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
+
+短片 SeekBar 无数值时，STOPPED/0 不能证明片头零位。按同一连续音轨实测完整中间轮的两端边界，缺证拒绝放行。
 
 ### 离线复核与异常分流 v1
 
@@ -297,7 +301,7 @@ def classify(stage, submission, evidence, remaining):
 
 ## 成功条件
 
-本次所有目标VID都有可验证的真实资格结果。保留逐VID的真实判断、持久读回和原始证据。如果所有已认领目标均由原政策真实判为 rejected，提交完整执行提案并注明「无合格视频」，由主 Agent 按原始证据判为 empty，流程进 cleanup。只为独立验收通过的 matched 视频提供采集资格。存在捕获、ASR、身份或工具未知则相应VID为unknown并交partial/blocked，不能按无合格视频收尾。不打开评论采集、不评分、不替后续活动报完成。
+本次所有目标VID都有可验证的真实资格结果。保留逐VID的真实判断、持久读回和原始证据。如果所有已认领目标均由原政策真实判为 rejected，提交完整执行提案并注明「无合格视频」，由主 Agent 独立读回同单资格正本后按 done 交 collection 只读核销，再收尾。只为独立验收通过的 matched 视频提供采集资格。存在捕获、ASR、身份或工具未知则相应VID为unknown并交partial/blocked，不能按无合格视频收尾。不打开评论采集、不评分、不替后续活动报完成。
 
 ## 副作用
 

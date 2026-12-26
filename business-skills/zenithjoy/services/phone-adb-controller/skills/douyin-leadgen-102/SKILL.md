@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.16.8 核对实载方法、分支交件与整单复用证据"
-  version: 0.16.8
+  change_summary: "0.17.0 按冻结范围核实活动交件与原件"
+  version: 0.17.0
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -66,18 +66,24 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.10.3` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.5` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.12.7` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.11.0` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.6` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.13.0` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
 主 Agent 复核同片评论总量、来源与判重分流依据。零评论不得进入资格判定。来源缺失或冲突先交判重补证，未核清不新领，已有本人认领的交收尾。
 
-资格验收逐 VID 核原生 1.5 倍速纯音频、从片头连续覆盖的证据（不足 180 秒完整一轮，长片默认严格前 180 秒。仅冻结输入整数 `prefix_seconds=180` 且 `padding_policy` 含连续原文“长片原生连续覆盖下限175秒、上限180秒”时，按资格方法核实 175 至 180 秒，优先约 177 秒）、单轮边界、百炼转写原文、同版政策与持久判定。缓存按原政策核原判断证据，不重复评分。只有持久行和本轮资格原回执均证实 matched 才交采集。缺本轮交件的历史结果只保留来源，不改原判断。全部真实 rejected 则从资格转收尾，unknown 不计拒绝。
+本版受管 scope.video_ids 只接单 VID，空或多项在派发前退回。仅对独立授权且合同支持多 VID 的批次，核实历史排除与本轮认领判定互斥、并集等于冻结全集。任何遗漏、争用、重复或未决均停交。A 有证历史排除、B 本轮明确 rejected 时，核实未采集后交 Comment=[]，Video 只列 B 的真实拒绝记录，evidence.run 在 scope、qualification、readback 外用 exclusions 单列 A 的原件。不采集、不写入、不送 103。存在 matched 时仅采已验收的合格项。
+
+历史全部排除与本轮拒绝分开。冻结 VID 非空且全部已独立证实历史终态或同片自有作者，无有效或争议认领时，dedup、qualification、collection 各自只读核实排除依据和实际无适用对象，按 done 交接。逐项核 Video=[] 和 Run.metrics 的 excluded_count 等于冻结数量、eligible_count=0，collection 还须交 Comment=[]。每项核 evidence.run 的 scope、exclusions、readback 真实原件。不造 rejected，不新领、不录音、不采集、不写入、不送 103。空范围、缺证或争用一律待核。
+
+资格验收逐 VID 核原生 1.5 倍速纯音频、从片头连续覆盖的证据（不足 180 秒完整一轮，长片默认严格前 180 秒。仅冻结输入整数 `prefix_seconds=180` 且 `padding_policy` 含连续原文“长片原生连续覆盖下限175秒、上限180秒”时，按资格方法核实 175 至 180 秒，优先约 177 秒）、单轮边界、百炼转写原文、同版政策与持久判定。缓存按原政策核原判断证据，不重复评分。只有持久行和本轮资格原回执均证实 matched 才交采集。缺本轮交件的历史结果只保留来源，不改原判断。逐 VID 独立读回持久判定，全部真实 rejected 仍委派 collection 只读复核，unknown、空批或缺证不得按全拒绝处理。核实未采集，验收空 Comment 和覆盖整批的 Video（逐条 video_id、judgment_status=rejected），不送 103，随后收尾。混合批只交已处理的合格视频，拒绝项另附证据。
 
 单个视频未决先在原预算内换方法补证。确认没有在途设备动作和不明写入、仅此视频受影响且允许独立处理时，保留失败原因和断点，转向授权清单内下一个独立候选。单片任务不换片。不得用其他视频的成绩填补本片目标。
+
+内嵌 Python 只从实载方法按唯一块名提取，核对冻结版本与摘要，同轮复用，不重写。临时改稿只供隔离回归，不替代冻结入口或独立核验。
 
 主 Agent 在采集前和每次续采前核对目标差额及复核和收尾余量，按活动与运行最早业务截止、收尾截止、租约和本轮耗时证据安排提前介入。只有采集交回正余量且仍获授权才可继续。缺证先复核，余量不足立即停止新增，优先交回已核集合与未决断点，按时转收尾。正式采样按真实已核数量验收，未达目标不报足额，不以收尾成功替代上游终态。
 
@@ -109,7 +115,7 @@ metadata:
 
 读回本次视频逐项判定、合格视频的评论结果和实际入库记录；部分采集须标明范围和仍欠的证据。业务结果由主 Agent 在全部必要 Activity 和收尾完成后提交。在当前可写工作目录创建 `workflow-result.json`，字段为原输入文件中的 `task_id`、`run_id`，以及 `status`、`summary`、`evidence`、`deliveries`。状态取 `completed`、`failed` 或 `needs_review`。已完成须有读回的业务产物引用，写入 `evidence` 里的 `{"ref":"原业务记录引用"}` 对象。取不到证据时按实际状态提交；Activity 返回文字和进程退出都不能当业务产物。
 
-每个已完成的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。收尾合同允许的空对象须有独立证据；若最终交付接口要求非空，保留该证据并报待核，禁止填造。只有交件覆盖本次合同的全部 Activity，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。预检和收尾分别填 `preflight`、`cleanup`。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
+每个已完成的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。收尾合同允许的空对象须有独立证据；若最终交付接口要求非空，保留该证据并报待核，禁止填造。按受信宿主的冻结范围逐项独立复核，禁止自行删减。活动 evidence 按对象和字段嵌套非空原件引用，终态只留 evidence[].ref。缺证或与宿主全量要求冲突时交 needs_review。交齐冻结合同的全部活动，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。预检和收尾分别填 `preflight`、`cleanup`。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
 
 ## 宿主恢复能力声明
 

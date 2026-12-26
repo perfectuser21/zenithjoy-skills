@@ -16,7 +16,7 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 1. `node scripts/activity.mjs draft spec.json` 生成 Brain 可组装的 activity 和指纹。把 spec 与指纹一起保存。草稿没有测试资格。
 2. 让未参与设计和实现的验证者按独立业务目标制作 suite。固定实现，在获准隔离环境用样例输入调用真实入口，分开保留实际交件和独立读回。错误样例在正常交件副本中改错内容，缺证样例撤去读回。禁止用预期生成实际交件。
 3. `node scripts/activity.mjs verify spec.json suite.json runs.json` 对照所有原件复核 Activity 与 Checker。成功后按活动 key 交回 `{spec,suite,runs}` 和验证结果。交给工作流复核连线、版本和整链。出现 gaps 时只交缺口，沿原单补证。缺实现走既有 [开发入口](../dev/SKILL.md)。
-4. 日常运行用 `node scripts/activity.mjs check spec.json packet.json`。交给主 Agent 的摘要只含结论、字段差异、缺证、指纹、原件指针和复验要求。FAIL 或 UNKNOWN 退出非零，暂停依赖该结果的活动。先读回原件，按幂等策略恢复。异常、来源漂移、依赖或实现改版均重新执行第 1 至 3 步，再验整链。
+4. 日常运行用 `node scripts/activity.mjs check spec.json packet.json`。交给主 Agent 的摘要只含结论、字段差异、缺证、指纹、原件指针和复验要求。FAIL 或 UNKNOWN 退出非零，暂停依赖该结果的活动。先读回原件，按幂等策略恢复。按[回执复用](../workflow-verification/SKILL.md#回执复用)定位受影响的用例和下游。合同变更从定义重验，方法变化重验对应行为，缺证只补原件。影响整链时交 001 统一复验。
 
 ## 记录格式
 
