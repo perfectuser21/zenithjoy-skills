@@ -54,6 +54,9 @@ test('安装链接执行管理入口并交付实际结果', t => {
   assert.equal(json(definition, 'definition', uuid, revision, '设计者', '目录/1').key, 'verification');
   assert.equal(JSON.parse(run([join(root, definition), 'definition'], 1).stdout).verdict, 'UNKNOWN');
 
+  const preserved = run(['--preserve-symlinks-main', join(root, definition), 'definition', uuid, revision, '设计者', '目录/1']);
+  assert.equal(JSON.parse(preserved.stdout).key, 'verification');
+
   const imports = [example, compose, local, client, self, check, definition]
     .map(file => 'import ' + JSON.stringify(pathToFileURL(join(root, file)).href)).join(';');
   for (const args of [['-'], ['-e', imports], ['-e', imports, 'missing']]) {
