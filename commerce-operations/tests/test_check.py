@@ -182,3 +182,30 @@ def mode():
             self.assert_uncertain()
             path.unlink()
             other.rename(path)
+
+    def test_proof_cannot_escape_or_alias(self):
+        self.closed_fixture()
+        source = self.assets / 'stream.py'
+        original = source.read_text()
+        for alias in ('../ecommerce-assets/fixture/options.json', str(self.config),
+                      'fixture/../fixture/options.json'):
+            source.write_text(original.replace('fixture/options.json', alias))
+            self.assert_uncertain()
+        source.write_text(original.replace('8.375)', '8.375 and c.get("extra"))'))
+        self.assert_uncertain()
+        source.write_text(original)
+        for path in (self.config, self.marker, self.path('project'), source):
+            alias = self.home / 'alias'
+            os.link(path, alias)
+            self.assert_uncertain()
+            alias.unlink()
+
+    def test_normal_roles_stay_normal_when_off(self):
+        self.closed_fixture()
+        for flow in self.flows.values():
+            flow.update(state='ok', at=self.row['time'])
+        for role in ROLES:
+            self.path(role).write_text(json.dumps(dict(time=self.row['time'], state='推进中')))
+        result = self.check(0)
+        self.assertEqual(result['status'], '已核')
+        self.assertNotIn('保持关闭', str(result))

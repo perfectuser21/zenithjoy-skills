@@ -1,8 +1,10 @@
 """核对本机已采集的快照或角色回执。"""
 import argparse
+import ast
 import contextlib
 import importlib.util
 import json
+import math
 import os
 import re
 import stat
@@ -124,24 +126,94 @@ def unique_fields(pairs):
     return row
 
 
-def worker_status(folder, role):
+def original(root, relative, limit, *, public=False, heartbeat=False):
+    if root.resolve() != root or not re.fullmatch(r"[\w.-]+(?:/[\w.-]+)?", relative, re.ASCII):
+        raise ValueError()
+    parts = relative.split("/")
+    if any(part in (".", "..") for part in parts):
+        raise ValueError()
+    with contextlib.ExitStack() as stack:
+        directory = None
+        trusted = True
+        for name in (root, *parts[:-1]):
+            directory = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            stack.callback(os.close, directory)
+            info = os.fstat(directory)
+            trusted &= info.st_uid == os.getuid() and not info.st_mode & (0o077 if name == root else 0o022)
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        stack.callback(os.close, fd)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
+            raise ValueError()
+        trusted &= info.st_uid == os.getuid() and not info.st_mode & (0o022 if public else 0o077)
+        # 保留旧心跳诊断，但权限不足的原件不能证明配置关闭。
+        if not trusted and not heartbeat:
+            raise ValueError()
+        raw = os.read(fd, limit + 1)
+        if len(raw) != info.st_size or os.fstat(fd).st_ctime_ns != info.st_ctime_ns:
+            raise ValueError()
+        return raw, trusted
+
+
+def stream_contract(source):
+    # 只认已核对的两个函数结构。业务逻辑变化时退回待核，绝不导入执行。
+    functions = [node for node in ast.parse(source.decode("utf-8")).body
+                 if isinstance(node, ast.FunctionDef) and node.name in ("enabled", "mode")]
+    enabled, mode = functions
+    budget, roi = (term.comparators[0] for term in enabled.body[0].value.values[2:])
+    config = mode.body[0].value.args[0].func.value.args[0]
+    marker = mode.body[1].test.values[0].operand.func.value.args[0]
+    message = mode.body[1].body[0].exc.args[0]
+    fields = (budget, roi, config, marker, message)
+    if any(not isinstance(node, ast.Constant) for node in fields):
+        raise ValueError()
+    values = tuple(node.value for node in fields)
+    if tuple(map(type, values)) != (int, float, str, str, str) or not math.isfinite(roi.value):
+        raise ValueError()
+    for node in fields:
+        node.value = None
+    expected = ast.parse("""
+def enabled(c):
+    return (c.get('auto_reviewed') is True and c.get('scope') == SCOPE
+            and c.get('budget') == None and c.get('roi') == None)
+
+def mode():
+    c = json.loads(P(None).read_text())
+    if not P(None).exists() or not enabled(c):
+        raise RuntimeError(None)
+    return c
+""")
+    if ast.dump(ast.Module(body=functions, type_ignores=[])) != ast.dump(expected):
+        raise ValueError()
+    return values[:4]
+
+
+def confirmed_off(root, scope):
     try:
-        if folder.resolve() != folder:
-            return "invalid"
-        directory = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            fd = os.open(f"stream-{role}.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
-        finally:
-            os.close(directory)
-        try:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                return "invalid"
-            raw = os.read(fd, 4097)
-        finally:
-            os.close(fd)
-        if len(raw) > 4096:
-            return "invalid"
+        if not re.fullmatch(r"[0-9]{10,}(?:/[0-9]{10,}){2}", scope):
+            return False
+        source, _ = original(root, "stream.py", 131072)
+        budget, roi, config, marker = stream_contract(source)
+        if config.count("/") != 1 or not config.endswith(".json") or not marker.startswith("portfolio/"):
+            return False
+        raw, _ = original(root, config, 16384)
+        row = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields, parse_float=Decimal)
+        if not isinstance(row, dict) or set(row) != {"auto_reviewed", "scope", "budget", "roi", "join"}:
+            return False
+        if not (row["auto_reviewed"] is False and row["scope"] == scope
+                and type(row["budget"]) is int and row["budget"] == budget
+                and isinstance(row["roi"], Decimal) and row["roi"] == Decimal(str(roi))
+                and isinstance(row["join"], list) and all(type(v) is int for v in row["join"])):
+            return False
+        original(root, marker, 0, public=True)
+        return True
+    except Exception:
+        return False
+
+
+def worker_status(root, role):
+    try:
+        raw, trusted = original(root, f"portfolio/stream-{role}.json", 4096, heartbeat=True)
         row = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
         if not isinstance(row, dict) or set(row) not in ({"time", "state"}, {"time", "state", "error"}):
             return "invalid"
@@ -155,7 +227,7 @@ def worker_status(folder, role):
         if age > 20 * 60:
             return "stale"
         if row["state"] == "待核" and row.get("error") == "自动补片配置已关闭或变化":
-            return "config"
+            return "trusted_config" if trusted else "config"
         if "error" in row:
             return "unknown"
         return {"推进中": "running", "等待新任务": "waiting"}.get(row["state"], "unknown")
@@ -202,6 +274,15 @@ def probe(mode, scope):
     except Exception as exc:
         error = f"读取失败 {type(exc).__name__}"
 
+    workers = {}
+    if mode == "check" and authorized:
+        root = Path(health.__file__).parent
+        workers = {role: worker_status(root, role) for group in WORKERS.values() for role in group}
+        closed = all(state == "trusted_config" for state in workers.values()) and confirmed_off(root, scope)
+        for role, state in workers.items():
+            if state == "trusted_config":
+                workers[role] = "closed" if closed else "config"
+
     items = []
     for key in keys:
         flow, activity, hours = TARGETS[key]
@@ -234,8 +315,7 @@ def probe(mode, scope):
             if error and error.startswith("读取失败"):
                 item["issue"] = "read_error"
             if authorized and key in WORKERS:
-                folder = Path(health.__file__).parent / "portfolio"
-                item["workers"] = {role: worker_status(folder, role) for role in WORKERS[key]}
+                item["workers"] = {role: workers[role] for role in WORKERS[key]}
             if item.get("state") == "waiting":
                 item["diff"].append("角色仍在等待")
         item["healthy"] = not item["diff"]

@@ -164,6 +164,7 @@ def live(scope, task):
 
 WORKER_STATUS = {
     'config': '自动补片配置已关闭或变化，待核',
+    'closed': '自动补片已关闭，保持关闭，角色待核',
     'missing': '缺心跳原件', 'invalid': '心跳原件或时间无效', 'stale': '心跳过期',
     'read_error': '心跳读取失败', 'waiting': '等待新任务', 'running': '推进中',
     'unknown': '角色异常待核',
@@ -216,7 +217,10 @@ def check_roles(data, blockers, diagnostics):
                 group[key] = WORKER_STATUS.get(state, '证据待核') if isinstance(state, str) else '证据待核'
             workers[role] = group
     diagnostics.update(business=business, workers=workers)
-    if any(WORKER_STATUS['config'] in group.values() for group in workers.values()):
+    if all(workers.get(role, {}).get(key) == WORKER_STATUS['closed']
+           for role, keys in evidence.WORKERS.items() for key in keys):
+        diagnostics['policy'] = '自动补片已关闭，保持关闭，无需重复核查已确认的配置'
+    elif any(WORKER_STATUS['config'] in group.values() for group in workers.values()):
         diagnostics['policy'] = '只读核对对应角色的配置版本和变更记录，未确认是否关闭'
 
 
