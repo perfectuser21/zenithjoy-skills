@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_lead_outreach
-version: 0.15.0
+version: 0.15.1
 changelog:
+  - "按只读合同核最早订单与历史尝试"
   - "同步 104 冻结交件范围与活动方法版本。"
   - "同步 104 工作流在 #550 更新的活动方法版本。"
   - "区分只读选单、预检缺证和完整交件。"
@@ -31,7 +32,7 @@ description: "抖音线索触达 wf_run 陪跑说明：显式加载本次冻结�
 
 `send_dm` 按本轮冻结方法核验原订单的评分来源，再按当前Activity合同核真实发送结果；没有原生发送证据保持失败或未知，不以旧specific探针名字或执行者自述替代证据。
 
-冻结的两项只读公司队列仅使用 `runtime/skills/douyin-leadgen-104-readonly/SKILL.md` 及对应索引，核实版本和摘要，按 preflight、cleanup 两项交接后返回。禁止切换合同、指定单或发信。以下实发入口仅适用于四项合同。
+只读输入遇四步合同退回，不裁剪。冻结的两项只读公司队列仅使用 `runtime/skills/douyin-leadgen-104-readonly/SKILL.md` 及对应索引，核实版本和摘要，按 preflight、cleanup 两项交接后返回。禁止切换合同、指定单或发信。以下实发入口仅适用于四项合同。
 
 先从本run已验证的冻结部署清单读取工作流业务Skill `runtime/skills/douyin-leadgen-104/SKILL.md` 及其 `references/activity-methods.json`，核对本run源码和每文件SHA。再从 `run-definition.json` 对应Activity的 `implementations` 选择确切 `kind: skill`、name/version/source/digest，并按真实 `execution_path` 读取独立Activity Skill及其支持文件。Workflow清单必须与各Activity冻结绑定完全一致；不能再把整流程业务Skill路径当成每个Activity方法。最新部署副本或本机Codex链接不能代替本run冻结字节，缺绑定或原件即阻断。
 
@@ -39,7 +40,7 @@ description: "抖音线索触达 wf_run 陪跑说明：显式加载本次冻结�
 
 本次只组织冻结Workflow及其明确Activity；执行者使用当前提供的独立Activity Skill和获授权工具，不要求先制造Code失败或调用旧handler。接手不能重跑整流程、伪造旧broker请求、并发接管活run或绕过源/身份/资源权限；失败与未知保留原件。
 
-只处理104 canonical ready队列的已批准触达与写回。保持原prepared、一次发送、全池去重、账号及原生目标身份、批准正文、风险和ratecaps；暂停未解除不发送。已发送或结果未知先按原状态机读回，不重复POST、不释放prepared重发，不用裸private-message-send或旧outreach-tick代替正式入口。
+实发只处理104 canonical ready队列的已批准触达与写回。保持原prepared、一次发送、全池去重、账号及原生目标身份、批准正文、风险和ratecaps；暂停未解除不发送。已发送或结果未知先按原状态机读回，不重复POST、不释放prepared重发，不用裸private-message-send或旧outreach-tick代替正式入口。
 
 普通 `company_queue` 入口只读筛选，不领取、不发送、不写单；单条授权验收须显式 `LEADGEN_OUTREACH_MODE=exact` 并提供私有 `LEADGEN_OUTREACH_SCOPE_FILE`，按 workspace.platform 冻结原订单、comment 及来源。notion 固定 PG outbox.id，feishu 另核原飞书记录。旧入口不支持该身份时停止，不代填。精确输入缺失或不符不得退回普通队列。
 

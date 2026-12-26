@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.0 按冻结范围核实活动交件与原件"
-  version: 0.15.0
+  change_summary: "0.15.1 按只读合同核最早订单与历史尝试"
+  version: 0.15.1
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -19,6 +19,8 @@ metadata:
 模拟仅用隔离脱敏样本，不触机、不认领、不占额、不实发、不写回真实记录，不把模拟结论当业务回执。真实任务按冻结授权区分只读、首次发送和补写回执。
 
 ## 通用底座 1.0
+
+只读派单须匹配 douyin-leadgen-104-readonly 与 preflight → cleanup 两项索引。误载本四项索引时在派发前退回，不自行删步骤。
 
 本单 `company_queue` 必须显式给出整数 `check_limit`（1–50）、`read_only=true` 和 `handoff_limit=1`，不设默认。缺失、越界或冲突在派发前退回，不能转实发。按唯一原单计数，排除和未决也占名额。只读检查到首张合格即停，最多交一张候选。不认领、不占发送额度、不触机、不发送、不写回。分报上限、实际检查、未决、未查、候选和停止原因。指定单只核原单，不套用队列额度。
 
@@ -73,7 +75,7 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.10.0` |
+| `preflight` | [douyin-leadgen-activity-104-preflight](../douyin-leadgen-activity-104-preflight/SKILL.md) | `1.10.1` |
 | `send_dm` | [douyin-leadgen-activity-104-send-dm](../douyin-leadgen-activity-104-send-dm/SKILL.md) | `1.9.2` |
 | `write_back` | [douyin-leadgen-activity-104-write-back](../douyin-leadgen-activity-104-write-back/SKILL.md) | `1.5.2` |
 | `cleanup` | [douyin-leadgen-activity-104-cleanup](../douyin-leadgen-activity-104-cleanup/SKILL.md) | `0.11.0` |

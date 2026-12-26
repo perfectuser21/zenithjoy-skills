@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.0
+  version: 0.11.1
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.20
@@ -73,7 +73,11 @@ metadata:
 
 调用前以实际 Activity 截止核剩余时间，PG 事务的完成时限须在本轮剩余时间内。每个 VID 的认领条件更新只提交一次；超时、空回包或冲突时先独立读取同一 VID 和原 Task/run 归属，确认未知时保留未决，不重发认领。PG 权限不支持同一记录的比较更新时交 `blocked/tool_unavailable`。
 
-补证读到本轮实际复制的视频短链时，只在已有通用 HTTPS 能力及冻结链接授权时用 HEAD 读实际跳转，不自动跟跳。核入口名为 `v.douyin.com`，跳转名仅为冻结允许的 `v.douyin.com`、`www.douyin.com`、`www.iesdouyin.com`。只接受无用户信息、无显式端口、无空白的 HTTPS 链接，逐跳核 301、302、303、307 或 308 及实际 Location 后再访问，最多两跳，总时限取剩余 Activity 截止与 12 秒中的更早值。循环、超时、来源不明或终点不能读出同一 VID 时保持未认领。保留原复制值、HTTP 回执、跳转链和最终原生对象证据。
+shared_capabilities 不列 HTTPS 只表示无此共享脚本。先核本 Task/run 冻结的原生 HTTPS HEAD 授权与宿主实际能力。独立 tenant_record 单核 business.link_check 的 method=HEAD、entry_hosts、redirect_hosts 和 max_hops=2 与下述范围完全一致。参数只限定范围，不能替代受信原派单与独立授权。核对通过且宿主支持即用原生工具，不带凭据，不自动跟跳。缺授权或能力时不得请求。
+
+已验 101 来源与规范链接同 VID 也不能用旧短链代替本轮复制值。新旧短链不同或树无 VID 时，按授权从新链逐跳核对，最终作品路径唯一 VID 必须与冻结 VID 和原件一致，不能取查询串或标题推断。错片、缺证或多个 Location 均保持未认领。
+
+核入口名为 `v.douyin.com`，跳转名仅为冻结允许的 `v.douyin.com`、`www.douyin.com`、`www.iesdouyin.com`。只接受无用户信息、无显式端口、无空白的 HTTPS 链接，逐跳核 301、302、303、307 或 308 及实际 Location 后再访问，最多两跳，总时限取剩余 Activity 截止与 12 秒中的更早值。循环、超时、来源不明或终点不能读出同一 VID 时保持未认领。保留原复制值、HTTP 回执、跳转链和最终原生对象证据。
 
 ## 现场执行
 
