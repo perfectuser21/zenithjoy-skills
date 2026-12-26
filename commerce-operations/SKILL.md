@@ -79,7 +79,7 @@ python3 -I -B "$ENTRY" live --task-id "$TASK_ID" --scope "$SCOPE"
 
 ## 千川当日视频库存
 
-小时报告中 pending_both 是两次均待核的匿名标识，pending_before_only 和 pending_after_only 分列单次待核。用 seen_both、only_before、only_after 区分两次均见与仅见一次。audit_changes 只列两次审核分类都明确且不同的条目。recovered 和 new_missing 分别列出审核或商品字段恢复和新缺失。审核横杠或商品未知仍待核。两次观察不能证明平台改审、删片或补片。
+小时报告的 live.comparison.snapshots 下，before 和 after 仅保留 at、pages、total、unique、pending、rejected。副本时间转北京时间截到毫秒，未严格递增时不比较。原件时间保持不变。pending_both 是两次均待核的匿名标识，pending_before_only 和 pending_after_only 分列单次待核。用 seen_both、only_before、only_after 区分两次均见与仅见一次。audit_changes 只列两次审核分类都明确且不同的条目。recovered 和 new_missing 分别列出审核或商品字段恢复和新缺失。审核横杠或商品未知仍待核。两次观察不能证明平台改审、删片或补片。
 
 仅授权主会话在 xian-m4 的 Chrome A 目录用 Node 22.4+ 执行 [live.mjs](scripts/live.mjs)。从标准输入传脚本，命令为 `node --input-type=module - 账户号 计划号 商品号`，三个参数都换成至少十位十进制数字。脚本从当前目录的 browser/DevToolsActivePort 连接本地浏览器，在后台临时页核对北京时间今天的计划清单，只打开指定计划的素材并逐页读取，结束关闭该页。
 
