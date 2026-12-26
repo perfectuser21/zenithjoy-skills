@@ -13,6 +13,7 @@ const [, , account, plan, product] = process.argv
 const day = new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'})
 let page = 0
 let read = 0
+let firstPending
 let href
 function element(innerText, children = {}, props = {}) {
   return {innerText, querySelectorAll: key => children[key] ?? [],
@@ -28,6 +29,10 @@ function dom() {
     if (scenario === 'missing') rows.pop()
     return element('', {tr: rows}, {body})
   }
+  if (page === 1 && ['unknown', 'removed', 'slow'].includes(scenario)) {
+    if (firstPending !== undefined) assert.ok(time - firstPending >= 5000)
+    firstPending ??= time
+  }
   read++
   if (scenario === 'drift') href = href.replace(account, '0')
   const count = scenario === 'changed' && page === 2 ? 12 : 11
@@ -41,8 +46,9 @@ function dom() {
     const id = 400000000000 + i + (scenario === 'repeat' ? 0 : page * 10)
     const cells = Array.from({length: 32}, () => element('PRIVATE'))
     cells[1] = element('素材ID:' + id + (scenario === 'extraVideo' ? '\n素材ID:444444444444' : ''))
-    cells[4] = element(scenario === 'deleted' ? '-' : '审核通过可优化\nPRIVATE')
-    cells[5] = element(scenario === 'deleted' || (scenario === 'slow' && read === 1)
+    const first = page === 1 && i === 0
+    cells[4] = element((first && scenario === 'unknown') || scenario === 'deleted' ? '-' : '审核通过可优化\nPRIVATE')
+    cells[5] = element((first && scenario === 'removed') || scenario === 'deleted' || (scenario === 'slow' && read === 1)
       ? '商品已删除' : (scenario === 'legacy' ? '商品 ID: ' : 'PRIVATE商品名称\nID:') +
         (scenario === 'wrong' ? plan : product) + (scenario === 'extraProduct' ? '\n商品 ID: 456789000000' : ''))
     for (const j of [8, 9, 13, 28]) cells[j] = element('2')
@@ -69,7 +75,7 @@ globalThis.WebSocket = class {
     console.error(method)
     let result
     if (method === 'Target.createTarget') {
-      assert.deepEqual(params, {url: 'about:blank', background: true})
+      assert.deepEqual(params, scenario === 'window' ? {url: 'about:blank', background: false, newWindow: true} : {url: 'about:blank', background: true})
       result = {targetId: 'new'}
     } else if (method === 'Target.attachToTarget') {
       assert.deepEqual(params, {targetId: 'new', flatten: true})

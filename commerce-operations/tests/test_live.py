@@ -16,7 +16,7 @@ class Live(unittest.TestCase):
             (browser / "DevToolsActivePort").write_text("9222\n/devtools/browser/abc")
             proc = subprocess.run([
                 "node", "--import", ROOT / "tests/mock-browser.mjs", "--input-type=module", "-",
-                "100000000000", "200000000000", "300000000000"
+                "100000000000", "200000000000", "300000000000", *(["--window"] if scenario == "window" else [])
             ], cwd=directory, input=(ROOT / "scripts/live.mjs").read_text(),
                 env=dict(os.environ, SCENARIO=scenario), text=True, capture_output=True, timeout=10)
         self.assertNotIn("PRIVATE", proc.stdout)
@@ -28,7 +28,7 @@ class Live(unittest.TestCase):
         return data
 
     def test_complete(self):
-        for scenario in ["normal", "slow", "loading", "partial", "legacy"]:
+        for scenario in ["window", "normal", "slow", "loading", "partial", "legacy"]:
             data = self.collect(scenario, True)
             self.assertEqual(data["plans"], ["200000000000", "999999999999"])
             self.assertEqual((data["pages"], data["unique"], data["total"]), (2, 11, 11))
@@ -41,3 +41,11 @@ class Live(unittest.TestCase):
                 self.assertEqual(self.collect(scenario)["status"], "待核")
         deleted = self.collect("deleted")
         self.assertEqual((deleted["pages"], deleted["pending"]), (2, 11))
+
+        self.assertEqual(deleted["audits"], {})
+        for scenario in ["unknown", "removed"]:
+            data = self.collect(scenario)
+            self.assertEqual((data["pages"], data["unique"], data["pending"]), (2, 11, 1))
+            self.assertEqual(data["audits"], {"审核通过可优化": 10})
+            self.assertEqual(data["totals"], dict(曝光=22, 点击=22, 消耗分=1155, 支付订单=22, 净单=22))
+        self.assertNotIn("totals", self.collect("changed"))

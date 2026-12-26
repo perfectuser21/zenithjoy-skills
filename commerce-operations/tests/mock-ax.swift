@@ -1,0 +1,93 @@
+import Foundation
+
+let scenario = ProcessInfo.processInfo.environment["CASE"]!
+var page = -1
+
+class Element: NSObject {
+    var values: [String: Any]
+    init(_ role: String, _ value: String = "", _ children: [Element] = []) {
+        values = ["AXRole": role, "AXValue": value, "AXChildren": children]
+    }
+}
+
+let app = Element("AXApplication")
+let win = Element("AXWindow")
+let old = Element("AXWebArea")
+let web = Element("AXWebArea")
+let reload = Element("AXButton")
+let tab = Element("AXStaticText", "素材")
+var next: Element?
+
+func chrome(_ pid: Int32) -> Element {
+    precondition(pid == 321)
+    reload.values["AXDescription"] = "重新加载此页"
+    return app
+}
+
+func waitSeconds(_ seconds: Double) {}
+
+func press(_ element: Element) {
+    if page == -1 {
+        precondition(element === reload)
+        if scenario != "stale" { page = 0 }
+    } else if page == 0 {
+        precondition(element === tab)
+        page = 1
+    } else {
+        precondition(element === next)
+        page += 1
+    }
+}
+
+func attr(_ node: Element, _ key: String) -> AnyObject? {
+    if node === app && key == "AXWindows" {
+        return (scenario == "duplicateWindow" ? [win, win] : [win]) as AnyObject
+    }
+    if node === win && key == "AXDocument" {
+        var url = "https://qianchuan.jinritemai.com/overall-prom?aavid=123&dateRange=\(today)%2C\(today)"
+        switch scenario {
+        case "account": url += "&aavid=123"
+        case "drift" where page == 2: url += "&aavid=999"
+        case "date": url += "&dateRange=other"
+        case "path": url = url.replacingOccurrences(of: "overall-prom", with: "overall-prom2")
+        case "host": url = url.replacingOccurrences(of: ".com/", with: ".com.invalid/")
+        default: break
+        }
+        return (url + (scenario == "fragment" ? "#ops-audit2" : "#ops-audit")) as NSString
+    }
+    if node === win && key == "AXChildren" {
+        return [Element("AXToolbar", "", [reload]), page < 0 ? old : web] as AnyObject
+    }
+    if node === web && key == "AXChildren" {
+        func label(_ value: String) -> Element { Element("AXStaticText", value) }
+        if page == 0 {
+            return [label("ID：123"), label("ID：456"), label("共1条计划"), label("素材"), tab] as AnyObject
+        }
+        var lines = Array(repeating: "PRIVATE", count: 45)
+        lines[0] = "当前周期："
+        lines[17] = "整体展示次数"
+        lines[21] = "整体消耗(元)"
+        lines[22] = "净成交订单数"
+        lines[28] = "整体点击率"
+        lines[29] = "整体成交订单数"
+        lines[30] = scenario == "total" ? "共501个视频" : "共500个视频"
+        for index in 0..<10 {
+            let id = page * 10 + index
+            let name = scenario == "name" ? 1 : id
+            let deleted = scenario == "pending" && id == 10
+            lines += ["YZPRIVATE\(name).mp4", "素材ID：\(scenario == "repeat" ? index : id)",
+                      "自选投放素材", scenario == "pending" && id == 20 ? "-" : "审核通过",
+                      "PRIVATE", deleted ? "商品已删除" : scenario == "product" ? "ID:999" : "ID:789"]
+            lines += Array(repeating: "PRIVATE", count: 7)
+        }
+        var nodes = [label(scenario == "plan" ? "ID:999" : "ID:456")] + lines.map(label)
+        nodes += [today, scenario == "dates" ? "other" : today, "10条/页"].map { Element("AXTextField", $0) }
+        let current = Element("AXGroup", "", [label(scenario == "page" ? "2" : String(page))])
+        current.values["AXDOMClassList"] = ["ovui-page-turner__item--active"]
+        next = label(String(page + 1))
+        let button = Element("AXGroup", "", [next!])
+        button.values["AXDOMClassList"] = ["ovui-page-turner__item"]
+        return (nodes + [current, button]) as AnyObject
+    }
+    return node.values[key] as AnyObject?
+}
