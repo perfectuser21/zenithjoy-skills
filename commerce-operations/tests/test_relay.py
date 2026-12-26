@@ -316,3 +316,25 @@ class Relay(unittest.TestCase):
         self.assertEqual(report['scan_changes']['A3413'], '过期')
         self.assertEqual(report['recheck']['status'], '待核')
         self.assertFalse(any('counts' in row for row in report['recheck']['batches'].values()))
+
+    def test_partial_run_and_registration_refresh(self):
+        self.prepare_scan()
+        original = self.reg['at']
+        self.reg['at'] = (datetime.fromisoformat(original) - timedelta(seconds=10)).isoformat()
+        self.latest.write_text(json.dumps(self.reg))
+        self.invoke(self.start, dict(suggestion='核对 2/759', reason='查 /private/example 123456789'))
+        self.reg['at'] = original
+        self.latest.write_text(json.dumps(self.reg))
+        self.run_data['exit']['A8106'] = 1
+        self.run_data['verified'] = False
+        (self.status/'run.json').write_text(json.dumps(self.run_data))
+        self.invoke(self.worker())
+        self.assertIn('2/759', self.models[-1])
+        self.assertNotIn('/private/example', self.models[-1])
+        self.invoke(self.worker())
+        report = json.loads((self.batch/'inbox.json').read_text())
+        self.assertEqual(report['facts']['observations']['matched'], 4)
+        self.assertNotEqual(report['facts']['at'], original)
+        self.assertEqual(report['recheck']['matched'], 3)
+        self.assertEqual(report['recheck']['status'], '全轮未核验，仅单批证据')
+        self.assertEqual(report['recheck']['batches']['A8106']['reason'], '本批失败')

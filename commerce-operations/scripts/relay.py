@@ -77,7 +77,8 @@ def registration(root):
                      accounts=data['accounts'], plans=data['plans'],
                      **{k: len(data[k]) for k in ('changed', 'missing', 'pending')})
         if data.get('records'):
-            facts['revision'] = hashlib.sha256(encode(data['records']).encode()).hexdigest()
+            content = {k: data[k] for k in ('records', 'pending', 'changed', 'missing')}
+            facts['revision'] = hashlib.sha256(encode(content).encode()).hexdigest()
             if root == Path.home()/'运营监察/部门经营/千川200登记对账':
                 facts['observations'] = observe(data, Path.home(), now)
         return facts
@@ -86,7 +87,7 @@ def registration(root):
 
 
 def summary(text):
-    return re.sub(r'[/\\]\S+|[0-9]{6,}', '…', text)[:500]
+    return re.sub(r'(?<!\d)[/\\]\S+|(?<=\d)/(?!\d)\S+|[0-9]{6,}', '…', text)[:500]
 
 
 def trial(root):
@@ -223,6 +224,11 @@ def run(args, cfg, batch):
         changed = current.pop('revision', None) != revision
         original = dict(evidence['facts'])
         baseline = original.pop('observations', None)
+        if revision and not changed and 'at' in original:
+            start_at = datetime.fromisoformat(original['at'])
+            if (datetime.fromisoformat(current['at']) >= start_at
+                    and (datetime.now(timezone.utc)-start_at).total_seconds() <= 10800):
+                current['at'] = original['at']
         if changed or current != original:
             evidence['facts'] = dict(status='快照变化或过期待核', coverage='unknown')
         elif observed is not None and baseline is not None:

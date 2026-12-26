@@ -55,9 +55,10 @@ def metrics(row, daily):
 
 
 def batch(folder, code, run, now):
-    check(run['verified'] is True, '本轮未核验')
     exit_code = run['exit'][code]
     check(type(exit_code) is int and exit_code == 0, '本批失败')
+    failed = any(type(v) is int and v != 0 for v in run['exit'].values())
+    check(run['verified'] is True or (run['verified'] is False and failed), '本轮未核验')
     end = datetime.fromisoformat(run['at'])
     row = load(folder/f'{code}.ok.json')
     scope = row['scope']
@@ -109,6 +110,8 @@ def observe(data, root, now):
         result['status'] = '待核'
     else:
         result['run_at'] = datetime.fromisoformat(run['at']).isoformat()
+        if not run['verified']:
+            result['status'] = '全轮未核验，仅单批证据'
     return result
 
 
