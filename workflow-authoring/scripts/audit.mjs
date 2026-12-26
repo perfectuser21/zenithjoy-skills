@@ -270,8 +270,10 @@ function audit(data, checkSelf, trusted, costs, execution, metrics) {
     if (!fields(s,['family','responsibility','exclude','error','recovery'])) gap('职责或恢复');
     if (!modes.includes(s.mode) || !['package','shared','none'].includes(s.script)
       || (s.mode === 'script' && s.script === 'none')) gap('执行标签');
-    if (s.scriptable !== undefined && typeof s.scriptable !== 'boolean') gap('脚本适用性');
-    if (s.role !== 'retired' && s.script === 'none' && s.scriptable === true) gap('未实现脚本');
+    const activeWithoutScript = s.role !== 'retired' && s.script === 'none';
+    const requiresScriptable = activeWithoutScript && ['mixed','orchestration'].includes(s.mode);
+    if ((requiresScriptable || s.scriptable !== undefined) && typeof s.scriptable !== 'boolean') gap('脚本适用性');
+    if (activeWithoutScript && s.scriptable === true) gap('未实现脚本');
     if (!pinned(s)) gap('入口或固定版本');
     if (s.role === 'default' ? s.scope !== undefined : (!['experiment','candidate','retired'].includes(s.role) || !text(s.scope))) gap('角色或范围');
     for (const key of ['normal','wrong','missing','boundary','exception','recovery']) {
