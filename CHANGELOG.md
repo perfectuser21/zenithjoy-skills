@@ -4,6 +4,10 @@
 
 ## [2026-12-26] commerce-operations — updated
 
+主管接力按账号、计划和商品核对四批经营证据，分开报告待核登记键、未匹配计划和复查变化。
+
+## [2026-12-26] commerce-operations — updated
+
 千川只读采集遇到整页商品归属和审核同时缺失时，在原时限内同页复读一次。整次最多追加 20 秒等待，字段仍缺失时保留待核。
 
 ## [2026-12-26] commerce-operations — updated
