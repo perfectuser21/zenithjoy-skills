@@ -2,8 +2,9 @@
 name: commerce-operations
 description: 电商主管或 Brain 要原生单主 Agent 核验 audit_change、只读复盘小时快照、分析罗盘关键词、只读核对千川全域计划、乘方首批 500 条素材和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.11.0"
+  version: "1.11.1"
   changelog:
+    - "1.11.1 按宿主规则核验已恢复问题和改进建议。"
     - "1.11.0 增加原生四活动只读核验与主管收件。"
     - "1.10.0 六个定时活动统一入口，主管保留外部模型判断。"
     - "1.9.0 全域支持独立窗口，乘方仅核验当天专用窗口。"
@@ -29,7 +30,9 @@ metadata:
 3. verification.json 先从冻结输入重新计算并核对前两件，再加 pending_review（after.pending，仍待核数量）和 unproven（固定 ["item_review","removal","addition","vacancy"]）。汇总变化不能证明具体素材改审、删除、补片或空位。
 4. 在本项先写主管收件 inbox.json，合并前三件全部字段并加 mode 固定 audit_only。读回对照主管原单和两份快照，再写 handoff.json，加 parent_task_id 和 ref 固定 inbox.json。到此仅交工作区收件，不外发。
 
-按主机复盘规则先写 run-review.json。无异常成功时加 goal_met 为 true、issues 为空数组、suggestion 为“暂无建议”。有异常如实记录并交待复核。最后写 workflow-result.json，加 status 固定 completed、summary 固定 aggregate_only、evidence 依次为 [{"ref":"scope.json"},{"ref":"compare.json"},{"ref":"verification.json"},{"ref":"handoff.json"},{"ref":"inbox.json"}]。写完结束。
+先按宿主规则写 run-review.json。除两个 ID 外只写 goal_met、issues、suggestion。目标达成填 true，未达成填 false，未知填 null。issues 最多八项，无异常才填空数组，已恢复问题也要记录。每项只写 activity_id（四项短名之一或 null）、category（platform、agent、workflow、skill、infrastructure、provider、data 或 unknown）、recovered（布尔值）、lesson（1 至 240 字，说明现象、尝试和验证结果）。suggestion 用 1 至 480 字提出改进与回归办法，证据不足时可写“暂无建议”。两段文本都用脱敏单行短句，禁止原文、凭据、账号、地址、链接、路径和身份信息。
+
+目标未达成、结果未知或仍有问题未恢复时按上文交 needs_review。目标达成、所有问题均已验证恢复且四项交件核实通过时，最后写 workflow-result.json，加 status 固定 completed、summary 固定 aggregate_only、evidence 依次为 [{"ref":"scope.json"},{"ref":"compare.json"},{"ref":"verification.json"},{"ref":"handoff.json"},{"ref":"inbox.json"}]。写完结束。
 
 宿主单独加载 [独立核验器](scripts/verify-native.mjs) 的 verifyWorkflowDelivery({run,runDir,result})，无需给主 Agent 附带脚本。核验器只读 runDir 下 workflow-agent 的 thread.json、native.jsonl 与 workspace 交件。日志仅能核对单线程和 MCP 调用数，逐项上报参数与顺序以 Brain 进度回执为准。中心仓根运行 `node --test commerce-operations/tests/native.test.mjs`。设置 COMMERCE_BRAIN_SOURCE 指向本地 Cecelia 的 packages/brain 目录时，额外检查真实宿主子进程加载、复盘与回执契约。离线结果不代表线上实跑。
 
