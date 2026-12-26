@@ -232,7 +232,7 @@ CHECK_REASONS = {
 }
 
 
-def run(name, task, args, blockers, diagnostics):
+def run(name, task, args, blockers, diagnostics, brain=None):
     cwd = ASSETS if name in SCOPED else OPS
     require(Path.cwd() == cwd)
     brief = b''
@@ -244,7 +244,7 @@ def run(name, task, args, blockers, diagnostics):
         try:
             authorized = evidence.load_health().SCOPE
         except Exception as exc:
-            if name != 'review' and (name == 'live' or not isinstance(exc, FileNotFoundError)):
+            if brain or (name != 'review' and (name == 'live' or not isinstance(exc, FileNotFoundError))):
                 raise
         else:
             require(authorized == scope)
@@ -266,7 +266,7 @@ def run(name, task, args, blockers, diagnostics):
                             cwd=cwd, input=brief, capture_output=True)
     rc = result.returncode
     try:
-        data = json.loads(result.stdout)
+        data = brain.parse(result, scope, CHECK_REASONS) if brain else json.loads(result.stdout)
         if name == 'check':
             check_roles(data, blockers, diagnostics)
             if blockers:
@@ -298,8 +298,16 @@ def main(argv):
         task = value
         require(action in SCOPED | {'manager', 'discover'})
         name = action
+        brain = None
+        if name == 'check' and args[-1:] == ['--brain']:
+            import brain_check as brain
+            args.pop()
         with contextlib.redirect_stdout(None), contextlib.redirect_stderr(None):
-            status, code = run(name, task, args, blockers, diagnostics)
+            status, code = run(name, task, args, blockers, diagnostics, brain)
+            if brain and status == '业务阻断':
+                brain.save(dict(task_id=task, activity=name, status=status, exit=code,
+                                blockers=blockers, diagnostics=diagnostics))
+                diagnostics.clear()
     except (ValueError, KeyError, TypeError):
         status, code = '拒绝', 2
     except Exception:

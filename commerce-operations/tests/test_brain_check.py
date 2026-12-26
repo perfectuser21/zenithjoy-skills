@@ -1,0 +1,123 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+import test_check
+from test_check import ENTRY, SCOPE, TASK
+
+
+class BrainCheck(unittest.TestCase):
+    def setUp(self):
+        self.fixture = test_check.Check()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.home = self.fixture.home
+        self.assets = self.fixture.assets
+        self.health = self.assets / 'ops_health.py'
+        self.file = self.home / '运营监察/部门经营/电商只读核验/check' / (TASK + '.json')
+        self.entry = ENTRY
+        self.fixture.closed_fixture()
+        self.manual = self.fixture.check()
+
+    def invoke(self, action='check', tail=('--brain',), cwd=None, scope=SCOPE):
+        result = subprocess.run([sys.executable, '-I', '-B', self.entry, action, '--task-id', TASK,
+                                 '--scope', scope, *tail], cwd=cwd or self.assets,
+                                env=dict(os.environ, HOME=str(self.home)), capture_output=True, text=True)
+        self.assertEqual(result.stderr, '')
+        self.assertNotIn('SECRET', result.stdout)
+        row = json.loads(result.stdout)
+        self.assertEqual(row['exit'], result.returncode)
+        return row
+
+    def failed(self, **kw):
+        row = self.invoke(**kw)
+        self.assertIn(row['status'], ('异常', '拒绝'))
+        self.assertNotEqual(row['exit'], 0)
+
+    def test_receipt(self):
+        expected = self.manual.copy()
+        self.assertIn('无需重复核查', expected.pop('diagnostics')['policy'])
+        self.assertEqual(self.invoke(), expected)
+        raw = self.file.read_text()
+        self.assertEqual(json.loads(raw), self.manual)
+        for secret in ('SECRET', SCOPE, str(self.home), '8.375', '713', self.fixture.row['time']):
+            self.assertNotIn(secret, raw)
+        self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
+        inode = self.file.stat().st_ino
+        self.assertEqual(self.invoke(), expected)
+        self.assertEqual(self.file.stat().st_ino, inode)
+
+    def test_health_and_arguments(self):
+        for flow in self.fixture.flows.values():
+            flow.update(state='ok', at=self.fixture.row['time'])
+        self.assertFalse(self.file.exists())
+        manual = self.fixture.check(0)
+        self.assertEqual(self.invoke(), manual)
+        self.failed(action='market')
+        self.failed(tail=('--brain', '--brain'))
+        self.failed(cwd=self.home)
+        self.failed(scope=SCOPE[:-1] + '0')
+        self.assertFalse(self.file.exists())
+
+    def test_storage(self):
+        outside = self.home / 'outside'
+        outside.mkdir()
+        parent = self.home / '运营监察'
+        parent.symlink_to(outside)
+        self.failed()
+        self.assertFalse(list(outside.iterdir()))
+        parent.unlink()
+        self.file.parent.mkdir(parents=True, mode=0o700)
+        target = outside / 'existing'
+        target.write_text('SECRET')
+        self.file.symlink_to(target)
+        self.failed()
+        self.assertEqual(target.read_text(), 'SECRET')
+        self.file.unlink()
+        self.file.write_text('existing')
+        self.file.chmod(0o600)
+        self.failed()
+        self.assertEqual(self.file.read_text(), 'existing')
+        self.file.unlink()
+        self.file.parent.chmod(0o777)
+        self.failed()
+        self.assertFalse(self.file.exists())
+
+    def test_errors(self):
+        self.fixture.flows['operations']['detail'] = {'error': 'SECRET'}
+        self.fixture.check()
+        self.failed()
+        for body in ['raise RuntimeError("SECRET")', 'return {}', 'return None']:
+            self.health.write_text(f'SCOPE={SCOPE!r}\ndef evaluate(): {body}\n')
+            self.failed()
+        self.health.unlink()
+        self.failed()
+        self.assertFalse(self.file.exists())
+
+    def test_child(self):
+        root = self.home / 'skill'
+        shutil.copytree(ENTRY.parents[1] / 'scripts', root / 'scripts')
+        shutil.copy(ENTRY.parents[1] / 'flows.json', root)
+        self.entry = root / 'scripts/activity.py'
+        child = self.entry.with_name('evidence.py')
+        source = child.read_text().split('if __name__ ==')[0]
+        for patch in ['sys.exit(1)', 'sys.exit(0)', 'print("SECRET", file=sys.stderr)',
+                      'result.update(mode="review")', 'result.update(scope="SECRET")',
+                      'result.update(task_id="fake")', 'result["items"][1]["issue"]="read_error"',
+                      'result.update(verdict="通过")', 'result["items"][0]["activity"]="fake"',
+                      'result["items"][1]["healthy"]=True', 'result["items"][0]["diff"]=["SECRET"]',
+                      'result.update(side_effects=["write"])', 'result.clear()', 'pass']:
+            code = 2 if patch == 'pass' else 1
+            child.write_text(source + f"""
+if __name__ == "__main__":
+    result = probe('check', {SCOPE!r})
+    {patch}
+    print(json.dumps(result))
+    sys.exit({code})
+""")
+            with self.subTest(patch=patch):
+                self.failed()
+                self.assertFalse(self.file.exists())
