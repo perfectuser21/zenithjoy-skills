@@ -1,5 +1,9 @@
 ## [2026-12-26] commerce-operations — updated
 
+1.14.0 在正式小时复盘中只读汇总四批观测，按同窗配对复用实验规则，单列缺口和到期片数。
+
+## [2026-12-26] commerce-operations — updated
+
 [主管复查](commerce-operations/activities.md)沿用历史假设命令，按素材加入时间跟踪实验到期、分发和首单。缺证时提示补核，重复来源不增加轮次。
 
 ## [2026-12-26] 抖音获客 101–104 — updated

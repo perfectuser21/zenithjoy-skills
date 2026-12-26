@@ -331,6 +331,11 @@ def main():
                 coverage(args.latest, args.pages, result)
             elif args.mode == "review" and args.out == activity.REPORTS / "review":
                 hourly_review(args.scope, result)
+                try:
+                    import observations
+                    result["batches"] = observations.summary(result["at"])
+                except Exception:
+                    result["batches"] = {"gap": "观测来源不可用"}
             else:
                 code = local(args.mode, args.scope, result)
         except FileNotFoundError:
