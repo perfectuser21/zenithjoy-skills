@@ -28,6 +28,33 @@ class Live(unittest.TestCase):
         self.assertEqual(proc.returncode, 0 if ok else 1)
         return data
 
+    def test_first_page_recovery(self):
+        for case, earliest in (("recover", 60000), ("bare", 60000), ("interrupted", 106000)):
+            data = self.collect(case, True)
+            self.assertEqual((data["pages"], data["unique"], data["totals"]["曝光"]), (2, 11, 22))
+            self.assertEqual(self.trace.count("开抽屉"), 1)
+            times = [int(line.split()[1]) for line in self.trace if line.startswith("导航 ")]
+            self.assertEqual(len(times), 2)
+            self.assertGreaterEqual(times[1], earliest)
+            self.assertLess(times[1], 150000)
+
+    def test_bounded_recovery(self):
+        for case in ("stuck", "navError", "navSlow"):
+            with self.subTest(case=case):
+                self.collect(case)
+                self.assertEqual(self.trace.count("Page.navigate"), 2)
+                self.assertNotIn("开抽屉", self.trace)
+                self.assertLessEqual(int(self.trace[-1].split()[-1]), 180000)
+
+    def test_no_replay(self):
+        for case in ("notCreated", "zeroTotal", "uncreated", "noData", "noPlans", "filtered", "invalidId",
+                     "seen", "partialSeen", "duplicate", "missing", "noTarget", "login", "error",
+                     "lateEmpty", "expired", "rollover", "wrongDay", "wrongAccount", "date", "repeat", "zero"):
+            with self.subTest(case=case):
+                self.collect(case, case == "zero")
+                self.assertEqual(self.trace.count("Page.navigate"), 1)
+                self.assertEqual(self.trace.count("开抽屉"), int(case in ("date", "repeat", "zero")))
+
     def test_late_pages(self):
         data = self.collect("latePages", True)
         self.assertEqual((data["pages"], data["unique"], data["pending"]), (50, 498, 0))
