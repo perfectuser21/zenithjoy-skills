@@ -87,16 +87,26 @@ class Relay(unittest.TestCase):
         reports = [(self.batch/f'{role}.json').read_text()
                    for role in ('start', 'scan', 'review', 'inbox')]
         self.assertEqual(len(self.models), 3)
+        for secret in ('张三', '/private/example', '123456789', '\u202e'):
+            self.assertNotIn(secret, plan)
         for text in [*self.models, *reports]:
-            for secret in ('张三', '/private/example', '123456789', '\u202e'):
-                self.assertNotIn(secret, plan)
-                self.assertNotIn(secret, text)
+            self.assertNotRegex(text, r'张三|/private/example|123456789|\u202e')
             self.assertNotIn('越权指令', text)
             self.assertNotIn('观察', text)
             brief = json.loads(text.split('\n')[-1])['brief']
             self.assertLessEqual(len(brief), 500)
             for key in ('登记复核', '时刻', 'changed', 'missing', 'pending', '小计', '总数', '能证', '不能证'):
                 self.assertIn(key, brief)
+
+    def test_short_brief_does_not_add_evidence(self):
+        self.invoke(self.start, brief='核对/opt/data/secret，2/759 试验/交接')
+        plan = json.loads((self.batch/'plan.json').read_text())['brief']
+        self.assertIn('2/759 试验/交接', plan)
+        self.assertNotIn('secret', plan)
+        report = json.loads((self.batch/'start.json').read_text())
+        self.assertNotIn('登记复核', report['brief'])
+        self.assertNotIn('secret', self.models[0])
+        self.assertEqual(report['facts']['coverage'], 'unknown')
 
     def test_legacy_plan_is_filtered_again(self):
         self.invoke(self.start)

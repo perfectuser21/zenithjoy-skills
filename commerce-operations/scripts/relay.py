@@ -86,8 +86,22 @@ def registration(root):
         return pending
 
 
+def redact(text):
+    text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]', '', text)
+    text = re.sub(r'((?:姓名|联系人|负责人|ID)[ \t]*[:：=][ \t]*)[^\s，。；,;]+', r'\1…', text, flags=re.I)
+    return re.sub(r'(?:[A-Za-z]:\\|\\|(?<!\w)/|/(?:Users|home|private|tmp|opt|var|etc|mnt|Volumes)/)[^\s，。；,;]+'
+                  r'|[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}|\d{6,}', '…', text)
+
+
+def scan_brief(text):
+    if '登记复核' in text:
+        return ('登记复核：列出快照时刻、changed、missing、pending 按类别小计与总数，'
+                '分别说明能证和不能证的事项。缺证标待核，不推断平台余位。')
+    return '仅核对本轮登记证据，缺证待核。' if text else ''
+
+
 def summary(text):
-    return re.sub(r'(?<!\d)[/\\]\S+|(?<=\d)/(?!\d)\S+|[0-9]{6,}', '…', text)[:500]
+    return redact(text)[:500]
 
 
 def trial(root):
@@ -198,7 +212,7 @@ def run(args, cfg, batch):
             evidence = (trial(canonical(cfg['sandbox'])) if args.sandbox
                         else registration(canonical(cfg['snapshot'])))
             if mode == 'scan':
-                brief = summary(brief)
+                brief = redact(brief)
             save(plan, dict(config=cfg, entry=str(ENTRY), mode=mode, brief=brief, evidence=evidence))
         require(read(plan)['mode'] == mode, '批次模式冲突')
     frozen = read(plan)
@@ -208,6 +222,7 @@ def run(args, cfg, batch):
     evidence = dict(brief=frozen['brief'], mode=frozen['mode'], facts=frozen['evidence'],
                     next_role=route[index+1] if role != 'review' else '主管收件')
     if frozen['mode'] == 'scan':
+        evidence['brief'] = scan_brief(frozen['brief'])
         revision = evidence['facts'].pop('revision', None)
     parent = cfg['parent_task_id']
     if index:
