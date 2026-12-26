@@ -90,6 +90,16 @@ class ReleaseTest(unittest.TestCase):
             subprocess.run([sys.executable, "distribution/skills_source.py", command, "--workspace", workspace],
                            cwd=self.root, check=True)
 
+    def test_second_method_invalidates_shared_preview(self):
+        method = self.edit("102-preflight")
+        args = "--apply", self.cli(method)["digest"], "--method-only"
+        other = self.edit("102-cleanup")
+        self.cli(method, *args, reject=True)
+        self.cli(method, reject=True)
+        self.git("add", other)
+        self.cli(method, *args, reject=True)
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), str(other))
+
     def test_refusals(self):
         method = self.edit("102-cleanup")
         token = self.cli(method)["digest"]

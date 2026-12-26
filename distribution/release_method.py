@@ -76,8 +76,12 @@ def plan(source):
             if not target.endswith("/references/activity-methods.json"):
                 continue
             manifest = json.loads(original(index))
-            rows = [row for row in manifest["activities"] if paths[row["skill_path"]] == source
-                    or row["skill_name"] == name or row["activity_ref"] == ref]
+            rows = []
+            for row in manifest["activities"]:
+                method = paths[row["skill_path"]]
+                original(method)
+                if method == source or row["skill_name"] == name or row["activity_ref"] == ref:
+                    rows.append(row)
             if not rows:
                 continue
             row, = rows
@@ -142,6 +146,8 @@ def apply(report, snapshot, after):
     if patch:
         if git("rev-parse", "HEAD").decode().strip() != report["head"]:
             raise ValueError("基线已变化，请重新预览")
+        if any(file(path).read_bytes() != raw for path, raw in snapshot.items()):
+            raise ValueError("方法或关联文件已变化，请重新预览")
         git("apply", "--whitespace=nowarn", data=b"".join(patch))
 
 
