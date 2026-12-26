@@ -1,0 +1,16 @@
+{
+  "as_of": "2026-12-26T14:00:00+08:00",
+  "schedule": "daily",
+  "expected": ["2026-12-26T10:15:00+08:00", "2026-12-26T13:15:00+08:00"],
+  "tasks": [
+    {"id":"m","trigger":"recurring","schedule":"daily","slot":"2026-12-26T13:15:00+08:00","status":"completed","exit":0},
+    {"id":"s","trigger":"auto","parent":"m","source_id":"commerce:team:scan-m:scan","status":"completed","exit":0},
+    {"id":"r","trigger":"auto","parent":"s","source_id":"commerce:team:scan-m:review","status":"completed","exit":0}
+  ],
+  "inboxes": [
+    {"manager":"m","scan":"s","review":"r","receiver":"主管收件",
+     "review_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "inbox_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+  ],
+  "recoveries": [{"task":"r","source":"incident#1"}]
+}

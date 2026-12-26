@@ -1,9 +1,10 @@
 ---
 name: commerce-operations
-description: 电商主管或 Brain 要原生单主 Agent 核验 audit_change、只读复盘小时快照、分析罗盘关键词、只读核对千川全域计划、乘方首批 500 条素材和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
+description: 电商主管或 Brain 要原生单主 Agent 核验 audit_change、只读复盘小时快照、跨轮复查 H1 至 H6、核对主管唤醒与派单收件、分析罗盘关键词、只读核对千川全域计划、乘方首批 500 条素材和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.12.0"
+  version: "1.13.0"
   changelog:
+    - "1.13.0 小时复盘分列本机 A 现场与旧库，支持主管复查假设和核对派单。"
     - "1.12.0 独立窗口提供当日完整指标，复盘分开核对采集和角色回执。"
     - "1.11.1 按宿主规则核验已恢复问题和改进建议。"
     - "1.11.0 增加原生四活动只读核验与主管收件。"
@@ -67,7 +68,7 @@ python3 -I -B "$ENTRY" live --task-id "$TASK_ID" --scope "$SCOPE"
 | review | 小时报告写 review 子目录，缺证看待核及 issues。 |
 | market | 罗盘报告写 market 子目录，历史样本不算当日证据，待核查 issues。 |
 | check | 四流程逐项核验，阻断时 blockers 按角色列脱敏原因。等待中也阻断。 |
-| live | 仅 A，在 live 子目录通过固定 xian-m4 和独立窗口盘点。读 A-北京时间-随机串.json，计划仅保留尾四位。缺证、远端失败或任一素材归属或审核待核时退出非零，保留诊断。 |
+| live | 仅 A，在 live 子目录通过固定 xian-m4 和独立窗口盘点。读 A-北京时间-微秒-范围摘要-随机串.json，计划仅保留尾四位。缺证、远端失败或任一素材归属或审核待核时退出非零，保留诊断。 |
 | manager | 简报原样送入 relay start，批号固定为 scan-加原单 UUID。已接力仅确认内部派单回执，后续查原批次 inbox.json。禁止试制或改批，结果未知按下文 source_id 查证。 |
 
 ## 手工核对登记
@@ -75,6 +76,20 @@ python3 -I -B "$ENTRY" live --task-id "$TASK_ID" --scope "$SCOPE"
 200 属于 scan，采用脚本。主 Agent 先读 Brain 最近一次回执和同批文件。执行入口为 `python3 -I -B commerce-operations/scripts/discover.py --m4 --state <本机私有目录>`。离线复盘用 `--source <登记目录>` 替换 `--m4`，另用空目录。仅比对 M4 的 01 账户、02 计划及商品链接、04 实验登记，不能据此断言平台全量或实际投放状态。
 
 核对 latest.json 的时间和覆盖范围，按时间戳文件补读上次复盘后所有差异。首次为基线，changed 含新增、关联变化和恢复，missing 只报待核。pending 是累计核对键，查历史答复后再提问。退出非零时看回执及同批 partial.json，旧快照仅供参考，禁止据此派写操作。
+
+## 主管复查 H1 至 H6
+
+在技能目录运行 `python3 -I -B scripts/hypotheses.py examples/hypotheses.json`。实查时换成外部脱敏台账。示例返回六条到期 actions 和空的 escalate。用 `python3 -B -m unittest discover -s tests -p test_hypotheses.py` 回归。
+
+主管每轮提供带时区的 at 和完整 items，as_of 是本次复查时点。每项保留原 id、负责人 owner、指标 metric、缺口 gap、复验时点 review_at、来源 source（文档名#记录号）、反证条件 counter 和 status。相同轮次可重放，冲突、缺项或漏掉以前新增的编号会拒绝整份输入。待验证项到期按 actions 取证，连续两轮缺口相同的按 escalate 提请主管协调。只有主管已给出成立或证伪，并附 evidence 的 source、observation 和带时区的 at，才能登记结论。脚本只查字段和时序，原件和因果由主管复核，不回写台账。
+
+## 主管唤醒和派单核对
+
+在技能目录运行 `python3 -I -B scripts/dispatch.py examples/dispatch.json`。示例先报缺定时单，再报已交件，人工恢复另列。回归用 `python3 -B -m unittest discover -s tests -p test_dispatch.py`。
+
+实查换成外部脱敏 JSON。按排班独立列 expected 和定时编号 schedule，填带时区的截止时间 as_of。取该时点的 Brain 记录，保留 id、status、claimed_at、started_at，trigger 取 trigger_source，parent 取 parent_task_id，error 取 error_message，exit 和 timed_out 取 result.script 的 exit_code 和 timed_out。无值填 null。定时单用 payload.recurring_slot 和 recurring_task_id，顶层编号为空时取 payload 中的编号，有冲突先核原单。子单用 payload.source_id，脱敏时保持同一编号映射。只核对主管、scan、review 三棒。
+
+按同批 scan.task.json 和 review.task.json 核对编号与来源。分别读取 review.json 和独立 inbox.json 计算 SHA256，receiver 取 inbox 的 next_role。缺收件时保留空 inboxes，禁止拿复核件代填。人工恢复从事件记录填 recoveries 的 task 和 source，不抵扣缺单。已交件只证明收件文件匹配，不证明主管已读。两个复查脚本只读文件，退出零表示已计算，缺失、冲突和暂停交主管核实，禁止自动重派、改定时或操作投放。
 
 ## 千川当日视频库存
 
@@ -104,7 +119,9 @@ python3 -I -B commerce-operations/scripts/readback.py coverage --latest /private
 
 前两条把 A/P/X 换成本机授权的完整范围。先用 [evidence.py](scripts/evidence.py) 核旧回执，等待中、失效或缺回执均待核。范围不符立即停。报告不回显素材名、原摘要和异常正文。
 
-- review 优先读私有 live 目录采集时间最新的 A 回执。核对完整范围、当日、采集起止、最近一小时和逐页唯一数。失败保留原因，不用旧件覆盖。新回执另报 GMV、净 GMV 和设置。角色时间独立判断，采集成功不代表角色交件。
+- 原 activity.py review 命令不变。小时报告的 live 单列本机 A 最新一次盘点的 task_id、起止时间、总数、待核、拒审、汇总和有效性。live 入口在私有 live 目录用 .scope-key 对完整账户、计划、商品做 HMAC 关联，不外传密钥。只认北京时间当日最近一小时内开始并完成的同范围记录。采集回包缺计划号、商品号或日期不符，盘点与小时复盘均待核。旧文件仅计入 unbound，尾号不能绑定。最新异常不回退，现场部分统计只供排查。旧库故障或任一来源缺证均待核，严禁推算空位。
+- 小时报告的 receipt_at 为角色回执时间，旧库快照与统计在 legacy 下。独立窗口完整时保留顶层成交额与设置。
+- 单独运行 readback.py review 优先读私有 live 目录采集时间最新的 A 回执。核对完整范围、当日、采集起止、最近一小时和逐页唯一数。失败保留原因，不用旧件覆盖。新回执另报 GMV、净 GMV 和设置。角色时间独立判断，采集成功不代表角色交件。
 - 没有独立窗口回执时兼容旧快照。review 汇总曝光、点击、消耗、支付订单和 1 小时净订单，消耗用十进制字符串。过审、拒审按素材计，拒审仍出单指拒审且支付订单大于零的素材数。超过 1 小时的快照标为 historical，仅供回顾，严禁据此补片。
 - market 只查本机 portfolio.market。按关键词取最新日期的行数，按北京时间把当天和历史样本分列在 current 和 historical。历史样本不证明当前行情。支持 keyword 或关键词，日期列用 date、day、日期、dt、stat_date 或 sample_date。db.sql 返回三列行、字典行或竖线、制表符分隔的无表头文本。
 - coverage 只接本次获准采集的脱敏 JSON 数组。每户一项，at 带时区，account 用完整数字字符串，slot 用 200 登记入口。total 是页面声明的总数，翻完全部页才填 complete 为真。plans 列全部可见计划，plan 和已核商品链接 product 都用数字字符串，未知商品省略。旧库绑定停用填 binding_active 为假，原错误放 error。仅传脱敏错误，禁止附页面、凭据或客户资料。

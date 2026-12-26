@@ -1,0 +1,70 @@
+{
+  "as_of": "2026-12-26T12:00:00+08:00",
+  "rounds": [
+    {
+      "at": "2026-12-26T10:00:00+08:00",
+      "items": [
+        {
+          "id": "H1",
+          "owner": "主管",
+          "metric": "分钟曝光",
+          "gap": "缺同窗对照",
+          "review_at": "2026-12-26T10:30:00+08:00",
+          "source": "journal#1",
+          "counter": "分钟曝光无改善",
+          "status": "待验证"
+        },
+        {
+          "id": "H2",
+          "owner": "主管",
+          "metric": "净单率",
+          "gap": "缺同窗对照",
+          "review_at": "2026-12-26T10:30:00+08:00",
+          "source": "journal#2",
+          "counter": "净单率无改善",
+          "status": "待验证"
+        },
+        {
+          "id": "H3",
+          "owner": "主管",
+          "metric": "分段点击率",
+          "gap": "缺同窗对照",
+          "review_at": "2026-12-26T10:30:00+08:00",
+          "source": "journal#3",
+          "counter": "分段点击率无改善",
+          "status": "待验证"
+        },
+        {
+          "id": "H4",
+          "owner": "主管",
+          "metric": "千曝净单",
+          "gap": "缺同窗对照",
+          "review_at": "2026-12-26T10:30:00+08:00",
+          "source": "journal#4",
+          "counter": "千曝净单无改善",
+          "status": "待验证"
+        },
+        {
+          "id": "H5",
+          "owner": "主管",
+          "metric": "累计曝光",
+          "gap": "缺同窗对照",
+          "review_at": "2026-12-26T10:30:00+08:00",
+          "source": "journal#5",
+          "counter": "累计曝光无改善",
+          "status": "待验证"
+        },
+        {
+          "id": "H6",
+          "owner": "主管",
+          "metric": "人群净单",
+          "gap": "缺同窗对照",
+          "review_at": "2026-12-26T10:30:00+08:00",
+          "source": "journal#6",
+          "counter": "人群净单无改善",
+          "status": "待验证"
+        }
+      ]
+    }
+  ]
+}
