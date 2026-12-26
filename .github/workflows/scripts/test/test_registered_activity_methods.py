@@ -269,13 +269,17 @@ class RegisteredActivityMethods(unittest.TestCase):
         readonly = json.loads(self.source(prefix + "-readonly/references/activity-methods.json"))
         self.assertEqual(readonly["workflow_key"], full["workflow_key"])
         self.assertEqual(readonly["activities"], [full["activities"][0], full["activities"][-1]])
-        self.assertIn("version: 0.15.0", self.source(prefix + "-readonly/SKILL.md"))
+        def check_version(text, minimum):
+            value, = re.findall(r"^  version: (\d+\.\d+\.\d+)$", text.split("\n---\n", 1)[0], re.M)
+            self.assertGreaterEqual(tuple(map(int, value.split("."))), tuple(map(int, minimum.split("."))))
+
+        check_version(self.source(prefix + "-readonly/SKILL.md"), "0.15.0")
         for suffix, version, activity_version in [
             ("104-preflight","1.10.0","5.3.11"), ("104-cleanup","0.11.0","3.5.11"),
             ("102-collection","0.13.1","2.8.21"), ("102-qualification","0.12.6","3.6.22")
         ]:
-            self.assertIn("  version: " + version, self.method(suffix))
-            self.assertIn("  activity_version: " + activity_version, self.method(suffix))
+            check_version(self.method(suffix), version)
+            self.assertEqual(re.findall(r"^  activity_version: (\S+)$", self.method(suffix), re.M), [activity_version])
         for token in ("runtime_config", "created_at", "payload", "同公司", "空队列",
                       "zenithjoy.yuesheng_outreach_queue_readonly", "qualification_status", "不补读底表"):
             self.assertIn(token, self.method("104-preflight"))

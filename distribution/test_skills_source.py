@@ -1104,8 +1104,14 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_method_versions_and_all_workflow_dependency_rows_are_upgraded_together(self):
         import re
         activity, workflows, wrappers, commander = self.skills()
-        def version(path):
-            return re.search(r"^  ?version: (\S+)$|^version: (\S+)$", path.read_text(), re.M).group(0).split(": ")[1]
+        def version(text):
+            value, = re.findall(r"^(?:  )?version: (\S+)$", text.split("\n---\n", 1)[0], re.M)
+            self.assertRegex(value, r"^\d+\.\d+\.\d+$")
+            return value
+
+        def semver(value):
+            return tuple(map(int, value.split(".")))
+
         send_method = (self.base / "skills/douyin-leadgen-activity-104-send-dm/SKILL.md").read_text()
         tap = "shell -T input tap <x> <y>"
         self.assertLess(send_method.index("原子登记一次尝试"), send_method.index(tap))
@@ -1131,20 +1137,42 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "wf-douyin_comment_scoring": "0.25.4",
             "douyin-leadgen-104": "0.15.0",
             "wf-douyin_lead_outreach": "0.15.0",
+            "douyin-leadgen-104-readonly": "0.15.0",
+            "douyin-leadgen-105": "0.4.0",
+            "douyin-leadgen-activity-105-review": "0.3.0",
         }
-        for path in activity + workflows + wrappers:
-            self.assertEqual(version(path), expected_versions[path.parent.name], path.parent.name)
-        self.assertEqual(version(commander), "2.2.0")
-        versions = {path.parent.name: version(path) for path in activity + workflows + wrappers + [commander]}
-        for path in activity + workflows + wrappers + [commander]:
+        other = [self.base / f"skills/douyin-leadgen-{name}/SKILL.md" for name in ("104-readonly", "105")]
+        review = self.base / "skills/douyin-leadgen-activity-105-review/SKILL.md"
+        self.assertIn("\n  activity_version: 0.1.0\n", review.read_text())
+        paths = activity + workflows + wrappers + other + [review]
+        self.assertEqual(version(commander.read_text()), "2.2.0")
+        versions = {path.parent.name: version(path.read_text()) for path in paths + [commander]}
+        base = os.environ.get("METHOD_BASE", "HEAD")
+        changed = set()
+        for path in paths:
+            before = subprocess.check_output(
+                ["git", "-C", self.root, "show", f"{base}:{path.relative_to(self.root)}"], text=True)
+            current = semver(versions[path.parent.name])
+            self.assertGreaterEqual(current, semver(expected_versions[path.parent.name]), path)
+            if before != path.read_text():
+                self.assertGreater(current, semver(version(before)), path)
+                changed.add(path)
+        for path in paths + [commander]:
             for name, mentioned in re.findall(r"(douyin-leadgen-[a-z0-9-]+)@(\d+\.\d+\.\d+)", path.read_text()):
                 self.assertEqual(mentioned, versions[name], f"Stale prose dependency in {path}")
         seen = set()
-        for workflow in workflows:
+        for workflow in workflows + other:
             manifest = json.loads((workflow.parent / "references/activity-methods.json").read_text())
             for row in manifest["activities"]:
                 method = self.base / Path(row["skill_path"]).relative_to("services/phone-adb-controller")
-                self.assertEqual(row["skill_version"], version(method))
+                self.assertEqual(row["skill_version"], version(method.read_text()))
+                if method in changed:
+                    self.assertIn(workflow, changed)
+                    for wrapper in wrappers:
+                        if wrapper.parent.name == "wf-" + manifest["workflow_key"]:
+                            self.assertIn(wrapper, changed)
+                if workflow in other:
+                    continue
                 slot = row["activity_ref"].split(".")[-1]
                 index_row = f'| `{slot}` | [{row["skill_name"]}](../{row["skill_name"]}/SKILL.md) | `{row["skill_version"]}` |'
                 self.assertIn(index_row, workflow.read_text())

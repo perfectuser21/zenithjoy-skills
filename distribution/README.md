@@ -50,3 +50,15 @@ python3 /path/to/pinned/distribution/skills_source.py plan --source /path/to/pin
 需要读取产品指定提交的锁时，`bootstrap.py cat` 从 `--workspace` 对应的 Git 子目录定位文件。
 Toonflow 参数为 `--lock-name skillsSource.json`，并提供已有固定提交的 `--source`。这一读取路径
 无需在产品仓建立缓存。
+
+### 同步单条 Activity 方法
+
+在中央仓只改一个已登记方法的正文，保持相关文件未暂存。用目录中的 `source` 路径预览，核对全部工作流、Commander 和文件后，确认合同语义未变才写入。
+
+```bash
+src=business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-102-preflight/SKILL.md
+python3 distribution/release_method.py "$src"
+python3 distribution/release_method.py "$src" --apply '<预览的 digest>' --method-only
+```
+
+`--contract-change` 会拒绝生成，合同变更交下游评审。工具只更新中央仓工作树。发布、下游锁定版本和安装仍需另行授权。

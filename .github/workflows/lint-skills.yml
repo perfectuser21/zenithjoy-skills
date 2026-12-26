@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Fetch fixed historical Activity source for compatibility tests
         run: git fetch --no-tags --depth=1 origin 071f3d34e5819cbc24fd20a862af4ecfc60eeb30
@@ -76,7 +78,12 @@ jobs:
         run: python3 distribution/test_bootstrap_fetch.py -k workspace_bot
 
       - name: Pinned business skill loader regression
+        env:
+          METHOD_BASE: HEAD^1
         run: python3 distribution/test_skills_source.py
+
+      - name: Activity 方法预览、生成与隔离安装
+        run: python3 distribution/test_release_method.py
 
       - name: Self-test — fixture 证明闸门能拦坏 skill
         run: python3 .github/workflows/scripts/test/test_lint_skills.py
