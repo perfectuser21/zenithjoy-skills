@@ -50,7 +50,7 @@ export function draft(spec) {
   requireValue(typeof spec.semantic === 'boolean', '须声明语义判断要求');
   if (effect) {
     requireValue(operation !== 'reuse', '暂不支持复用有作用的冻结活动');
-    requireValue(['write','cost','send'].includes(spec.side_effects) && spec.semantic
+    requireValue(['write','cost','send'].includes(spec.side_effects)
       && [spec.authorization_ref,spec.retry_if,spec.compensation].every(text)
       && spec.destination !== spec.readback, '隔离作用缺授权依据、复核、查重或补偿说明');
   } else {

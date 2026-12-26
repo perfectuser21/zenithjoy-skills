@@ -11,7 +11,7 @@ function schema(properties) {
 export function definition(skill_id, revision, author, catalog_ref) {
   const path = 'workflow-verification/SKILL.md';
   const repo = 'perfectuser21/zenithjoy-skills';
-  const version = '2.3.0';
+  const version = '2.4.0';
   const names = ['order','delivery','readback','review'];
   const list = {type:'array',items:{type:'string'}};
   const spec = {
@@ -42,8 +42,11 @@ function observable(value) {
 }
 
 export function verify(packet, now=Date.now(), original) {
-  const matched = original && original !== packet.readback && equal(original,packet.readback);
-  return assess(packet,now,matched);
+  return assess(packet,now,independentReadback(packet,original));
+}
+
+export function independentReadback({readback},original) {
+  return !!original && original !== readback && equal(original,readback);
 }
 
 function semanticVerdict({verdict,assertions,overreach,claimed_result,agrees_with_claim,missing}) {
@@ -60,6 +63,12 @@ function semanticVerdict({verdict,assertions,overreach,claimed_result,agrees_wit
   if (assertions.some(a=>a.result === 'unknown')) return verdict === 'fail' ? 'UNKNOWN' : 'FAIL';
   if (!pass) return 'FAIL';
   return missing.length ? 'UNKNOWN' : 'PASS';
+}
+
+export function fresh({order,delivery,readback}, now) {
+  return [order?.at,delivery?.at,readback?.at,now,order?.max_age_ms].every(timestamp)
+    && order.at <= delivery.at && delivery.at <= readback.at && readback.at <= now
+    && now-readback.at <= order.max_age_ms;
 }
 
 function assess({order,delivery,readback,review}, now, matched) {
@@ -80,9 +89,7 @@ function assess({order,delivery,readback,review}, now, matched) {
   }
   if (!text(order?.via)) missing.push('指定读回来源');
   else if (text(readback?.source) && order.via !== readback.source) differences.push('读回来源');
-  if (![order?.at,delivery?.at,readback?.at,now,order?.max_age_ms].every(timestamp)
-    || order.at > delivery.at || delivery.at > readback.at || readback.at > now
-    || now-readback.at > order.max_age_ms) missing.push('有效时段内的读回');
+  if (!fresh({order,delivery,readback},now)) missing.push('有效时段内的读回');
 
   const expected = order?.expected;
   if (!fields(expected) || !observable(expected)) missing.push('原单目标');

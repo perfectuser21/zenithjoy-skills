@@ -1,5 +1,6 @@
 import { isDeepStrictEqual as equal } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { fresh, independentReadback } from '../../workflow-verification/scripts/local.mjs';
 import { originalsMatch } from '../../workflow-verification/scripts/originals.mjs';
 import { check, cli, conforms, digest, fields, key, newer, requireValue, text, uuid, verify, version } from '../../activity-authoring/scripts/activity.mjs';
 
@@ -11,6 +12,10 @@ function connect(mapping, schema, sources) {
 }
 
 export function compose(state, plan, packages) {
+  return assemble(state,plan,packages);
+}
+
+function assemble(state,plan,packages,receipts) {
   const {catalog, request, outputs} = state;
   const {workflow, steps, output_mapping} = plan;
   const {runtime, source, capability_id} = workflow;
@@ -59,7 +64,8 @@ export function compose(state, plan, packages) {
       continue;
     }
     const {spec,suite,runs} = pkg;
-    const {activity} = verify(spec,suite,runs,catalog.readbacks?.[step.key]);
+    const {activity,results} = verify(spec,suite,runs,catalog.readbacks?.[step.key]);
+    receipts?.set(step.key,results);
     requireValue(step.action === undefined || step.action === (spec.side_effects === 'none' ? 'read' : spec.side_effects),
       '步骤动作与作用合同不符');
     requireValue(spec.goal === step.goal && spec.key === step.key && active(activity.implementation.skill_id)
@@ -102,8 +108,19 @@ export function replay(state, plan, packages, trial, originals) {
   return {...inspectTrial(state,plan,packages,trial,originals),formal_release:false,retry_allowed:false};
 }
 
+function trialResult({spec,suite,runs},run,original,results) {
+  const index = suite.cases.findIndex(c => c.order.id === run.order.id);
+  if (results[index]?.verdict === 'PASS'
+    && equal(run,{...runs[run.order.id],order:suite.cases[index].order})
+    && (spec.side_effects === 'none' || (independentReadback(run,original) && fresh(run,Date.now())))) {
+    return results[index];
+  }
+  return check(spec,run,original);
+}
+
 function inspectTrial(state, plan, packages, trial, originals) {
-  const {definition:d,gaps} = compose(state,plan,packages);
+  const receipts = new Map();
+  const {definition:d,gaps} = assemble(state,plan,packages,receipts);
   if (gaps) return {gaps};
   const {order,steps,readback} = trial;
   const fingerprint = digest(d);
@@ -124,8 +141,8 @@ function inspectTrial(state, plan, packages, trial, originals) {
       requireValue(!keys.has(run.order.idempotency_key), '整链重复幂等键');
       keys.add(run.order.idempotency_key);
     }
-    const result = check(packages[activity.key].spec,run,
-      originals?.readback?.find(r => r?.ref === run.readback?.ref));
+    const original = originals?.readback?.find(r => r?.ref === run.readback?.ref);
+    const result = trialResult(packages[activity.key],run,original,receipts.get(activity.key));
     if (result.reverify) return {...result,step:activity.key};
     requireValue(result.refs.every(ref => !refs.includes(ref)), '活动原件重复');
     refs.push(...result.refs);

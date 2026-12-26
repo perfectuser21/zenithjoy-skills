@@ -1,5 +1,5 @@
 import {fileURLToPath} from 'node:url';
-import {readFileSync,cpSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {readdirSync,readFileSync,cpSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -381,12 +381,12 @@ test('拒绝降格、同源、缺证、错误作用及重复幂等键', () => {
   ]) {
     const p = structuredClone(packet);
     edit(p);
-    assert.notEqual(check(spec,p).verdict,'PASS');
+    assert.notEqual(check(spec,p,structuredClone(p.readback)).verdict,'PASS');
   }
   for (const field of ['authorization_ref','retry_if','compensation','idempotency']) {
     assert.throws(() => draft({...spec,[field]:''}));
   }
-  assert.throws(() => draft({...spec,semantic:false}));
+  assert.throws(() => draft({...spec,semantic:null}));
   assert.throws(() => draft({...spec,side_effects:'none'}));
   const clean = example();
   clean.packet.delivery.side_effects = ['write'];
@@ -934,5 +934,63 @@ test('拒绝只读源码、重复计数、无人发起、伪成功、盲重试�
     const log = data.execution[0];
     change(log.orders[0].steps[0],log.orders[2].steps[0],log,data.costs[0]);
     assert.ok(audit(data).gaps.length,String(change));
+  }
+});
+
+for (const action of ['write','cost','send']) test('002 可观察作用按原件核验 '+action, () => {
+  const {spec,state,plan,packages,trial} = effectExample(action,false);
+  const packet = trial.steps.trim;
+  const assess = p => check(spec,p,structuredClone(p.readback)).verdict;
+  assert.equal(assess(packet),'PASS');
+  assert.equal(check(spec,packet).verdict,'UNKNOWN');
+  assert.equal(check(spec,packet,packet.readback).verdict,'UNKNOWN');
+  for (const [edit,want] of [
+    [p=>p.delivery.object_id='别的对象','FAIL'],
+    [p=>p.readback.output.text='实错','FAIL'],
+    [p=>p.order.semantic=true,'UNKNOWN'],
+    [p=>delete p.order.semantic,'UNKNOWN'],
+    [p=>delete p.readback,'UNKNOWN'],
+    [p=>p.readback.at=1,'UNKNOWN'],
+    [p=>p.delivery.phase='另一阶段','FAIL'],
+    [p=>p.delivery.side_effects=[],'FAIL']
+  ]) {
+    const p = structuredClone(packet);
+    edit(p);
+    assert.equal(assess(p),want);
+  }
+  trial.order.fingerprint = trial.readback.fingerprint = digest(compose(state,plan,packages).definition);
+  const originals = sampleOriginals(trial);
+  const run = () => replay(state,plan,packages,trial,originals);
+  assert.equal(run().verdict,'PASS');
+  packet.delivery.object_id = '换对象';
+  assert.equal(run().verdict,'FAIL');
+  packet.delivery.object_id = packet.order.object_id;
+  originals.readback[1] = packet.readback;
+  assert.equal(run().verdict,'UNKNOWN');
+});
+
+test('只读原单要求语义时不能沿用无判断的样例', () => {
+  const {spec,packet} = example();
+  packet.order.semantic = true;
+  assert.equal(check(spec,packet).verdict,'UNKNOWN');
+});
+
+test('独立 compose 与 replay 各验全套，回放同一包不重复 check', t => {
+  const dir = mkdtempSync(join(tmpdir(),'verify-calls-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const x = example();
+  for (const key of ['state','plan','packages','trial','originals']) {
+    writeFileSync(join(dir,key),JSON.stringify(x[key]));
+  }
+  for (const command of ['compose','replay']) {
+    const coverage = join(dir,command);
+    const args = command === 'compose' ? ['state','plan','packages'] : ['state','plan','packages','trial','originals'];
+    const result = spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/compose.mjs',import.meta.url)),command,...args],
+      {cwd:dir,encoding:'utf8',env:{...process.env,NODE_V8_COVERAGE:coverage}});
+    assert.equal(result.status,0,result.stdout+result.stderr);
+    const scripts = JSON.parse(readFileSync(join(coverage,readdirSync(coverage)[0]))).result;
+    const calls = scripts.find(s=>s.url.endsWith('/activity-authoring/scripts/activity.mjs'))
+      .functions.find(f=>f.functionName==='check').ranges[0].count;
+    assert.equal(calls,Object.values(x.packages).reduce((n,p)=>n+p.suite.cases.length,0),command+' 实际调用 '+calls);
   }
 });

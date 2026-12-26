@@ -35,7 +35,7 @@ export function check(spec, packet, original) {
       else if (text(order?.idempotency_key) && r.idempotency_key !== order.idempotency_key) differences.push('幂等键');
       if (r.fingerprint !== fingerprint) differences.push('活动版本');
     }
-    if (order && (!equal(order.side_effects,[spec.side_effects]) || order.semantic !== true
+    if (order && (!equal(order.side_effects,[spec.side_effects]) || (spec.semantic && order.semantic === false)
       || order.phase !== spec.key+'/end' || order.via !== spec.readback)) differences.push('作用合同');
     if (delivery && delivery.destination !== spec.destination) differences.push('去向');
     if (review && review.claimed_result !== 'success') missing.push('语义复核未确认成功');
@@ -45,7 +45,8 @@ export function check(spec, packet, original) {
   }
   const differences = [], missing = [];
   if (records.some(r => r?.side_effects !== undefined && !equal(r.side_effects,[]))) differences.push('只读活动出现副作用');
-  if (spec.semantic) records.push(judgment);
+  const semantic = spec.semantic || order?.semantic === true;
+  if (semantic) records.push(judgment);
   const refs = records.map(r => r?.ref).filter(text);
   const actors = records.map(r => r?.actor).filter(text);
   if (order?.actor === spec.author || readback?.actor === spec.author) missing.push('独立目标或读回');
@@ -71,7 +72,7 @@ export function check(spec, packet, original) {
       differences.push('交件与读回.' + k);
     }
   }
-  if (spec.semantic) {
+  if (semantic) {
     if (!['PASS','FAIL'].includes(judgment?.verdict) || judgment.actor === spec.author
       || judgment.evidence_sha256 !== digest({order,delivery,readback})) missing.push('独立语义判断');
     else if (judgment.verdict === 'FAIL') differences.push('语义');
