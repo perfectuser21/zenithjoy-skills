@@ -55,7 +55,8 @@ export function sampleOriginals({order,steps,readback}) {
   return structuredClone({order:[order,...runs.map(r => r.order)],delivery:runs.map(r => r.delivery),
     readback:[readback,...runs.map(r => r.readback)],review:runs.flatMap(r => r.review ? [r.review] : [])});
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const entry = process.argv[1] && pathToFileURL(process.argv[1]).href;
+if (import.meta.main ?? (entry && (import.meta.url === entry || import.meta.url === import.meta.resolve(entry)))) {
   for (const [name,data] of Object.entries(example())) {
     writeFileSync(process.argv[2] + '/' + name + '.json',JSON.stringify(data,null,2),{flag:'wx'});
   }

@@ -44,7 +44,8 @@ export function fixture() {
   return {plan,order,run,observe,events,records,readbacks};
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const entry = process.argv[1] && pathToFileURL(process.argv[1]).href;
+if (import.meta.main ?? (entry && (import.meta.url === entry || import.meta.url === import.meta.resolve(entry)))) {
   const result = await simulate(fixture());
   console.log(JSON.stringify(result));
   if (result.verdict !== 'PASS') process.exitCode = 1;

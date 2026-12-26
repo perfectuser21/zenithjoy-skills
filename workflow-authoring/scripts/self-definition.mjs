@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function selfDefinition({ capabilityId, skillId, revision }) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,7 +21,8 @@ export function selfDefinition({ capabilityId, skillId, revision }) {
       implementation:{kind:'skill',skill_id:skillId,ref:`workflow-authoring#${key}`,version:'1.0.0'},acceptance:[acceptance]})),
   };
 }
-if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+const entry = process.argv[1] && pathToFileURL(process.argv[1]).href;
+if (import.meta.main ?? (entry && (import.meta.url === entry || import.meta.url === import.meta.resolve(entry)))) {
   const args=process.argv.slice(2), options={};
   for(let i=0;i<args.length;i+=2) options[args[i]]=args[i+1];
   try { process.stdout.write(`${JSON.stringify(selfDefinition({capabilityId:options['--capability-id'],skillId:options['--skill-id'],revision:options['--revision']}),null,2)}\n`); }

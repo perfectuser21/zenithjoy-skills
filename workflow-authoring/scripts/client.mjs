@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { resolve } from 'node:path';
 
 function requireSupportedBase(request) {
   if (request.operation === 'update' && (typeof request.expected_version !== 'string'
@@ -153,7 +152,8 @@ export async function main(args) {
   if(command==='finish') return client.finish(options['task-id']);
   throw new Error('命令：plan/advance/self-update --task-id ID；start --request 文件；status --task-id ID；submit --task-id ID --stage 阶段 --output 文件；finish --task-id ID');
 }
-if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+const entry = process.argv[1] && pathToFileURL(process.argv[1]).href;
+if (import.meta.main ?? (entry && (import.meta.url === entry || import.meta.url === import.meta.resolve(entry)))) {
   main(process.argv.slice(2)).then(result=>process.stdout.write(`${JSON.stringify(result)}\n`))
     .catch(error=>{process.stderr.write(`${error.message}\n`);process.exitCode=1;});
 }
