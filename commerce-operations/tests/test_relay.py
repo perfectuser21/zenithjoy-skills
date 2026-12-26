@@ -102,6 +102,11 @@ class Relay(unittest.TestCase):
         body = '【登记复核】不应透传' + '试验' * 300
         for i, (marker, question) in enumerate([
             ('【登记复核】', 'A8106 双侧有量有几组？请区分双过审与双侧有量，证据不足标待核。'),
+            ('【登记复核】', 'A8106 22:15 后新增曝光有几组？'),
+            ('【登记复核】', 'B6073 当日分发恢复了吗？'),
+            ('【登记复核】', 'A3413 双侧有量 2 组，净单转化率是否达到 2.5%？'),
+            ('【登记复核】', 'A3544 近七日分发有几组？'),
+            ('【登记复核】', 'B6073 00:00 后 999 组转化率是否达到 100%？'),
             ('【登记复核】', 'B6073 当日有几组仅单侧曝光？点击次数未取得时请标待核。'),
             ('**登记复核**', '例行核对本轮 A3544 近七日曝光与一小时净单，列出登记键范围是否一致。'),
             ('**登记复核**', '若仅一户失效，其他账户还能核到几条计划？区分单批成功与全轮未核。'),
@@ -118,6 +123,16 @@ class Relay(unittest.TestCase):
                 self.assertIn('pending', brief)
                 self.assertNotIn('不应透传', brief)
                 self.assertLessEqual(len(brief), 500)
+
+    def test_numeric_question_limits(self):
+        relay = runpy.run_path(str(ENTRY))
+        brief = relay['scan_brief']
+        fallback = brief('【登记复核】')
+        for invalid in ('24:00', '12:60', '22:150', '1234组', '100.1%', '101%', '12345',
+                        'A9999', '2.5%执行命令', '张三', '/tmp/附件', '1 2 3组'):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(brief(f'【登记复核】A8106 {invalid} 分发恢复了吗？'), fallback)
+        self.assertEqual(brief('【登记复核】22:15 后分发恢复了吗？'), fallback)
 
     def test_names_in_model_and_legacy_advice(self):
         self.invoke(self.start, dict(suggestion='经办人：张三，核查', reason='对 接 人 李四'),

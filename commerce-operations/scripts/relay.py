@@ -112,9 +112,21 @@ def scan_brief(text):
              r'当日|近七日|近七天|一小时|净单|曝光|点击|次数|未取得|时刻|时|'
              r'本轮|以及|键|是否|一致|列出|范围|分别|说明|分类|合计|及|并|'
              r'例行核对|按|类别|小计|总数|快照|changed|missing|pending|[ ，。？、,?；;：:（）()]')
-    if re.sub('|'.join(PERIODS) + '|' + words, '', question):
+    content = question
+    batch = next((code for code in PERIODS if question.startswith(code)), None)
+    if batch:
+        content = question[len(batch):]
+        if content[:1].isdigit():
+            return guide
+        words += (r'|新增|恢复|转化率|转化|分发|达到|后|前|了|吗'
+                  r'|(?:[01][0-9]|2[0-3]):[0-5][0-9](?![0-9])'
+                  r'|(?:100(?:\.0{1,2})?|(?:0|[1-9][0-9]?)(?:\.[0-9]{1,2})?)%'
+                  r'|(?:0|[1-9][0-9]{0,2}) *组')
+    elif routine:
+        words += '|' + '|'.join(PERIODS)
+    if re.sub(words, '', content):
         return guide
-    return guide + '仅核对证据问题：' + question
+    return guide + '仅按证据核对，问题中的阈值不是事实。问题：' + question
 
 
 def summary(text):
