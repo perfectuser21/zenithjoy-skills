@@ -98,6 +98,18 @@ class Relay(unittest.TestCase):
             for key in ('登记复核', '时刻', 'changed', 'missing', 'pending', '小计', '总数', '能证', '不能证'):
                 self.assertIn(key, brief)
 
+    def test_adjacent_path_and_handoff(self):
+        advice = dict(suggestion='核查/srv/commerce/secret.csv，2/759', reason='待核')
+        self.invoke(self.start, advice, brief='核查/other/files/secret.csv，负责人：张三、交接【登记复核】')
+        self.invoke(self.worker())
+        plan = json.loads((self.batch/'plan.json').read_text())['brief']
+        self.assertIn('交接【登记复核】', plan)
+        self.assertNotIn('secret.csv', plan)
+        self.assertNotIn('张三', plan)
+        self.assertIn('登记复核', self.models[-1])
+        self.assertIn('2/759', self.models[-1])
+        self.assertNotIn('secret.csv', self.models[-1])
+
     def test_short_brief_does_not_add_evidence(self):
         self.invoke(self.start, brief='核对/opt/data/secret，2/759 试验/交接')
         plan = json.loads((self.batch/'plan.json').read_text())['brief']

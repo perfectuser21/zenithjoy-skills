@@ -88,8 +88,8 @@ def registration(root):
 
 def redact(text):
     text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]', '', text)
-    text = re.sub(r'((?:姓名|联系人|负责人|ID)[ \t]*[:：=][ \t]*)[^\s，。；,;]+', r'\1…', text, flags=re.I)
-    return re.sub(r'(?:[A-Za-z]:\\|\\|(?<!\w)/|/(?:Users|home|private|tmp|opt|var|etc|mnt|Volumes)/)[^\s，。；,;]+'
+    text = re.sub(r'((?:姓名|联系人|负责人|ID)[ \t]*[:：=][ \t]*)[^\s，。；,;、｜|【*]+', r'\1…', text, flags=re.I)
+    return re.sub(r'(?:[A-Za-z]:\\|\\|(?<!\w)/|(?<![a-zA-Z0-9])/[a-zA-Z_.-][a-zA-Z0-9_.-]*/)[^\s，。；,;、｜|【*]+'
                   r'|[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}|\d{6,}', '…', text)
 
 
