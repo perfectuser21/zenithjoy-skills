@@ -2,8 +2,9 @@
 name: commerce-operations
 description: 电商主管或 Brain 要原生单主 Agent 核验 audit_change、只读复盘小时快照、分析罗盘关键词、只读核对千川全域计划、乘方首批 500 条素材和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.12.0"
+  version: "1.13.0"
   changelog:
+    - "1.13.0 小时复盘逐条核对同范围两批待核与审核分类差异。"
     - "1.12.0 独立窗口提供当日完整指标，复盘分开核对采集和角色回执。"
     - "1.11.1 按宿主规则核验已恢复问题和改进建议。"
     - "1.11.0 增加原生四活动只读核验与主管收件。"
@@ -64,10 +65,10 @@ python3 -I -B "$ENTRY" live --task-id "$TASK_ID" --scope "$SCOPE"
 | 活动 | 输出和停点 |
 | --- | --- |
 | discover | 固定 M4 登记源，沿用 千川200登记对账，pending 非空报待核，失败查 partial.json。 |
-| review | 小时报告写 review 子目录，缺证看待核及 issues。 |
+| review | 小时报告写 review 子目录，缺证看待核及 issues。查看 live.comparison 核对同范围、北京当日最近一小时的最新两份独立完整分页原件。旧件缺逐条证据、过期或异常时看 reason，不跳过失败批次。 |
 | market | 罗盘报告写 market 子目录，历史样本不算当日证据，待核查 issues。 |
 | check | 四流程逐项核验，阻断时 blockers 按角色列脱敏原因。等待中也阻断。 |
-| live | 仅 A，在 live 子目录通过固定 xian-m4 和独立窗口盘点。读 A-北京时间-随机串.json，计划仅保留尾四位。缺证、远端失败或任一素材归属或审核待核时退出非零，保留诊断。 |
+| live | 仅 A，在 live 子目录通过固定 xian-m4 和独立窗口盘点。读 A-北京时间-微秒-范围标签-随机串.json，计划仅保留尾四位。完整分页后用本地 .scope-key 派生的范围子密钥在采集端脱敏。缺证、远端失败或任一素材归属或审核待核时退出非零，保留诊断。 |
 | manager | 简报原样送入 relay start，批号固定为 scan-加原单 UUID。已接力仅确认内部派单回执，后续查原批次 inbox.json。禁止试制或改批，结果未知按下文 source_id 查证。 |
 
 ## 手工核对登记
@@ -78,11 +79,13 @@ python3 -I -B "$ENTRY" live --task-id "$TASK_ID" --scope "$SCOPE"
 
 ## 千川当日视频库存
 
+小时报告的 live.comparison.snapshots 下，before 和 after 仅保留 at、pages、total、unique、pending、rejected。副本时间转北京时间截到毫秒，未严格递增时不比较。原件时间保持不变。pending_both 是两次均待核的匿名标识，pending_before_only 和 pending_after_only 分列单次待核。用 seen_both、only_before、only_after 区分两次均见与仅见一次。audit_changes 只列两次审核分类都明确且不同的条目。recovered 和 new_missing 分别列出审核或商品字段恢复和新缺失。审核横杠或商品未知仍待核。两次观察不能证明平台改审、删片或补片。
+
 仅授权主会话在 xian-m4 的 Chrome A 目录用 Node 22.4+ 执行 [live.mjs](scripts/live.mjs)。从标准输入传脚本，命令为 `node --input-type=module - 账户号 计划号 商品号`，三个参数都换成至少十位十进制数字。脚本从当前目录的 browser/DevToolsActivePort 连接本地浏览器，在后台临时页核对北京时间今天的计划清单，只打开指定计划的素材并逐页读取，结束关闭该页。
 
 后台页的抽屉持续为空时，在商品号后追加 `--window`，改用新建的独立前台窗口。两种模式都只关闭本次创建的目标。遇到商品已删除或审核为 `-`，在原页等 5 秒再读。仍未确认的行计入 pending，每行只计一次。全页读完后，即使有待核行，也保留 pages、unique、已核行的 audits 和全量 totals（含待核行，消耗以分计），仅供排查。
 
-台账和复盘用 `--window`。独立窗口从指定计划行读取每日预算和 1 小时净成交 ROI 目标，分别缺失或不唯一时 settings 对应项为 null。每页还须读全 GMV 和净 GMV，money 中 gmv 和 net_gmv 均以分计。只在全部审核和归属明确时使用采集时间 at、范围摘要 scope_hash、排序后以换行连接的素材编号集合摘要 id_hash 和拒审仍出单素材数 rejected_paid。两种摘要均为 SHA-256。原始输出仅交 [窗口校验器](scripts/window_proof.py)，禁止转发标识或页面原文。
+台账和复盘用 `--window`。独立窗口从指定计划行读取每日预算和 1 小时净成交 ROI 目标，分别缺失或不唯一时 settings 对应项为 null。每页还须读全 GMV 和净 GMV，money 中 gmv 和 net_gmv 均以分计。完整分页时核对采集时间 at、范围摘要 scope_hash 和按排序后换行连接的素材编号集合摘要 id_hash。仅全部审核和归属明确时使用拒审仍出单素材数 rejected_paid 和经营指标。两种摘要均为 SHA-256。原始输出仅由 live 活动与[窗口校验器](scripts/window_proof.py)处理，禁止转发标识或页面原文。
 
 ### 乘方首批 500 条
 

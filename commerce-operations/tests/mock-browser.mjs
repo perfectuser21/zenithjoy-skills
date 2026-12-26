@@ -35,7 +35,7 @@ function dom() {
   }
   read++
   if (scenario === 'drift') href = href.replace(account, '0')
-  const count = scenario === 'pending40' ? 500 : scenario === 'changed' && page === 2 ? 12 : 11
+  const count = ['batch1', 'batch2'].includes(scenario) ? 21 : scenario === 'pending40' ? 500 : scenario === 'changed' && page === 2 ? 12 : 11
   const bar = element('共 ' + count + ' 条记录', {
     '.ovui-page-turner__item--active': [element(String(page))],
     '.ovui-page-turner__item': [element('0'), element(scenario === 'gap' ? '3' : String(page + 1), {}, {
@@ -43,7 +43,7 @@ function dom() {
     })]
   })
   const rows = Array.from({length: Math.min(10, count - (page - 1) * 10)}, (_, i) => {
-    const id = 4000000000000000 + i + (scenario === 'repeat' ? 0 : page * 10)
+    const id = scenario === 'batch2' && page === 3 ? 4999999999999999 : 4000000000000000 + i + (scenario === 'repeat' ? 0 : page * 10)
     const cells = Array.from({length: 32}, () => element('PRIVATE'))
     cells[1] = element('素材ID:' + id + (scenario === 'extraVideo' ? '\n素材ID:444444444444' : ''))
     const first = page === 1 && i === 0
@@ -56,6 +56,12 @@ function dom() {
     cells[14] = element(scenario === 'noGMV' ? '-' : '1,009.99')
     cells[27] = element(scenario === 'noNet' ? '' : '8.01')
     if (scenario === 'rejected' && first) cells[4] = element('审核不通过')
+    if (scenario === 'batch1' && page === 1) cells[4] = element('-')
+    if (scenario === 'batch2') {
+      if (page === 1 && i > 0) cells[4] = element('-')
+      if (page === 2 && i === 0) cells[5] = element('商品已删除')
+      if (page === 2 && i === 1) cells[4] = element('审核通过')
+    }
     return element('素材ID', {}, {cells})
   })
   const loading = scenario === 'partial' && read < 4
