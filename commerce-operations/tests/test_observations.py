@@ -11,7 +11,7 @@ from pathlib import Path
 ENTRY = Path(__file__).resolve().parents[1] / 'scripts/readback.py'
 
 
-class Observations(unittest.TestCase):
+class ReviewFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -61,9 +61,9 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                                   (i,at.strftime('%F %T'),*dates,int(delta==0 and i=='secret1'),
                                    int(i=='secret1'),'secret-source'))
 
-    def report(self, scope='A/P/X'):
+    def batches(self, scope='A/P/X', **extra):
         self.conn.commit()
-        (self.root/'design.json').write_text(json.dumps(dict(designs=dict(A8106=self.design))))
+        (self.root/'design.json').write_text(json.dumps(dict(designs=dict(A8106=self.design, **extra))))
         (self.archive.parent/'A8106.ok.json').write_text(json.dumps(self.ok))
         out = self.home / '运营监察/部门经营/电商只读核验/review'
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -74,7 +74,12 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertNotIn(str(self.home), p.stdout+p.stderr)
         data = json.loads(p.stdout)
         self.assertEqual(data['status'], '待核')
-        return data['batches']['A8106']
+        return data['batches']
+
+
+class Observations(ReviewFixture):
+    def report(self, scope='A/P/X'):
+        return self.batches(scope)['A8106']
 
     def test_pairs(self):
         self.design['pairs'].append(self.design['pairs'][0])
@@ -327,3 +332,145 @@ runpy.run_path(sys.argv[0], run_name='__main__')
             c = self.report()['continuity']
             self.assertEqual(c['escalate'], n == 1)
             self.assertEqual(c['recovered'], n == 2)
+
+
+class PlanCreation(ReviewFixture):
+    def setUp(self):
+        super().setUp()
+        self.at = datetime.fromisoformat(self.ok['at'])
+        self.created = self.at - timedelta(days=2)
+        self.folder = self.root / 'status'
+        (self.folder / 'B6073').mkdir()
+        scope = ['secretB', 'secretPlan', 'secretItem']
+        self.conn.execute("INSERT INTO scope VALUES ('B6073',?,?,?)", scope)
+        self.conn.execute('ALTER TABLE observation ADD COLUMN review')
+        self.ids = ['1'*19, '2'*19]
+        assets = {}
+        rows = []
+        for n, key in enumerate(self.ids):
+            name = f'secret{n}.mp4'
+            assets[key] = dict(name=name, joined=None)
+            self.conn.execute("INSERT INTO media VALUES ('B6073',?,?,NULL)", (key, name))
+            rows.append([name, '素材ID: ' + key, '审核通过', *self.created.strftime('%F %T').split(),
+                         '0.00', '1'] + ['0']*12)
+        self.design_b = dict(code='B6073', scope=scope, assets=assets, pairs=[['a','v',*self.ids]])
+        self.raw = dict(scope=scope, summary=['0','2']+['0']*12, rows=rows)
+        self.sample(self.at)
+
+    def sample(self, at):
+        day = str(at.date())
+        self.raw.update(at=int(at.timestamp()), date=day)
+        self.ok_b = dict(code='B6073', scope=self.design_b['scope'], at=at.isoformat(),
+                         dates=[day,day], counts=dict(views=2))
+        self.conn.execute("DELETE FROM observation WHERE scope='B6073'")
+        for key in self.ids:
+            self.conn.execute("""INSERT INTO observation VALUES
+                ('B6073',?,?,'乘方当日',?,?,1,NULL,'secret-source','审核通过')""",
+                (key, at.strftime('%F %T'), day, day))
+        self.save_success()
+        (self.folder/'B6073.json').write_text(json.dumps(dict(state='ok', at=at.isoformat())))
+        self.packet()
+
+    def packet(self):
+        for path in (self.root/'b_today.json', self.folder/'B6073.source.json',
+                     self.folder/'B6073.accepted.json'):
+            path.write_text(json.dumps(self.raw))
+
+    def read(self):
+        data = self.batches(B6073=self.design_b)
+        self.assertEqual(len(data), 4)
+        for code, row in data.items():
+            if code != 'B6073':
+                self.assertNotIn('plan_creation', row)
+        self.assertTrue(all(key not in json.dumps(data) for key in self.ids))
+        return data['B6073']
+
+    def missing(self):
+        clock = self.read()['plan_creation']
+        self.assertEqual((clock['count'], clock['missing'], clock['windows']), (0, 2, []))
+        self.assertTrue(clock['gap'])
+
+    def test_reminder_only(self):
+        row = self.read()
+        self.assertEqual(row['gaps']['缺加入时间'], 2)
+        self.assertEqual(row['gaps']['净单无效'], 2)
+        self.assertEqual((row['usable'], row['eligible'], row.get('due', 0)), (0, 0, 0))
+        self.assertEqual(row['plan_creation'], dict(count=2, missing=0, windows=[
+            dict(created_at=self.created.isoformat(), count=2,
+                 review_at=(self.created + timedelta(hours=120)).isoformat())]))
+        self.raw['rows'][0][4] = '23:55:17' if self.created.hour != 23 else '11:00:00'
+        (self.root/'b_today.json').write_text(json.dumps(self.raw))
+        self.missing()
+        self.packet()
+        self.assertEqual(len(self.read()['plan_creation']['windows']), 2)
+        (self.folder/'B6073.accepted.json').unlink()
+        self.missing()
+
+    def test_invalid_packet(self):
+        rows = self.raw['rows']
+        for i, value in [(0, rows[1][0]), (1, rows[1][1]), (1, self.ids[0]),
+                         (3,'2025-02-29'), (4,'08:30'), (4,'24:00:00'),
+                         (3,str((self.at+timedelta(days=1)).date())), (6,'2')]:
+            with self.subTest(column=i):
+                old, rows[0][i] = rows[0][i], value
+                self.packet()
+                self.missing()
+                rows[0][i] = old
+        for field, value in [('at', self.raw['at']-1), ('date','2000-01-01'),
+                             ('scope', self.design['scope']), ('rows', rows[:1]),
+                             ('rows', [rows[0][:-1],rows[1]]), ('rows', [rows[1],rows[1]])]:
+            with self.subTest(field=field):
+                old, self.raw[field] = self.raw[field], value
+                self.packet()
+                self.missing()
+                self.raw[field] = old
+
+    def test_wrong_pairing_and_db(self):
+        left, right = self.raw['rows']
+        left[0], right[0] = right[0], left[0]
+        self.packet()
+        self.missing()
+        left[0], right[0] = right[0], left[0]
+        self.packet()
+        self.conn.execute("UPDATE media SET filename='secretWrong' WHERE scope='B6073'")
+        self.missing()
+
+    def test_old_or_future(self):
+        for minutes in (-61, 5):
+            self.sample(self.at + timedelta(minutes=minutes))
+            self.missing()
+
+    def test_latest_success_required(self):
+        state = self.folder/'B6073.json'
+        state.write_text(json.dumps(dict(state='running', at=self.at.isoformat())))
+        self.missing()
+        self.sample(self.at)
+        self.conn.execute("""UPDATE observation SET observed_bjt=?
+                             WHERE scope='B6073' AND material_id=?""",
+                          ((self.at+timedelta(seconds=1)).strftime('%F %T'), self.ids[0]))
+        self.missing()
+        self.sample(self.at)
+        (self.folder/'B6073.source.json').write_text('{"at":0,"at":1}')
+        self.missing()
+
+    def save_success(self):
+        at = datetime.fromisoformat(self.ok_b['at'])
+        for path in (self.folder/'B6073.ok.json', self.folder/'B6073'/at.strftime('%Y%m%d-%H%M%S.json')):
+            path.write_text(json.dumps(self.ok_b))
+
+    def test_formatted_views(self):
+        self.conn.execute("UPDATE observation SET views=1000 WHERE scope='B6073'")
+        self.ok_b['counts']['views'] = 2000
+        self.save_success()
+        self.raw['summary'][1] = '2,000.00'
+        for row in self.raw['rows']:
+            row[6] = '1000'
+        self.packet()
+        self.assertEqual(self.read()['plan_creation']['count'], 2)
+        self.raw['rows'][0][6] = '1,000.0'
+        self.packet()
+        self.assertEqual(self.read()['plan_creation']['count'], 2)
+        for invalid in ('10,00', '1000.01', 'NaN', '-1000', '1,001'):
+            self.raw['rows'][0][6] = invalid
+            self.packet()
+            self.missing()
