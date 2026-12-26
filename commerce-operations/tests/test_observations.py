@@ -367,8 +367,7 @@ class PlanCreation(ReviewFixture):
             self.conn.execute("""INSERT INTO observation VALUES
                 ('B6073',?,?,'乘方当日',?,?,1,NULL,'secret-source','审核通过')""",
                 (key, at.strftime('%F %T'), day, day))
-        for path in (self.folder/'B6073.ok.json', self.folder/'B6073'/at.strftime('%Y%m%d-%H%M%S.json')):
-            path.write_text(json.dumps(self.ok_b))
+        self.save_success()
         (self.folder/'B6073.json').write_text(json.dumps(dict(state='ok', at=at.isoformat())))
         self.packet()
 
@@ -453,3 +452,25 @@ class PlanCreation(ReviewFixture):
         self.sample(self.at)
         (self.folder/'B6073.source.json').write_text('{"at":0,"at":1}')
         self.missing()
+
+    def save_success(self):
+        at = datetime.fromisoformat(self.ok_b['at'])
+        for path in (self.folder/'B6073.ok.json', self.folder/'B6073'/at.strftime('%Y%m%d-%H%M%S.json')):
+            path.write_text(json.dumps(self.ok_b))
+
+    def test_formatted_views(self):
+        self.conn.execute("UPDATE observation SET views=1000 WHERE scope='B6073'")
+        self.ok_b['counts']['views'] = 2000
+        self.save_success()
+        self.raw['summary'][1] = '2,000.00'
+        for row in self.raw['rows']:
+            row[6] = '1000'
+        self.packet()
+        self.assertEqual(self.read()['plan_creation']['count'], 2)
+        self.raw['rows'][0][6] = '1,000.0'
+        self.packet()
+        self.assertEqual(self.read()['plan_creation']['count'], 2)
+        for invalid in ('10,00', '1000.01', 'NaN', '-1000', '1,001'):
+            self.raw['rows'][0][6] = invalid
+            self.packet()
+            self.missing()
