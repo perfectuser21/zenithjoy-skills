@@ -2,6 +2,29 @@
 
 每三小时由主管主 Agent 先取同范围历史原件，再看本轮回执。沿用[流程表](flows.json)的 workflow、key 和末步 verification。交件带原单、范围、批次、采集时间、原件指针及版本。独立复核者按末列另取原件。缺件时记录差异和待补原件，补齐后从该行复验。脚本负责计数、去重和字段比对。主 Agent 负责解释变化、反证和取舍，保留判断依据。
 
+## 主管只读核对
+
+- 原 activity.py review 命令不变。小时报告的 live 单列本机 A 最新一次盘点的 task_id、起止时间、总数、待核、拒审、汇总和有效性。live 入口在私有 live 目录用 .scope-key 对完整账户、计划、商品做 HMAC 关联，不外传密钥。只认北京时间当日最近一小时内开始并完成的同范围记录。采集回包缺计划号、商品号或日期不符，盘点与小时复盘均待核。旧文件仅计入 unbound，尾号不能绑定。最新异常不回退，现场部分统计只供排查。旧库故障或任一来源缺证均待核，严禁推算空位。
+- 小时报告的 receipt_at 为角色回执时间，旧库快照与统计在 legacy 下。独立窗口完整时保留顶层成交额与设置。
+
+新文件名为 A-北京时间-微秒-范围摘要-随机串.json。回归用 `python3 -B -m unittest discover -s tests -p test_hourly.py`。
+
+## 主管复查 H1 至 H6
+
+在技能目录运行 `python3 -I -B scripts/hypotheses.py examples/hypotheses.json`。实查时换成外部脱敏台账。示例返回六条到期 actions 和空的 escalate。用 `python3 -B -m unittest discover -s tests -p test_hypotheses.py` 回归。
+
+主管每轮提供带时区的 at 和完整 items，as_of 是本次复查时点。每项保留原 id、负责人 owner、指标 metric、缺口 gap、复验时点 review_at、来源 source（文档名#记录号）、反证条件 counter 和 status。相同轮次可重放，冲突、缺项或漏掉以前新增的编号会拒绝整份输入。待验证项到期按 actions 取证，连续两轮缺口相同的按 escalate 提请主管协调。只有主管已给出成立或证伪，并附 evidence 的 source、observation 和带时区的 at，才能登记结论。脚本只查字段和时序，原件和因果由主管复核，不回写台账。
+
+## 主管唤醒和派单核对
+
+在技能目录运行 `python3 -I -B scripts/dispatch.py examples/dispatch.json`。示例先报缺定时单，再报已交件，人工恢复另列。回归用 `python3 -B -m unittest discover -s tests -p test_dispatch.py`。
+
+实查换成外部脱敏 JSON。按排班独立列 expected 和定时编号 schedule，填带时区的截止时间 as_of。取该时点的 Brain 记录，保留 id、status、claimed_at、started_at，trigger 取 trigger_source，parent 取 parent_task_id，error 取 error_message，exit 和 timed_out 取 result.script 的 exit_code 和 timed_out。无值填 null。定时单用 payload.recurring_slot 和 recurring_task_id，顶层编号为空时取 payload 中的编号，有冲突先核原单。子单用 payload.source_id，脱敏时保持同一编号映射。只核对主管、scan、review 三棒。
+
+按同批 scan.task.json 和 review.task.json 核对编号与来源。分别读取 review.json 和独立 inbox.json 计算 SHA256，receiver 取 inbox 的 next_role。缺收件时保留空 inboxes，禁止拿复核件代填。人工恢复从事件记录填 recoveries 的 task 和 source，不抵扣缺单。已交件只证明收件文件匹配，不证明主管已读。两个复查脚本只读文件，退出零表示已计算，缺失、冲突和暂停交主管核实，禁止自动重派、改定时或操作投放。
+
+## 各活动交件
+
 |流程/活动|输入与执行|输出|停点与复验|
 |---|---|---|---|
 |review/history|按 08 批次和旧问题编号读原答复、结论与认领记录，比较本轮条件|history 含旧编号、变化和重开理由|缺历史待核，未认领报缺席。回查原答复时间和负责人后才进窗口|

@@ -8,10 +8,115 @@ import tempfile
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import activity
+from activity import require
+import window_proof as window
 import evidence
 from discover import identifier
+
+
+def hourly(scope, result):
+    folder = activity.REPORTS / "live"
+    live = dict(source="live/A", valid=False, unbound=0)
+    result["live"] = live
+    require(folder.resolve() == folder and folder.is_dir() and folder.stat().st_uid == os.getuid()
+            and not folder.stat().st_mode & 0o077)
+    latest = None
+    tag = None
+    for path in sorted(folder.glob("A-*.json"), reverse=True):
+        require(path.resolve() == path and path.is_file() and path.stat().st_uid == os.getuid()
+                and not path.stat().st_mode & 0o077)
+        parts = path.stem.rsplit("-", 2)
+        if len(parts) < 3 or len(parts[-2]) != 64:
+            require("scope_tag" not in json.loads(path.read_bytes()))
+            live["unbound"] += 1
+            continue
+        if tag is None:
+            tag = activity.scope_tag(folder, scope)
+        if parts[-2] == tag and latest is None:
+            latest = path
+    if not latest:
+        live["reason"] = "无同范围现场"
+        return
+    row = json.loads(latest.read_bytes())
+    require(row["slot"] == "A" and row["scope_tag"] == tag
+            and row["plan_tail"] == scope.split("/")[1][-4:]
+            and str(UUID(row["task_id"])) == row["task_id"])
+    now = datetime.fromisoformat(result["at"]).astimezone(timezone(timedelta(hours=8)))
+    start, end = (datetime.fromisoformat(row[k]) for k in ("started", "finished"))
+    require(latest.name.startswith(f"A-{start.strftime('%FT%T%z')}-{start.microsecond:06d}-")
+            and start.utcoffset() == end.utcoffset() == now.utcoffset())
+    live.update(task_id=row["task_id"], started=start.isoformat(), finished=end.isoformat())
+    if row.get("reason") not in (None, window.PENDING):
+        require(row["reason"] in activity.REASONS | {"无有效回执", "独立窗口采集失败", "独立窗口范围不符",
+                                                  "独立窗口采集时间不符", "独立窗口证据不全"})
+        live["reason"] = row["reason"]
+        return
+    if not (now - timedelta(hours=1) <= start <= end <= now
+            and str(start.date()) == row.get("day") == str(now.date())):
+        live["reason"] = "超出当日最近一小时或时间异常"
+        return
+    if row.get("reason") is None:
+        _, proof = window.read_report(latest, latest.name[2:26], scope)
+        live.update(valid=True, at=proof["at"], pages=proof["pages"], total=proof["total"],
+                    pending=0, rejected=proof["audits"].get("审核不通过", 0), totals=proof["totals"])
+        return proof
+    require(row["pending"] > 0 and row["usable"] is False and row["status"] == "待核")
+    total = row["total"]
+    audits, totals = row["audits"], row["totals"]
+    require(all(window.count(row[k]) for k in ("pages", "unique", "pending", "total"))
+            and 0 < total <= 500 and row["unique"] == total and row["pages"] == (total + 9) // 10
+            and audits.keys() <= window.AUDITS
+            and all(map(window.count, audits.values())) and sum(audits.values()) + row["pending"] == total
+            and totals.keys() == window.TOTALS
+            and all(map(window.count, totals.values())))
+    live.update(pages=row["pages"], total=total, pending=row["pending"], reason=window.PENDING,
+                rejected=audits.get("审核不通过", 0), totals=totals)
+
+
+def hourly_review(scope, result):
+    issues = result["issues"]
+    try:
+        proof = hourly(scope, result)
+        if proof:
+            window_totals(result, proof)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+        result["live"]["reason"] = "缺现场或回执异常"
+    if not result["live"]["valid"]:
+        issues.append(result["live"]["reason"])
+    legacy = dict(source="旧库", issues=[])
+    result.update(legacy=legacy, receipt_at=None)
+    try:
+        health = evidence.load_health()
+        require(health.SCOPE == scope)
+        item = dict(diff=[], at=None)
+        evidence.receipt(item, health.evaluate().get("review"), evidence.TARGETS["review"][2])
+        result.update(receipt_at=item["at"], state=item.get("state"))
+        issues.extend(item["diff"])
+        if item.get("state") == "waiting":
+            issues.append("旧回执仍在等待")
+        if "旧库绑定停用或失效" not in issues:
+            review(health, scope.split("/")[1], legacy)
+    except Exception:
+        legacy["issues"].append("旧库读取失败")
+    issues.extend(legacy["issues"])
+
+
+def window_totals(result, proof):
+    totals, audits = proof["totals"], proof["audits"]
+    rejected = audits.get("审核不通过", 0)
+    result.update(source="window", snapshot_at=proof["at"], historical=False,
+                  id_hash=proof["id_hash"], count=proof["unique"], settings=proof["settings"],
+                  totals={"曝光": totals["曝光"], "点击": totals["点击"],
+                          "消耗": format(Decimal(totals["消耗分"]) / 100, ".2f"),
+                          "支付订单": totals["支付订单"], "1小时净订单": totals["净单"],
+                          "GMV": format(Decimal(proof["money"]["gmv"]) / 100, ".2f"),
+                          "净GMV": format(Decimal(proof["money"]["net_gmv"]) / 100, ".2f"),
+                          "过审": proof["unique"] - rejected, "拒审": rejected,
+                          "拒审仍出单": proof["rejected_paid"]})
 
 
 def review(health, plan, result):
@@ -97,17 +202,7 @@ def local(mode, scope, result):
         return 0
     if "window" in item:
         proof = item["window"]
-        totals, audits = proof["totals"], proof["audits"]
-        rejected = audits.get("审核不通过", 0)
-        result.update(source="window", snapshot_at=proof["at"], historical=False,
-                      id_hash=proof["id_hash"], count=proof["unique"], settings=proof["settings"],
-                      totals={"曝光": totals["曝光"], "点击": totals["点击"],
-                              "消耗": format(Decimal(totals["消耗分"]) / 100, ".2f"),
-                              "支付订单": totals["支付订单"], "1小时净订单": totals["净单"],
-                              "GMV": format(Decimal(proof["money"]["gmv"]) / 100, ".2f"),
-                              "净GMV": format(Decimal(proof["money"]["net_gmv"]) / 100, ".2f"),
-                              "过审": proof["unique"] - rejected, "拒审": rejected,
-                              "拒审仍出单": proof["rejected_paid"]})
+        window_totals(result, proof)
         return 0
     if "旧库绑定停用或失效" in issues:
         return 0
@@ -234,6 +329,8 @@ def main():
         try:
             if args.mode == "coverage":
                 coverage(args.latest, args.pages, result)
+            elif args.mode == "review" and args.out == activity.REPORTS / "review":
+                hourly_review(args.scope, result)
             else:
                 code = local(args.mode, args.scope, result)
         except FileNotFoundError:

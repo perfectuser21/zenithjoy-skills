@@ -1,6 +1,7 @@
 """定时任务的封闭入口。只回传业务状态，不转发子进程日志。"""
 import contextlib
 from datetime import datetime
+import hmac
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,9 @@ def inventory(raw, rc, scope, start, finish):
             require(values is None or (isinstance(values, dict) and values.keys() <= allowed
                                        and all(map(window.count, values.values()))))
             row[key] = values
+        if row['reason'] == PENDING:
+            _, plan, product = scope.split('/')
+            require(plan in plans and data['plan'] == plan and data['product'] == product)
         if row['usable']:
             row.update(window.received(data, rc, scope, start, finish))
         return row, int(not row['usable'])
@@ -73,9 +77,25 @@ def inventory(raw, rc, scope, start, finish):
         return dict(reason='无有效回执', usable=False), 1
 
 
-def live(scope):
+def scope_tag(folder, scope, create=False):
+    key = folder / '.scope-key'
+    if create and not key.exists():
+        try:
+            with key.open('x') as out:
+                out.write(os.urandom(32).hex())
+        except FileExistsError:
+            pass
+    require(key.resolve() == key and key.is_file() and key.stat().st_uid == os.getuid()
+            and not key.stat().st_mode & 0o077)
+    secret = bytes.fromhex(key.read_text())
+    require(len(secret) == 32)
+    return hmac.digest(secret, scope.encode(), 'sha256').hex()
+
+
+def live(scope, task):
     folder = REPORTS / 'live'
     require(folder.is_dir() and window.private(folder))
+    tag = scope_tag(folder, scope, create=True)
     account, plan, product = scope.split('/')
     remote = ('cd "$HOME/Library/Application Support/ZenithJoy/Qianchuan" && '
               f'/opt/homebrew/bin/node --input-type=module - {account} {plan} {product} --window')
@@ -90,12 +110,12 @@ def live(scope):
     finish = datetime.now(window.TZ)
     row, code = inventory(raw, rc, scope, start, finish)
     status = '已核' if row['usable'] and rc == 0 else '待核'
-    row.update(slot='A', plan_tail=plan[-4:], started=start.isoformat(), finished=finish.isoformat(), exit=rc,
+    row.update(slot='A', task_id=task, scope_tag=tag, plan_tail=plan[-4:], started=start.isoformat(), finished=finish.isoformat(), exit=rc,
                scope='仅当日只读核对，禁止推断余位或自动补片', status=status)
     with tempfile.NamedTemporaryFile(dir=folder, prefix='.A.', mode='w', delete=False) as tmp:
         json.dump(row, tmp, ensure_ascii=False)
     path = Path(tmp.name)
-    path.replace(folder / f'A-{start.strftime("%FT%T%z")}-{path.name[3:]}.json')
+    path.replace(folder / f'A-{start.strftime("%FT%T%z")}-{start.microsecond:06d}-{tag}-{path.name[3:]}.json')
     return status, code
 
 
@@ -131,13 +151,13 @@ def run(name, task, args, blockers):
         import evidence
         try:
             authorized = evidence.load_health().SCOPE
-        except FileNotFoundError:
-            if name == 'live':
+        except Exception as exc:
+            if name != 'review' and (name == 'live' or not isinstance(exc, FileNotFoundError)):
                 raise
         else:
             require(authorized == scope)
         if name == 'live':
-            return live(scope)
+            return live(scope, task)
         cmd = ['evidence.py' if name == 'check' else 'readback.py', name, *args]
         if name != 'check':
             require((REPORTS / name).resolve() == REPORTS / name)
