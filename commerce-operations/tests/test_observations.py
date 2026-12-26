@@ -305,3 +305,25 @@ runpy.run_path(sys.argv[0], run_name='__main__')
     def test_boolean_total(self):
         self.ok['counts']['net'] = True
         self.assertIn('汇总不符', self.report()['gaps'])
+
+    def test_repair_same_sample(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        self.report()
+        self.conn.execute('UPDATE media SET joined_at=?', (self.design['assets']['secret1']['joined'],))
+        self.assertTrue(self.report()['continuity']['recovered'])
+        self.assertFalse(self.report()['continuity']['recovered'])
+
+    def test_archive_limit(self):
+        samples = list(sorted(self.archive.iterdir()))
+        prefix = samples[0].name[:9]
+        extras = [self.archive / f'{prefix}extra{i}.json' for i in range(96)]
+        for path in extras:
+            path.touch()
+        for n, path in enumerate(samples):
+            if n == 2:
+                for extra in extras:
+                    extra.unlink()
+            self.ok = json.loads(path.read_text())
+            c = self.report()['continuity']
+            self.assertEqual(c['escalate'], n == 1)
+            self.assertEqual(c['recovered'], n == 2)

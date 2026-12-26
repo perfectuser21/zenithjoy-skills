@@ -156,7 +156,7 @@ def batch(db, folder, code, design, now, result, review_scope):
     paths = list(islice(archive.glob(at.strftime('%Y%m%d-*.json')), 97))
     if len(paths) > 96:
         gaps['存档超限'] += 1
-        return
+        return version
     for path in sorted(paths):
         if path.stem == current_stem:
             if load(path) != ok:

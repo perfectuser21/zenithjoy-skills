@@ -79,7 +79,7 @@ def previous(history, code, row, key, starts):
             changed = any(start and start > when.strftime('%Y-%m-%d %H:%M:%S')
                           for start, known in zip(starts, projected) if known is None)
             compatible = c['version'] == key['version'] and not changed and digest(projected) == c['starts']
-            candidates.append((when, saved, old if compatible else None))
+            candidates.append((when.replace(microsecond=0), saved, old if compatible else None))
         except (ValueError, TypeError, KeyError, OverflowError):
             continue
     return max(candidates, key=lambda item: item[:2])[2] if candidates else None
@@ -136,7 +136,7 @@ def handoff(code, row, history, version):
         return c
     if not row['total'] or row['usable'] != row['total']:
         return c
-    c['recovered'] = bool(prior.get('reasons')) and not c['replay']
+    c['recovered'] = bool(prior.get('reasons'))
     c['stop'] = '到龄复查并核清分发与样本后结束，不判胜负'
     if not row.get('valid'):
         c.update(status='无配对', action='核对实验设计与对照组', stop='无对照只看汇总，不判胜负')
