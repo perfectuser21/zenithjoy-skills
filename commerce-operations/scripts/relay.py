@@ -16,6 +16,7 @@ from uuid import UUID
 
 ENTRY = Path(__file__).resolve()
 sys.path.insert(0, str(ENTRY.parent))
+from followups import INVALID as followup_errors, record, redact_brief
 from observations import PERIODS
 from relay_coverage import INVALID, fact_summary, load, observe, recheck
 
@@ -247,12 +248,18 @@ def run(args, cfg, batch):
             brief = sys.stdin.read().strip()
             evidence = (trial(canonical(cfg['sandbox'])) if args.sandbox
                         else registration(canonical(cfg['snapshot'])))
+            data = dict(config=cfg, entry=str(ENTRY), mode=mode, brief=brief, evidence=evidence)
             if mode == 'scan':
-                brief = redact(brief)
-            save(plan, dict(config=cfg, entry=str(ENTRY), mode=mode, brief=brief, evidence=evidence))
+                data.update(brief=redact_brief(brief, redact), batch=batch.name, followup_at=datetime.now(timezone.utc).isoformat())
+            save(plan, data)
         require(read(plan)['mode'] == mode, '批次模式冲突')
     frozen = read(plan)
     require(frozen['config'] == cfg and frozen['entry'] == str(ENTRY), '批次配置已变化')
+    if role == 'start' and frozen['mode'] == 'scan' and 'followup_at' in frozen:
+        try:
+            record(batch, frozen, save)
+        except followup_errors:
+            print('主管跟进文件未核，请复查私有计划。', file=sys.stderr)
     route = ROUTES[frozen['mode']]
     index = route.index(role)
     evidence = dict(brief=frozen['brief'], mode=frozen['mode'], facts=frozen['evidence'],
