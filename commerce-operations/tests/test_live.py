@@ -1,0 +1,42 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Live(unittest.TestCase):
+    def collect(self, scenario, ok=False):
+        with tempfile.TemporaryDirectory() as directory:
+            browser = Path(directory) / "browser"
+            browser.mkdir()
+            (browser / "DevToolsActivePort").write_text("9222\n/devtools/browser/abc")
+            proc = subprocess.run([
+                "node", "--import", ROOT / "tests/mock-browser.mjs", "--input-type=module", "-",
+                "100000000000", "200000000000", "300000000000"
+            ], cwd=directory, input=(ROOT / "scripts/live.mjs").read_text(),
+                env=dict(os.environ, SCENARIO=scenario), text=True, capture_output=True, timeout=10)
+        self.assertNotIn("PRIVATE", proc.stdout)
+        self.assertNotIn("100000000000", proc.stdout)
+        self.assertIn("Target.closeTarget\nend", proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["usable"], ok, data)
+        self.assertEqual(proc.returncode, 0 if ok else 1)
+        return data
+
+    def test_complete(self):
+        for scenario in ["normal", "slow", "loading"]:
+            data = self.collect(scenario, True)
+            self.assertEqual(data["plans"], ["200000000000", "999999999999"])
+            self.assertEqual((data["pages"], data["unique"], data["total"]), (2, 11, 11))
+            self.assertEqual(data["totals"], dict(曝光=22, 点击=22, 消耗分=1155, 支付订单=22, 净单=22))
+            self.assertEqual(data["audits"], {"审核通过可优化": 11})
+
+    def test_pending(self):
+        for scenario in ["duplicate", "missing", "date", "wrong", "changed", "gap", "midnight", "close", "bad", "drift", "repeat"]:
+            with self.subTest(scenario=scenario):
+                self.assertEqual(self.collect(scenario)["status"], "待核")
+        self.assertEqual(self.collect("deleted")["pending"], 11)

@@ -1,0 +1,96 @@
+import timers from 'node:timers/promises'
+import {syncBuiltinESMExports} from 'node:module'
+import {runInNewContext} from 'node:vm'
+import assert from 'node:assert/strict'
+
+const scenario = process.env.SCENARIO
+const started = Date.now()
+let time = started
+Date.now = () => time
+timers.setTimeout = async ms => { time += ms }
+syncBuiltinESMExports()
+const [, , account, plan, product] = process.argv
+const day = new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'})
+let page = 0
+let read = 0
+let href
+function element(innerText, children = {}, props = {}) {
+  return {innerText, querySelectorAll: key => children[key] ?? [],
+    checkVisibility: () => true, getClientRects: () => [1], ...props}
+}
+function dom() {
+  const body = element('PRIVATE 共 2 条记录')
+  if (!page) {
+    const button = element('素材', {}, {click() { page = 1 }})
+    const row = element('名称\nID：' + plan, {'*': [element('投放'), element('素材'), button]})
+    const other = element('ID：999999999999')
+    const rows = [row, scenario === 'duplicate' ? row : other]
+    if (scenario === 'missing') rows.pop()
+    return element('', {tr: rows}, {body})
+  }
+  read++
+  if (scenario === 'drift') href = href.replace(account, '0')
+  const count = scenario === 'changed' && page === 2 ? 12 : 11
+  const bar = element('共 ' + count + ' 条记录', {
+    '.ovui-page-turner__item--active': [element(String(page))],
+    '.ovui-page-turner__item': [element('22'), element(scenario === 'gap' ? '3' : '2', {}, {
+      click() { assert.equal(page, 1); page++ }
+    })]
+  })
+  const rows = Array.from({length: page === 1 ? 10 : count - 10}, (_, i) => {
+    const id = 400000000000 + i + (scenario === 'repeat' ? 0 : page * 10)
+    const cells = Array.from({length: 32}, () => element('PRIVATE'))
+    cells[1] = element('素材ID:' + id)
+    cells[4] = element('审核通过可优化\nPRIVATE')
+    cells[5] = element(scenario === 'deleted' || (scenario === 'slow' && read === 1)
+      ? '商品已删除' : '商品 ID: ' + (scenario === 'wrong' ? plan : product))
+    for (const j of [8, 9, 13, 28]) cells[j] = element('2')
+    cells[12] = element(scenario === 'bad' ? '3元' : '1.05')
+    return element('素材ID', {}, {cells})
+  })
+  const drawer = element('ID：' + plan + '\n投放状态：投放中\n添加视频\n商品 ID: ' + product, {
+    input: [{...element(''), value: day}, {...element(''), value: scenario === 'date' ? '' : day}],
+    '.oc-table-pagination': [bar], tr: rows
+  })
+  return element('', {'.oc-drawer-body-wrap': [drawer]}, {body})
+}
+
+globalThis.WebSocket = class {
+  constructor(address) {
+    assert.equal(address, 'ws://127.0.0.1:9222/devtools/browser/abc')
+    queueMicrotask(() => this.onopen())
+  }
+  send(message) {
+    const {id, sessionId, method, params} = JSON.parse(message)
+    console.error(method)
+    let result
+    if (method === 'Target.createTarget') {
+      assert.deepEqual(params, {url: 'about:blank', background: true})
+      result = {targetId: 'new'}
+    } else if (method === 'Target.attachToTarget') {
+      assert.deepEqual(params, {targetId: 'new', flatten: true})
+      result = {sessionId: 'attached'}
+    } else if (method === 'Target.closeTarget') {
+      assert.deepEqual(params, {targetId: 'new'})
+      result = {success: scenario !== 'close'}
+    } else {
+      assert.equal(sessionId, 'attached')
+      if (method === 'Page.navigate') {
+        assert.equal(params.url, `https://qianchuan.jinritemai.com/uni-prom?aavid=${account}&dr=${day}%2C${day}`)
+        href = params.url + '&extra=1'
+        result = {loaderId: 'loaded'}
+      } else {
+        assert.equal(method, 'Runtime.evaluate')
+        const document = dom()
+        if (scenario === 'midnight' && page) {
+          Date.prototype.toLocaleDateString = () => '2099-01-01'
+        }
+        if (scenario === 'loading' && time - started < 120000) document.querySelectorAll = () => []
+        const value = runInNewContext(params.expression, {document, location: {href}, URL, Date})
+        result = {result: {value}}
+      }
+    }
+    this.onmessage({data: JSON.stringify({id, sessionId, result})})
+  }
+  close() { console.error('end', page) }
+}

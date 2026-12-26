@@ -50,7 +50,7 @@ MARKET = """
 SELECT DISTINCT ON (keyword) keyword, day, count(*) AS samples
 FROM (
     SELECT coalesce(j->>'keyword', j->>'关键词') AS keyword,
-           coalesce(j->>'date', j->>'day', j->>'日期', j->>'dt', j->>'stat_date', j->>'sample_date')::date AS day
+           coalesce(j->>'window_end', j->>'date', j->>'day', j->>'日期', j->>'dt', j->>'stat_date', j->>'sample_date')::date AS day
     FROM (SELECT to_jsonb(m) AS j FROM portfolio.market AS m) AS source
 ) AS observations
 GROUP BY keyword, day ORDER BY keyword, day DESC
