@@ -1,0 +1,241 @@
+"""只读核对小时复盘、罗盘样本或本轮可见计划。"""
+import argparse
+import contextlib
+import json
+import os
+import sys
+import tempfile
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import evidence
+from discover import identifier
+
+
+def review(health, plan, result):
+    data = health._snapshot()
+    if not data:
+        result["issues"].append("缺素材快照")
+        return
+    check = dict(diff=[], at=None)
+    evidence.snapshot(check, data, plan, 1)
+    observed = datetime.fromisoformat(check["at"]) if check["at"] else None
+    historical = bool(observed and observed < datetime.now(timezone.utc) - timedelta(hours=1))
+    result.update(snapshot_at=check["at"], historical=historical)
+    if check["diff"]:
+        result["issues"].extend(sorted({issue.rsplit(" ", 1)[-1] for issue in check["diff"]}))
+        if not historical or check["diff"] != ["来源时间超出最近1小时"]:
+            return
+    rows = data[0].values()
+    totals = {field: sum(Decimal(str(row[field])) for row in rows)
+              for field in ("曝光", "点击", "消耗", "支付订单", "1小时净订单")}
+    result["totals"] = {key: str(value) if key == "消耗" else int(value)
+                        for key, value in totals.items()}
+    statuses = [row["审核状态"] for row in rows]
+    passed = ("通过", "过审", "审核通过", "通过可优化", "审核通过可优化")
+    rejected = ("拒审", "拒绝", "审核拒绝", "审核不通过", "不通过")
+    pending = ("审核中", "待审核", "未审核", "未送审")
+    if any(s not in passed + rejected + pending for s in statuses):
+        result["issues"].append("未知审核状态")
+        return
+    result["totals"].update(过审=sum(s in passed for s in statuses),
+                            拒审=sum(s in rejected for s in statuses),
+                            拒审仍出单=sum(row["审核状态"] in rejected and
+                                       Decimal(str(row["支付订单"])) > 0 for row in rows))
+
+
+MARKET = """
+SELECT DISTINCT ON (keyword) keyword, day, count(*) AS samples
+FROM (
+    SELECT coalesce(j->>'keyword', j->>'关键词') AS keyword,
+           coalesce(j->>'date', j->>'day', j->>'日期', j->>'dt', j->>'stat_date', j->>'sample_date')::date AS day
+    FROM (SELECT to_jsonb(m) AS j FROM portfolio.market AS m) AS source
+) AS observations
+GROUP BY keyword, day ORDER BY keyword, day DESC
+"""
+
+
+def market(health, result):
+    rows = health.db.sql(MARKET)
+    if isinstance(rows, str):
+        rows = [line.split("\t" if "\t" in line else "|") for line in rows.strip().splitlines()]
+    if not rows:
+        result["issues"].append("缺罗盘样本")
+        return
+    result.update(current=[], historical=[])
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    for row in rows:
+        if isinstance(row, dict):
+            key, day, count = row["keyword"], row["day"], row["samples"]
+        else:
+            key, day, count = row
+        if not evidence.present(key) or not day or not identifier(str(count)) or int(count) < 1:
+            result["issues"].append("关键词、日期或样本数缺失")
+            continue
+        observed = date.fromisoformat(str(day))
+        if observed > today:
+            result["issues"].append("样本日期在未来")
+            continue
+        bucket = "current" if observed == today else "historical"
+        result[bucket].append(dict(keyword=key, day=str(day), samples=int(count)))
+    if result["historical"]:
+        result["issues"].append("含历史样本")
+
+
+def local(mode, scope, result):
+    item, = evidence.probe(mode, scope)["items"]
+    issues = result["issues"]
+    issues.extend(item["diff"])
+    state = item.get("state")
+    result.update(receipt_at=item["at"], state=state if state in ("ok", "waiting") else None)
+    if any(marker in item["summary"] for marker in ("绑定停用", "绑定已停用", "绑定失效")):
+        issues.append("旧库绑定停用或失效")
+        return 0
+    if any(i.startswith("读取失败 ") for i in issues):
+        return int("读取失败 FileNotFoundError" not in issues)
+    if "范围格式错误" in issues or "本机范围不符" in issues:
+        return 0
+    if state == "waiting":
+        issues.append("旧回执仍在等待")
+    health = evidence.load_health()
+    if health.SCOPE != scope:
+        issues.append("本机范围不符")
+    elif mode == "review":
+        review(health, scope.split("/")[1], result)
+    else:
+        market(health, result)
+    return 0
+
+
+def fresh(record, key, issues):
+    item = dict(diff=[])
+    try:
+        evidence.timestamp(item, record.get("at"), 3)
+    except ValueError:
+        item["diff"].append("时间无效")
+    issues.extend(f"{key} {issue}" for issue in item["diff"])
+
+
+def coverage(latest, pages, result):
+    issues = result["issues"]
+    registry = json.loads(latest.read_text())
+    fresh(registry, "200", issues)
+    partial = latest.with_name("partial.json")
+    if partial.exists() and registry.get("at"):
+        failed = json.loads(partial.read_text())
+        if datetime.fromisoformat(failed["at"]) >= datetime.fromisoformat(registry["at"]):
+            issues.append(f"200 新近失败 {failed.get('errors')}")
+    records = registry.get("records") or {}
+    accounts = {k: v.get("slot") for k, v in records.items() if k.startswith("account:")}
+    plans = {k: v.get("product") for k, v in records.items() if k.startswith("plan:")}
+    if (registry.get("ok") is not True or registry.get("coverage") != "registration_only"
+            or registry.get("errors") or not accounts or registry.get("accounts") != len(accounts)
+            or registry.get("plans") != len(plans) or len(set(accounts.values())) != len(accounts)):
+        issues.append(f"200 登记不完整 {registry.get('errors')}")
+    for key in registry.get("missing", []):
+        if key.startswith(("account:", "plan:")):
+            issues.append(f"{key} 登记缺失")
+    seen, visible, added = set(), set(), []
+    batch = json.loads(pages.read_text())
+    if not isinstance(batch, list):
+        raise TypeError()
+    for index, page in enumerate(batch, 1):
+        account = page.get("account")
+        if page.get("error"):
+            issues.append(f"第{index}户 {page['error']}")
+        if not isinstance(account, str) or not identifier(account):
+            issues.append("缺完整账户ID")
+            continue
+        key = f"account:{account}"
+        fresh(page, key, issues)
+        if page.get("binding_active", True) is not True:
+            issues.append(f"{key} 旧库绑定停用或未知")
+        if key in seen:
+            issues.append(f"{key} 重复")
+        seen.add(key)
+        if key not in accounts:
+            added.append(key)
+        elif not evidence.present(accounts[key]) or accounts[key] != page.get("slot"):
+            issues.append(f"{key} 入口不符")
+        rows = page.get("plans")
+        if not isinstance(rows, list):
+            issues.append(f"{key} 缺计划页")
+            continue
+        if (page.get("complete") is not True or type(page.get("total")) is not int
+                or page["total"] != len(rows)):
+            issues.append(f"{key} 分页不完整")
+        for row in rows:
+            plan, product = row.get("plan"), row.get("product")
+            if not isinstance(plan, str) or not identifier(plan):
+                issues.append(f"{key} 缺计划ID")
+                continue
+            ref = f"plan:{account}:{plan}"
+            if ref in visible:
+                issues.append(f"{ref} 重复")
+            visible.add(ref)
+            if ref not in plans:
+                added.append(ref)
+            if (not isinstance(product, str) or not identifier(product)
+                    or ref in plans and product != plans[ref]):
+                issues.append(f"{ref} 商品未核或不符")
+    issues.extend(f"{key} 未见" for key in sorted((accounts.keys() - seen) | (plans.keys() - visible)))
+    if added:
+        issues.append("新增待核")
+    result.update(new=sorted(added), visible=sorted(visible), accounts=sorted(seen))
+
+
+def save(directory, result):
+    if directory.parent.resolve() != Path(os.path.abspath(directory.parent)):
+        raise PermissionError()
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if (directory.is_symlink() or directory.stat().st_uid != os.getuid()
+            or directory.stat().st_mode & 0o077):
+        raise PermissionError()
+    prefix = result["mode"] + "-" + result["at"].replace(":", "-")
+    with tempfile.NamedTemporaryFile(dir=directory, prefix=prefix, delete=False, mode="w") as f:
+        json.dump(result, f, ensure_ascii=False, allow_nan=False)
+    path = Path(f.name)
+    path.rename(path.with_name(path.name + ".json"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="mode", required=True)
+    for mode in ("review", "market", "coverage"):
+        command = commands.add_parser(mode)
+        command.add_argument("--out", type=Path)
+        if mode == "coverage":
+            command.add_argument("--latest", type=Path, required=True)
+            command.add_argument("--pages", type=Path, required=True)
+        else:
+            command.add_argument("--scope", required=True)
+    args = parser.parse_args()
+    result = dict(mode=args.mode, at=datetime.now(timezone.utc).isoformat(), issues=[])
+    code = 0
+    with contextlib.redirect_stdout(None), contextlib.redirect_stderr(None):
+        try:
+            if args.mode == "coverage":
+                coverage(args.latest, args.pages, result)
+            else:
+                code = local(args.mode, args.scope, result)
+        except FileNotFoundError:
+            result["issues"].append("缺来源文件 FileNotFoundError")
+        except Exception as exc:
+            result["issues"].append(type(exc).__name__)
+            code = 1
+        result["status"] = "异常" if code else "待核" if result["issues"] else "已核"
+        if args.out:
+            try:
+                save(args.out, result)
+            except OSError as exc:
+                result["issues"].append(type(exc).__name__)
+                result["status"] = "异常"
+                code = 1
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
