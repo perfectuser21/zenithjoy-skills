@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.0
+  version: 0.13.1
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
-  activity_version: 2.8.20
+  activity_version: 2.8.21
   validation: awaiting-real-run
   support_files: []
 
@@ -16,17 +16,7 @@ metadata:
 
 # 交出持久化且身份可验证的评论
 
-仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.20`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
-
-## 先判定是否需要采集
-
-仅对独立授权且合同支持多 VID 的批次，核实历史排除与本轮认领判定互斥、并集等于冻结全集。任何遗漏、争用、重复或未决均停交。A 有证历史排除、B 本轮明确 rejected 时，核实未采集后交 Comment=[]，Video 只列 B 的真实拒绝记录，evidence.run 在 scope、qualification、readback 外用 exclusions 单列 A 的原件。不采集、不写入、不送 103。存在 matched 时仅采已验收的合格项。
-
-历史全部排除时，先独立核冻结的非空 VID 全集、同公司持久行和逐条排除原件。每条须确证历史终态或同片自有作者，无有效或争议认领。空范围、零评论本身、争用或缺证均待核。仅全数确证时只读交 outputs.Video=[]、outputs.Comment=[]、outputs.Run.metrics={excluded_count:实际排除数,eligible_count:0}，附 evidence.run 的 scope、exclusions、readback 三个真实非空引用。核实后记 done，交 cleanup 收尾。不伪造本轮 rejected，不认领、不录音、不采集、不写入、不送 103。此分支到此返回。
-
-collection 独立核实本单冻结 VID 全集、逐条资格原件、持久判定和采集账。仅当无历史排除且非空全集全部 rejected 且确认未采集，才只读交 `outputs.Comment=[]`，`outputs.Video` 按原范围逐条交真实 video_id 和 judgment_status="rejected"。交 `evidence.run` 的 scope、qualification、readback 三份非空原件引用。不触机、不采集、不写入、不送 103，至此返回。未决、漏项、重复冲突或缺证停交待核。
-
-以下仅对已核实 matched 的视频执行。混合批 Video 只列实际处理的合格视频，拒绝记录另列证据。
+仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.21`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
 
 ## 合同、执行提案与独立验收
 
@@ -161,6 +151,18 @@ except Exception:
 入库前逐条核对实际重开主页的时间、完整链接、身份和返回同一 VID 的原件，缺项先补证，不以发起跳转代替到达。点头像前保留原行和邻行的顺序。重开核验后优先沿原页面栈逐层返回，每层看新树，树不足看截图。先辨认键盘、搜索框、重开主页和原主页，已回评论面板就停止返回。不得为找行再次分享、重开或刷新已存在的面板。面板确已丢失才核 VID 后重新打开，作品漂移才按原链接回同片。重排时旧坐标作废，邻行只用于定向，按下文核唯一原行。受两屏停止条件约束，找不到原行留未决，允许继续时选下一行。动作结果未知不得重放，不以无身份记录凑数。
 
 ## 操作
+
+**先判定是否需要采集**
+
+仅对独立授权且合同支持多 VID 的批次，核实历史排除与本轮认领判定互斥、并集等于冻结全集。任何遗漏、争用、重复或未决均停交。A 有证历史排除、B 本轮明确 rejected 时，核实未采集后交 Comment=[]，Video 只列 B 的真实拒绝记录，evidence.run 在 scope、qualification、readback 外用 exclusions 单列 A 的原件。不采集、不写入、不送 103。存在 matched 时仅采已验收的合格项。
+
+历史全部排除时，先独立核冻结的非空 VID 全集、同公司持久行和逐条排除原件。每条须确证历史终态或同片自有作者，无有效或争议认领。空范围、零评论本身、争用或缺证均待核。仅全数确证时只读交 outputs.Video=[]、outputs.Comment=[]、outputs.Run.metrics={excluded_count:实际排除数,eligible_count:0}，附 evidence.run 的 scope、exclusions、readback 三个真实非空引用。核实后记 done，交 cleanup 收尾。不伪造本轮 rejected，不认领、不录音、不采集、不写入、不送 103。此分支到此返回。
+
+collection 独立核实本单冻结 VID 全集、逐条资格原件、持久判定和采集账。仅当无历史排除且非空全集全部 rejected 且确认未采集，才只读交 `outputs.Comment=[]`，`outputs.Video` 按原范围逐条交真实 video_id 和 judgment_status="rejected"。交 `evidence.run` 的 scope、qualification、readback 三份非空原件引用。不触机、不采集、不写入、不送 103，至此返回。未决、漏项、重复冲突或缺证停交待核。
+
+以下仅对已核实 matched 的视频执行。混合批 Video 只列实际处理的合格视频，拒绝记录另列证据。
+
+存在 matched 时，`outputs.Video` 每项必交非空 `video_id` 和 `judgment_status=matched`。每条评论只能绑定当批 `outputs.Video` 中已核实 matched 的 VID。
 
 1. 复用本轮独立核验的资格与预检账号，核同 VID、有效租约和公司/政策。已有成功的视频身份原件，且从该回执以来无切页、锁交接、外部接管或未知导航时，结合新鲜页面继续，免重复分享取链。连续性不成立则按冻结链接重新核出精确 VID。
 2. 观察当前详情或评论面板，逐屏按配额读取真实评论全文、昵称、原始时间/地区及列表锚点。广告、相关搜索、折叠回复计数不当作完整评论。对每条候选沿其头像进入原生主页，读取完整抖音号、主页链接和账号类型。返回同一视频的同一条评论，再核完整正文和昵称。保存前后配对原件；不能证明回到同一对象时标未决，不能造可触达身份。

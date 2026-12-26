@@ -133,6 +133,16 @@ class RegisteredActivityMethods(unittest.TestCase):
                 if number != 104:
                     sections.append("工作流之间的异步交接")
                 self.assertCountEqual(re.findall(r"^## (.+)$", body, re.M), sections)
+                index = json.loads(self.source(prefix + "references/activity-methods.json"))
+                for row in index["activities"]:
+                    name = row["skill_name"].removeprefix("douyin-leadgen-activity-")
+                    expected = ["执行上下文与工具边界", "现场执行", "输入与交付", "操作", "成功条件", "副作用", "结果与验收"]
+                    if name != "102-preflight":
+                        expected.extend(("合同、执行提案与独立验收", "宿主恢复能力声明"))
+                    if name in ("101-collect-videos", "102-cleanup", "102-collection", "102-dedup",
+                                "102-qualification", "104-preflight", "104-cleanup"):
+                        expected.append("通用底座 1.0 直连设备")
+                    self.assertCountEqual(re.findall(r"^## (.+)$", self.source(row["skill_path"]), re.M), expected, name)
                 self.assertNotIn(SHARED_REFERENCE, body)
                 for requirement in ("主 Agent", "子 Agent", "现场", "不调用自写业务脚本"):
                     self.assertIn(requirement, body)
@@ -262,7 +272,7 @@ class RegisteredActivityMethods(unittest.TestCase):
         self.assertIn("version: 0.15.0", self.source(prefix + "-readonly/SKILL.md"))
         for suffix, version, activity_version in [
             ("104-preflight","1.10.0","5.3.11"), ("104-cleanup","0.11.0","3.5.11"),
-            ("102-collection","0.13.0","2.8.20"), ("102-qualification","0.12.6","3.6.22")
+            ("102-collection","0.13.1","2.8.21"), ("102-qualification","0.12.6","3.6.22")
         ]:
             self.assertIn("  version: " + version, self.method(suffix))
             self.assertIn("  activity_version: " + activity_version, self.method(suffix))
