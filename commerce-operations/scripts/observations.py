@@ -157,7 +157,8 @@ def batch(db, folder, code, design, now, result):
     groups = []
     for (left, right), number in pairs.items():
         observations = [dict(source=f'{code}#{when.isoformat()}', at=when.isoformat(),
-                             coverage='material', materials=[rows[left], rows[right]])
+                             coverage='material', window='~'.join(dates),
+                             materials=[rows[left], rows[right]])
                         for when, rows in history.items() if left in rows and right in rows]
         groups.append(dict(account=scope[0], plan=scope[1], product=scope[2], id=number,
                            owner='电商主管', observations=observations))
