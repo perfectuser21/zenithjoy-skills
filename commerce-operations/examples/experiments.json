@@ -1,0 +1,18 @@
+{
+  "as_of": "2026-12-26T12:00:00+08:00",
+  "experiments": [{
+    "id": "E-demo", "account": "甲", "plan": "计划甲", "product": "商品甲", "owner": "主管",
+    "observations": [
+      {"at": "2026-12-26T09:21:36+08:00", "source": "演示#1", "coverage": "material",
+       "materials": [
+         {"id": "片甲", "joined_at": "2026-12-23T09:21:36+08:00", "impressions": 0, "net": 0},
+         {"id": "片乙", "joined_at": "2026-12-24T12:00:00+08:00", "impressions": 0, "net": 0}
+       ]},
+      {"at": "2026-12-26T12:00:00+08:00", "source": "演示#2", "coverage": "material",
+       "materials": [
+         {"id": "片甲", "joined_at": "2026-12-23T09:21:36+08:00", "impressions": 9, "net": 1},
+         {"id": "片乙", "joined_at": "2026-12-24T12:00:00+08:00", "impressions": 0, "net": 0}
+       ]}
+    ]
+  }]
+}

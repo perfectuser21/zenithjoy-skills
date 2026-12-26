@@ -4,14 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from supervisor import check, fields, instant, run
+from experiments import pointer, reviews
 
 
-def pointer(source):
-    check(re.fullmatch(r'[^\s#]+#[^\s#]+', source), '来源须指向具体记录')
-
-
-def audit(data, now):
-    """按外部台账逐轮核对 H1 至 H6。"""
+def history(data, now):
     rounds = {}
     for batch in data['rounds']:
         at = instant(batch['at'])
@@ -47,6 +43,15 @@ def audit(data, now):
                for k, r in sorted(items.items()) if k in pending and instant(r['review_at']) <= now]
     return dict(rounds=len(rounds), latest=at.isoformat(), actions=actions, escalate=escalate,
                 items=[items[k] for k in sorted(items)])
+
+
+def audit(data, now):
+    """核对历史假设或按实验原件逐片复查。"""
+    if 'experiments' not in data:
+        return history(data, now)
+    report = history(data, now) if 'rounds' in data else {}
+    report['experiment_reviews'] = reviews(data['experiments'], now)
+    return report
 
 
 if __name__ == '__main__':

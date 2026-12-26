@@ -15,6 +15,21 @@
 
 主管每轮提供带时区的 at 和完整 items，as_of 是本次复查时点。每项保留原 id、负责人 owner、指标 metric、缺口 gap、复验时点 review_at、来源 source（文档名#记录号）、反证条件 counter 和 status。相同轮次可重放，冲突、缺项或漏掉以前新增的编号会拒绝整份输入。待验证项到期按 actions 取证，连续两轮缺口相同的按 escalate 提请主管协调。只有主管已给出成立或证伪，并附 evidence 的 source、observation 和带时区的 at，才能登记结论。脚本只查字段和时序，原件和因果由主管复核，不回写台账。
 
+## 主管只读复查实验和历史假设
+
+在仓根用 Python 3.11+ 运行 [hypotheses.py](scripts/hypotheses.py)。只读脱敏文件，不派单、不改投放。可分别复跑[实验样例](examples/experiments.json)和[历史样例](examples/hypotheses.json)。
+
+```sh
+python3 -I -B commerce-operations/scripts/hypotheses.py commerce-operations/examples/experiments.json
+python3 -I -B commerce-operations/scripts/hypotheses.py commerce-operations/examples/hypotheses.json
+```
+
+- 用带时区的 as_of 指定复查时刻。rounds 沿用 H1 至 H6 及后续原编号。experiments 可单传或与 rounds 同传。只有传入 experiments 才增加 experiment_reviews。
+- 按 account、plan、product、id 四项合并同一实验的完整 observations，保留原编号和 owner。先从原件核对实际登录户、计划、链接和实验号。观测和素材可带 account、plan、product、experiment_id 供复核。未填时沿用组内范围，脚本无法独立证明登录身份。
+- 每轮 at 和每片加入计划的 joined_at 都带时区。source 用“原件#行”。material 每轮列全素材，impressions 和 net 为同口径非负整数。可在各轮用 window 标明同一统计窗口，口径不一致先补同窗原件。首单只表示可比样本内首见净单，不能推断历史第一笔。registration_only 只能证明登记，不能回答单片改审或效果。最新观测超过一小时或到龄后还没有新观测时，按 reason 补核。历史轮只供对照。
+- 看 materials 的 hours 和 stage。24、48、72、96 小时只观察。到 due_at 满 120 小时先核分发。单侧或双零先查计划和审核原件，两侧均有分发再交经营分析核样本。按 signals 和 protect 保护迟起量或首单片，不判胜负，不自动退役或扩大。
+- 按 sources 回查原件，按 advice 和 next_at 复核。相同来源重播沿用最早时间。连续两轮同因缺证或同一批到龄片零曝光才提示升级。首次读取已超过两轮时，第二轮仍未读就提示。主管已处理后可在该实验填 read_through 为最后读完的 source。重传完整历史，signals、due 和 escalate 排除已读提醒。脚本不保存游标。
+
 ## 主管唤醒和派单核对
 
 在技能目录运行 `python3 -I -B scripts/dispatch.py examples/dispatch.json`。示例先报缺定时单，再报已交件，人工恢复另列。回归用 `python3 -B -m unittest discover -s tests -p test_dispatch.py`。
