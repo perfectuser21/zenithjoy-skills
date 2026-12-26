@@ -611,6 +611,8 @@ test('三个 101 同族默认版本冲突，实验、候选与退役须限定范
   assert.deepEqual(audit(conflict).gaps,['101:默认版本不唯一']);
   const data = inventory([main,['101-old','retired','历史存档'],['101-test','experiment','沙箱'],['101-next','candidate','试跑']]);
   assert.deepEqual(audit(data).gaps,[]);
+  Object.assign(data.skills[1],{mode:'mixed',script:'none'});
+  assert.deepEqual(audit(data).gaps,[]);
   delete data.skills[2].scope;
   delete data.triggers[2].scope;
   data.triggers.push({...data.triggers[0],id:'again'});
@@ -751,19 +753,22 @@ test('成本不得通过局部省钱、降质、漏账或不可比样本过关',
   }
 });
 
-test('无脚本旧清单兼容，缺账不输出虚假费用', () => {
-  for (const mode of ['mixed','orchestration','tool']) {
+for (const mode of ['mixed','orchestration','tool','ai','visual']) {
+  test(mode+' 无脚本时核对适用性，缺账不输出虚假费用', () => {
     const data = snapshot();
     Object.assign(data.skills[0],{mode,script:'none'});
     data.triggers[0].kind = data.runs[0].kind = 'workflow_run';
     data.runs[0].environment = 'isolated';
+    const expected = ['mixed','orchestration'].includes(mode) ? ['101-v1:脚本适用性'] : [];
+    assert.deepEqual(audit(data).gaps,expected);
+    data.skills[0].scriptable = false;
     assert.deepEqual(audit(data).gaps,[]);
     data.skills[0].scriptable = true;
     const report = audit(data);
     assert.ok(report.gaps.includes('101-v1:未实现脚本'));
     assert.deepEqual(report.costs,[]);
-  }
-});
+  });
+}
 
 function splitBilling() {
   const data = inventory([['101','default']]);
