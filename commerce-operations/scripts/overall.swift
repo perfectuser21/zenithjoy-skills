@@ -65,16 +65,24 @@ func text(_ element: Element, _ key: String) -> String {
     attr(element, key) as? String ?? ""
 }
 
+func auditURL(_ window: Element) -> URLComponents? {
+    let address = text(window, "AXDocument")
+    guard address.filter({ $0 == "#" }).count == 1,
+          let url = URLComponents(string: address), let fragment = url.percentEncodedFragment,
+          fragment == "ops-audit" || fragment.hasPrefix("ops-audit?") else { return nil }
+    return url
+}
+
 let root = chrome(pid)
 func dedicated() -> Element {
     guard format.string(from: Date()) == today,
           let windows = attr(root, "AXWindows") as? [Element] else { fail("日期或窗口待核") }
-    let marked = windows.filter { text($0, "AXDocument").hasSuffix("#ops-audit") }
+    let marked = windows.filter { auditURL($0) != nil }
     guard marked.count == 1, let window = marked.first,
-          let url = URLComponents(string: text(window, "AXDocument")),
+          let url = auditURL(window),
           url.scheme == "https", url.host == "qianchuan.jinritemai.com",
           url.port == nil, url.user == nil, url.password == nil,
-          url.percentEncodedPath == "/overall-prom", url.percentEncodedFragment == "ops-audit",
+          url.percentEncodedPath == "/overall-prom",
           let query = url.queryItems,
           query.filter({ $0.name == "aavid" }).map({ $0.value }) == [account],
           query.filter({ $0.name == "dateRange" }).map({ $0.value }) == ["\(today),\(today)"]
@@ -105,6 +113,7 @@ struct Snapshot {
         guard depth <= 55, nodes <= 20000 else { fail("页面结构超限") }
         let role = text(node, "AXRole")
         if role == "AXWebArea" {
+            if content { return }
             web.append(node)
         } else if content {
             let value = text(node, "AXValue").trimmingCharacters(in: .whitespacesAndNewlines)

@@ -30,7 +30,7 @@ func waitSeconds(_ seconds: Double) {}
 func press(_ element: Element) {
     if page == -1 {
         precondition(element === reload)
-        if scenario != "stale" { page = 0 }
+        if scenario != "stale" { page = scenario.hasPrefix("drawer") ? 1 : 0 }
     } else if page == 0 {
         precondition(element === tab)
         page = 1
@@ -54,10 +54,18 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
         case "host": url = url.replacingOccurrences(of: ".com/", with: ".com.invalid/")
         default: break
         }
-        return (url + (scenario == "fragment" ? "#ops-audit2" : "#ops-audit")) as NSString
+        if scenario.hasPrefix("drawer") || scenario == "suffix" {
+            return (url + "#ops-audit?marGoal=1&view=2") as NSString
+        }
+        return (url + (scenario == "fragment" ? "#ops-audit2?marGoal=1" : "#ops-audit")) as NSString
     }
     if node === win && key == "AXChildren" {
-        return [Element("AXToolbar", "", [reload]), page < 0 ? old : web] as AnyObject
+        var contents = [Element("AXToolbar", "", [reload]), page < 0 ? old : web]
+        if scenario == "twoWeb" { contents.append(Element("AXWebArea")) }
+        return contents as AnyObject
+    }
+    if node === old && key == "AXChildren" && scenario == "drawer" {
+        return [Element("AXWebArea")] as AnyObject
     }
     if node === web && key == "AXChildren" {
         func label(_ value: String) -> Element { Element("AXStaticText", value) }
@@ -94,7 +102,8 @@ func attr(_ node: Element, _ key: String) -> AnyObject? {
             if scenario == "mirrorDuplicate" { copies[0...1] = copies[2...3] }
             lines += copies
         }
-        var nodes = [label(scenario == "plan" ? "ID:999" : "ID:456")] + lines.map(label)
+        var nodes = [label(["plan", "drawerWrongPlan"].contains(scenario) ? "ID:999" : "ID:456")] + lines.map(label)
+        if scenario == "drawer" { nodes.append(Element("AXWebArea", "", [label("共1个视频")])) }
         nodes += [today, scenario == "dates" ? "other" : today, "10条/页"].map { Element("AXTextField", $0) }
         let current = Element("AXGroup", "", [label(scenario == "page" ? "2" : String(page))])
         current.values["AXDOMClassList"] = ["ovui-page-turner__item--active"]
