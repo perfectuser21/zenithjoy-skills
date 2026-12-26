@@ -16,16 +16,32 @@ class Live(unittest.TestCase):
             (browser / "DevToolsActivePort").write_text("9222\n/devtools/browser/abc")
             proc = subprocess.run([
                 "node", "--import", ROOT / "tests/mock-browser.mjs", "--input-type=module", "-",
-                "100000000000", "200000000000", "300000000000", *(["--window"] if scenario in ("window", "settings", "noGMV", "noNet", "rejected") else [])
+                "100000000000", "200000000000", "300000000000", *(["--window"] if scenario in ("latePages", "allPending", "window", "settings", "noGMV", "noNet", "rejected") else [])
             ], cwd=directory, input=(ROOT / "scripts/live.mjs").read_text(),
                 env=dict(os.environ, SCENARIO=scenario), text=True, capture_output=True, timeout=10)
         self.assertNotIn("PRIVATE", proc.stdout)
         self.assertNotIn("100000000000", proc.stdout)
         self.assertIn("Target.closeTarget\nend", proc.stderr)
+        self.trace = proc.stderr.splitlines()
         data = json.loads(proc.stdout)
         self.assertEqual(data["usable"], ok, data)
         self.assertEqual(proc.returncode, 0 if ok else 1)
         return data
+
+    def test_late_pages(self):
+        data = self.collect("latePages", True)
+        self.assertEqual((data["pages"], data["unique"], data["pending"]), (50, 498, 0))
+        self.assertEqual(data["totals"]["曝光"], 996)
+        clicks = [line.split()[1:] for line in self.trace if line.startswith("翻页 ")]
+        self.assertEqual([int(page) for page, _ in clicks], list(range(1, 50)))
+        for page in (2, 48):
+            self.assertGreaterEqual(int(clicks[page - 1][1]), 9000)
+
+    def test_all_pending(self):
+        data = self.collect("allPending")
+        self.assertEqual((data["pages"], data["unique"], data["pending"]), (50, 500, 500))
+        self.assertEqual(data["reason"], "商品归属或审核待核")
+        self.assertLessEqual(int(self.trace[-1].split()[-1]), 1000 + 50 * 5000 + 20000)
 
     def test_complete(self):
         for scenario in ["window", "normal", "slow", "loading", "partial", "legacy"]:

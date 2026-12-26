@@ -13,6 +13,7 @@ const [, , account, plan, product] = process.argv
 const day = new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'})
 let page = 0
 let read = 0
+let entered
 let firstPending
 let href
 function element(innerText, children = {}, props = {}) {
@@ -22,7 +23,7 @@ function element(innerText, children = {}, props = {}) {
 function dom() {
   const body = scenario === 'loading' && time - started < 5000 ? null : element('PRIVATE 共 2 条记录')
   if (!page) {
-    const button = element('素材', {}, {click() { page = 1 }})
+    const button = element('素材', {}, {click() { page = 1; entered = time }})
     const row = element('名称\nID：' + plan + (scenario === 'settings' ? '\n预算（元）：每日1,500.00\n1 小时净成交 ROI 目标: 1.80' : ''), {'*': [element('投放'), element('素材'), button]})
     const other = element('ID：999999999999')
     const rows = [row, scenario === 'duplicate' ? row : other]
@@ -35,11 +36,17 @@ function dom() {
   }
   read++
   if (scenario === 'drift') href = href.replace(account, '0')
-  const count = ['batch1', 'batch2'].includes(scenario) ? 21 : scenario === 'pending40' ? 500 : scenario === 'changed' && page === 2 ? 12 : 11
+  const late = scenario === 'latePages' && [2, 48].includes(page) && time - entered < 8000
+  const count = {latePages: 498, allPending: 500, pending40: 500, batch1: 21, batch2: 21}[scenario]
+    ?? (scenario === 'changed' && page === 2 ? 12 : 11)
   const bar = element('共 ' + count + ' 条记录', {
     '.ovui-page-turner__item--active': [element(String(page))],
     '.ovui-page-turner__item': [element('0'), element(scenario === 'gap' ? '3' : String(page + 1), {}, {
-      click() { page++ }
+      click() {
+        console.error('翻页', page, time - entered)
+        page++
+        entered = time
+      }
     })]
   })
   const rows = Array.from({length: Math.min(10, count - (page - 1) * 10)}, (_, i) => {
@@ -55,6 +62,11 @@ function dom() {
     cells[12] = element(scenario === 'bad' ? '3元' : '1.05')
     cells[14] = element(scenario === 'noGMV' ? '-' : '1,009.99')
     cells[27] = element(scenario === 'noNet' ? '' : '8.01')
+    if (late || scenario === 'allPending') {
+      cells[4] = element('-')
+      cells[5] = element('商品已删除')
+      cells[8] = element('0')
+    }
     if (scenario === 'rejected' && first) cells[4] = element('审核不通过')
     if (scenario === 'batch1' && page === 1) cells[4] = element('-')
     if (scenario === 'batch2') {
@@ -113,5 +125,5 @@ globalThis.WebSocket = class {
     }
     this.onmessage({data: JSON.stringify({id, sessionId, result})})
   }
-  close() { console.error('end', page) }
+  close() { console.error('end', page, time - started) }
 }
