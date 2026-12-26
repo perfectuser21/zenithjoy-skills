@@ -1,9 +1,10 @@
 ---
 name: commerce-operations
-description: 电商主管要跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议和本机只读核验，不执行投放或生产。
+description: 电商主管要跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
   changelog:
+    - "1.6.0 增加主管内部接力和沙箱试剪。"
     - "1.5.0 增加 200 跨账户登记对账入口。"
     - "1.4.0 同户逐计划隔离停采、储备和缺店铺项，单列可执行数。"
 ---
@@ -13,6 +14,35 @@ metadata:
 200 属于 scan，采用脚本。主 Agent 先读 Brain 最近一次回执和同批文件。执行入口为 `python3 -I -B commerce-operations/scripts/discover.py --m4 --state <本机私有目录>`。离线复盘用 `--source <登记目录>` 替换 `--m4`，另用空目录。仅比对 M4 的 01 账户、02 计划及商品链接、04 实验登记，不能据此断言平台全量或实际投放状态。
 
 核对 latest.json 的时间和覆盖范围，按时间戳文件补读上次复盘后所有差异。首次为基线，changed 含新增、关联变化和恢复，missing 只报待核。pending 是累计核对键，查历史答复后再提问。退出非零时看回执及同批 partial.json，旧快照仅供参考，禁止据此派写操作。
+
+## 主管内部接力
+
+主管原任务仍用 Sol High，每三小时把本轮简报从 stdin 交给 [relay.py](scripts/relay.py)。同一轮沿用同一批号。只在已授权的 Brain 项目和同一台计算机上运行，使用本机 localhost:5221/api/brain。只登记内部 script_run，等 Brain 自然调度。此入口不安装定时器，不调用 workflow_dispatch、广告、浏览器、付费生成或外发。
+
+部署时固定中心发行目录，保留同级 [渲染器](../qianchuan-remix/scripts/render.py)。工作机 PATH 须有 python3、codex，试制还需 ffmpeg、ffprobe。仅由部署者提供受信配置和不可变的安装路径，所有目录和配置文件使用无符号链接的绝对路径。state 独占、权限 0700，不能随批次清空或切换。host 填 Brain 登记的本机标识。parent_task_id 填实际主管任务或项目根。默认只给 scan，另获试制授权才加入 sandbox 并指定专用素材根。
+
+```json
+{
+  "project_id": "<项目 UUID>",
+  "parent_task_id": "<父单 UUID>",
+  "host": "<工作机标识>",
+  "state": "/srv/private/relay",
+  "snapshot": "/srv/private/200",
+  "scope": ["scan"]
+}
+```
+
+```bash
+python3 -I -B "$RELEASE/commerce-operations/scripts/relay.py" start --config "$CONFIG" --batch 20261226T0300Z < "$BRIEF"
+```
+
+批号限 1 至 80 位英数字、下划线或连字符。start 冻结输入，scan 核对 latest.json 的登记覆盖和时效，review 分析异常并交主管。无快照、超过三小时或较新 partial 均待核。登记数不能推出平台余位。没有简报可从 /dev/null 读取。
+
+本地试制另用新批号，在配置中增加 `"sandbox": "/srv/private/trial"` 和 `"scope": ["scan", "sandbox"]`，上述命令追加 `--sandbox`。只用该目录下已审核的 groups.json（三组，每组 position 和两项 pair，各含 clips 编号数组）及 raw/编号.mp4。mix 本地试剪到批内 archive，review 重算六片指纹并比对原清单。主管从 state/批号/inbox.json 读回建议、理由和证据。试片不进业务库存。
+
+每棒固定 gpt-6.2-sol、low、只读、禁子代理，模型只按 schema 提建议。无有效回执就停。子单自动调用相同脚本，以 scan、mix 或 review 替换 start，保留 --config 和 --batch。失败先查批内 plan.json、角色名.json、下一角色.request.json 和下一角色.task.json。修复依赖后重跑原棒，沿用冻结数据和成功回执。只有 request 时按 source_id 查 Brain，确认原单后在发起棒命令追加 `--reconcile <子单 UUID>`，只 GET 核对。未知时保留现场，禁止换批重发。
+
+## 六流程选路
 
 先定位原单和计划。按[流程表](flows.json)的 workflow 和步骤 key 找对应活动。主 Agent 保留原单、范围、证据指针和原批次，逐项核对 input 与 evidence，将 output 连同来源交给下一位。可直接复用同对象、同版本、仍有效的交件。只跑条件命中的活动，缺证停在该项，所有分支都要交本流程末尾的 verification。停点只能验明缺口，不能报业务完成。
 
