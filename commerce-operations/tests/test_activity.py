@@ -17,8 +17,12 @@ DRIVER = """
 import json, os, pathlib, runpy, subprocess, sys
 def fake(cmd, **kw):
     assert not kw.get('shell')
+    source = kw.get('input', b'').decode()
+    if cmd[0] == '/usr/bin/ssh':
+        prefix, source = source.split(chr(10), 1)
+        assert prefix.startswith('const materialKey = ') and len(json.loads(prefix[20:])) == 64
     pathlib.Path(os.environ['HOME'], 'call').write_text(json.dumps(
-        [cmd, kw.get('cwd', os.getcwd()), kw.get('input', b'').decode()], default=str))
+        [cmd, kw.get('cwd', os.getcwd()), source], default=str))
     raw = os.environ['DATA']
     if '"at": "NOW"' in raw:
         from datetime import datetime, timezone, timedelta
