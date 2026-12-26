@@ -160,7 +160,7 @@ class Followups(test_relay.Relay):
     def test_padded_fields(self):
         proof = PROOF.replace('00Z', '00.654321Z')
         rows = [line(1, '成立'+proof), *FULL[1:6]]
-        rows = [row.replace('00+08', '00.123456+08').replace('】', '】 \t').replace('|', '\t | \t') + '  '
+        rows = ['\t  ' + row.replace('00+08', '00.123456+08').replace('】', '】 \t').replace('|', '\t | \t') + '  '
                 for row in rows]
         brief = '\r\n'.join(['正文  保留', *rows, '【登记复核】双侧有量几组？'])
         self.invoke(self.start, brief=brief)
@@ -185,3 +185,10 @@ class Followups(test_relay.Relay):
         data = json.loads(path.read_text())
         self.assertEqual([(r['id'], r['status']) for r in data['items']], [('H5', '待验证'), ('H6', '待验证')])
         self.assertIn('H1 重复未核', data['issues'])
+
+    def test_indented_duplicate_and_split_status(self):
+        rows = [line(1, '成立'+PROOF), ' \t' + line(1), line(2, '成\v立'+PROOF), *FULL[2:6]]
+        report = json.loads(self.start_round('split', rows).read_text())
+        self.assertEqual([r['id'] for r in report['items']], ['H3', 'H4', 'H5', 'H6'])
+        self.assertIn('H1 重复未核', report['issues'])
+        self.assertIn('H2 字段未核', report['issues'])
