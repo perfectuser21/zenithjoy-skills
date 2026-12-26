@@ -1,5 +1,7 @@
 """定时任务的封闭入口。只回传业务状态，不转发子进程日志。"""
+from collections import Counter
 import contextlib
+from hashlib import sha256
 from datetime import datetime
 import hmac
 import json
@@ -48,6 +50,30 @@ def manager(task):
     return ['relay.py', 'start', '--config', str(cfg), '--batch', 'scan-' + task], brief
 
 
+def check_materials(row):
+    materials = row['materials']
+    require(isinstance(materials, list) and 0 < len(materials) <= 500
+            and len(materials) == row['unique'] == row['total']
+            and row['pages'] == (len(materials) + 9) // 10)
+    seen = set()
+    audits = Counter()
+    for item in materials:
+        require(item.keys() == {'tag', 'audit', 'product'}
+                and re.fullmatch('[a-f0-9]{64}', item['tag']) and item['tag'] not in seen
+                and item['audit'] in window.AUDITS | {None} and type(item['product']) is bool)
+        seen.add(item['tag'])
+        if item['product'] and item['audit']:
+            audits[item['audit']] += 1
+    encoded = json.dumps(materials, ensure_ascii=False, separators=(',', ':')).encode()
+    require(sha256(encoded).hexdigest() == row['material_hash']
+            and dict(audits) == row['audits'] and sum(audits.values()) + row['pending'] == len(seen))
+
+
+def receipt_mac(folder, row):
+    body = {k: v for k, v in row.items() if k != 'receipt_mac'}
+    return scope_tag(folder, 'receipt-v1:' + json.dumps(body, sort_keys=True))
+
+
 def inventory(raw, rc, scope, start, finish):
     try:
         data = json.loads(raw)
@@ -70,6 +96,19 @@ def inventory(raw, rc, scope, start, finish):
             require(plan in plans and data['plan'] == plan and data['product'] == product)
         if row['usable']:
             row.update(window.received(data, rc, scope, start, finish))
+        if 'materials' in data or 'material_hash' in data:
+            check_materials(data)
+            if not row['usable']:
+                require(rc == 1 and data['status'] == '待核' and row['reason'] == PENDING
+                        and row['pending'] > 0 and len(set(plans)) == len(plans)
+                        and data['scope_hash'] == sha256(scope.encode()).hexdigest()
+                        and re.fullmatch('[a-f0-9]{64}', data['id_hash'])
+                        and row['totals'].keys() == window.TOTALS)
+                at = datetime.fromisoformat(data['at'].replace('Z', '+00:00'))
+                require(start <= at <= finish and start.date() == finish.date()
+                        and row['day'] == start.date().isoformat())
+                row.update(at=at.isoformat(), scope_hash=data['scope_hash'], id_hash=data['id_hash'])
+            row.update(materials=data['materials'], material_hash=data['material_hash'])
         return row, int(not row['usable'])
     except window.Invalid as error:
         return dict(reason=str(error), usable=False), 1
@@ -97,12 +136,14 @@ def live(scope, task):
     require(folder.is_dir() and window.private(folder))
     tag = scope_tag(folder, scope, create=True)
     account, plan, product = scope.split('/')
+    key = scope_tag(folder, 'material-v1:' + scope)
+    source = f'const materialKey = "{key}"\n'.encode() + (HERE/'live.mjs').read_bytes()
     remote = ('cd "$HOME/Library/Application Support/ZenithJoy/Qianchuan" && '
               f'/opt/homebrew/bin/node --input-type=module - {account} {plan} {product} --window')
     start = datetime.now(window.TZ)
     try:
         result = subprocess.run(['/usr/bin/ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
-                                 'xian-m4', remote], cwd=folder, input=(HERE/'live.mjs').read_bytes(),
+                                 'xian-m4', remote], cwd=folder, input=source,
                                 capture_output=True, timeout=570)
         raw, rc = result.stdout, result.returncode
     except (OSError, subprocess.TimeoutExpired):
@@ -112,6 +153,8 @@ def live(scope, task):
     status = '已核' if row['usable'] and rc == 0 else '待核'
     row.update(slot='A', task_id=task, scope_tag=tag, plan_tail=plan[-4:], started=start.isoformat(), finished=finish.isoformat(), exit=rc,
                scope='仅当日只读核对，禁止推断余位或自动补片', status=status)
+    if 'materials' in row:
+        row['receipt_mac'] = receipt_mac(folder, row)
     with tempfile.NamedTemporaryFile(dir=folder, prefix='.A.', mode='w', delete=False) as tmp:
         json.dump(row, tmp, ensure_ascii=False)
     path = Path(tmp.name)
