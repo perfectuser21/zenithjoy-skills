@@ -17,7 +17,7 @@ from uuid import UUID
 ENTRY = Path(__file__).resolve()
 sys.path.insert(0, str(ENTRY.parent))
 from observations import PERIODS
-from relay_coverage import INVALID, load, observe, recheck
+from relay_coverage import INVALID, fact_summary, load, observe, recheck
 
 RENDER = ENTRY.parents[2] / 'qianchuan-remix/scripts/render.py'
 ROUTES = {'scan': ('start', 'scan', 'review'), 'sandbox': ('start', 'mix', 'review')}
@@ -77,6 +77,13 @@ def registration(root):
         facts = dict(status='仅登记，平台余位待核', coverage=data['coverage'], at=at.isoformat(),
                      accounts=data['accounts'], plans=data['plans'],
                      **{k: len(data[k]) for k in ('changed', 'missing', 'pending')})
+        kinds = dict.fromkeys(('account', 'experiment', 'link', 'plan'), 0)
+        for key in data['pending']:
+            kind, _, suffix = key.partition(':') if isinstance(key, str) else ('', '', '')
+            if kind not in kinds or not suffix.strip():
+                kind = 'unknown'
+            kinds[kind] = kinds.get(kind, 0) + 1
+        facts['pending_by_kind'] = kinds
         if data.get('records'):
             content = {k: data[k] for k in ('records', 'pending', 'changed', 'missing')}
             facts['revision'] = hashlib.sha256(encode(content).encode()).hexdigest()
@@ -267,6 +274,8 @@ def run(args, cfg, batch):
         observed = current.pop('observations', None)
         changed = current.pop('revision', None) != revision
         original = dict(evidence['facts'])
+        if 'pending_by_kind' not in original:
+            current.pop('pending_by_kind', None)
         baseline = original.pop('observations', None)
         if revision and not changed and 'at' in original:
             start_at = datetime.fromisoformat(original['at'])
@@ -278,8 +287,13 @@ def run(args, cfg, batch):
         elif observed is not None and baseline is not None:
             prior = evidence['previous'].get('recheck', baseline)
             evidence['recheck'] = recheck(prior, observed)
-            if prior.get('changes'):
-                evidence['scan_changes'] = prior['changes']
+            if 'recheck' in evidence['previous']:
+                scan = recheck(baseline, prior)
+                for key in ('changes', 'incomparable', 'refreshed'):
+                    if scan.get(key):
+                        evidence['scan_' + key] = scan[key]
+        if role == 'review':
+            evidence['fact_summary'] = fact_summary(evidence)
         history = evidence['previous']
         evidence['previous'] = dict(facts={k: v for k, v in history['facts'].items()
                                            if k in ('status', 'coverage', 'at', 'plans', 'accounts')},

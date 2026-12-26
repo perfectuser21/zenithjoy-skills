@@ -93,6 +93,7 @@ def observe(data, root, now):
             reason = str(exc) if isinstance(exc, Gap) else '缺证或格式异常'
             batches[code] = dict(status='待核', reason=reason)
     frequency = Counter(scopes.values())
+    plan_index = {scope: i for i, scope in enumerate(sorted(plans))}
     matched = set()
     for code, scope in scopes.items():
         if frequency[scope] > 1:
@@ -101,6 +102,7 @@ def observe(data, root, now):
             batches[code] = dict(status='未匹配')
         else:
             matched.add(scope)
+            batches[code]['plan_index'] = plan_index[scope]
             batches[code]['status'] = '已匹配' if batches[code]['pairs']['total'] else '无可比配对'
     gaps = sorted(plans-matched)
     sample = [hashlib.sha256(':'.join(key).encode()).hexdigest()[:12] for key in gaps[:8]]
@@ -116,14 +118,60 @@ def observe(data, root, now):
 
 
 def recheck(previous, current):
-    changes = {}
+    changes, incomparable, refreshed = {}, {}, []
     for code in PERIODS:
         old = previous.get('batches', {}).get(code, {})
         new = current.get('batches', {}).get(code, {})
         if old == new:
             continue
-        if 'counts' in new:
-            changes[code] = '新证' if 'counts' in old else '恢复'
+        if 'counts' in old and 'counts' in new:
+            if old.get('plan_index') != new.get('plan_index'):
+                incomparable[code] = '登记身份待核'
+            elif any(old[k] != new[k] for k in ('period', 'dates', 'net_basis')):
+                incomparable[code] = '窗口不同'
+            elif any(old[k] != new[k] for k in ('counts', 'pairs', 'status')):
+                changes[code] = '新证'
+            else:
+                refreshed.append(code)
+        elif 'counts' in new:
+            changes[code] = '恢复'
         else:
             changes[code] = new.get('reason', new.get('status', '待核'))
-    return dict(current, changes=changes)
+    result = dict(current, changes=changes)
+    if incomparable:
+        result['incomparable'] = incomparable
+    if refreshed:
+        result['refreshed'] = refreshed
+    return result
+
+
+def fact_summary(evidence):
+    facts = evidence['facts']
+    fields = ('status', 'coverage', 'at', 'accounts', 'plans', 'changed', 'missing',
+              'pending', 'pending_by_kind')
+    result = {k: facts[k] for k in fields if k in facts}
+    result['说明'] = '登记与复查事实以本摘要为准，advice 仅为模型建议。待核不代表失败。'
+    current = evidence.get('recheck')
+    if current is None:
+        result['recheck_status'] = '缺复查'
+        return result
+    for key in ('scan_changes', 'scan_incomparable', 'scan_refreshed'):
+        if key in evidence:
+            result[key] = evidence[key]
+    for key in ('run_at', 'changes', 'incomparable', 'refreshed', 'batches'):
+        if key in current:
+            result[key] = current[key]
+    if 'status' in current:
+        result['observation_status'] = current['status']
+    if 'run_at' in current:
+        for key in ('matched', 'unmatched', 'accounts_without_match'):
+            result[key] = current[key]
+    if current['changes'] or result.get('scan_changes'):
+        status = '实质变化'
+    elif (not current.get('matched') or current.get('incomparable')
+          or result.get('scan_incomparable')):
+        status = '证据不足'
+    else:
+        status = '有复查无变化'
+    result['recheck_status'] = status
+    return result

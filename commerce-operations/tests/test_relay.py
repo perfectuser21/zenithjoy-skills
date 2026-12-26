@@ -241,6 +241,8 @@ class Relay(unittest.TestCase):
         inbox = json.loads((self.batch/'inbox.json').read_text())
         self.assertEqual(inbox['facts']['coverage'], 'unknown')
         self.assertNotIn('accounts', inbox['facts'])
+        self.assertEqual(inbox['fact_summary']['recheck_status'], '缺复查')
+        self.assertNotIn('pending', inbox['fact_summary'])
 
     def test_scope(self):
         self.config.write_text(json.dumps(dict(self.data, scope=['scan'])))
@@ -452,3 +454,135 @@ class Relay(unittest.TestCase):
         self.assertEqual(report['recheck']['matched'], 3)
         self.assertEqual(report['recheck']['status'], '全轮未核验，仅单批证据')
         self.assertEqual(report['recheck']['batches']['A8106']['reason'], '本批失败')
+
+    def receipt(self):
+        self.invoke(self.worker(), dict(suggestion='复核', reason='缺复查'))
+        result = json.loads((self.batch/'review.json').read_text())
+        self.assertEqual(result, json.loads((self.batch/'inbox.json').read_text()))
+        self.assertEqual(result['advice']['reason'], '缺复查')
+        return result['fact_summary']
+
+    def test_supervisor_replay(self):
+        self.prepare_scan()
+        kinds = dict(account=3, experiment=2, link=7, plan=7)
+        self.reg.update(accounts=3, plans=7, pending=[
+            f'{kind}:PRIVATE{i}' for kind, n in kinds.items() for i in range(n)])
+        for account in ('21', '22'):
+            self.reg['records']['account:'+account] = {}
+            self.reg['records'][f'plan:{account}:23'] = dict(product='24')
+        self.latest.write_text(json.dumps(self.reg))
+        self.run_data.update(verified=False)
+        self.run_data['exit']['B6073'] = 1
+        (self.status/'run.json').write_text(json.dumps(self.run_data))
+        for code, total, missing, incomplete, approved, both in [
+                ('A8106', 10, 1, 0, 9, 6), ('A3413', 1000, 168, 73, 759, 2),
+                ('A3544', 0, 0, 0, 0, 0)]:
+            path = self.status/f'{code}.ok.json'
+            row = json.loads(path.read_text())
+            row['review']['pairs'].update(total=total, missing=missing, audit_incomplete=incomplete,
+                                        approved=approved, both=both, one=approved-both)
+            path.write_text(json.dumps(row))
+        self.invoke(self.start)
+        self.invoke(self.worker())
+        facts = self.receipt()
+        self.assertEqual(facts['pending_by_kind'], kinds)
+        self.assertEqual(sum(kinds.values()), facts['pending'])
+        self.assertEqual((facts['accounts'], facts['plans'], facts['matched'], facts['unmatched']),
+                         (3, 7, 3, 4))
+        self.assertEqual(facts['recheck_status'], '有复查无变化')
+        batches = facts['batches']
+        self.assertEqual(batches['A3544']['status'], '无可比配对')
+        self.assertEqual(batches['B6073'], dict(status='待核', reason='本批失败'))
+        self.assertEqual(batches['A8106']['pairs']['both'], 6)
+        self.assertEqual(batches['A3413']['pairs']['approved'], 759)
+        self.assertEqual(batches['A3413']['pairs']['mature_both'], 0)
+        self.assertNotIn('PRIVATE', ''.join(self.models)+(self.batch/'inbox.json').read_text())
+
+    def test_refresh_only(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        self.invoke(self.worker())
+        path = self.status/'A8106.ok.json'
+        row = json.loads(path.read_text())
+        at = datetime.fromisoformat(row['at'])
+        row['at'] = at.replace(microsecond=0).isoformat()
+        path.write_text(json.dumps(row))
+        facts = self.receipt()
+        self.assertEqual(facts['recheck_status'], '有复查无变化')
+        self.assertEqual(facts['batches']['A8106']['at'], row['at'])
+
+    def test_scan_metric_change(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        path = self.status/'A8106.ok.json'
+        row = json.loads(path.read_text())
+        row['counts']['views'] += 1
+        path.write_text(json.dumps(row))
+        self.invoke(self.worker())
+        self.assertEqual(self.receipt()['recheck_status'], '实质变化')
+
+    def test_unknown_pending_and_no_run(self):
+        self.prepare_scan()
+        self.reg['pending'] = ['PRIVATE:123', None, 'plan:', 'account:1']
+        self.latest.write_text(json.dumps(self.reg))
+        (self.status/'run.json').unlink()
+        self.invoke(self.start)
+        self.invoke(self.worker())
+        facts = self.receipt()
+        self.assertEqual(facts['pending_by_kind']['unknown'], 3)
+        self.assertEqual(facts['recheck_status'], '证据不足')
+        self.assertNotIn('PRIVATE', ''.join(self.models))
+
+    def test_other_registered_plan(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        path = self.status/'A8106.ok.json'
+        row = json.loads(path.read_text())
+        row['scope'][1:] = ['777004', '9900002222']
+        path.write_text(json.dumps(row))
+        self.invoke(self.worker())
+        facts = self.receipt()
+        self.assertEqual(facts['scan_incomparable']['A8106'], '登记身份待核')
+        self.assertEqual(facts['recheck_status'], '证据不足')
+
+    def bind_start(self):
+        request = self.batch/'scan.request.json'
+        data = json.loads(request.read_text())
+        frozen = (self.batch/'start.json').read_bytes()
+        data['payload']['source_sha256'] = hashlib.sha256(frozen).hexdigest()
+        request.write_text(json.dumps(data))
+        return frozen
+
+    def test_legacy_registration(self):
+        self.prepare_scan()
+        del self.reg['records']
+        self.latest.write_text(json.dumps(self.reg))
+        self.invoke(self.start)
+        for filename, field in [('plan.json', 'evidence'), ('start.json', 'facts')]:
+            path = self.batch/filename
+            data = json.loads(path.read_text())
+            del data[field]['pending_by_kind']
+            path.write_text(json.dumps(data))
+        frozen = self.bind_start()
+        self.invoke(self.worker())
+        facts = self.receipt()
+        self.assertEqual(facts['pending'], 19)
+        self.assertNotIn('pending_by_kind', facts)
+        self.assertEqual(facts['recheck_status'], '缺复查')
+        self.assertEqual((self.batch/'start.json').read_bytes(), frozen)
+
+    def test_cross_window(self):
+        self.prepare_scan()
+        self.invoke(self.start)
+        path = self.batch/'start.json'
+        data = json.loads(path.read_text())
+        old = data['facts']['observations']['batches']['A3413']
+        old['dates'] = [str(datetime.fromisoformat(day).date()-timedelta(days=1))
+                        for day in old['dates']]
+        old['counts']['views'] = 0
+        path.write_text(json.dumps(data))
+        self.bind_start()
+        self.invoke(self.worker())
+        facts = self.receipt()
+        self.assertEqual(facts['scan_incomparable']['A3413'], '窗口不同')
+        self.assertEqual(facts['recheck_status'], '证据不足')
