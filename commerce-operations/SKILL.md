@@ -1,9 +1,10 @@
 ---
 name: commerce-operations
-description: 电商主管要跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
+description: 电商主管或 Brain 要只读复盘小时快照、分析罗盘关键词、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
   changelog:
+    - "1.7.0 独立核对复盘、市场和多户可见计划。"
     - "1.6.0 增加主管内部接力和沙箱试剪。"
     - "1.5.0 增加 200 跨账户登记对账入口。"
     - "1.4.0 同户逐计划隔离停采、储备和缺店铺项，单列可执行数。"
@@ -14,6 +15,30 @@ metadata:
 200 属于 scan，采用脚本。主 Agent 先读 Brain 最近一次回执和同批文件。执行入口为 `python3 -I -B commerce-operations/scripts/discover.py --m4 --state <本机私有目录>`。离线复盘用 `--source <登记目录>` 替换 `--m4`，另用空目录。仅比对 M4 的 01 账户、02 计划及商品链接、04 实验登记，不能据此断言平台全量或实际投放状态。
 
 核对 latest.json 的时间和覆盖范围，按时间戳文件补读上次复盘后所有差异。首次为基线，changed 含新增、关联变化和恢复，missing 只报待核。pending 是累计核对键，查历史答复后再提问。退出非零时看回执及同批 partial.json，旧快照仅供参考，禁止据此派写操作。
+
+## Brain 只读复盘和市场核对
+
+从中心发行根运行 [readback.py](scripts/readback.py)。不检查 stream.mode 或自动补片开关。只读任务到报告为止，不转入接力、补片或投放。脚本不采集浏览器页面，也不安排定时任务。
+
+```bash
+python3 -I -B commerce-operations/scripts/readback.py review --scope A/P/X
+python3 -I -B commerce-operations/scripts/readback.py market --scope A/P/X
+python3 -I -B commerce-operations/scripts/readback.py coverage --latest /private/200/latest.json --pages /private/run/pages.json --out /private/reports
+```
+
+前两条把 A/P/X 换成本机授权的完整范围。先用 [evidence.py](scripts/evidence.py) 核旧回执，等待中、失效或缺回执均待核。范围不符立即停。报告不回显素材名、原摘要和异常正文。
+
+- review 汇总曝光、点击、消耗、支付订单和 1 小时净订单，消耗用十进制字符串。过审、拒审按素材计，拒审仍出单指拒审且支付订单大于零的素材数。超过 1 小时的快照标为 historical，仅供回顾，严禁据此补片。
+- market 只查本机 portfolio.market。按关键词取最新日期的行数，按北京时间把当天和历史样本分列在 current 和 historical。历史样本不证明当前行情。支持 keyword 或关键词，日期列用 date、day、日期、dt、stat_date 或 sample_date。db.sql 返回三列行、字典行或竖线、制表符分隔的无表头文本。
+- coverage 只接本次获准采集的脱敏 JSON 数组。每户一项，at 带时区，account 用完整数字字符串，slot 用 200 登记入口。total 是页面声明的总数，翻完全部页才填 complete 为真。plans 列全部可见计划，plan 和已核商品链接 product 都用数字字符串，未知商品省略。旧库绑定停用填 binding_active 为假，原错误放 error。仅传脱敏错误，禁止附页面、凭据或客户资料。
+
+```json
+[{"at":"2026-12-26T10:30:00+08:00","account":"123","slot":"A","total":1,"complete":true,"plans":[{"plan":"9","product":"5"}]}]
+```
+
+按 latest.json 的 records 逐户逐计划对照。new 是登记外的可见键，须复核。登记或页面超过 3 小时、较新 partial、漏户、重复、缺页和商品不符都看 issues。visible 只表示本次看到的计划，缺失不能推成零或停投。
+
+三条命令均输出一份 JSON。退出零后仍要读 status，已核仅表示所给证据一致，待核保留缺口。异常退出非零，先查来源和原回执。可追加 --out 指向主管独占的 0700 目录，父目录须存在。按模式和 UTC 时间读取写完的 0600 JSON 文件。
 
 ## 主管内部接力
 
