@@ -102,6 +102,10 @@ class Relay(unittest.TestCase):
         (root/'latest.json').write_text(json.dumps(data))
         self.invoke(self.worker())
         self.assertIn('过期待核', self.models[-1])
+        self.invoke(self.worker())
+        inbox = json.loads((self.batch/'inbox.json').read_text())
+        self.assertEqual(inbox['facts'], inbox['previous']['facts'])
+        self.assertNotIn('plans', inbox['facts'])
         self.invoke([a if a != 'slot1' else 'slot2' for a in self.start])
         self.assertNotIn('registration_only', self.models[-1])
         self.assertEqual(len(self.tasks), 3)
@@ -109,6 +113,20 @@ class Relay(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.invoke(self.worker())
         self.assertEqual(len(self.tasks), 3)
+
+    def test_partial_before_review(self):
+        root = Path(self.data['snapshot'])
+        root.mkdir()
+        data = dict(at=datetime.now(timezone.utc).isoformat(), ok=True, coverage='registration_only',
+                    accounts=2, plans=4, changed=[], missing=[], pending=[])
+        (root/'latest.json').write_text(json.dumps(data))
+        self.invoke(self.start)
+        self.invoke(self.worker())
+        (root/'partial.json').write_text('{}')
+        self.invoke(self.worker())
+        inbox = json.loads((self.batch/'inbox.json').read_text())
+        self.assertEqual(inbox['facts']['coverage'], 'unknown')
+        self.assertNotIn('accounts', inbox['facts'])
 
     def test_scope(self):
         self.config.write_text(json.dumps(dict(self.data, scope=['scan'])))
