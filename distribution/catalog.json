@@ -13,6 +13,13 @@
           "status": "business-compatibility"
         },
         {
+          "path": ".claude/skills/commerce-operations/SKILL.md",
+          "source": "commerce-operations/SKILL.md",
+          "name": "commerce-operations",
+          "execution_directory": ".claude/skills/commerce-operations",
+          "status": "business-compatibility"
+        },
+        {
           "path": ".claude/skills/douyin-account-search/SKILL.md",
           "source": "business-skills/zenithjoy/.claude/skills/douyin-account-search/SKILL.md",
           "name": "douyin-account-search",
@@ -521,6 +528,12 @@
           "path": ".agents/skills/multi-platform-publish/references/publishing-matrix.md",
           "source": "business-skills/zenithjoy/.agents/skills/multi-platform-publish/references/publishing-matrix.md",
           "sha256": "c9d2f472625ca2d953863002e9039f298c0b32f477ba2da60950975a4d87b36e",
+          "mode": "100644"
+        },
+        {
+          "path": ".claude/skills/commerce-operations/SKILL.md",
+          "source": "commerce-operations/SKILL.md",
+          "sha256": "e91841cb7e23111e927ffa4aabee8649fe222836ba041025eb59055954b3a0e7",
           "mode": "100644"
         },
         {

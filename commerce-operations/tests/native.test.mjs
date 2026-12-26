@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {verifyWorkflowDelivery} from '../scripts/verify-native.mjs';
 
+const recovered = {activity_id:null,category:'workflow',recovered:true,lesson:'首次读回缺项，补齐后重新比对一致'};
+const suggestion = '交件前逐项比对快照字段，用缺项样例复测';
+
 function fixture(t) {
   const runDir = mkdtempSync(join(tmpdir(), 'audit-'));
   t.after(() => rmSync(runDir, {recursive:true, force:true}));
@@ -136,7 +139,9 @@ test('宿主离线加载与复盘、回执校验',{skip:!brain},async t=>{
   const {runWorkflowVerifier}=await import(join(brain,'scripts/commander-workflow/workflow-verifier.mjs'));
   const {readWorkflowResult,readRunReview}=await import(join(brain,'scripts/commander-workflow/workflow-result.mjs'));
   const {validWorkflowResult}=await import(join(brain,'src/workflow-foundation/workflow-result.js'));
-  const {runDir,run,result,files}=fixture(t);
+  const {runDir,run,result,files,write}=fixture(t);
+  Object.assign(files['run-review'],{issues:[recovered],suggestion});
+  write('run-review',files['run-review']);
   run.input.run_tag=run.run_id;
   run.contract={activities:['scope','compare','verification','handoff'].map(key=>({key}))};
   assert.deepEqual(readWorkflowResult(runDir),result);
@@ -161,4 +166,34 @@ test('同量快照只显示待核增加，不能推出改审或空位',async t=>
   assert.equal((await f.verify()).verified,true);
   for(const name of ['verification','inbox']) f.write(name,{...f.files[name],pending_review:0});
   assert.equal((await f.verify()).verified,false);
+});
+
+test('成功交件允许真实建议和已恢复问题，仍须核实原件',async t=>{
+  const f=fixture(t);
+  const review={...f.files['run-review'],suggestion};
+  for(const issues of [[],[recovered],[{...recovered,activity_id:'compare'}]]){
+    f.write('run-review',{...review,issues});
+    assert.deepEqual(await f.verify(),{verified:true,evidence:f.result.evidence});
+  }
+  f.write('compare',{...f.files.compare,delta:{}});
+  assert.equal((await f.verify()).verified,false);
+});
+
+test('复盘逐项检查宿主边界，拒绝未恢复、未达成和不安全文本',async t=>{
+  const f=fixture(t);
+  const issues=['platform','agent','workflow','skill','infrastructure','provider','data','unknown']
+    .map(category=>({...recovered,category,lesson:'字'.repeat(240)}));
+  const review={...f.files['run-review'],issues,suggestion:'字'.repeat(480)};
+  f.write('run-review',review);
+  assert.equal((await f.verify()).verified,true);
+  for(const patch of [
+    {goal_met:false},{goal_met:null},{goal_met:1},{issues:null},{issues:[...issues,recovered]},
+    ...['','  ',42,'字'.repeat(481),'两\n行','https://example.org','账号：测试'].map(suggestion=>({suggestion})),
+    ...[{recovered:false},{recovered:1},{category:'other'},{activity_id:'inbox'},{extra:true},
+      {lesson:''},{lesson:'字'.repeat(241)},{lesson:'/tmp/log'},{lesson:'1234567890'}]
+      .map(change=>({issues:[recovered,{...recovered,...change}]}))
+  ]){
+    f.write('run-review',{...review,...patch});
+    assert.equal((await f.verify()).verified,false,JSON.stringify(patch));
+  }
 });

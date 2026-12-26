@@ -5,6 +5,30 @@ import {deepStrictEqual, ok} from 'node:assert/strict';
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 const counts = ['pages','total','unique','pending','rejected'];
 
+const activities = ['scope','compare','verification','handoff'];
+const categories = new Set(['platform','agent','workflow','skill','infrastructure','provider','data','unknown']);
+
+function safeText(value, max) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) return false;
+  const text = value.normalize('NFKC').replace(/(\p{Script=Han})\/(?=\p{Script=Han})/gu,'$1、');
+  return !/[\p{Cc}\p{Cf}\p{Cs}]|:\/\/|@|(?:^|[\s:=\u4e00-\u9fff])[/~\\]|[a-z]:\\/iu.test(text)
+    && !/\d{10}/.test(text.replace(/[() .-]/g,''))
+    && !/\d{7}|[a-z0-9_+/-]{30}|(?:\d{1,3}\.){3}\d{1,3}/i.test(text)
+    && !/\b(?:bearer|basic)\s|(?:token|passw(?:or)?d|secret|authorization|cookie|api[_ -]?key|密码|密钥|令牌|手机号|账号)\s*["']?\s*[:=]|private key|\b(?:sk-|gh[pousr]_)/i.test(text);
+}
+
+function checkReview(review, ids) {
+  fields(review,['task_id','run_id','goal_met','issues','suggestion']);
+  ok(review.task_id === ids.task_id && review.run_id === ids.run_id && review.goal_met === true);
+  ok(safeText(review.suggestion,480));
+  ok(Array.isArray(review.issues) && review.issues.length <= 8);
+  for (const issue of review.issues) {
+    fields(issue,['activity_id','category','recovered','lesson']);
+    ok(issue.activity_id === null || activities.includes(issue.activity_id));
+    ok(categories.has(issue.category) && issue.recovered === true && safeText(issue.lesson,240));
+  }
+}
+
 function parse(text) {
   const value = JSON.parse(text);
   const keys = source => source.match(/"(?:[^"\\]|\\.)*"\s*:/g)?.length ?? 0;
@@ -45,8 +69,7 @@ function expectedFiles(run) {
   const ids = {task_id,run_id};
   ok(Object.keys(input).every(key => ['label','run_tag','__run_insights'].includes(key)));
   if (Object.hasOwn(input,'run_tag')) ok(input.run_tag === run_id);
-  if (run.contract) deepStrictEqual(run.contract.activities.map(a => a.key),
-    ['scope','compare','verification','handoff']);
+  if (run.contract) deepStrictEqual(run.contract.activities.map(a => a.key),activities);
   ok(typeof input.label === 'string' && Buffer.byteLength(input.label) <= 16384);
   const data = parse(input.label);
   fields(data,['parent_task_id','account','plan','question','before','after']);
@@ -101,8 +124,7 @@ export async function verifyWorkflowDelivery({run,runDir,result}) {
     for (const [name,expected] of Object.entries(files)) {
       deepStrictEqual(parse(await read(join(workspace,name))),expected);
     }
-    deepStrictEqual(parse(await read(join(workspace,'run-review.json'))),
-      {...ids,goal_met:true,issues:[],suggestion:'暂无建议'});
+    checkReview(parse(await read(join(workspace,'run-review.json'))),ids);
     deepStrictEqual(parse(await read(join(workspace,'workflow-result.json'),32768)),result);
     return {verified:true,evidence};
   } catch {
