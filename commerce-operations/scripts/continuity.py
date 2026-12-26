@@ -8,7 +8,6 @@ from itertools import islice
 from supervisor import unique
 
 MAX_BYTES = 256 * 1024
-METRICS = ('views', 'usable', 'eligible', 'valid', 'due')
 DISTRIBUTIONS = ('双零', '单侧分发', '样本待核')
 
 
@@ -49,23 +48,25 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def identity(design, dates, joined, scope):
+def identity(design, dates, joined, usable, scope):
     assets = {k: {f: v for f, v in a.items() if f != 'joined'} for k, a in design['assets'].items()}
-    version = digest([scope, dates, dict(design, assets=assets)])
-    starts = [joined.get(k) or None for k in sorted(assets)]
+    window = digest([scope, dates, design['scope'], design['code']])
+    version = digest([window, dict(design, assets=assets)])
+    starts = [joined.get(k) or design['assets'][k].get('joined') or None for k in sorted(assets)]
     unknown = sum(1 << i for i, start in enumerate(starts) if not start)
-    return dict(version=version, unknown=format(unknown, 'x'), starts=digest(starts)), starts
+    return dict(window=window, version=version, seen_set=digest(sorted(joined)),
+                usable_set=digest(sorted(usable)), unknown=format(unknown, 'x'), starts=digest(starts)), starts
 
 
 def previous(history, code, row, key, starts):
-    at = datetime.fromisoformat(row['at'])
+    at = datetime.fromisoformat(row['at']).replace(microsecond=999999)
     candidates = []
     for saved, batches in history:
         try:
             old = batches[code]
             c = old['continuity']
             when = datetime.fromisoformat(c['at'])
-            if (c['version'] != key['version'] or old['dates'] != row['dates']
+            if (c['window'] != key['window'] or old['dates'] != row['dates']
                     or not when <= min(at, saved) or when.tzinfo != at.tzinfo
                     or old['at'] != c['at'] or when.date() != at.date()
                     or type(c['streak']) is not int or c['streak'] < 0
@@ -77,7 +78,7 @@ def previous(history, code, row, key, starts):
             projected = [None if unknown >> i & 1 else v for i, v in enumerate(starts)]
             changed = any(start and start > when.strftime('%Y-%m-%d %H:%M:%S')
                           for start, known in zip(starts, projected) if known is None)
-            compatible = not changed and digest(projected) == c['starts']
+            compatible = c['version'] == key['version'] and not changed and digest(projected) == c['starts']
             candidates.append((when, saved, old if compatible else None))
         except (ValueError, TypeError, KeyError, OverflowError):
             continue
@@ -94,6 +95,7 @@ def handoff(code, row, history, version):
         return c
     key, starts = version
     c.update(key)
+    c['coverage'] = '完整' if row['observed'] == row['total'] else '部分' if row['observed'] else '未见'
     old = previous(history, code, row, key, starts)
     prior = old['continuity'] if old else {}
     reasons = sorted(k for k, count in row['gaps'].items() if count and not k.startswith('历史'))
@@ -104,16 +106,23 @@ def handoff(code, row, history, version):
         c.update(distribution=distribution, due=row['due'], next_at=next_at)
     if old:
         c['previous_at'] = old['at']
-        c['replay'] = old['at'] == row['at']
+        c['replay'] = old['at'][:19] == row['at'][:19]
         if c['replay']:
             for metric in ('exposure_changes', 'net_changes'):
                 if metric in row:
                     row[metric] = 0
-        if not reasons and not prior['reasons']:
-            c['delta'] = {k: row[k] - old[k] for k in METRICS
-                          if type(row.get(k)) is int and type(old.get(k)) is int}
-        elif type(old.get('usable')) is int:
+        if prior.get('seen_set') == key['seen_set'] and type(old.get('views')) is int and 'views' in row:
+            c['delta']['views'] = row['views'] - old['views']
+        if type(old.get('usable')) is int:
             c['delta']['usable'] = row['usable'] - old['usable']
+        if (prior.get('usable_set') == key['usable_set'] and row.get('valid')
+                and not row['blocked'] and not old.get('blocked')):
+            for k in ('eligible', 'valid', 'due'):
+                if type(old.get(k)) is int:
+                    c['delta'][k] = row[k] - old[k]
+            before = prior.get('distribution')
+            if isinstance(before, dict) and all(type(before.get(k)) is int for k in DISTRIBUTIONS):
+                c['delta']['distribution'] = {k: distribution[k] - before[k] for k in DISTRIBUTIONS}
     if reasons:
         same = any(reason in prior.get('reasons', []) for reason in reasons)
         streak = prior['streak'] + int(not c['replay']) if same else 1
@@ -122,6 +131,8 @@ def handoff(code, row, history, version):
                  status='持续缺证' if streak >= 2 else '缺证',
                  action='升级主管复核并补齐原件' if escalate else '按缺口补证并复查',
                  stop='同窗同版原件补齐并通过复查后停止追证，不判胜负')
+        if c.get('due'):
+            c['action'] += '，已到龄配对另核分发和样本'
         return c
     if not row['total'] or row['usable'] != row['total']:
         return c

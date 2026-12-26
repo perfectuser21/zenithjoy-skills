@@ -202,7 +202,10 @@ runpy.run_path(sys.argv[0], run_name='__main__')
             if n == 2:
                 self.conn.execute("DELETE FROM observation WHERE material_id='secret2'")
             row = self.report()
-            self.assertNotIn('views', row)
+            if n < 2:
+                self.assertNotIn('views', row)
+            else:
+                self.assertEqual(row['views'], 1)
             self.assertFalse(row['continuity']['recovered'])
             self.assertNotIn('views', row['continuity']['delta'])
 
@@ -257,3 +260,48 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                     asset['joined'] = '2024-01-01 00:00:00'
             c = self.report()['continuity']
             self.assertFalse(c['recovered'])
+
+    def test_partial_repair(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        self.conn.execute("UPDATE observation SET net1h_orders=NULL WHERE material_id='secret2'")
+        for n, at in enumerate(self.rounds()):
+            if n == 2:
+                self.conn.execute('UPDATE media SET joined_at=?', (self.design['assets']['secret1']['joined'],))
+            row = self.report()
+            self.assertEqual(row['gaps']['缺指标或来源'], 1)
+            self.assertEqual(row['continuity']['escalated'], n > 0)
+            self.assertEqual(row['continuity']['escalate'], n == 1)
+            self.assertFalse(row['continuity']['recovered'])
+
+    def test_partial_distribution(self):
+        self.conn.execute("DELETE FROM observation WHERE material_id='secret3'")
+        for n, at in enumerate(self.rounds()):
+            row = self.report()
+            c = row['continuity']
+            self.assertEqual(row['views'], int(n == 2))
+            self.assertEqual(c['coverage'], '部分')
+            self.assertIn('分发', c['action'])
+        self.assertEqual(c['delta']['views'], 1)
+        self.assertEqual(c['delta']['distribution']['单侧分发'], 1)
+
+    def test_different_coverage(self):
+        for n, at in enumerate(self.rounds()):
+            self.conn.execute("DELETE FROM observation WHERE material_id=? AND observed_bjt=?",
+                              ('secret2' if n == 1 else 'secret3', datetime.fromisoformat(at).strftime('%F %T')))
+            c = self.report()['continuity']
+            self.assertNotIn('views', c['delta'])
+            self.assertNotIn('distribution', c['delta'])
+
+    def test_same_sample_fraction(self):
+        self.conn.execute('UPDATE media SET joined_at=NULL')
+        at = datetime.fromisoformat(next(self.rounds()))
+        (self.archive / at.strftime('%Y%m%d-%H%M%S.json')).unlink()
+        self.report()
+        self.ok['at'] = at.replace(microsecond=123).isoformat()
+        c = self.report()['continuity']
+        self.assertTrue(c['replay'])
+        self.assertFalse(c['escalate'])
+
+    def test_boolean_total(self):
+        self.ok['counts']['net'] = True
+        self.assertIn('汇总不符', self.report()['gaps'])

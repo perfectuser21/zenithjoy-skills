@@ -39,12 +39,17 @@ def snapshot(db, code, receipt, dates, assets, gaps, starts=None):
         asset = assets[key]
         if starts is not None:
             starts[key] = asset.get('joined') or joined
-        if starts is not None and (type(impressions) is not int or impressions < 0):
+        if type(impressions) is not int or impressions < 0:
             gaps['曝光无效'] += 1
         if type(impressions) is int:
             views += impressions
         if type(orders) is int:
             net += orders
+        invalid = not source or any(type(v) is not int or v < 0 for v in (impressions, orders))
+        if invalid:
+            gaps['缺指标或来源'] += 1
+        if type(orders) is not int or orders < 0:
+            gaps['净单无效'] += 1
         if not key or not name:
             gaps['缺ID'] += 1
         elif name != asset['name']:
@@ -53,16 +58,15 @@ def snapshot(db, code, receipt, dates, assets, gaps, starts=None):
             gaps['缺加入时间'] += 1
         elif joined != asset['joined'] or joined > stamp:
             gaps['换版'] += 1
-        elif not source or any(type(v) is not int or v < 0 for v in (impressions, orders)):
-            gaps['缺指标或来源'] += 1
-        else:
+        elif not invalid:
             start = datetime.strptime(joined, '%Y-%m-%d %H:%M:%S').replace(tzinfo=BJT)
             materials[key] = dict(id=key, joined_at=start.isoformat(), impressions=impressions, net=orders)
     missing = assets.keys() - seen
     if missing:
         gaps['未见'] += len(missing)
     counts = receipt['counts']
-    if type(counts['views']) is not int or views != counts['views'] or (code != 'B6073' and net != counts['net']):
+    if (type(counts['views']) is not int or views != counts['views']
+            or code != 'B6073' and (type(counts['net']) is not int or net != counts['net'])):
         gaps['汇总不符'] += 1
         return {}, len(seen)
     return materials, len(seen)
@@ -124,13 +128,13 @@ def batch(db, folder, code, design, now, result, review_scope):
     if not now - timedelta(hours=1) <= at <= now or at.date() != now.date():
         gaps['过期或未来'] += 1
         return
-    starts = {key: asset.get('joined') for key, asset in assets.items()}
+    starts = {}
     current, observed = snapshot(db, code, ok, dates, assets, gaps, starts)
     version = None
     if not gaps['换版'] and not gaps['重复或未知素材']:
-        version = continuity.identity(design, dates, starts, review_scope)
+        version = continuity.identity(design, dates, starts, current, review_scope)
     result.update(usable=len(current), eligible=0, observed=observed)
-    if not any(gaps[k] for k in ('汇总不符', '重复或未知素材', '缺指标或来源', '未见', '曝光无效')):
+    if observed and not gaps['汇总不符'] and not gaps['曝光无效']:
         result['views'] = ok['counts']['views']
     if not design['pairs']:
         return version
