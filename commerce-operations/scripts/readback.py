@@ -49,11 +49,10 @@ def hourly(scope, result):
         return proof
     try:
         previous, _ = observation(paths[1], scope, tag, now, {})
-        require(previous and datetime.fromisoformat(previous["finished"]) <= datetime.fromisoformat(current["started"])
-                and previous["at"] != current["at"])
+        require(previous and datetime.fromisoformat(previous["finished"]) <= datetime.fromisoformat(current["started"]))
         live["comparison"] = compare_materials(previous, current)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
-        live["comparison"]["reason"] = "前次原件缺逐条证据、异常、过期或采集重叠"
+        live["comparison"]["reason"] = "前次缺证、异常、过期、采集重叠或毫秒时刻未递增"
     return proof
 
 
@@ -100,7 +99,15 @@ def observation(latest, scope, tag, now, live):
     return (row if detailed else None), None
 
 
+def snapshot(row):
+    at = datetime.fromisoformat(row["at"]).astimezone(window.TZ)
+    return dict(at=at.isoformat(timespec="milliseconds"), pages=row["pages"], total=row["total"],
+                unique=row["unique"], pending=row["pending"], rejected=row["audits"].get("审核不通过", 0))
+
+
 def compare_materials(previous, current):
+    first, last = snapshot(previous), snapshot(current)
+    require(first["at"] < last["at"])
     before, after = ({m["tag"]: m for m in row["materials"]} for row in (previous, current))
     pending_a, pending_b = ({k for k, m in batch.items() if not m["audit"] or not m["product"]}
                             for batch in (before, after))
@@ -117,6 +124,7 @@ def compare_materials(previous, current):
         if a["audit"] and b["audit"] and a["audit"] != b["audit"]:
             changes.append(dict(tag=tag, before=a["audit"], after=b["audit"]))
     return dict(available=True, before=previous["at"], after=current["at"],
+                snapshots=dict(before=first, after=last),
                 pending_both=sorted(pending_a & pending_b),
                 pending_before_only=sorted(pending_a - pending_b),
                 pending_after_only=sorted(pending_b - pending_a),

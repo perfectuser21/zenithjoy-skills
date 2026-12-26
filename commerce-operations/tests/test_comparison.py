@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import hmac
 import json
 import unittest
@@ -35,6 +35,32 @@ class Comparison(unittest.TestCase):
         self.assertEqual((change['before'], change['after']), ('审核通过可优化', '审核通过'))
         self.assertEqual(diff['recovered'], {'audit': diff['pending_before_only']})
         self.assertEqual(diff['new_missing'], {'product': diff['pending_after_only']})
+
+    def test_snapshot_precision(self):
+        a, b = self.collect(), self.collect('rejected')
+        key = bytes.fromhex((self.folder / '.scope-key').read_text())
+        base = datetime.now(timezone(timedelta(hours=8))).replace(microsecond=123456) - timedelta(seconds=2)
+
+        def retime(path, when):
+            row = json.loads(path.read_text())
+            del row['receipt_mac']
+            at = when.astimezone(timezone.utc).isoformat()
+            row.update(started=when.isoformat(), finished=when.isoformat(), day=str(when.date()), at=at)
+            body = 'receipt-v1:' + json.dumps(row, sort_keys=True)
+            row['receipt_mac'] = hmac.digest(key, body.encode(), 'sha256').hex()
+            path.write_text(json.dumps(row))
+            return path.rename(path.with_name(f'A-{when.strftime("%FT%T%z")}-{when.microsecond:06d}-'
+                                              + row['scope_tag'] + '-sample.json'))
+
+        retime(a, base)
+        b = retime(b, base + timedelta(milliseconds=1))
+        diff = self.report()['comparison']
+        self.assertEqual(diff['before'], base.astimezone(timezone.utc).isoformat())
+        self.assertEqual(diff['snapshots']['before'], dict(at=base.isoformat(timespec='milliseconds'),
+                         pages=2, total=11, unique=11, pending=0, rejected=0))
+        self.assertEqual(diff['snapshots']['after']['rejected'], 1)
+        retime(b, base + timedelta(microseconds=1))
+        self.assertFalse(self.report()['comparison']['available'])
 
     def test_private_and_complete(self):
         first = self.collect()
