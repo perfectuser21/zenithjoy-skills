@@ -150,7 +150,7 @@ def fact_summary(evidence):
     fields = ('status', 'coverage', 'at', 'accounts', 'plans', 'changed', 'missing',
               'pending', 'pending_by_kind')
     result = {k: facts[k] for k in fields if k in facts}
-    result['说明'] = '登记与复查事实以本摘要为准，advice 仅为模型建议。待核不代表失败。'
+    result['说明'] = '登记与复查事实以本摘要为准，advice 仅为模型建议。匹配数仅计有效证据，待核不代表失败。'
     for key in ('scan_changes', 'scan_incomparable', 'scan_refreshed'):
         if key in evidence:
             result[key] = evidence[key]
@@ -158,14 +158,12 @@ def fact_summary(evidence):
     if current is None:
         result['recheck_status'] = '缺复查'
         return result
-    for key in ('run_at', 'changes', 'incomparable', 'refreshed', 'batches'):
+    for key in ('run_at', 'changes', 'incomparable', 'refreshed', 'batches',
+                'matched', 'unmatched', 'accounts_without_match'):
         if key in current:
             result[key] = current[key]
     if 'status' in current:
         result['observation_status'] = current['status']
-    if 'run_at' in current:
-        for key in ('matched', 'unmatched', 'accounts_without_match'):
-            result[key] = current[key]
     if current['changes'] or result.get('scan_changes'):
         status = '实质变化'
     elif (not current.get('matched') or current.get('incomparable')

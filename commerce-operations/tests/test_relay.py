@@ -530,6 +530,9 @@ class Relay(unittest.TestCase):
         self.invoke(self.worker())
         facts = self.receipt()
         self.assertEqual(facts['pending_by_kind']['unknown'], 3)
+        self.assertEqual((facts['matched'], facts['unmatched'], facts['accounts_without_match']),
+                         (0, 5, 1))
+        self.assertTrue(all('pairs' not in row for row in facts['batches'].values()))
         self.assertEqual(facts['recheck_status'], '证据不足')
         self.assertNotIn('PRIVATE', ''.join(self.models))
 
