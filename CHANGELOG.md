@@ -4,6 +4,10 @@
 
 ## [2026-12-27] commerce-operations — updated
 
+四流程 check 增加 --brain。业务阻断先保存私有诊断，再返回五字段回执。手动巡检保留完整诊断。
+
+## [2026-12-27] commerce-operations — updated
+
 千川首屏连续 60 秒未取得计划行时，在原时限内只重载一次原网址。见过计划行、登录提示或错误后不重载。
 
 ## [2026-12-27] commerce-operations — updated
