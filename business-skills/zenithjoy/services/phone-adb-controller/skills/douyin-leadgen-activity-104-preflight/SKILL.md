@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.9.4
+  version: 1.10.0
   activity_ref: douyin_lead_outreach.preflight
-  activity_version: 5.3.10
+  activity_version: 5.3.11
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -14,7 +14,10 @@ metadata:
 
 # 取得已授权触达上下文
 
-仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.10`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+冻结两项只读合同下不触机、不领锁、不写回，不发送。生产只读 tenant_company_profiles.config_version、config_status 等获准列，禁止读取 runtime_config、outbox.created_at 和 payload。必须有服务端同公司有序清单与范围证据，缺少时待核，不称空队列。仅接受 company_queue，按下文只读筛选规则核实冻结排序、检查上限和同批原件，首张合格即停。按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。缺证待核。只读至此返回，下文设备和实发要求不适用。
+
+
+仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.11`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 
@@ -61,9 +64,9 @@ metadata:
 
 沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 
-按冻结的 tenant_id、company_id 唯一读取 enabled 的 tenant_company_profiles.runtime_config.workspace.platform。仅认 notion 或 feishu。仅未配置平台且同租户公司有明确旧飞书绑定时沿用飞书。Notion 核 customer_workspaces 同租户、公司、平台、父页 workspace.parent_id 和 structure_ready，核父页下 workspace.data_sources.leads、workspace.data_sources.outreach 数据源 UUID。配置冲突或身份不明停止业务操作，不跨平台补缺。
+按冻结的 tenant_id、company_id 核对获准的配置版本和状态，从受信冻结绑定取 workspace.platform。仅认 notion 或 feishu。仅未配置平台且同租户公司有明确旧飞书绑定时沿用飞书。Notion 核 customer_workspaces 同租户、公司、平台、父页 workspace.parent_id 和 structure_ready，核父页下 workspace.data_sources.leads、workspace.data_sources.outreach 数据源 UUID。配置冲突或身份不明停止业务操作，不跨平台补缺。
 
-订单和发送事实以 PG 为准。按同公司、业务线核 leadgen_bridge_outbox.id、lead_id、comment_id 与 payload.qualification 的 tenant_id、company_id。Notion 线索记录标识为 lead_id，触达记录标识和订单标识均为 outbox.id。仅在合同允许时，Notion 的 lead_record_id 和 record_id 取 PG outbox.id。旧 exact 若只接收飞书原单则停止，不伪造 ID。投影不能证明授权或未发送。只读筛选时缺 Notion 投影单列缺口，不影响同批 PG 核验和选单。双侧回执要求在 Notion 路径核 PG 订单、关联线索及尝试账。
+订单和发送事实以 PG 为准。按同公司、业务线核 leadgen_bridge_outbox.id、lead_id、comment_id 与服务端授权范围的 tenant_id、company_id。Notion 线索记录标识为 lead_id，触达记录标识和订单标识均为 outbox.id。仅在合同允许时，Notion 的 lead_record_id 和 record_id 取 PG outbox.id。旧 exact 若只接收飞书原单则停止，不伪造 ID。投影不能证明授权或未发送。只读筛选时缺 Notion 投影单列缺口，不影响同批 PG 核验和选单。双侧回执要求在 Notion 路径核 PG 订单、关联线索及尝试账。
 
 ## 输入与交付
 

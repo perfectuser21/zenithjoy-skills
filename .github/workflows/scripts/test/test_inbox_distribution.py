@@ -93,8 +93,19 @@ class InboxDistribution(unittest.TestCase):
         receipts = [json.loads(line) for line in examples.splitlines()]
         self.assertEqual([r["status"] for r in receipts],
                          ["completed", "failed", "needs_review", "needs_review"])
-        for receipt in receipts:
-            self.assertEqual(set(receipt), {"task_id", "run_id", "status", "summary", "evidence"})
+        for receipt, covered in zip(receipts, (True, None, True, None)):
+            if covered is None:
+                self.assertEqual(receipt["deliveries"], [])
+            else:
+                delivery, = receipt["deliveries"]
+                self.assertEqual(set(delivery), {"activity_key", "outputs"})
+                self.assertEqual(delivery["activity_key"], "review")
+                self.assertEqual(delivery["outputs"], {"Run": {"metrics": {
+                    "replied": True, "consented_lead": False, "refused": False,
+                    "drafted": True, "attributed": True, "coverage_complete": covered,
+                    "watermark_advanced": False, "sent": False,
+                }}})
+            self.assertEqual(set(receipt), {"task_id", "run_id", "status", "summary", "evidence", "deliveries"})
             self.assertEqual((receipt["task_id"], receipt["run_id"]), ("T", "R"))
             self.assertTrue(receipt["summary"].strip())
             self.assertLessEqual(len(receipt["summary"]), 2000)

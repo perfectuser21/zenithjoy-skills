@@ -18,7 +18,15 @@ const receipts = examples[1].split('\n').map(line => JSON.parse(line));
 assert.deepEqual(receipts.map(r => r.status), ['completed', 'failed', 'needs_review', 'needs_review']);
 for (const receipt of receipts) {
   assert.equal(validWorkflowResult(receipt, run), true, receipt.summary);
-  assert.equal(Object.hasOwn(receipt, 'deliveries'), false);
+  assert.ok(Array.isArray(receipt.deliveries));
+}
+
+const [success] = receipts;
+const [review] = success.deliveries;
+assert.equal(review.activity_key, 'review');
+for (const deliveries of [[], [review, review], [{ ...review, activity_key: 'cleanup' }],
+  [{ ...review, outputs: {} }], [{ ...review, evidence: {} }]]) {
+  assert.equal(validWorkflowResult({ ...success, deliveries }, run), false);
 }
 
 for (const [receipt, extra] of [

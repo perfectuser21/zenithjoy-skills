@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.7
+  version: 0.13.0
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
-  activity_version: 2.8.19
+  activity_version: 2.8.20
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,15 @@ metadata:
 
 # 交出持久化且身份可验证的评论
 
-仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.19`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
+仅执行 `douyin_video_processing.collection`，使用业务合同版本 `2.8.20`。方法版本变化不修改Activity身份或公司业务政策。本版允许连续性可证时复用已验收的视频身份原件，保留普通API显式交接与凭证补齐方法；离线校验不等于实机验收。
+
+## 先判定是否需要采集
+
+历史全部排除时，先独立核冻结的非空 VID 全集、同公司持久行和逐条排除原件。每条须确证历史终态或同片自有作者，无有效或争议认领。空范围、零评论本身、争用或缺证均待核。仅全数确证时只读交 outputs.Video=[]、outputs.Comment=[]、outputs.Run.metrics={excluded_count:实际排除数,eligible_count:0}，附 evidence.run 的 scope、exclusions、readback 三个真实非空引用。核实后记 done，交 cleanup 收尾。不伪造本轮 rejected，不认领、不录音、不采集、不写入、不送 103。此分支到此返回。
+
+collection 独立核实本单冻结 VID 全集、逐条资格原件、持久判定和采集账。仅当非空全集全部 rejected 且确认未采集，才只读交 `outputs.Comment=[]`，`outputs.Video` 按原范围逐条交真实 video_id 和 judgment_status="rejected"。交 `evidence.run` 的 scope、qualification、readback 三份非空原件引用。不触机、不采集、不写入、不送 103，至此返回。未决、漏项、重复冲突或缺证停交待核。
+
+以下仅对已核实 matched 的视频执行。混合批 Video 只列实际处理的合格视频，拒绝记录另列证据。
 
 ## 合同、执行提案与独立验收
 
@@ -53,7 +61,7 @@ metadata:
 
 正式派单时核主 Agent 交来的本次任务身份、受管分配、预检租约及同 VID 的真实 `matched` 资格回执。用同一设备的 `adb -P <adb_port> -s <adb_serial>` 现场操作。当前树读不到需要的信息时用 `shell -T screencap -p` 看原图。每次页面变化都重新观察，再决定一步。
 
-首屏一次批查本屏所需标签和候选行。下例只读观察，可在本单私有工作目录保存为 `observe.py`，用 `python3 observe.py <受管端口> <完整序列号> <本次唯一文件名.xml> <剩余毫秒>`，标准输入传本屏完整标签 JSON 数组。按原顺序返回唯一匹配的零基 node 序号和原件摘要，缺失或歧义为 null。编号只供查原件，不可直接点击。
+首屏一次批查本屏所需标签和候选行。同一快照只解析一次，已有合规树时复用原件，避免重复取树。下例只读观察，可在本单私有工作目录保存为 `observe.py`，用 `python3 observe.py <受管端口> <完整序列号> <本次唯一文件名.xml> <剩余毫秒>`，标准输入传本屏完整标签 JSON 数组。按原顺序返回唯一匹配的零基 node 序号和原件摘要，缺失或歧义为 null。编号只供查原件，不可直接点击。
 
 ```python
 # observe-screen

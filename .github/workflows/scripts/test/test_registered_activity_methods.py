@@ -225,6 +225,69 @@ class RegisteredActivityMethods(unittest.TestCase):
                 for token in ("点击前", "行位置", "动作回执", "时间", "返回同一 VID", "原件", "原采集"):
                     self.assertIn(token, body, f"{suffix} 缺少 {token}")
 
+    def test_delivery_paths_match_the_activity_index(self):
+        for number, excluded in [(102, set()), (104, {"send_dm", "write_back"})]:
+            with self.subTest(number=number):
+                index = json.loads(self.source(f"{CONTROLLER}/skills/douyin-leadgen-{number}/references/activity-methods.json"))
+                full = [a["activity_ref"].split(".")[-1] for a in index["activities"]]
+                body = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{number}/SKILL.md")
+                paths = re.findall(r"`([a-z_]+(?: → [a-z_]+)+)`", body)
+                expected = [full, [k for k in full if k not in excluded]] if excluded else [full]
+                self.assertEqual([p.split(" → ") for p in paths], expected)
+                self.assertNotIn("只有交件覆盖本次合同的全部 Activity", body)
+                self.assertRegex(body, r"受信宿主.*冻结范围.*独立复核")
+                self.assertRegex(body, r"缺证.*全量.*needs_review")
+
+    def test_unknown_is_not_rejected(self):
+        self.assertRegex(self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md"), r"逐 VID.*持久判定.*全部.*rejected.*unknown.*不得")
+        for body in (self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md"), self.method("102-collection")):
+            for field in ("collection", "Comment", "Video", "video_id", "judgment_status", "rejected", "独立", "不送 103"):
+                self.assertIn(field, body)
+
+    def test_same_workflow_readonly_index(self):
+        prefix = f"{CONTROLLER}/skills/douyin-leadgen-104"
+        full = json.loads(self.source(prefix + "/references/activity-methods.json"))
+        readonly = json.loads(self.source(prefix + "-readonly/references/activity-methods.json"))
+        self.assertEqual(readonly["workflow_key"], full["workflow_key"])
+        self.assertEqual(readonly["activities"], [full["activities"][0], full["activities"][-1]])
+        self.assertIn("version: 0.15.0", self.source(prefix + "-readonly/SKILL.md"))
+        for suffix, version, activity_version in [
+            ("104-preflight","1.10.0","5.3.11"), ("104-cleanup","0.11.0","3.5.11"),
+            ("102-collection","0.13.0","2.8.20"), ("102-qualification","0.12.6","3.6.22")
+        ]:
+            self.assertIn("  version: " + version, self.method(suffix))
+            self.assertIn("  activity_version: " + activity_version, self.method(suffix))
+        for token in ("runtime_config", "created_at", "payload", "同公司", "空队列"):
+            self.assertIn(token, self.method("104-preflight"))
+        for token in ("SeekBar", "STOPPED/0", "中间轮"):
+            self.assertIn(token, self.method("102-qualification"))
+        for token in ("evidence.run", "scope", "qualification", "readback"):
+            self.assertIn(token, self.method("102-collection"))
+
+    def test_all_excluded_keeps_real_readbacks(self):
+        for step in ("dedup", "qualification", "collection"):
+            body = self.method("102-" + step)
+            for field in ("历史全部排除", "excluded_count", "eligible_count", "exclusions", "done", "不送 103"):
+                self.assertIn(field, body)
+        self.assertNotIn("判为 empty，流程进 cleanup", self.method("102-qualification"))
+        self.assertIn("activity_version: 3.3.20", self.method("102-dedup"))
+
+    def test_read_only_metrics(self):
+        for step, fields in [
+            ("preflight", ("checked", "excluded", "unresolved", "unchecked", "candidate_count", "stop_reason")),
+            ("cleanup", ("held", "sent", "written")),
+        ]:
+            for field in fields:
+                self.assertIn(field, self.method("104-" + step))
+
+    def test_read_only_does_not_launch_contact_or_acquire_for_evidence(self):
+        self.assertRegex(self.source(f"{CONTROLLER}/skills/douyin-leadgen-104/SKILL.md"), r"只读.*不启动.*send_dm.*write_back")
+        self.assertIn("残缺 preflight", self.source(f"{CONTROLLER}/skills/douyin-leadgen-104/SKILL.md"))
+        for step in ("preflight", "cleanup"):
+            with self.subTest(step=step):
+                before_device = self.method("104-" + step).split("## 通用底座")[0]
+                self.assertRegex(before_device, r"只读.*不触机.*不领锁.*不写回")
+
     def test_workflow_deliveries_use_contract_keys_and_bounded_evidence(self):
         for number in range(101, 105):
             with self.subTest(number=number):
