@@ -103,7 +103,8 @@ class Check(unittest.TestCase):
         for role in ROLES:
             self.path(role).chmod(0o600)
         source = self.assets / 'stream.py'
-        source.write_text("""
+        source.write_text(f"""
+SCOPE = {SCOPE!r}
 from pathlib import Path as P
 import json
 raise RuntimeError("SECRET")
@@ -209,3 +210,12 @@ def mode():
         result = self.check(0)
         self.assertEqual(result['status'], '已核')
         self.assertNotIn('保持关闭', str(result))
+
+    def test_conflicting_business_contract(self):
+        self.closed_fixture()
+        source = self.assets / 'stream.py'
+        original = source.read_text()
+        for changed in (original.replace(SCOPE, SCOPE+'0'), original.replace(f'SCOPE = {SCOPE!r}', ''),
+                        original + '\nenabled = lambda c: False', original + '\nSCOPE = "SECRET"'):
+            source.write_text(changed)
+            self.assert_uncertain()
