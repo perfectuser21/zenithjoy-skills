@@ -11,7 +11,7 @@ function schema(properties) {
 export function definition(skill_id, revision, author, catalog_ref) {
   const path = 'workflow-verification/SKILL.md';
   const repo = 'perfectuser21/zenithjoy-skills';
-  const version = '2.2.0';
+  const version = '2.3.0';
   const names = ['order','delivery','readback','review'];
   const list = {type:'array',items:{type:'string'}};
   const spec = {
@@ -44,6 +44,22 @@ function observable(value) {
 export function verify(packet, now=Date.now(), original) {
   const matched = original && original !== packet.readback && equal(original,packet.readback);
   return assess(packet,now,matched);
+}
+
+function semanticVerdict({verdict,assertions,overreach,claimed_result,agrees_with_claim,missing}) {
+  const pass = verdict === 'pass';
+  if ((text(overreach) && overreach !== '无') || (Array.isArray(missing) && missing.includes('验收标准冲突'))
+    || (Array.isArray(assertions) && assertions.some(a=>a?.result === 'fail' || a?.conflict))
+    || (text(claimed_result) && typeof agrees_with_claim === 'boolean'
+      && agrees_with_claim !== (pass === (claimed_result === 'success')))) return 'FAIL';
+  if (overreach !== '无' || !text(claimed_result) || typeof agrees_with_claim !== 'boolean'
+    || !effects(missing) || !Array.isArray(assertions) || !assertions.length
+    || !assertions.every(a=>text(a?.claim) && text(a.basis) && ['pass','unknown'].includes(a.result))) {
+    return verdict === 'fail' ? 'FAIL' : 'UNKNOWN';
+  }
+  if (assertions.some(a=>a.result === 'unknown')) return verdict === 'fail' ? 'UNKNOWN' : 'FAIL';
+  if (!pass) return 'FAIL';
+  return missing.length ? 'UNKNOWN' : 'PASS';
 }
 
 function assess({order,delivery,readback,review}, now, matched) {
@@ -86,11 +102,11 @@ function assess({order,delivery,readback,review}, now, matched) {
   if (order?.semantic || review !== undefined) {
     if (review?.stage !== 'verify' || review.run_id !== order?.run_id || review.evidence_sha256 !== evidence_sha256) {
       missing.push('绑定原件的 run-verify 结论');
-    } else if (review.verdict === 'fail') differences.push('语义复核');
-    else if (review.verdict !== 'pass' || review.overreach !== '无' || !text(review.claimed_result)
-      || review.agrees_with_claim !== (review.claimed_result === 'success') || !equal(review.missing,[])
-      || !Array.isArray(review.assertions) || !review.assertions.length
-      || !review.assertions.every(a=>text(a?.claim) && text(a.basis) && a.result === 'pass')) missing.push('完整语义断言');
+    } else {
+      const result = semanticVerdict(review);
+      if (result === 'FAIL') differences.push('语义复核');
+      if (result === 'UNKNOWN') missing.push('完整语义断言',...(effects(review.missing) ? review.missing : []));
+    }
   }
   const verdict = differences.length ? 'FAIL' : missing.length ? 'UNKNOWN' : 'PASS';
   return {verdict,differences,missing,refs:records.map(r=>r?.ref).filter(text),evidence_sha256,formal_release:false};

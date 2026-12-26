@@ -62,6 +62,7 @@ function auditCost(plan, run, used, gap) {
     record(order.ref);
     record(order.readback);
     order.receipts.forEach(record);
+    if (phase !== 'reuse' && order.normal === true) gap('非复跑单标为正常');
     if (phase === 'baseline') {
       bases++;
       if (!isDeepStrictEqual(order.implementation,plan.baseline)) gap('基线版本不符');
@@ -120,6 +121,12 @@ function auditExecution(plan,run,log,used,gap) {
       used.add(ref);
     }
   }
+  for (const {id,existing,tool,upgrade} of frozen) {
+    if (!existing || !tool || matches(existing,tool,pin)) continue;
+    if (!text(upgrade?.reason) || existing.version === tool.version || existing.revision === tool.revision) {
+      gap(id+' 缺有效升级依据');
+    } else evidence(upgrade.check);
+  }
   for (const [i,order] of orders.entries()) {
     const event = log.orders[i];
     const normal = order.phase === 'reuse';
@@ -134,6 +141,7 @@ function auditExecution(plan,run,log,used,gap) {
       if (normal && slot.existing) reuse[1]++;
       const {call,recovery:fix} = step;
       if (!slot.tool) {
+        if (normal && slot.scriptable) gap(order.ref+' '+slot.id+' 漏用脚本');
         if (!text(step.manual) || call !== undefined || fix !== undefined) gap('人工判断记录不符');
         continue;
       }
@@ -145,7 +153,7 @@ function auditExecution(plan,run,log,used,gap) {
       if (normal) {
         if (slot.id === run.activity_id && call.ref !== order.script_receipt) gap('非本单脚本');
         coverage[0]++;
-        if (isDeepStrictEqual(slot.existing,slot.tool)) reuse[0]++;
+        if (slot.existing && matches(slot.existing,slot.tool,pin)) reuse[0]++;
         success[1]++;
         if (call.verified) success[0]++;
         else gap('正常单脚本未验真');

@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，交人工审核。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.2.0"
+  version: "4.2.1"
   changelog:
+    - "4.2.1 复用研发验收原件复盘差错和费用。"
     - "4.2.0 增加四项复查和未见整单复验。"
     - "4.1.0 复盘未降本环节并同口径复跑。"
     - "4.0.0 交人工前须核对独立评分原件。"
@@ -18,11 +19,9 @@ metadata:
 
 按固定 P-Stack `2f87c854fe3e2fcda44ca86b46ede35aad3c46b7` 的 [reflect](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/reflect/SKILL.md)、[correct](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/correct/SKILL.md)、[eval](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/eval.md) 处理。
 
-003 负责从真实轨迹和纠正中提炼改法（mixed / package）。创建、变更和周期复查时查历史决定、旧版、登记、触发和运行原件，按[执行清单](../workflow-authoring/audit.md)核对入口、重复版本、旁路和缺证。按复查范围选普通、三项或四项命令，可脚本化时必须附成本和执行原件。
+003 负责差错与成本复盘（mixed / package）。创建、变更或周期复查时，按[执行清单](../workflow-authoring/audit.md)核对历史决定、旧版、登记与实际触发。沿用[研发评估](../skill-evaluator/SKILL.md)的整单对照和四率，追查漏用、弃用、失败、重试与接管的费用，缺原件先补证。
 
-沿每单的输入、Agent 选择、参数、调用、产出、独立读回和接管记录，找出首次偏离目标的位置。对照正常单区分参数误用、能力缺口和验收遗漏。比如用户纠正同名订单串单，应按单号定位，换个姓名仍会串单。核对 metrics 四率的分子分母，零分母不适用。逐单查漏用、失败和接管的费用。
-
-单步省钱仍须核算整单。按相同负载、质量和角色计价计入主子 Agent、失败与重试，探索和异常另列。未降本或降质就停止投产建议，交 002 修复并固定新版，重做隔离演练，回 001 对照基线正常复跑至少两次。由[通用核验](../workflow-verification/SKILL.md)确认每次成功的平均成本严格下降且质量不降，通过仍交人工。
+从输入、Agent 选择、参数、调用到终点读回，找首次偏离。比如同名订单串单，核查是否按单号定位。降质或未降本就停提投产建议。合同缺口交 002，脚本缺口交作者，改版后回 001 组织复验，提案仍交人工。
 
 ## 复盘与提案
 
