@@ -29,6 +29,10 @@ class ManagementInstall(unittest.TestCase):
         creator = (ROOT / 'skill-creator/SKILL.md').read_text()
         self.assertNotIn('管理技能按[四项本地评测]', creator)
         evaluator = (ROOT / 'skill-evaluator/SKILL.md').read_text().split('## 流程研发验收')[1].split('## 外部来件')[0]
+        rules = (ROOT / 'workflow-verification/SKILL.md').read_text().split('## 回执复用')[1].split('## 取证')[0]
+        for field in ('只改文案', '正式登记', '投产评估', '未降本'):
+            self.assertIn(field, rules)
+        self.assertNotIn('仅成本优化或投产评估', evaluator)
         self.assertIn('scriptable', evaluator)
         self.assertIn('不适用', evaluator)
         activity = (ROOT / 'activity-authoring/SKILL.md').read_text()

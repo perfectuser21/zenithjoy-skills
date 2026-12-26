@@ -9,11 +9,13 @@ description: 当用户要求创建、注册或更新 workflow，或把已经跑�
 
 001 负责整单组装（orchestration / package）。先从最终交件倒推验收。把每单可变的参数、来源和允许范围与固定约束分开，沿依赖顺序标明谁提供输入、交给谁、哪里读回、失败时停哪些下游。比如清理短码，原文从 `$input.text` 传给 trim，upper 只取 `$activity.trim.text`，交回大写短码。换原文沿用流程，要求保留首尾空格就须重审 trim 和验收。
 
+按[回执复用](../workflow-verification/SKILL.md#回执复用)确定验收范围。以下是正式登记流程。
+
 在 reuse 盘点触发，研发前按[执行清单](audit.md)冻结完整步骤、脚本机会、已有版本及整单对照口径。交[002](../activity-authoring/SKILL.md)确认活动合同，缺实现回 build。自动推进前须在提交 compose 前取得隔离对照。
 
 001 只组织一次整单对照。单项交件沿用[同次核验回执](../workflow-verification/SKILL.md#回执复用)。独立运行 compose 或 replay 都重新查验全套样例。一次 replay 内只复用本轮组装已通过且原件一致的样例，仍检查连线、整链原件和终点。
 
-verify 提交前由[独立研发评估](../skill-evaluator/SKILL.md)核对整单复跑、演练和成本。register 后用新登记快照复查清单，沿用同版同口径的有效原件，不重做业务动作。缺证、重复默认、无人管理、版本偏差或未降本均停验，差错交[003](../workflow-improvement/SKILL.md)复盘。登记结果未知只查原回执。
+verify 提交前由[独立研发评估](../skill-evaluator/SKILL.md)核对整单复跑、演练和成本。register 后用新登记快照复查清单，沿用同版同口径的有效原件，不重做业务动作。缺证、重复默认、无人管理、版本偏差或未满足上述验收范围的成本要求均停验，差错交[003](../workflow-improvement/SKILL.md)复盘。登记结果未知只查原回执。
 
 ## 调用入口
 
