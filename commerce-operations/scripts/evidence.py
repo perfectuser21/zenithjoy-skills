@@ -4,6 +4,8 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
+import stat
 import sys
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -13,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import window_proof
 
 FLOWS = json.loads(Path(__file__).resolve().parents[1].joinpath("flows.json").read_text())
+WORKERS = {"production": ("plan", "m1", "m4", "verify"), "operations": ("send", "project")}
 TARGETS = {
     "hour": ("scan", "capture", 1),
     "review": ("review", "history", 3),
@@ -114,6 +117,73 @@ def receipt(item, record, hours):
         item["diff"].append("缺回执明细")
 
 
+def unique_fields(pairs):
+    row = dict(pairs)
+    if len(row) != len(pairs):
+        raise ValueError()
+    return row
+
+
+def worker_status(folder, role):
+    try:
+        if folder.resolve() != folder:
+            return "invalid"
+        directory = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open(f"stream-{role}.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        finally:
+            os.close(directory)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                return "invalid"
+            raw = os.read(fd, 4097)
+        finally:
+            os.close(fd)
+        if len(raw) > 4096:
+            return "invalid"
+        row = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+        if not isinstance(row, dict) or set(row) not in ({"time", "state"}, {"time", "state", "error"}):
+            return "invalid"
+        stamp = row["time"]
+        if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:[0-5]\d)", stamp):
+            return "invalid"
+        at = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        age = (datetime.now(timezone.utc) - at).total_seconds()
+        if age < 0:
+            return "invalid"
+        if age > 20 * 60:
+            return "stale"
+        if row["state"] == "待核" and row.get("error") == "自动补片配置已关闭或变化":
+            return "config"
+        if "error" in row:
+            return "unknown"
+        return {"推进中": "running", "等待新任务": "waiting"}.get(row["state"], "unknown")
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "read_error"
+    except (ValueError, TypeError, OverflowError, RuntimeError):
+        return "invalid"
+
+
+def check_issue(key, record):
+    if not isinstance(record, dict):
+        return None
+    state, summary = record.get("state"), record.get("summary")
+    detail = record.get("detail")
+    if state == "blocked" and (summary == "读取回执失败" or isinstance(detail, dict) and "error" in detail):
+        return "read_error"
+    if key == "market" and state not in ("ok", "waiting"):
+        if state == "stale" and summary == "采样日期或榜单窗口待核":
+            return "market_window"
+        if state == "blocked" and summary == "采样或商品研究记录待核":
+            return "market_record"
+        return "market_unknown"
+    if state == "stale":
+        return "stale"
+
+
 def probe(mode, scope):
     keys = ["market", "production", "operations", "review"] if mode == "check" else [mode]
     parts = scope.split("/")
@@ -144,7 +214,12 @@ def probe(mode, scope):
                 if key == "hour":
                     snapshot(item, data, parts[1], hours)
                 else:
-                    receipt(item, data.get(key), hours)
+                    record = data.get(key)
+                    receipt(item, record, hours)
+                    if mode == "check":
+                        issue = check_issue(key, record)
+                        if issue:
+                            item["issue"] = issue
             except Exception:
                 item["diff"].append("来源格式错误")
         if key == "review" and authorized:
@@ -155,8 +230,14 @@ def probe(mode, scope):
             except window_proof.Invalid as exc:
                 item["window_issue"] = str(exc)
                 item["diff"].append(str(exc))
-        if mode == "check" and item.get("state") == "waiting":
-            item["diff"].append("角色仍在等待")
+        if mode == "check":
+            if error and error.startswith("读取失败"):
+                item["issue"] = "read_error"
+            if authorized and key in WORKERS:
+                folder = Path(health.__file__).parent / "portfolio"
+                item["workers"] = {role: worker_status(folder, role) for role in WORKERS[key]}
+            if item.get("state") == "waiting":
+                item["diff"].append("角色仍在等待")
         item["healthy"] = not item["diff"]
         items.append(item)
     healthy = all(i["healthy"] for i in items)

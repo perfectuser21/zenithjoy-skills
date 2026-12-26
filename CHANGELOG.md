@@ -1,5 +1,9 @@
 ## [2026-12-26] commerce-operations — updated
 
+主管巡检在同一脱敏回执分列四流程查证方向和六角色心跳，配置变化单列待核，保留原阻断与退出码。
+
+## [2026-12-26] commerce-operations — updated
+
 千川只读采集遇到整页商品归属和审核同时缺失时，在原时限内同页复读一次。整次最多追加 20 秒等待，字段仍缺失时保留待核。
 
 ## [2026-12-26] commerce-operations — updated

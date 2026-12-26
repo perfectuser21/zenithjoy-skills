@@ -162,7 +162,27 @@ def live(scope, task):
     return status, code
 
 
-def check_roles(data, blockers):
+WORKER_STATUS = {
+    'config': '自动补片配置已关闭或变化，待核',
+    'missing': '缺心跳原件', 'invalid': '心跳原件或时间无效', 'stale': '心跳过期',
+    'read_error': '心跳读取失败', 'waiting': '等待新任务', 'running': '推进中',
+    'unknown': '角色异常待核',
+}
+FLOW_CHECKS = {
+    'market': '核对采样日期、榜单截止日和商品研究完成记录',
+    'production': '核对成片登记与归档回读时间',
+    'operations': '核对未决提交、计划快照和巡检心跳',
+    'review': '核对复盘回执与独立采集窗口',
+}
+MARKET_ISSUES = {
+    'market_window': '采样日期或榜单窗口待核',
+    'market_record': '采样或商品研究记录待核',
+}
+
+
+def check_roles(data, blockers, diagnostics):
+    import evidence
+
     roles = ['market', 'production', 'operations', 'review']
     require([i['role'] for i in data['items']] == roles)
     for item in data['items']:
@@ -174,6 +194,31 @@ def check_roles(data, blockers):
             require(item['healthy'] is True and item['state'] == 'ok')
     require(data['healthy'] is (not blockers))
 
+    business, workers = {}, {}
+    for item in data['items']:
+        role = item['role']
+        if role in blockers:
+            issue = item.get('issue')
+            reasons = [r for r in blockers[role] if r != '角色状态阻断或未知']
+            if issue == 'read_error':
+                reasons.append('回执读取失败')
+            elif issue == 'stale':
+                reasons.append('流程证据过期')
+            elif role == 'market' and isinstance(issue, str) and issue in MARKET_ISSUES:
+                reasons.append(MARKET_ISSUES[issue])
+            reason = '、'.join(reasons) or '流程待核'
+            business[role] = reason + '，' + FLOW_CHECKS[role]
+        states = item.get('workers')
+        if role in evidence.WORKERS and isinstance(states, dict):
+            group = {}
+            for key in evidence.WORKERS[role]:
+                state = states.get(key)
+                group[key] = WORKER_STATUS.get(state, '证据待核') if isinstance(state, str) else '证据待核'
+            workers[role] = group
+    diagnostics.update(business=business, workers=workers)
+    if any(WORKER_STATUS['config'] in group.values() for group in workers.values()):
+        diagnostics['policy'] = '只读核对对应角色的配置版本和变更记录，未确认是否关闭'
+
 
 CHECK_REASONS = {
     '缺角色回执', '来源格式错误', '缺带时区的来源时间', '来源时间超出最近3小时', '来源时间超出最近24小时',
@@ -183,7 +228,7 @@ CHECK_REASONS = {
 }
 
 
-def run(name, task, args, blockers):
+def run(name, task, args, blockers, diagnostics):
     cwd = ASSETS if name in SCOPED else OPS
     require(Path.cwd() == cwd)
     brief = b''
@@ -219,7 +264,7 @@ def run(name, task, args, blockers):
     try:
         data = json.loads(result.stdout)
         if name == 'check':
-            check_roles(data, blockers)
+            check_roles(data, blockers, diagnostics)
             if blockers:
                 return '业务阻断', rc or 1
         if rc:
@@ -241,7 +286,7 @@ def run(name, task, args, blockers):
 def main(argv):
     os.umask(0o077)
     os.environ['PGOPTIONS'] = '-c default_transaction_read_only=on'
-    blockers = {}
+    blockers, diagnostics = {}, {}
     task = name = None
     try:
         action, flag, value, *args = argv
@@ -250,7 +295,7 @@ def main(argv):
         require(action in SCOPED | {'manager', 'discover'})
         name = action
         with contextlib.redirect_stdout(None), contextlib.redirect_stderr(None):
-            status, code = run(name, task, args, blockers)
+            status, code = run(name, task, args, blockers, diagnostics)
     except (ValueError, KeyError, TypeError):
         status, code = '拒绝', 2
     except Exception:
@@ -258,6 +303,8 @@ def main(argv):
     receipt = dict(task_id=task, activity=name, status=status, exit=code)
     if blockers:
         receipt['blockers'] = blockers
+    if diagnostics:
+        receipt['diagnostics'] = diagnostics
     print(json.dumps(receipt, ensure_ascii=False))
     return code
 
