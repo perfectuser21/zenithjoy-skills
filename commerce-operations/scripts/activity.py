@@ -64,7 +64,7 @@ def check_materials(row):
         seen.add(item['tag'])
         if item['product'] and item['audit']:
             audits[item['audit']] += 1
-    encoded = json.dumps(materials, ensure_ascii=False, separators=(',', ':')).encode()
+    encoded = json.dumps([row['id_hash'], materials], ensure_ascii=False, separators=(',', ':')).encode()
     require(sha256(encoded).hexdigest() == row['material_hash']
             and dict(audits) == row['audits'] and sum(audits.values()) + row['pending'] == len(seen))
 
