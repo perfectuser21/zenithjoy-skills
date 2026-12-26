@@ -96,27 +96,25 @@ def redact(text):
                   r'|[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}|\d{6,}', '…', text)
 
 
-def review_question(text):
-    tail = re.split(r'【登记复核】|\*\*登记复核\*\*', text)
-    if len(tail) == 1:
-        return ''
-    question = tail[-1].strip().lstrip('：:').strip()
-    if len(question) > 300 or not re.search('[？?]', question):
-        return ''
-    words = (r'双侧有量|双过审|单侧有量|过审|有量|计划|账户|账号|商品|素材|登记|待核|'
-             r'单批|全轮|成功|未核|失效|有效|匹配|覆盖|证据|不足|区分|请|标|其他|'
-             r'若|仅|一户|还能|核到|能证|不能证|多少|几|组|条|户|个|有|与|和|的|'
-             r'changed|missing|pending|[ ，。？、,?]')
-    if re.sub('|'.join(PERIODS) + '|' + words, '', question):
-        return ''
-    return '仅核对证据问题：' + question
-
-
 def scan_brief(text):
-    if '登记复核' in text:
-        return ('登记复核：列出快照时刻、changed、missing、pending 按类别小计与总数，'
-                '分别说明能证和不能证的事项。缺证标待核，不推断平台余位。' + review_question(text))
-    return '仅核对本轮登记证据，缺证待核。' if text else ''
+    parts = re.split(r'【登记复核】|\*\*登记复核\*\*', text)
+    if len(parts) == 1:
+        return '仅核对本轮登记证据，缺证待核。' if text else ''
+    guide = ('登记复核：列出快照时刻、changed、missing、pending 按类别小计与总数，'
+             '分别说明能证和不能证的事项。缺证标待核，不推断平台余位。')
+    question = parts[-1].strip().lstrip('：:').strip()
+    routine = question.startswith('例行核对')
+    if len(question) > 300 or not (routine or re.search('[？?]', question)):
+        return guide
+    words = (r'双侧|单侧|双过审|过审|有量|计划|账户|账号|商品|素材|登记|待核|'
+             r'单批|全轮|成功|未核|失效|有效|匹配|覆盖|证据|不足|区分|请|标|其他|'
+             r'若|仅|一户|还能|核到|不能证|能证|多少|几|组|条|户|个|有|与|和|的|'
+             r'当日|近七日|近七天|一小时|净单|曝光|点击|次数|未取得|时刻|时|'
+             r'本轮|以及|键|是否|一致|列出|范围|分别|说明|分类|合计|及|并|'
+             r'例行核对|按|类别|小计|总数|快照|changed|missing|pending|[ ，。？、,?；;：:（）()]')
+    if re.sub('|'.join(PERIODS) + '|' + words, '', question):
+        return guide
+    return guide + '仅核对证据问题：' + question
 
 
 def summary(text):

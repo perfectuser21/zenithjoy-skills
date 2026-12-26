@@ -102,6 +102,8 @@ class Relay(unittest.TestCase):
         body = '【登记复核】不应透传' + '试验' * 300
         for i, (marker, question) in enumerate([
             ('【登记复核】', 'A8106 双侧有量有几组？请区分双过审与双侧有量，证据不足标待核。'),
+            ('【登记复核】', 'B6073 当日有几组仅单侧曝光？点击次数未取得时请标待核。'),
+            ('**登记复核**', '例行核对本轮 A3544 近七日曝光与一小时净单，列出登记键范围是否一致。'),
             ('**登记复核**', '若仅一户失效，其他账户还能核到几条计划？区分单批成功与全轮未核。'),
         ]):
             slot = f'question{i}'
@@ -149,7 +151,7 @@ class Relay(unittest.TestCase):
         self.assertNotIn('secret.csv', self.models[-1])
 
     def test_short_brief_does_not_add_evidence(self):
-        self.invoke(self.start, brief='核对/opt/data/secret，2/759 试验/交接')
+        self.invoke(self.start, brief='上次登记复核已结束，核对/opt/data/secret，2/759 试验/交接')
         plan = json.loads((self.batch/'plan.json').read_text())['brief']
         self.assertIn('2/759 试验/交接', plan)
         self.assertNotIn('secret', plan)
