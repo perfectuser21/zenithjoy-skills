@@ -220,20 +220,20 @@ FROM (
                    'category', j->'research_scope', 'video_key', j->'video_key',
                    'shop', j->'payload'->'shop', 'product', j->'payload'->'product',
                    'scope', j->'payload'->'category', 'period', j->'payload'->'period',
-                   'key', j->'payload'->'key')))
+                   'state', j->'payload'->'state', 'key', j->'payload'->'key')))
            ELSE jsonb_build_object('keyword', keyword, 'day', stamp, 'samples', count(*))
            END AS observation
     FROM (
         SELECT coalesce(nullif(j->'keyword', 'null'::jsonb), j->'关键词') AS keyword, ranked,
                CASE WHEN ranked THEN j->>'window_end'
-                    ELSE coalesce(j->>'date', j->>'day', j->>'日期', j->>'dt', j->>'stat_date', j->>'sample_date')
+                    ELSE coalesce(j->>'date', j->>'day', j->>'日期', j->>'dt', j->>'stat_date', j->>'sample_date')::date::text
                END AS stamp, j
         FROM (SELECT to_jsonb(m) AS j FROM portfolio.market AS m) AS source
         CROSS JOIN LATERAL (SELECT j ?| array['window_end','window_start','payload','video_key',
                                               'research_scope','captured_at','start_date','end_date'] AS ranked) AS kind
     ) AS samples
     GROUP BY keyword, ranked, stamp
-    ORDER BY keyword, ranked DESC, stamp DESC
+    ORDER BY keyword, ranked DESC, (ranked AND stamp = '{cutoff}') DESC NULLS LAST, stamp DESC
 ) AS observations
 """
 
@@ -277,7 +277,8 @@ def market_batch(health, result, today, rows):
     matched = []
     for row in group["rows"]:
         if (row["shop"] == shop and row["category"] == row["scope"] == category
-                and row["product"] == product and row["period"] == start and row["key"] in expected
+                and row["product"] == product and row["period"] == start
+                and row["state"] == "待核洗衣口播" and row["key"] in expected
                 and row["video_key"] == hashlib.sha256((prefix + row["key"]).encode()).hexdigest()):
             matched.append(row["key"])
     require(len(matched) == len(expected) and set(matched) == expected)
@@ -285,12 +286,12 @@ def market_batch(health, result, today, rows):
 
 
 def market(health, result):
-    rows = health.db.sql(MARKET)
-    result.update(current=[], historical=[])
     today = datetime.now(window.TZ).date()
+    rows = health.db.sql(MARKET.format(cutoff=today - timedelta(days=1)))
+    result.update(current=[], historical=[])
     try:
         if isinstance(rows, str):
-            if rows.lstrip().startswith("["):
+            if rows.lstrip().startswith("[") and rows.rstrip().endswith("]"):
                 rows = json.loads(rows)
             else:
                 rows = [line.split("\t" if "\t" in line else "|") for line in rows.strip().splitlines()]
