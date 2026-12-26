@@ -847,16 +847,40 @@ test('按冻结机会逐单计数，人工步骤不算调用，无适用旧版�
   plan.opportunities[1].scriptable = true;
   plan.opportunities[1].existing = plan.script;
   const report = audit(data);
-  assert.deepEqual(report.gaps,[]);
+  assert.ok(report.gaps.some(g=>g.includes('deliver')));
   assert.deepEqual(report.metrics,[{...rates,coverage:[2,4],reuse:[0,2]}]);
   plan.opportunities[1].existing = null;
   assert.deepEqual(audit(data).metrics[0].reuse,[0,0]);
+  assert.ok(audit(data).gaps.length);
+  plan.opportunities[1].scriptable = false;
+  assert.deepEqual(audit(data).gaps,[]);
   const event = data.execution[0].orders[0];
   event.delivery = 'unknown';
   assert.deepEqual(audit(data).metrics[0].success,[2,2]);
   assert.ok(audit(data).gaps.length);
   event.steps[0].call.verified = false;
   assert.deepEqual(audit(data).metrics[0].success,[1,2]);
+});
+
+test('替换适用版本须有升级依据和独立复验，不算原版复用', () => {
+  const data = inventory([['101','default']]);
+  const plan = data.costs[0];
+  const slot = plan.opportunities[0];
+  slot.existing = {...slot.tool,version:'old',revision:'e'.repeat(40)};
+  assert.ok(audit(data).gaps.length);
+  slot.upgrade = {reason:'旧版不支持分页',check:plan.ref};
+  assert.ok(audit(data).gaps.length);
+  slot.upgrade.check = 'retest/分页';
+  assert.deepEqual(audit(data).gaps,[]);
+  assert.deepEqual(audit(data).metrics,[{...rates,reuse:[0,2]}]);
+  slot.existing.revision = slot.tool.revision;
+  assert.ok(audit(data).gaps.length);
+});
+
+test('探索不能标为正常复跑', () => {
+  const data = inventory([['101','default']]);
+  data.costs[0].orders.find(o=>o.phase==='exploration').normal = true;
+  assert.ok(audit(data).gaps.length);
 });
 
 test('查证后可视觉接管或仅读回已生效结果', () => {

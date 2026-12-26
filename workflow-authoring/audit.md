@@ -44,7 +44,9 @@ node workflow-authoring/scripts/audit.mjs management.json --self-all --costs "$T
 
 ## 逐步核对脚本使用
 
-按[合成样例 execution](tests/authoring.test.mjs)准备。先在每份成本计划中按 steps 顺序冻结 opportunities。每步填 id、reason、布尔 scriptable、已有适用版本 existing 和计划调用版本 tool。版本沿用 script 三字段，无则明确填 null。触发活动的 tool 必须是 plan.script。独立核验人对照原目录和完整任务查漏，拒绝事后缩小分母。
+按[合成样例 execution](tests/authoring.test.mjs)准备。研发前在每份成本计划中按 steps 顺序冻结 opportunities。每步填 id、reason、布尔 scriptable、已有适用版本 existing 和计划调用版本 tool。版本沿用 script 三字段，无则明确填 null。触发活动的 tool 必须是 plan.script。独立核验人对照原目录和完整任务查漏，拒绝事后缩小分母。
+
+正常复跑逐步核对，scriptable=true 必须有 tool 和实际调用，manual 只用于纯判断。已有适用版本按 entry、version、revision 复用。确需替换时在该机会附 upgrade.reason 和独立复验原件指针 upgrade.check，版本与提交均须更换。核验者对照原件确认旧版限制、新版适用性与回归结果。升级不计原版复用。仅 reuse 可标 normal=true。
 
 从执行日志另取只读数组 TRUSTED_EXECUTION，核对清单顶层 execution。每个 trigger 一份，freeze 指向计划 ref，source 独立于账单和登记等来源。orders 按账单顺序覆盖每次 reuse 和 exception，逐单匹配 ref、actor、reader、readback，查验终点后填 delivery。只有 passed 可通过。
 

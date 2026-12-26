@@ -9,9 +9,9 @@ description: 当用户要求创建、注册或更新 workflow，或把已经跑�
 
 001 负责整单组装（orchestration / package）。先从最终交件倒推验收。把每单可变的参数、来源和允许范围与固定约束分开，沿依赖顺序标明谁提供输入、交给谁、哪里读回、失败时停哪些下游。比如清理短码，原文从 `$input.text` 传给 trim，upper 只取 `$activity.trim.text`，交回大写短码。换原文沿用流程，要求保留首尾空格就须重审 trim 和验收。
 
-在 reuse 盘点实际触发，按[执行清单](audit.md)冻结全部步骤的 opportunities、已有工具和选择理由。确定性批量动作优先复用，现场判断留给 Agent。可脚本化时冻结整单基线、负载、质量、角色模型和费率。先隔离演练故障并单列费用，再正常复跑。每次成功的整单平均成本须严格下降且质量不降，自动推进须在提交 compose 前完成对照。
+在 reuse 盘点触发，研发前按[执行清单](audit.md)冻结完整步骤、脚本机会、已有版本及整单对照口径。交[002](../activity-authoring/SKILL.md)确认活动合同，缺实现回 build。自动推进前须在提交 compose 前取得隔离对照。
 
-compose 核对活动标签。verify 提交前和 register 读回后从同发行根运行 `node workflow-authoring/scripts/audit.mjs inventory.json`，可脚本化时按清单追加成本和执行原件，由通用核验独立复核。缺脚本回 build。重复默认、无人管理、版本偏差、缺证或未降本停在当前阶段交 003 查证，不建议投产。登记后只查原回执，不重复登记。
+verify 提交前由[独立研发评估](../skill-evaluator/SKILL.md)核对整单复跑、演练和成本。register 后用新登记快照复查清单，沿用同版同口径的有效原件，不重做业务动作。缺证、重复默认、无人管理、版本偏差或未降本均停验，差错交[003](../workflow-improvement/SKILL.md)复盘。登记结果未知只查原回执。
 
 ## 调用入口
 

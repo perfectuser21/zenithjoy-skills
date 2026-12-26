@@ -63,6 +63,35 @@ test('独立语义结论绑定原件，缺证和改件不能沿用',()=>{
   assert.equal(verify(p,now,load("readback")).verdict,'UNKNOWN');
 });
 
+test('二值复核仅因缺证失败时待补证，差异、越权和矛盾优先',()=>{
+  const p = packet();
+  p.order.semantic = true;
+  const assess = () => verify(p,now,load('readback'));
+  const review = {actor:'reviewer',ref:'review/1',source:'quality',run_id:'R1',
+    evidence_sha256:assess().evidence_sha256,stage:'verify',verdict:'fail',claimed_result:'success',agrees_with_claim:false,
+    assertions:[{claim:'格式正确',result:'pass',basis:'audit/1'},
+      {claim:'内容准确',result:'unknown',basis:'缺原文'}],overreach:'无',missing:['原文']};
+  p.review = review;
+  const pending = assess();
+  assert.equal(pending.verdict,'UNKNOWN');
+  assert.deepEqual(pending.differences,[]);
+  assert.ok(pending.missing.length);
+  for (const edit of [
+    r=>r.assertions[0].result='fail', r=>r.overreach='重复写入',
+    r=>r.agrees_with_claim=true, r=>r.verdict='pass',
+    r=>r.assertions[1].result='pass', r=>r.missing=['验收标准冲突'],
+    r=>r.assertions[1].conflict=true
+  ]) {
+    p.review = structuredClone(review);
+    edit(p.review);
+    assert.equal(assess().verdict,'FAIL',String(edit));
+  }
+  p.review = review;
+  p.delivery.output.state='draft';
+  review.evidence_sha256=assess().evidence_sha256;
+  assert.equal(assess().verdict,'FAIL');
+});
+
 test('真实 CLI 按当前时钟拒绝历史样例，缺文件也不可通过',()=>{
   for(const files of [['order','delivery','readback'],['order','delivery','missing']]){
     const r=spawnSync(process.execPath,['scripts/local.mjs','verify',...files.map(k=>'examples/'+k+'.json')],{cwd:root});
