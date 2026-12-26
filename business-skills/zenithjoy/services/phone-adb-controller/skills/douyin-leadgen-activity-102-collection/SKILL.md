@@ -20,9 +20,11 @@ metadata:
 
 ## 先判定是否需要采集
 
+仅对独立授权且合同支持多 VID 的批次，核实历史排除与本轮认领判定互斥、并集等于冻结全集。任何遗漏、争用、重复或未决均停交。A 有证历史排除、B 本轮明确 rejected 时，核实未采集后交 Comment=[]，Video 只列 B 的真实拒绝记录，evidence.run 在 scope、qualification、readback 外用 exclusions 单列 A 的原件。不采集、不写入、不送 103。存在 matched 时仅采已验收的合格项。
+
 历史全部排除时，先独立核冻结的非空 VID 全集、同公司持久行和逐条排除原件。每条须确证历史终态或同片自有作者，无有效或争议认领。空范围、零评论本身、争用或缺证均待核。仅全数确证时只读交 outputs.Video=[]、outputs.Comment=[]、outputs.Run.metrics={excluded_count:实际排除数,eligible_count:0}，附 evidence.run 的 scope、exclusions、readback 三个真实非空引用。核实后记 done，交 cleanup 收尾。不伪造本轮 rejected，不认领、不录音、不采集、不写入、不送 103。此分支到此返回。
 
-collection 独立核实本单冻结 VID 全集、逐条资格原件、持久判定和采集账。仅当非空全集全部 rejected 且确认未采集，才只读交 `outputs.Comment=[]`，`outputs.Video` 按原范围逐条交真实 video_id 和 judgment_status="rejected"。交 `evidence.run` 的 scope、qualification、readback 三份非空原件引用。不触机、不采集、不写入、不送 103，至此返回。未决、漏项、重复冲突或缺证停交待核。
+collection 独立核实本单冻结 VID 全集、逐条资格原件、持久判定和采集账。仅当无历史排除且非空全集全部 rejected 且确认未采集，才只读交 `outputs.Comment=[]`，`outputs.Video` 按原范围逐条交真实 video_id 和 judgment_status="rejected"。交 `evidence.run` 的 scope、qualification、readback 三份非空原件引用。不触机、不采集、不写入、不送 103，至此返回。未决、漏项、重复冲突或缺证停交待核。
 
 以下仅对已核实 matched 的视频执行。混合批 Video 只列实际处理的合格视频，拒绝记录另列证据。
 

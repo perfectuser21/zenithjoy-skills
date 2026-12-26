@@ -244,6 +244,15 @@ class RegisteredActivityMethods(unittest.TestCase):
             for field in ("collection", "Comment", "Video", "video_id", "judgment_status", "rejected", "独立", "不送 103"):
                 self.assertIn(field, body)
 
+    def test_single_video_scope_and_disjoint_exclusions(self):
+        flow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-102/SKILL.md")
+        self.assertIn("scope.video_ids", flow)
+        self.assertIn("单 VID", flow)
+        for body in (flow, self.method("102-collection")):
+            self.assertIn("互斥", body)
+            self.assertIn("exclusions", body)
+            self.assertRegex(body, r"A.*历史排除.*B.*rejected.*Video.*B")
+
     def test_same_workflow_readonly_index(self):
         prefix = f"{CONTROLLER}/skills/douyin-leadgen-104"
         full = json.loads(self.source(prefix + "/references/activity-methods.json"))
