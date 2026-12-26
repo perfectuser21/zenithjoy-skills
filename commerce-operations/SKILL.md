@@ -109,7 +109,8 @@ python3 -I -B commerce-operations/scripts/readback.py coverage --latest /private
 
 - review 优先读私有 live 目录采集时间最新的 A 回执。核对完整范围、当日、采集起止、最近一小时和逐页唯一数。失败保留原因，不用旧件覆盖。新回执另报 GMV、净 GMV 和设置。角色时间独立判断，采集成功不代表角色交件。
 - 没有独立窗口回执时兼容旧快照。review 汇总曝光、点击、消耗、支付订单和 1 小时净订单，消耗用十进制字符串。过审、拒审按素材计，拒审仍出单指拒审且支付订单大于零的素材数。超过 1 小时的快照标为 historical，仅供回顾，严禁据此补片。
-- market 只查本机 portfolio.market。按关键词取最新日期的行数，按北京时间把当天和历史样本分列在 current 和 historical。历史样本不证明当前行情。支持 keyword 或关键词，日期列用 date、day、日期、dt、stat_date 或 sample_date。db.sql 返回三列行、字典行或竖线、制表符分隔的无表头文本。
+- market 按北京时间核对采样日。近七日榜单必须从七天前起至昨天止，且今天的罗盘调度已完成、时间与健康回执相符。按本机观察店铺、品类和有效商品绑定核对消毒片研究词，只统计 portfolio.briefs 初筛清单中能逐条对上 portfolio.market 的样本。current.day 记采样日，缺同批证据时待核，不用榜单截止日推断采样日。
+- 独立日型仍按关键词取最新日期，分列 current 和 historical。支持 keyword 或关键词，日期列用 date、day、日期、dt、stat_date 或 sample_date。兼容三列行、字典行及竖线或制表符分隔的无表头文本。
 - coverage 只接本次获准采集的脱敏 JSON 数组。每户一项，at 带时区，account 用完整数字字符串，slot 用 200 登记入口。total 是页面声明的总数，翻完全部页才填 complete 为真。plans 列全部可见计划，plan 和已核商品链接 product 都用数字字符串，未知商品省略。旧库绑定停用填 binding_active 为假，原错误放 error。仅传脱敏错误，禁止附页面、凭据或客户资料。
 
 ```json
