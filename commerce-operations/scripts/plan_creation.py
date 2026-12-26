@@ -69,6 +69,11 @@ def observations(db, design, stamp, dates):
     return seen
 
 
+def impressions(text):
+    require(re.fullmatch(r'(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.0+)?', text))
+    return int(text.partition('.')[0].replace(',', ''))
+
+
 def summary(db, root, design, batch):
     at = datetime.fromisoformat(batch['at'])
     require(not batch['gaps'].get('来源缺失或异常') and not batch['gaps'].get('存档超限'))
@@ -77,15 +82,15 @@ def summary(db, root, design, batch):
     raw = packet(root, design, batch, at)
     totals = raw['summary']
     require(isinstance(totals, list) and len(totals) == 14 and all(isinstance(v, str) for v in totals)
-            and totals[1] == str(batch['views']) and len(raw['rows']) == len(seen))
+            and impressions(totals[1]) == batch['views'] and len(raw['rows']) == len(seen))
     times = Counter()
     names = set()
     for row in raw['rows']:
         require(isinstance(row, list) and len(row) == 19 and all(isinstance(v, str) for v in row))
         name, label, review, day, clock = row[:5]
         match = re.fullmatch(r'素材ID[:：] *([0-9]{16,22})', label)
-        require(match and name.strip() and name not in names and re.fullmatch('[0-9]+', row[6]))
-        require(seen.pop(match[1]) == (name, review, int(row[6])))
+        require(match and name.strip() and name not in names)
+        require(seen.pop(match[1]) == (name, review, impressions(row[6])))
         names.add(name)
         stamp = day + ' ' + clock
         created = datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S').replace(tzinfo=at.tzinfo)
