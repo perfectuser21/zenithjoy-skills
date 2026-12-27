@@ -59,6 +59,10 @@ class TaskRegistrationTest(unittest.TestCase):
             subprocess.run(git + ['remote', 'add', 'origin', remote], cwd=fixture, check=True)
             subprocess.run(git + ['update-ref', 'refs/remotes/origin/main', head], cwd=fixture, check=True)
             block = candidates[0]
+            if mode == 'pr-only':
+                payload = re.search(r'`(\{"headed_manual".*?"delivery_scope".*?\})`', body)
+                self.assertIsNotNone(payload, '缺少只交付可合并 PR 的建单示例')
+                block = block.replace(r'{\"headed_manual\": \"true\"}', payload[1].replace('"', r'\"'))
             replacements = {'<当前cp分支>': '' if mode == 'missing-branch' else 'cp-owned-registration', '<真实origin/main完整SHA>': 'b' * 40 if mode == 'fake-sha' else head,
                             '<真实目标仓绝对路径>': str(fixture), '<目标仓真实开发基准ref或完整SHA>': 'b' * 40 if mode == 'fake-sha' else 'refs/remotes/origin/main',
                             '<id>': TASK, '<格子>': 'skill_distribution'}
@@ -70,6 +74,8 @@ class TaskRegistrationTest(unittest.TestCase):
                 # 唯一改写网络地址：保留源示例正文、真实curl以及实际请求JSON。
                 block = block.replace('localhost:5221', 'http://127.0.0.1:' + str(server.server_port))
                 env = {**os.environ, 'http_proxy': '', 'https_proxy': '', 'ALL_PROXY': '', 'NO_PROXY': '*'}
+                for key in ('DEV_CLAIM_JSON', 'PSTACK_SUPERVISED', 'CODEX_MANAGED_ARGS_FILE'):
+                    env.pop(key, None)
                 if mode == 'leased':
                     env['DEV_CLAIM_JSON'] = json.dumps({'claimer': 'headed:test-owner', 'lease_seconds': 14400})
                     env['TMPDIR'] = str(fixture)
@@ -94,6 +100,10 @@ class TaskRegistrationTest(unittest.TestCase):
                         'claim_epoch':'2026-12-10 00:00:00.123456+00', 'lease_until':'2026-12-10T04:00:00.123Z'})
             finally:
                 server.shutdown(); server.server_close(); thread.join()
+        if mode in ('managed', 'supervised'):
+            self.assertEqual(result.returncode, 12)
+            self.assertEqual(trace, [], '在途任务不得另行建单或认领')
+            return trace
         if mode in ('git-error', 'missing-branch', 'fake-sha', 'wrong-repo'):
             self.assertNotEqual(result.returncode, 0, '错误Git/缺分支/假SHA必须在发请求前拒绝')
             self.assertEqual(trace, [], '无可信路由身份不能POST或claim')
@@ -137,23 +147,29 @@ class TaskRegistrationTest(unittest.TestCase):
     def test_current_headed_example_preserves_manual_string_and_immediate_claim(self):
         trace = self.execute_example('dev')
         self.assertEqual(len(trace), 2)
-        self.assertEqual(trace[0]['body']['payload']['headed_manual'], 'true')
+        self.assertEqual(trace[0]['body']['payload'], {'headed_manual': 'true'})
         self.assertNotEqual(trace[0]['response_id'], TASK, '回执使用新随机id，不能由预填常量凑绿')
         self.assertEqual(trace[1]['path'], '/api/brain/tasks/' + trace[0]['response_id'] + '/claim')
         self.assertEqual(trace[1]['body']['claimer'], 'interactive-dev-skill')
+
+    def test_explicit_pr_only_scope_is_part_of_creation(self):
+        trace = self.execute_example('dev', 'pr-only')
+        self.assertEqual(trace[0]['body']['payload'], {'headed_manual': 'true', 'delivery_scope': 'pr_only'})
+        self.assertEqual(len(trace), 2)
 
     def test_leased_owner_retains_only_the_actual_claim_response(self):
         trace = self.execute_example('dev', 'leased')
         self.assertEqual(trace[1]['body'], {'claimer':'headed:test-owner', 'lease_seconds':14400})
 
-    def test_full_delivery_leases_only_for_new_supervisors(self):
-        for mode in ('full', 'managed', 'supervised'):
-            claim = self.execute_example('dev', mode)[1]['body']
-            if mode == 'full':
-                self.assertEqual(claim['lease_seconds'], 3600)
-                self.assertEqual(claim['on_lease_expire'], 'requeue')
-            else:
-                self.assertNotIn('lease_seconds', claim)
+    def test_legacy_delivery_environment_does_not_change_owner_claim(self):
+        trace = self.execute_example('dev', 'full')
+        self.assertEqual(len(trace), 2)
+        self.assertEqual(trace[1]['body'], {'claimer': 'interactive-dev-skill'})
+
+    def test_existing_runs_never_register_a_second_task(self):
+        for mode in ('managed', 'supervised'):
+            with self.subTest(mode=mode):
+                self.execute_example('dev', mode)
 
     def test_untrusted_routing_context_never_sends_any_request(self):
         for task_type in ('dev',):
@@ -218,14 +234,15 @@ class CodingPathwayTest(unittest.TestCase):
         for required in ('read-poteto-play.sh --mode', 'read-poteto-play.sh --revision',
                          'dev/pstack.lock.json', 'source_revision', 'playbook', 'intent', 'acceptance',
                          'actor', '原单', '失权', '只开 PR', '不可逆', '用户原话', '授权范围',
-                         'PSTACK_SUPERVISED=1', '禁止重复认领', '已有受管隔离工作目录'):
+                         '禁止二次启动', '禁止重复认领', '已有受管隔离工作目录'):
             self.assertIn(required, body)
         self.assertLess(body.index('单独 PATCH'), body.index('result.coding_pathway_selection'))
         self.assertIn('in_progress', body.split('单独 PATCH')[1].split('result.coding_pathway_selection')[0])
 
     def test_selected_play_controls_all_paths_without_shadow_workflow(self):
         body = SKILL.read_text().split('---', 2)[2]
-        for legacy in ('GAN 对抗', 'Research Subagent', 'superpowers:', 'brainstorming',
+        for legacy in ('PSTACK_RUNTIME', 'PSTACK_FULL_DELIVERY', 'pstack-runtime.mjs',
+                       'autonomous-run', 'autopilot-full', 'GAN 对抗', 'Research Subagent', 'superpowers:', 'brainstorming',
                        'subagent-driven-development', 'writing-plans', 'Challenger sub-agent'):
             self.assertFalse(legacy in body, f'当前入口仍含旧流程 {legacy}')
         for legacy in ('三条执行路径', '路径 A', '路径 B', '路径 C', 'Harness Pipeline', 'new-task.mjs'):
@@ -238,7 +255,7 @@ class CodingPathwayTest(unittest.TestCase):
     def test_shipping_follows_the_repository_runtime(self):
         delivery = SKILL.read_text()
         for phrase in ('engine-worktree', 'handoff',
-                       'autonomous-run', 'autopilot-full', 'opening-a-pr', 'babysit', 'shipping',
+                       'babysit', 'shipping',
                        'scripts/watch-pr', '--status-only', '--queued-stack', '独立验证',
                        'ship_candidate', '目标分支', '原任务执行者', 'gh pr merge',
                        '--match-head-commit "$EXPECTED_HEAD"', 'Toonflow', 'Workspace'):
