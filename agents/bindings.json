@@ -30,8 +30,6 @@
       "agent": "general",
       "activities": {
         "preflight": "operator",
-        "send_dm": "operator",
-        "write_back": "operator",
         "cleanup": "operator"
       }
     }

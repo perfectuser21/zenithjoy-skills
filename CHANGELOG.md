@@ -1,3 +1,7 @@
+## [2026-12-27] agents — updated
+
+104 默认只为预检和清理指定 operator，避免只读流程因多余活动启动失败。回归覆盖旧四步绑定回退和 105 审阅沿用 general。
+
 ## [2026-12-27] workflow-authoring — updated
 
 Workflow、Activity、Skill、Script 共用创建后、只读和优化前后评估。保留内部编号、纠正交接与人工审核。
