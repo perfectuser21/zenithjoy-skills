@@ -107,6 +107,7 @@ function cycle(op,data,original,now) {
     check(text(change.ref) && equal(change.pin,current.pin) && time(change.at) && current.packets.every(p=>p.order.at>change.at),'须先完成隔离修订再评估');
   }
   if (current.plan.handoff && change) {
+    check(object(change.bundle) && object(change.grades) && object(change.review),'缺盲包、评分或复核原件');
     recheckReview(change,original.change);
     const review = change.review;
     check(baseline && equal(review.handoff,current.plan.handoff) && review.target===current.plan.target &&
@@ -144,7 +145,7 @@ try {
   check(original && args.length===1,'须独立提供 --original');
   result = cycle(op,read(args[0]),read(original),Date.now());
 } catch (error) {
-  result = {status:'invalid',reason:error.message};
+  result = {status:'invalid',reason:error.constructor===Error ? error.message : '请检查原件文件和字段结构'};
 }
 console.log(JSON.stringify({...result,applied:false,formal_release:false}));
 if (['invalid','findings'].includes(result.status)) process.exitCode = 1;

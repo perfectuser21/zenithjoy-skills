@@ -498,7 +498,7 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
   assert.equal(assess(changed,1).status,'invalid');
   const missing = structuredClone(next);
   delete missing.change.grades;
-  assert.equal(assess(missing,1).status,'invalid');
+  assert.match(assess(missing,1).reason,/缺盲包、评分或复核原件/);
   next.change.review.status='revise';
   assert.equal(assess(next,1).status,'invalid');
 });
