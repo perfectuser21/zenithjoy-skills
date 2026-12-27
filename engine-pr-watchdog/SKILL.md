@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 6.0.3
+version: 7.0.0
 updated: 2026-12-27
 description: 核实原任务租约、受管仓保护和合并终态，写回验收与交接。
 trigger: /dev 续租、受管仓核验或终态回写
 changelog:
+  - "7.0.0: 移除额外的 CI 与评审判定。终态仅核实合并身份、产品保护和原任务验收。"
   - "6.0.3: Cecelia 已验收任务仅归还本人锁，保留工作树交由每日复核。"
   - "6.0.2: 终态复核原绑定和 Brain 已接受的补证。"
   - "6.0.1: 保留续租、仓库保护、终态回执与交接。"
@@ -27,7 +28,7 @@ python3 "$WATCH_DIR/scripts/heartbeat.py" "$WATCHDOG_CLAIM_RECEIPT" "$DEV_MODE_F
 
 ## 仓库保护
 
-Workspace 受管候选在请求合并前用下列命令的 `--observe-workspace` 核对原运行、分支和复验基线。登记仓按原保护规则，无原生检查用 `--observe-registered-empty`，Checks 受限用 `--observe-registered-actions` 核对同候选的保护规则和实际作业。无检查需 READY，受限需 `_registered_actions_verified` 为真。缺少证据时保留原单。Toonflow 受管任务由产品入口合并，以下命令只核对原候选与专属回归。每次只选对应参数，结果交回原负责人。
+Workspace 受管候选在请求合并前用下列命令的 `--observe-workspace` 核对原运行、分支和复验基线。CI 和评审按原版 Babysit 与 Shipping 处理，遵守仓库保护。Toonflow 受管任务由产品入口合并，以下命令只核对原候选与专属回归。每次只选对应参数，结果交回原负责人。
 
 ```bash
 WATCH_DIR=$(dirname "$(realpath "$LOADED_SKILL_MD")")
@@ -144,8 +145,8 @@ esac
 
 - Cecelia 从树外运行。归还依赖首次建锁时已导出的原单字段 `CECELIA_TASK_ID`、`CECELIA_REPO=cecelia`、`CECELIA_ROUTING_RECEIPT_ID`、`CECELIA_BASE_SHA`、`CODEX_THREAD_ID` 和私有 `WATCHDOG_CLAIM_RECEIPT`。主仓缺少新版入口时，从已核实的原单基线建立独立工作树，在树内首次执行同发行 engine-worktree 的 init-or-check。旧锁不补冻。`archived` 表示已归还本人锁，`protected` 或异常时保留现场。整树交由每日复核，禁止改用 Git 删除。
 - `MERGED_PENDING` 时读回 `result.ship_terminal.pending_criteria`，保留进行中的原单和工作树。补验后将 `WATCHDOG_FACTS_FILE` 指向符合 `engine-ship` 格式的证据 JSON 绝对路径，重跑本步骤。受管 Toonflow 只走 Brain 受保护的后置验收入口。
-- 编码任务须核实合并结果、同候选 CI、审查、独立验证及全部验收项。读回 `completed`、空待验列表和 `PASS` 交接后回收任务分支。未合并关闭则读回 `failed` 和 `FAIL`。回调已结单时补齐终态回执，保留匹配的交接。
-- Workspace、Toonflow 与登记产品受管独立仓仅在合并结单、GitHub 合并树与候选树一致且本地干净时回收精确本地开发分支，保留验收副本。登记仓还须读回同一任务、运行、仓库、PR、基线和候选，以及本仓成功 CI 与批准审查；GitHub 真实默认分支不匹配时保留现场。登记仓结单前还要核实原合并提交已进入默认分支，候选分支无保护规则且未被其他开放 PR 用作源或目标，再以原 HEAD 为期望值删除远端任务分支并读回缺席。远端状态未确认时将待回收项写入原单，保持进行中并保留本地现场。核对后重跑本步骤。
+- 编码任务须核实合并结果、独立验证及全部验收项。读回 `completed`、空待验列表和 `PASS` 交接后回收任务分支。未合并关闭则读回 `failed` 和 `FAIL`。回调已结单时补齐终态回执，保留匹配的交接。
+- Workspace、Toonflow 与登记产品受管独立仓仅在合并结单、GitHub 合并树与候选树一致且本地干净时回收精确本地开发分支，保留验收副本。登记仓还须读回同一任务、运行、仓库、PR、基线和候选；GitHub 真实默认分支不匹配时保留现场。登记仓结单前还要核实原合并提交已进入默认分支，候选分支无保护规则且未被其他开放 PR 用作源或目标，再以原 HEAD 为期望值删除远端任务分支并读回缺席。远端状态未确认时将待回收项写入原单，保持进行中并保留本地现场。核对后重跑本步骤。
 
 ### Step 5.5: 补充交接
 

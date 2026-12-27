@@ -173,44 +173,6 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 pr['baseRefOid'] = 'c' * 40
             if mode.startswith('no-checks'):
                 pr['statusCheckRollup']=[]
-                tree=git(source,'rev-parse',f'{merge}^{{tree}}').stdout.strip()
-                pull={**pr,'merged':True,'mergeable':'UNKNOWN','mergeStateStatus':'UNKNOWN',
-                      'reviewThreads':{'nodes':[],'pageInfo':{'hasNextPage':False}},
-                      'commits':{'nodes':[{'commit':{'oid':head,'tree':{'oid':tree},'statusCheckRollup':None}}]},
-                      'mergeCommit':{'oid':merge,'tree':{'oid':tree},'parents':{'nodes':[{'oid':base}]}}}
-                if mode.startswith('no-checks-open'):
-                    pr.update(state='OPEN',mergeable='MERGEABLE',mergeStateStatus='CLEAN',mergeCommit=None)
-                    pull.update(state='OPEN',merged=False,mergeable='MERGEABLE',mergeStateStatus='CLEAN',mergeCommit=None)
-                if '-actions-' in mode:
-                    from test_watchdog_action_checks import ActionFixture
-                    from test_watchdog_empty_checks import HEAD, BASE, REPO
-                    action=ActionFixture(pr['state'])
-                    def materialize(value):
-                        return json.loads(json.dumps(value).replace(REPO,repo_slug).replace(HEAD,head)
-                            .replace(BASE,base).replace('release%2Fone',default).replace('release/one',default).replace('cp-owner',BRANCH))
-                    if mode.endswith('missing'):
-                        action.job['name']='optional'
-                    (fixtures/'restricted').touch()
-                    del pr['statusCheckRollup']
-                    pull['commits']['nodes'][0]['commit']['statusCheckRollup']=action.rollup
-                    def write_response(label,value):
-                        (fixtures/(label+'.json')).write_text(json.dumps(materialize(value)))
-                    write_response('classic', action.classic)
-                    write_response('workflow',action.workflow_source)
-                    write_response('app',{'id':15368,'slug':'github-actions','owner':{'login':'github'}})
-                    write_response('blob',{'type':'file','path':action.workflow['path'],'sha':action.source_tree})
-                    write_response('pulls',action.pulls)
-                    write_response('runs',[{'total_count':1,'workflow_runs':action.runs}])
-                    write_response('jobs',[{'total_count':1,'jobs':action.jobs}])
-                    write_response('statuses',[{'sha':head,'total_count':0,'statuses':[]}])
-                (fixtures/'graph.json').write_text(json.dumps([{'data':{'repository':{
-                    'nameWithOwner':repo_slug,'pullRequest':pull}}}]))
-                (fixtures/'branch.json').write_text(json.dumps({'name':default,'commit':{'sha':base if pr['state']=='OPEN' else merge},'protected':False,
-                    'protection':{'enabled':False,'required_status_checks':{'enforcement_level':'off','checks':[],'contexts':[]}}}))
-                if '-actions-' in mode:
-                    branch=json.loads((fixtures/'branch.json').read_text())
-                    branch.update(protected=True,protection=materialize(action.branch['protection']))
-                    (fixtures/'branch.json').write_text(json.dumps(branch))
             if mode.startswith('workspace-open'):
                 pr.update(state='OPEN', mergeCommit=None)
                 if mode.endswith('reserved'):
@@ -235,23 +197,8 @@ class ManagedCloneCleanupTest(unittest.TestCase):
                 '  "repos/$FIXTURE_REPO/pulls?state=open&head="*) [[ "$FIXTURE_MODE" == remote-shared-head ]] && echo "[[{}]]" || echo "[[]]"; exit;;\n'
                 '  "repos/$FIXTURE_REPO/pulls?state=open&base="*) [[ "$FIXTURE_MODE" == remote-unknown ]] && exit 1; [[ "$FIXTURE_MODE" == remote-shared-base ]] && echo "[[{}]]" || echo "[[]]"; exit;;\n'
                 'esac\n'
-                'if [[ -f "$FIXTURE_DIR/restricted" ]]; then\n'
-                '  if [[ "$1 $2" == "pr view" && "$*" == *statusCheckRollup* ]]; then exit 1; fi\n'
-                '  case "${!#}" in\n'
-                '    */check-runs[?]*) printf "HTTP/2.0 403 Forbidden\\nX-Accepted-Github-Permissions: checks=read\\n\\n"; '
-                'echo \'{"message":"Resource not accessible by personal access token"}\'; exit 1;;\n'
-                '    apps/github-actions) data=app;; */actions/workflows/*) data=workflow;; */contents/*) data=blob;;\n'
-                '    */pulls[?]*) data=pulls;; */actions/runs[?]*) data=runs;; */attempts/*/jobs[?]*) data=jobs;;\n'
-                '    */status[?]*) data=statuses;; */branches/*/protection) data=classic;;\n'
-                '  esac\n'
-                '  if [[ -n "$data" ]]; then cat "$FIXTURE_DIR/$data.json"; exit; fi\n'
-                'fi\n'
                 'if [[ "$1 $2" == "pr view" && "$3" == 7 && "$4" == "--repo" && "$5" == "$FIXTURE_REPO" ]]; then\n'
                 '  cat "$FIXTURE_DIR/pr.json"\n'
-                'elif [[ "${!#}" == "repos/$FIXTURE_REPO/rulesets?includes_parents=true" ]]; then echo "[[]]"\n'
-                'elif [[ "$1 $2" == "api graphql" ]]; then cat "$FIXTURE_DIR/graph.json"\n'
-                'elif [[ "${!#}" == "repos/$FIXTURE_REPO/rules/branches/$FIXTURE_DEFAULT" ]]; then echo "[[]]"\n'
-                'elif [[ "${!#}" == "repos/$FIXTURE_REPO/branches/$FIXTURE_DEFAULT" ]]; then cat "$FIXTURE_DIR/branch.json"\n'
                 'elif [[ "$1" == api && "$2" == "repos/$FIXTURE_REPO" ]]; then\n'
                 '  printf "{\\"default_branch\\":\\"%s\\"}" "$FIXTURE_DEFAULT"\n'
                 'elif [[ "$1" == api && "$2" == "repos/$FIXTURE_REPO/git/commits/$FIXTURE_MERGE" ]]; then\n'
@@ -322,24 +269,15 @@ os.execv(real,[real,*args])
                        'WORKTREE_BASE':str(managed_root if mode=='registered-aggregate' else fixtures if mode=='registered-wrong-root' else managed),
                        'FIXTURE_BRANCH':BRANCH,'FIXTURE_TIP':default_tip,'FIXTURE_MODE':mode,'FIXTURE_GIT':shutil.which('git'),
                        'GIT_ALLOW_PROTOCOL':'file','WATCHDOG_FACTS_FILE': ''}
-                if mode.startswith(('no-checks-open', 'workspace-open')):
-                    flag = ('--observe-workspace' if product == 'workspace' else
-                            '--observe-registered-actions' if '-actions-' in mode else '--observe-registered-empty')
+                if mode.startswith('workspace-open'):
                     result = subprocess.run(['python3', SKILL.parent/'scripts/record-terminal.py',
                         '--loaded-skill', SKILL, '--worktree', repository, '--dev-mode', marker, '--repo', repo_slug,
-                        '--pr', '7', '--expected-head', head, '--brain-url', brain, flag],
+                        '--pr', '7', '--expected-head', head, '--brain-url', brain, '--observe-workspace'],
                         cwd=fixtures, env=env, text=True, capture_output=True, timeout=8)
-                    if product == 'workspace':
-                        valid = mode.endswith(('ready', 'revalidated'))
-                        self.assertEqual(result.returncode, 0 if valid else 12, result.stderr)
-                        if valid:
-                            self.assertEqual(json.loads(result.stdout)['head_sha'], head)
-                    else:
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        if '-actions-' in mode:
-                            self.assertIs(json.loads(result.stdout)['_registered_actions_verified'], not mode.endswith('missing'))
-                        else:
-                            self.assertEqual(result.stdout.strip(), 'READY')
+                    valid = mode.endswith(('ready', 'revalidated'))
+                    self.assertEqual(result.returncode, 0 if valid else 12, result.stderr)
+                    if valid:
+                        self.assertEqual(json.loads(result.stdout)['head_sha'], head)
                     self.assertEqual(task['status'],'in_progress')
                     return
                 result = subprocess.run(['bash', '-c', assignments + '\n' + shell], cwd=fixtures,
@@ -363,7 +301,7 @@ os.execv(real,[real,*args])
             retained = retained or (product == 'workspace' and mode in ('wrong-task-branch', 'cross-repo'))
             self.assertEqual(result.returncode,12 if retained else 0,result.stderr)
             if product == 'registered':
-                retired = mode in ('no-checks-actions-ready','no-checks-ready','clean','repeat','remote-absent','remote-readback','remote-ack-lost','remote-default-advanced','registered-aggregate')
+                retired = mode in ('registered-ci-failed','registered-unapproved','workspace-ci-failed','no-checks-ready','clean','repeat','remote-absent','remote-readback','remote-ack-lost','remote-default-advanced','registered-aggregate')
                 seen = git(remote,'show-ref','--verify',f'refs/heads/{BRANCH}',check=False)
                 self.assertEqual(seen.returncode != 0, retired, result.stderr)
                 if not retired:
@@ -372,8 +310,8 @@ os.execv(real,[real,*args])
                 pushes=fixtures/'pushes'
                 self.assertEqual(len(pushes.read_text().splitlines()) if pushes.exists() else 0,
                                  int((retired and mode!='remote-absent') or mode in ('remote-failure','remote-race')))
-            waiting = mode in ('no-checks-actions-missing', 'no-checks-no-verifier', 'pending', 'registered-no-verifier',
-                               'registered-unapproved', 'registered-ci-failed', 'workspace-ci-failed', 'wrong-baseline')
+            waiting = mode in ('no-checks-no-verifier', 'pending', 'registered-no-verifier',
+                               'wrong-baseline')
             waiting = waiting or (product == 'registered' and mode == 'wrong-task-branch')
             self.assertEqual(task['status'], 'in_progress' if waiting or retained else 'completed')
             if mode == 'linked':
@@ -384,7 +322,7 @@ os.execv(real,[real,*args])
             self.assertEqual(git(repository, 'show-ref', '--verify', f'refs/heads/{default}').returncode, 0)
             candidate_present = git(repository, 'show-ref', '--verify', f'refs/heads/{BRANCH}',
                                     check=False).returncode == 0
-            self.assertEqual(candidate_present, mode not in ('no-checks-actions-ready', 'no-checks-ready', 'clean', 'repeat','remote-absent','remote-readback','remote-ack-lost','remote-default-advanced','registered-aggregate'), result.stdout + result.stderr)
+            self.assertEqual(candidate_present, mode not in ('registered-ci-failed','registered-unapproved','workspace-ci-failed', 'no-checks-ready', 'clean', 'repeat','remote-absent','remote-readback','remote-ack-lost','remote-default-advanced','registered-aggregate'), result.stdout + result.stderr)
             if mode == 'symbolic-branch':
                 self.assertEqual(git(repository, 'rev-parse', 'cp-keep-user-branch').stdout.strip(), head)
 
@@ -407,7 +345,7 @@ os.execv(real,[real,*args])
         self.run_step('repeat', product='registered', bound=True)
 
     def test_ambiguous_or_incomplete_cleanup_leaves_the_local_branch(self):
-        for mode in ('workspace-ci-failed', 'pending', 'wrong-tree', 'dirty', 'another-worktree', 'cross-repo',
+        for mode in ('pending', 'wrong-tree', 'dirty', 'another-worktree', 'cross-repo',
                      'different-local-branch', 'wrong-task-branch', 'symbolic-branch'):
             with self.subTest(mode=mode):
                 self.run_step(mode)
@@ -426,17 +364,14 @@ os.execv(real,[real,*args])
     def test_registered_empty_checks_finish_only_with_independent_verification(self):
         self.run_step('no-checks-ready',product='registered')
         self.run_step('no-checks-no-verifier',product='registered')
-        for mode in ('no-checks-open-ready','no-checks-open-no-verifier'):
-            with self.subTest(mode=mode):self.run_step(mode,product='registered')
 
-    def test_restricted_checks_run_through_babysit_and_shipping(self):
-        for mode in ('no-checks-actions-ready', 'no-checks-actions-missing', 'no-checks-open-actions-ready',
-                     'no-checks-open-actions-no-verifier', 'no-checks-open-actions-missing'):
-            with self.subTest(mode=mode):
-                self.run_step(mode,product='registered')
+    def test_merged_pr_uses_native_review_and_check_decision(self):
+        self.run_step('registered-unapproved', product='registered')
+        self.run_step('registered-ci-failed', product='registered')
+        self.run_step('workspace-ci-failed')
 
     def test_registered_checkout_keeps_unverified_or_unrelated_branches(self):
-        for mode in ('registered-no-verifier', 'registered-unapproved', 'registered-ci-failed',
+        for mode in ('registered-no-verifier',
                      'wrong-baseline', 'wrong-run', 'wrong-repo', 'wrong-default', 'wrong-task-branch'):
             with self.subTest(mode=mode):
                 self.run_step(mode, product='registered')

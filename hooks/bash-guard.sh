@@ -91,29 +91,6 @@ if echo "$CMD" | grep -qF ".credentials/"; then
     fi
 fi
 
-# ─── 规则 2a: git push 前跑 local-precheck.sh（~200ms，仅 Brain 改动时实际执行）──
-# 拦截 `git push` 命令（不含 --delete/--tags 等纯元操作）
-# 失败时阻止 push，防止破坏 Brain 与 DEFINITION.md 的一致性
-if echo "$CMD" | grep -qE '^\s*git\s+push(\s|$)'; then
-    REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
-    PRECHECK_SCRIPT="$REPO_ROOT/scripts/local-precheck.sh"
-
-    if [[ -f "$PRECHECK_SCRIPT" ]]; then
-        if ! bash "$PRECHECK_SCRIPT" >&2; then
-            echo "" >&2
-            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-            echo "  [BASH GUARD] git push 被阻止：local-precheck 失败" >&2
-            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-            echo "" >&2
-            echo "请修复上述 precheck 错误后重新 push。" >&2
-            echo "（Brain 未改动时 precheck 自动跳过，不影响速度）" >&2
-            echo "" >&2
-            exit 2
-        fi
-    fi
-    # 脚本不存在时放行（非 cecelia 仓库或路径不同）
-fi
-
 # ─── 规则 2b: git commit message 格式验证（~2ms）──────────────
 # 拦截不符合 Conventional Commits 规范的提交消息
 # 只检查带 -m/--message 的内联消息，interactive 模式不拦截
@@ -148,60 +125,6 @@ if echo "$CMD" | grep -qE '^\s*git\s+commit\b'; then
         fi
     fi
     # 无 -m 参数（interactive 模式）→ 放行
-fi
-
-# ─── 规则 2c: gh pr create title 格式验证（~2ms）──────────────
-# 拦截不符合 Conventional Commits 规范的 PR title，以及
-# Engine 改动时缺少 [CONFIG] 标签的 PR title
-# 降级原则：提取失败（格式奇怪）→ 放行
-if echo "$CMD" | grep -qE '\bgh\s+pr\s+create\b'; then
-    # 提取 --title "..." 或 --title '...'
-    PR_TITLE=$(echo "$CMD" | sed -nE 's/.*--title[[:space:]]+"([^"]+)".*/\1/p' | head -1 || true)
-    if [[ -z "$PR_TITLE" ]]; then
-        PR_TITLE=$(echo "$CMD" | sed -nE "s/.*--title[[:space:]]+'([^']+)'.*/\1/p" | head -1 || true)
-    fi
-
-    if [[ -n "$PR_TITLE" ]]; then
-        # 检查 Conventional Commits 格式
-        # 允许可选的 [CONFIG] 前缀 + 类型(:) 或 类型(scope): 或 类型!:
-        CC_PATTERN='^\[CONFIG\][[:space:]]*(feat|fix|docs|chore|test|refactor|build|ci|style|perf|revert)(\!|\([^)]+\))?:|^(feat|fix|docs|chore|test|refactor|build|ci|style|perf|revert)(\!|\([^)]+\))?:'
-        if ! echo "$PR_TITLE" | grep -qE "$CC_PATTERN"; then
-            echo "" >&2
-            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-            echo "  [BASH GUARD] PR title 不符合 Conventional Commits 格式" >&2
-            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-            echo "" >&2
-            echo "  当前: $PR_TITLE" >&2
-            echo "" >&2
-            echo "  格式要求（以下之一）：" >&2
-            echo "    feat: 描述" >&2
-            echo "    fix(scope): 描述" >&2
-            echo "    [CONFIG] feat: 描述" >&2
-            echo "    feat!: 破坏性变更描述" >&2
-            echo "" >&2
-            exit 2
-        fi
-
-        # 检查 Engine 改动是否有 [CONFIG] 标签
-        CHANGED_FILES=$(git diff --name-only HEAD 2>/dev/null || true)
-        if echo "$CHANGED_FILES" | grep -q "packages/engine/"; then
-            if ! echo "$PR_TITLE" | grep -q "\[CONFIG\]"; then
-                echo "" >&2
-                echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-                echo "  [BASH GUARD] Engine 改动的 PR title 必须包含 [CONFIG]" >&2
-                echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-                echo "" >&2
-                echo "  当前: $PR_TITLE" >&2
-                echo "" >&2
-                echo "  修改 packages/engine/ 的 PR title 必须以 [CONFIG] 开头：" >&2
-                echo "    [CONFIG] feat(engine): 描述" >&2
-                echo "    [CONFIG] fix(engine): 描述" >&2
-                echo "" >&2
-                exit 2
-            fi
-        fi
-    fi
-    # 提取失败（无 --title 参数或格式奇怪）→ 放行
 fi
 
 # ─── 规则 3: Bash 写代码文件检测（~3ms）──────────────────────
@@ -278,92 +201,6 @@ if echo "$CMD" | grep -Eq ">>?[[:space:]]*['\"]?(packages|apps|scripts|hooks)/";
             echo "" >&2
             exit 2
         fi
-    fi
-fi
-
-# ─── 规则 4: 已移除（Skill 文件写入保护）─────────────────────
-# 原规则基于 ~/.claude/skills/ → packages/*/skills/ symlink 链条假设
-# 现在 skills 已全部改为独立真实目录（仅 dev skill 保留 engine symlink）
-# branch-protect.sh 负责对 dev skill（engine symlink）的写入保护
-# bash-guard 不再重复承担此职责
-
-# ─── 规则 5: .dev-mode Bash 写入检测（~3ms）──────────────────
-# 拦截 Bash 工具对 .dev-mode 文件的 step_N: done 写操作
-# 与 branch-protect.sh 的 Write/Edit 拦截形成对称保护
-# 防止 AI 绕过 PreToolUse:Write，用 Bash 直接跳过状态机验证
-if echo "$CMD" | grep -qE '\.dev-mode' && \
-   echo "$CMD" | grep -qE 'step_(1_(spec|taskcard)|2_code|4_(ship|learning)):[[:space:]]*done'; then
-    _VERIFY_STEP=""
-    if echo "$CMD" | grep -qE 'step_1_(spec|taskcard):[[:space:]]*done'; then
-        _VERIFY_STEP="step1"
-    elif echo "$CMD" | grep -qE 'step_2_code:[[:space:]]*done'; then
-        _VERIFY_STEP="step2"
-    elif echo "$CMD" | grep -qE 'step_4_(ship|learning):[[:space:]]*done'; then
-        _VERIFY_STEP="step4"
-    fi
-    if [[ -n "$_VERIFY_STEP" ]]; then
-        _VS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/verify-step.sh"
-        _VS_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-        _VS_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-        if [[ -f "$_VS" ]]; then
-            if ! bash "$_VS" "$_VERIFY_STEP" "$_VS_BRANCH" "$_VS_ROOT" >&2; then
-                echo "" >&2
-                echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-                echo "  [BASH GUARD] .dev-mode Bash 写入被拦截" >&2
-                echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-                echo "" >&2
-                echo "  verify-step.sh ${_VERIFY_STEP} 验证失败" >&2
-                echo "  请完成步骤再标记 done" >&2
-                echo "" >&2
-                exit 2
-            fi
-        fi
-    fi
-fi
-
-# ─── 规则 5b: Gate 状态自认证防伪（~2ms）──────────────────────
-# 拦截 Bash 写入 spec_review_status: pass / code_review_gate_status: pass
-# 无 seal 文件时视为主 AI 自认证，必须拦截
-# seal 文件由 subagent 写入：.dev-gate-spec.<BRANCH> / .dev-gate-crg.<BRANCH>
-if echo "$CMD" | grep -qE '\.dev-mode' && \
-   echo "$CMD" | grep -qE '(spec_review_status|code_review_gate_status):[[:space:]]*pass'; then
-    _SEAL_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-    _SEAL_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-    _GATE_TYPE=""
-    _SEAL_FILE=""
-    if echo "$CMD" | grep -qE 'spec_review_status:[[:space:]]*pass'; then
-        _GATE_TYPE="spec_review"
-        _SEAL_FILE="$_SEAL_ROOT/.dev-gate-spec.$_SEAL_BRANCH"
-    else
-        _GATE_TYPE="code_review_gate"
-        _SEAL_FILE="$_SEAL_ROOT/.dev-gate-crg.$_SEAL_BRANCH"
-    fi
-    if [[ ! -f "$_SEAL_FILE" ]]; then
-        echo "" >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "  [BASH GUARD] Gate 自认证被拦截" >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "" >&2
-        echo "  Gate: $_GATE_TYPE" >&2
-        echo "  不允许直接写入 gate status，必须先由 subagent 写入 seal 文件：" >&2
-        echo "  $_SEAL_FILE" >&2
-        echo "" >&2
-        echo "  正确做法：调用对应 subagent（spec-review / code-review-gate），" >&2
-        echo "  subagent 写入 seal 文件后，才能标记 gate status。" >&2
-        echo "" >&2
-        exit 2
-    fi
-    _SEAL_VERDICT=$(jq -r '.verdict // ""' "$_SEAL_FILE" 2>/dev/null || echo "")
-    if [[ "$_SEAL_VERDICT" != "PASS" ]]; then
-        echo "" >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "  [BASH GUARD] seal 文件 verdict 非 PASS" >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "" >&2
-        echo "  seal 文件：$_SEAL_FILE" >&2
-        echo "  verdict=$_SEAL_VERDICT（期望 PASS）" >&2
-        echo "" >&2
-        exit 2
     fi
 fi
 

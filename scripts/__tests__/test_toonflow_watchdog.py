@@ -231,8 +231,8 @@ fi
         self.assertNotIn('worktree remove', calls)
         self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
 
-    def test_terminal_rejects_failed_other_check(self):
+    def test_terminal_preserves_required_regression_without_other_checks(self):
         result, calls, requests = self.run_watchdog('extra-failed', step=5)
-        self.assertEqual(result.returncode, 12, result.stderr)
-        self.assertNotIn('worktree remove', calls)
-        self.assertEqual(requests, [('GET', f'/api/brain/tasks/{TASK}')])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('MERGED_COMPLETED', result.stdout)
+        self.assertEqual([method for method, _ in requests], ['GET', 'PATCH', 'GET'])

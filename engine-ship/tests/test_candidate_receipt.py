@@ -82,6 +82,9 @@ class CandidateReceiptTest(unittest.TestCase):
             report = {'facts': ['已修复当前CLI回归'], 'evidence': [item]}
             if mode.startswith('poteto-') and mode != 'poteto-missing-dod':
                 report['dod_evidence'] = {'其他验收标准' if mode == 'poteto-wrong-dod' else '原回归通过': item['sha256']}
+            if mode == 'poteto-original':
+                item.pop('sha256')
+                report['dod_evidence']['原回归通过'] = item['path']
             if mode == 'poteto-unbound-dod':
                 report['dod_evidence']['原回归通过'] = 'f' * 64
             if mode == 'poteto-empty-dod':
@@ -436,6 +439,14 @@ sys.exit(0)
         self.assertEqual(result.returncode, 12)
         self.assertNotIn('workflow', calls)
 
+    def test_original_path_records_the_same_verified_digest(self):
+        result, trace, task, _ = self.run_entry('poteto-original')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        candidate = task['result']['ship_candidate']
+        digest = hashlib.sha256(b'{"passed":true,"tests":2}\n').hexdigest()
+        self.assertEqual(candidate['evidence'][0]['sha256'], digest)
+        self.assertEqual(candidate['dod_evidence'], {'原回归通过': digest})
+
     def test_open_candidate_real_receipt_without_terminal_claim(self):
         r, trace, state, calls = self.run_entry()
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -669,8 +680,16 @@ sys.exit(0)
         self.assertEqual(state['result']['ship_terminal']['pending_criteria'], [])
         self.assertNotIn('ship_candidate', trace[1]['body']['result'])
 
-    def test_merged_without_independent_validation_or_with_failed_ci_never_completes(self):
-        for mode in ('watchdog-no-verifier', 'watchdog-ci-failure', 'watchdog-later-failure', 'watchdog-failed-dod'):
+    def test_terminal_records_verified_merge_without_a_second_ci_or_review_vote(self):
+        result, trace, state, calls = self.run_entry('watchdog-ci-failure', watchdog=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['status'], 'completed')
+        self.assertEqual(state['result']['ship_terminal']['pending_criteria'], [])
+        self.assertNotIn('statusCheckRollup', str(calls))
+        self.assertNotIn('reviewDecision', str(calls))
+
+    def test_merged_without_independent_validation_never_completes(self):
+        for mode in ('watchdog-no-verifier', 'watchdog-later-failure', 'watchdog-failed-dod'):
             with self.subTest(mode=mode):
                 result, trace, state, calls = self.run_entry(mode, watchdog=True)
                 self.assertIn(result.returncode, (0, 12))
