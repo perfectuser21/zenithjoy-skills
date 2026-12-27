@@ -6,6 +6,8 @@ description: |
   不适用：验收一个 skill 写得好不好（用 contract-reviewer / skill-evaluator）；修复问题（你只判不修）。
 ---
 
+仅核验一次交件时直接按原单核验，不启动研发。只有请求研发或改进能力本身时才按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
+
 > **语言规则：所有输出简体中文。**
 
 # 核验 run-verify

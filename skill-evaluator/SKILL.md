@@ -13,6 +13,8 @@ description: |
   评审代码 PR（走 code-review）。
 ---
 
+团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。独立外来包的检查与既有机器接口保持原样。
+
 # Skill Evaluator — 技能验收台
 
 流程研发的四类对象共用[操作 002](../workflow-authoring/cycle.md)，可直接评估 Activity。外部来件仍走原接口。

@@ -3,6 +3,8 @@ name: skill-creator
 description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技能，优化 Codex 触发描述，组织基线对照和独立盲评。仅运行现有业务技能时不加载。
 ---
 
+团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
+
 # 团队技能研发
 
 团队技能创建后、优化前后调用[同版评估入口](../workflow-authoring/cycle.md)。只评现状用操作 002。
