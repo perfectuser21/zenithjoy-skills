@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.6
+  version: 0.12.7
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -81,12 +81,14 @@ metadata:
 
 1. 录前录后身份原件各自保存。用同一租约和冻结 ADB 连接核 `dumpsys activity top`、`dumpsys window`、`dumpsys audio`、`getprop ro.build.version.sdk`、`getprop ro.serialno`。核当前包、FeedParam 的 aid 与精确 VID、物理设备和前台一致。用 `cmd package list packages -U --uid <实际 UID>` 核有效播放音轨唯一归属抖音，混音、静音或来源不明不放行。
 2. 核实目标 VID、原生总时长和原倍速，设置并确认抖音原生 1.5 倍。先读控件树，树不足时截图只用于找控件、读原生时间条或核对设置。无需视频帧，不抓片头、不做画面对比、不录屏。先暂停并定位授权起点，确认实际位置后让录音先就绪，再播放。按授权原内容秒数除以 1.5 估算有效播放时长，按剩余预算为音轨建立和收尾预留余量，等待就绪不设固定短超时。余量不计入内容，不能用估算替代实测。
-3. 优先用同机已核实适配当前 Android SDK 的同目录 scrcpy 客户端与服务端，确认实际加载的两端版本匹配。使用 macOS 上的 scrcpy 3.3.4 录音包时，先从本机受管清单核实实际目录、客户端、配套 lib 和 scrcpy-server。仅对本次录音进程及其版本探测设置 DYLD_LIBRARY_PATH 指向同包 lib，SCRCPY_SERVER_PATH 指向同包服务端。用同一环境核对版本输出的编译与链接依赖。若缺动态库，在播放前先找齐同包依赖并复验，不混用系统版本、不写死路径、不改全局环境。Agent 现场用 scrcpy 指向同一 adb_port 与 adb_serial，按实际版本核选项，依据现场自行决定调用方式、开始时机、启动等待和结束条件。使用 `--no-video`、`--no-window`、`--no-control`、`--audio-source=playback`、`--require-audio`，记录到本单唯一纯音频文件。禁麦克风和录屏。观察本次进程和音轨就绪，为启动等待预留预算，不能把启动延迟算入有效录制。未就绪时不消耗目标播放片段，未知先查原 PID 和文件，不并发重录。仅确认进程已退出、原件不可用且同一租约、额度和时间仍有效时，按授权重试。
+3. 优先用同机已核实适配当前 Android SDK 的同目录 scrcpy 客户端与服务端，确认实际加载的两端版本匹配。使用 macOS 上的 scrcpy 3.3.4 录音包时，先从本机受管清单核实实际目录、客户端、配套 lib 和 scrcpy-server。仅对本次录音进程及其版本探测设置 DYLD_LIBRARY_PATH 指向同包 lib，SCRCPY_SERVER_PATH 指向同包服务端。用同一环境核对版本输出的编译与链接依赖。若缺动态库，在播放前先找齐同包依赖并复验，不混用系统版本、不写死路径、不改全局环境。Agent 依据现场自行决定调用方式、开始时机、启动等待和结束条件。核版本选项后从实际分发的本活动正文提取首行为 qualification-guard-v1 注释的唯一 Python 代码块，核版本和摘要，在本单隔离目录存为 `guard.py`，用 Python 3 导入。先调用 `guard.audio_plan(adb_serial, filename, duration_ms, speed, budget_s)`。filename 为本单未使用的 .mka 文件名，duration_ms 为原生总毫秒，只有整秒显示时仅为排期取下一整秒上界，切片仍走整秒核验。budget_s 取本单剩余捕获、租约、业务截止中最短者扣除收尾余量后向下取整。按返回的播放毫秒估算复核预算。仅在本单授权、同一 adb_port 与 adb_serial 及配套环境核准后，用受管 scrcpy 加返回的参数列表启动一次，禁止 shell 拼接。禁麦克风和录屏。观察本次进程和音轨就绪，为启动等待预留预算，不能把启动延迟算入有效录制。未就绪时不消耗目标播放片段，未知先查原 PID 和文件，不并发重录。仅确认进程已退出、原件不可用且同一租约、额度和时间仍有效时，按授权重试。
    现场脚本从独立文件或 `bash -c` 执行，不用 heredoc 喂给 shell。启播用 `adb shell -n -T` 或给该命令加 `</dev/null`，防止读走后续指令。音轨就绪后，先确认本机独立停录保护已接管本单录音 PID，再启动播放。按实际有效播放计时，不等 adb 返回，最迟在授权截止前停录。确认录音进程退出后完整解码原件，核对实际覆盖。
+   用独立守护在每次采样和本机计时唤醒时调用 `guard.capture_action(vid, current_vid, ready, started, remaining_ms, failed=...)`。传目标与最近核实的原生 VID、原生音轨就绪事实、下方 probe_started 结果、距原绝对截止的剩余毫秒。仅在已证实故障、身份失效、失权或必须中止时标 failed。短窗 ffprobe 未返回、截图传输慢或 AudioFlinger 复读超时只记相应探针缺证，不覆盖已有有效读数，不计故障。录前可用本次录音进程的音轨建立事件确认就绪，无需等增长中文件的 ffprobe。未就绪不启播。
+   observe 由 Agent 在原期限内换法取证，已启播不重启。continue 按原计划继续取证。stop 立即停本单 PID。到实测终点及时停录，不等待截止。传参异常、守护异常或结果不明交 Agent 核进程、原件与余量。保留调用参数摘要、时刻、返回值和停因，三种返回都不能放行转写。停录后必须复核录前录后 VID、音源、全解码和覆盖，并调用下方 `guard.verified_pcm(source, vid, recorded_vid, start, end, **evidence)` 取候选字节，写入全新单声道 16 kHz s16le WAV 后调用 `guard.check_slice` 复验。recorded_vid 取录后原生读回，evidence 传下方独立边界与覆盖参数。无字节、缺证或不通过交 unknown。
    **录前试读，录中被动只读。** 先核同片起点、倍速、显示取整方式和时钟映射。试读已有原生事件，MediaSession 停止或位置失效、无日志时改查控件树，树不足用授权的单次截图读原生时间条。确认读数新鲜、能区分当前与总时长，预备探测窗内、片中和接近终点的限时采样。无可行通道先换方法，不空耗录次。
-   启播后只按计划取同片进度，保留每次原件、VID、当前秒、总秒和请求前后时刻。默认不点击，不暂停、不拖动、不录屏。无有效日志且时间条隐藏时，仅可用事先核实只读展开原生时间条、不会跳转或暂停的控件。展开前后复核同片、倍速、播放状态与连续进度，留存原件。不能确认则不点，改用另一种已授权读法复核，仍无证据按探测失败处理。本机独立计时，取证独立限时，截图超时不阻塞本机停录保护，不能触发停录。停录退出后才暂停、复核终点并恢复原倍速，扣除停录后继续播放的部分。短片核自然结束或回绕，长片只取授权前缀。
+   启播后只按计划取同片进度，保留每次原件、VID、当前秒、总秒和请求前后时刻。默认不点击，不暂停、不拖动、不录屏。无有效日志且时间条隐藏时，仅可用事先核实只读展开原生时间条、不会跳转或暂停的控件。展开前后复核同片、倍速、播放状态与连续进度，留存原件。不能确认则不点，改用另一种已授权读法复核，仍无读数记缺证并交 Agent 换通道。本机独立计时，取证独立限时，截图超时不阻塞本机停录保护，不能触发停录。停录退出后才暂停、复核终点并恢复原倍速，扣除停录后继续播放的部分。短片核自然结束或回绕，长片只取授权前缀。
    **启播后做本机短探测。** 启播前从剩余录制、业务截止和捕获上限中取最早限制，预留停录、复核与恢复时间。按封装刷新和解码延迟预设远短于整录的探测窗，记录绝对截止，不因等待或重试顺延。读取同片推进事件或上述被动进度，并取增长原件中启播后的完整音频包，限时解码为单声道 s16le。排除启动前残音、噪声和静音后，将事件推进事实和有效 PCM 字节交给下方 `probe_started`。缺精确事件时传 `advanced=False` 和实测 `vid, seconds`，同片整秒推进加有效音频即可继续，不能据此判满。命令成功、进程存活、轨道就绪或文件增长不能证明起播。保留探测时间、首个有效包时间戳和音量依据，不按首个非零样本裁头。
-   窗口内一直未推进、无可解码包、持续静音或无法确认时，独立保护提前停本单 PID，确认退出后核原生位置、音源和完整原件。短片已结束先核完整覆盖。不能把静音判成无语音，不发百炼，不自动重录。缺精确日志不直接收尾。先查原件，窗内优先更换观测方法补证。停录后若原件不足，确认进程退出、同一有效租约、授权录次和时间充足且有未试的可行方法，主动换法试读并从起点重录。逐次记失败原因、改法、剩余额度和截止，不拼接、不盲重试。无可行恢复才交 unknown 并按第 5 步收尾。探测通过后按实测进度调整预计停录点，仍受原独立截止约束，不能按标称时长提前判满。
+   窗口内已证实未推进、音轨缺失、持续静音、错片、混音或失权时，独立保护提前停本单 PID，确认退出后核原生位置、音源和完整原件。短片已结束先核完整覆盖。不能把静音判成无语音，不发百炼，不自动重录。缺精确日志不直接收尾。先查原件，窗内优先更换观测方法补证。停录后若原件不足，确认进程退出、同一有效租约、授权录次和时间充足且有未试的可行方法，主动换法试读并从起点重录。逐次记失败原因、改法、剩余额度和截止，不拼接、不盲重试。无可行恢复才交 unknown 并按第 5 步收尾。探测通过后按实测进度调整预计停录点，仍受原独立截止约束，不能按标称时长提前判满。
 4. 用同一时钟记录音轨就绪、播放开始、播放结束的实际观测时间，与连续音轨的解码时间戳对齐。优先用录前录后同片播放器的原生进度或已有播放事件核实从授权起点到终点的连续播放，排除失效的媒体会话、拖动预览和缓冲。时间条隐藏时，已核实从头启动、保持原生倍速且连续播放的，可用同源音频首尾重复确认同片自然循环边界，核对重复间隔与有效播放时长，保留余量并只提取一轮。单一周期峰、文件够长或点击成功都不足以证明覆盖。进度与音轨已确认完整时直接核验切片，不再等循环。发现断音、跳转、换片、混音或起止不明时，在同次录制预算内优先恢复并核实完整一轮。若仍不足，先核原件、进程退出和剩余额度，获准重录才重新从起点播放，否则交 unknown，指出缺失区间。
 5. 无论成功或失败，及时停止自己的进程并确认已退出。仍持锁且同片时从原生菜单恢复原倍速并读回。失锁或到截止即停，交原值、PID、当前状态与未决项给 cleanup，禁止越权操作。
 6. 用 ffprobe 核真实文件仅一条可解码音轨、无视频流，保存格式、采样率和真实时长。用 ffmpeg 对同一纯音频原件以 `-vn -ac 1 -ar 16000 -c:a pcm_s16le` 一次完整解码为单声道 PCM WAV，保留解码文件、摘要和时间轴。按独立实测的样本下标左闭右开直接复制本次候选到另一 WAV，不再重采样。再用 ffprobe 验 WAV 的音轨、采样率及实际时长，用 ffmpeg 完整解码并核非静音。按实际工具、参数、原音频 `recording_path`、WAV `audio_path`、起止、退出状态、`duration_seconds`、两份 SHA256（原音频 SHA-256 和 WAV 的 `audio_sha256`） 建立证据清单，绑定 Task/run、VID、租约和原生进度原件。
@@ -131,6 +133,30 @@ import wave
 from pathlib import Path
 
 
+def audio_plan(serial, filename, duration_ms, speed, budget_s):
+    if (not isinstance(serial, str) or not serial.strip() or not isinstance(filename, str)
+            or Path(filename).name != filename or not filename.endswith(".mka")
+            or type(duration_ms) is not int or duration_ms <= 0 or speed != 1.5
+            or type(budget_s) is not int):
+        raise ValueError("录音参数无效")
+    play_ms = (2 * min(duration_ms, 180000) + 2) // 3
+    if budget_s * 1000 <= play_ms:
+        raise ValueError("无启动余量")
+    return [
+        f"--serial={serial}", "--force-adb-forward", "--no-video", "--no-window",
+        "--no-control", "--audio-source=playback", "--require-audio", "--audio-codec=flac",
+        "--no-audio-playback", f"--record={filename}", f"--time-limit={budget_s}",
+    ], play_ms
+
+
+def capture_action(vid, current_vid, ready, started, remaining_ms, *, failed=False):
+    if (not isinstance(vid, str) or not vid.strip() or current_vid != vid
+            or type(remaining_ms) is not int or remaining_ms <= 0 or failed is not False
+            or type(ready) is not bool or type(started) is not bool):
+        return "stop"
+    return "continue" if ready and started else "observe"
+
+
 def progressed(vid, seconds):
     if not isinstance(vid, str) or not vid.strip() or not isinstance(seconds, (tuple, list)) or len(seconds) < 2:
         return False
@@ -160,7 +186,24 @@ def probe_started(advanced, pcm, *, vid=None, seconds=None):
     return advanced is True and isinstance(pcm, bytes) and len(pcm) % 2 == 0 and any(pcm)
 
 
-def check_slice(source, clip, *, duration_ms, start, end, left, right, speed,
+def verified_pcm(source, vid, recorded_vid, start, end, **evidence):
+    if not isinstance(vid, str) or not vid.strip() or recorded_vid != vid:
+        return None
+    if evidence.get("continuous") is True:
+        evidence["vid"] = vid
+    elif evidence.get("loop_periods") is None and evidence.get("duration_ms") is None:
+        return None
+    if not valid_bounds(start=start, end=end, **evidence):
+        return None
+    with wave.open(str(Path(source)), "rb") as raw:
+        if raw.getparams()[:3] != (1, 2, 16000) or end > raw.getnframes():
+            return None
+        raw.setpos(start)
+        pcm = raw.readframes(end - start)
+        return pcm if len(pcm) == 2 * (end - start) and any(pcm) else None
+
+
+def valid_bounds(*, duration_ms, start, end, left, right, speed,
                 display_seconds=None, loop_periods=None, vid=None, anchors=None,
                 continuous=None, start_us=None, end_us=None, seconds=None, authorized=None,
                 prefix_seconds=None, padding_policy=None):
@@ -241,6 +284,13 @@ def check_slice(source, clip, *, duration_ms, start, end, left, right, speed,
             return False
     elif loop_periods is not None or abs(3 * count - 32 * duration_ms) > 16:
         return False
+    return True
+
+
+def check_slice(source, clip, *, start, end, **evidence):
+    if not valid_bounds(start=start, end=end, **evidence):
+        return False
+    count = end - start
     try:
         with wave.open(str(Path(source)), "rb") as raw, wave.open(str(Path(clip)), "rb") as cut:
             if any(w.getparams()[:3] != (1, 2, 16000) for w in (raw, cut)):
