@@ -333,3 +333,128 @@ test('003 同一纠正贯穿交接、反例、正常回归和复验，错关联�
     assert.equal(replay(copy).status,'invalid');
   }
 });
+
+const workflow_id = '662a3820-72d9-4141-ac6c-dce67dfc7864';
+function incident() {
+  const input = correction();
+  Object.assign(input.findings[0],{source:'incident',severity:'serious',impact:'错单被判通过'});
+  input.route = '001';
+  input.decision = {first:'workflow',basis:'缺核对步骤',actor:'主代理',context:{
+    target:input.target,base:input.base,workflow_id,expected_version:'1.0.0'}};
+  return input;
+}
+const submit = input => run('handoff',input,{finding:input.findings,context:input.decision?.context});
+
+test('首例分级，严重也只进入复核，不能自报或替代主代理判断', () => {
+  const input = incident();
+  delete input.decision;
+  delete input.route;
+  const finding = input.findings[0];
+  assert.equal(submit(input).status,'pending_review');
+  delete finding.impact;
+  assert.equal(submit(input).status,'invalid');
+  delete finding.severity;
+  assert.equal(submit(input).status,'recorded');
+  assert.equal(submit(input).sources[0].ref,finding.ref);
+  const issue = incident();
+  assert.equal(run('handoff',issue,{finding:input.findings,context:issue.decision.context}).status,'invalid');
+  for (const edit of [i=>i.route='002',i=>i.decision.basis='',i=>i.decision.context.base='错版',
+    i=>i.decision.context.expected_version='1.0',i=>i.decision.context.workflow_id='错单',
+    i=>i.findings.push({...i.findings[0],ref:'副本'})]) {
+    const copy = incident();
+    edit(copy);
+    assert.equal(submit(copy).status,'invalid');
+  }
+});
+
+test('同一来源经 001 初始化和 002 草稿可回查，重跑标识稳定', async () => {
+  const {createAuthoringClient} = await import('../../workflow-authoring/scripts/client.mjs');
+  const {example} = await import('../../workflow-authoring/tests/example.mjs');
+  const input = incident();
+  input.findings.push({...input.findings[0],ref:'复核二',source_id:'事件二'});
+  const one = submit(input);
+  assert.equal(one.status,'pending_development');
+  input.findings.reverse();
+  assert.equal(submit(input).request_key,one.request_key);
+  let init;
+  const client = createAuthoringClient({token:'',base:'https://example.invalid',fetch:async (url,opts)=>{
+    if (url.endsWith('/init')) init = JSON.parse(opts.body);
+    return Response.json({payload:{workflow_authoring:true},status:'in_progress'});
+  }});
+  await client.start(one.request,workflow_id);
+  assert.deepEqual(init,one.request);
+  assert.equal(init.workflow_id,workflow_id);
+  assert.equal(init.expected_version,'1.0.0');
+  input.route = '002';
+  const spec = {...example().spec,operation:'update',version:'1.0.1',
+    previous:{key:'trim',version:'1.0.0',ref:'旧版'},consumers_ref:'清单',consumers:[]};
+  Object.assign(input.decision,{first:'activity',basis:'活动漏查单号',spec});
+  Object.assign(input.decision.context,{activity_key:'trim',activity_version:'1.0.0'});
+  const two = submit(input);
+  assert.equal(two.draft.activity.key,'trim');
+  assert.equal(two.draft.formal_release,false);
+  assert.notEqual(two.request_key,one.request_key);
+  for (const {ref,source_id} of one.sources) for (const goal of [init.goal,two.draft.goal]) {
+    assert.ok(goal.includes(ref) && goal.includes(source_id));
+    assert.ok(!goal.includes(input.findings[0].feedback));
+  }
+  spec.previous.version = '0.9.0';
+  assert.equal(submit(input).status,'invalid');
+});
+
+function iteration() {
+  const issue = incident();
+  const handoff = submit(issue);
+  const input = {...request(),findings:issue.findings,handoff};
+  const originals = [];
+  const at = Date.now();
+  for (const sample of input.cases) {
+    sample.finding = '反馈一';
+    for (const [i,r] of sample.runs.entries()) {
+      r.finding = sample.finding;
+      r.measurement = {cost_micro:10-i,elapsed_ms:50-i,currency:'CNY',pricing:'统一价',
+        script:i ? '核对@1.0.0' : null,receipt:i ? '调用/'+r.ref : null};
+      const common = {id:handoff.request_key,run_id:r.source_id,object_id:input.target,
+        phase:r.version,at,side_effects:[]};
+      const output = {finding:r.finding,result:r.result,output:r.output};
+      const order = {...common,actor:'需求方',ref:'单/'+r.ref,source:'原单',semantic:false,
+        expected:output,via:'审计',max_age_ms:60000};
+      const delivery = {...common,actor:r.actor,ref:r.ref,source:'执行',output};
+      const readback = {...common,actor:'观察员',ref:'核/'+r.ref,source:'审计',output};
+      r.verification = {order,delivery,readback};
+      originals.push(structuredClone(readback));
+    }
+  }
+  return {input,originals};
+}
+
+function replay({input,originals}) {
+  const archive = {finding:input.findings,run:input.cases.flatMap(c=>c.runs),handoff:input.handoff};
+  return run('blind',input,archive,'--original',originals);
+}
+
+test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费用口径错配停验', () => {
+  const trial = iteration();
+  const bundle = replay(trial);
+  assert.ok(bundle.packet,bundle.reason);
+  assert.ok(!JSON.stringify(bundle.packet).includes('核对@'));
+  const result = review(bundle,judge(bundle));
+  assert.equal(result.status,'pending_human_review');
+  assert.deepEqual(result.results[0].comparison.map(c=>[c.cost_micro,c.elapsed_ms,c.receipt,c.readback]),
+    [[10,50,null,'核/回放一'],[9,49,'调用/回放二','核/回放二']]);
+  for (const edit of [
+    (_,x)=>x.originals.pop(),(_,x)=>x.originals[1].actor='冒名',
+    r=>r.verification.readback.actor=r.actor,r=>r.verification.readback.actor='流程维护人',
+    r=>r.verification.order.run_id='他单',r=>r.verification.delivery.phase='旧版',
+    r=>r.verification.order.id='另一次请求',r=>r.verification.readback.output.result='错误',
+    r=>r.output='换交件',r=>delete r.measurement.receipt,r=>r.measurement.currency='USD',
+    r=>delete r.measurement.elapsed_ms,r=>delete r.verification
+  ]) {
+    const x = structuredClone(trial);
+    edit(x.input.cases[0].runs[1],x);
+    assert.equal(replay(x).status,'invalid',String(edit));
+  }
+  trial.input.cases[0].runs[1].measurement.cost_micro=11;
+  const expensive = replay(trial);
+  assert.equal(review(expensive,judge(expensive)).status,'revise');
+});
