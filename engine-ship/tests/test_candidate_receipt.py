@@ -487,7 +487,7 @@ sys.exit(0)
                 self.assertEqual(POST_MERGE in stored['ship_candidate']['dod_evidence'], mode == 'watchdog-late-evidence')
                 if mode == 'watchdog-late-evidence':
                     self.assertEqual(state['status'], 'completed')
-                    self.assertIn('worktree-remove', calls)
+                    self.assertNotIn('worktree-remove', calls)
                 else:
                     self.assertEqual(state['status'], 'in_progress')
                     self.assertNotIn('coding_pathway_verification', stored)
@@ -505,7 +505,7 @@ sys.exit(0)
                 self.assertEqual(selection['upstream_sha'], 'e' * 40)
                 self.assertEqual(selection['DoD'], ['原回归通过', POST_MERGE])
                 self.assertEqual(task['status'], status)
-                self.assertEqual('worktree-remove' in calls, status == 'completed')
+                self.assertNotIn('worktree-remove', calls)
                 for event in trace:
                     if event['method'] == 'PATCH':
                         self.assertNotIn('coding_pathway_selection', event['body']['result'])
@@ -541,7 +541,7 @@ sys.exit(0)
                     'playbook_sha256': 'f' * 64, 'acceptance': ['原回归通过', POST_MERGE],
                 })
                 self.assertEqual(task['status'], status)
-                self.assertEqual('worktree-remove' in calls, status == 'completed')
+                self.assertNotIn('worktree-remove', calls)
                 for event in trace:
                     if event['method'] == 'PATCH':
                         self.assertNotIn('coding_pathway_selection', event['body']['result'])
@@ -694,7 +694,7 @@ sys.exit(0)
                 self.assertEqual([entry['method'] for entry in trace], ['GET', 'PATCH', 'GET'])
                 self.assertEqual(state['status'], status)
                 self.assertEqual(state['result']['handoff']['verdict'], verdict)
-                self.assertIn('worktree-remove', calls)
+                self.assertNotIn('worktree-remove', calls)
                 self.assertNotIn('forbidden-curl', calls)
 
     def test_watchdog_promotes_actual_late_artifact_then_records_completion(self):
@@ -708,7 +708,7 @@ sys.exit(0)
         self.assertEqual(len(state['result']['ship_candidate']['evidence']), 2)
         self.assertEqual(set(state['result']['ship_candidate']['dod_evidence']), {'原回归通过', POST_MERGE})
         self.assertEqual(trace[3]['body']['status'], 'completed')
-        self.assertIn('worktree-remove', calls)
+        self.assertNotIn('worktree-remove', calls)
 
     def test_watchdog_records_terminal_only_when_webhook_already_completed(self):
         result, trace, state, calls = self.run_entry('watchdog-webhook-completed', watchdog=True)
@@ -718,7 +718,7 @@ sys.exit(0)
         self.assertEqual(set(trace[1]['body']['result']), {'ship_terminal'})
         self.assertEqual(state['result']['handoff']['title'], 'webhook 保留的交接内容')
         self.assertEqual(state['status'], 'completed')
-        self.assertIn('worktree-remove', calls)
+        self.assertNotIn('worktree-remove', calls)
 
     def test_watchdog_finishes_if_webhook_completes_after_recording_late_evidence(self):
         result, trace, state, calls = self.run_entry('watchdog-webhook-after-proof', watchdog=True)
@@ -728,7 +728,7 @@ sys.exit(0)
         self.assertEqual(state['result']['ship_terminal']['pending_criteria'], [])
         self.assertEqual(state['result']['handoff']['verdict'], 'PASS')
         self.assertEqual(state['status'], 'completed')
-        self.assertIn('worktree-remove', calls)
+        self.assertNotIn('worktree-remove', calls)
 
     def test_watchdog_confirms_frozen_executor_after_terminal_claim_release(self):
         for layout in ('legacy', 'historical'):
@@ -749,7 +749,7 @@ sys.exit(0)
                     self.assertEqual(task['result']['ship_terminal']['actor'], ACTOR)
                     self.assertEqual(task['result']['coding_pathway_selection']['executor']['actor'], ACTOR)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn('worktree-remove', calls)
+                    self.assertNotIn('worktree-remove', calls)
 
     def test_watchdog_rejects_unowned_or_unverified_executor_candidate(self):
         for mode, bad_identity in (
@@ -786,7 +786,7 @@ sys.exit(0)
                 if kind == 'research':
                     self.assertEqual(state['status'], 'completed')
                     self.assertEqual(state['result']['handoff']['verdict'], 'PASS')
-                    self.assertIn('worktree-remove', calls)
+                    self.assertNotIn('worktree-remove', calls)
                 else:
                     self.assertEqual(state['status'], 'in_progress')
                     self.assertNotIn('status', trace[1]['body'])

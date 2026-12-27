@@ -1,10 +1,11 @@
 ---
 name: engine-pr-watchdog
-version: 6.0.2
-updated: 2026-12-24
+version: 6.0.3
+updated: 2026-12-27
 description: 核实原任务租约、受管仓保护和合并终态，写回验收与交接。
 trigger: /dev 续租、受管仓核验或终态回写
 changelog:
+  - "6.0.3: Cecelia 已验收任务仅归还本人锁，保留工作树交由每日复核。"
   - "6.0.2: 终态复核原绑定和 Brain 已接受的补证。"
   - "6.0.1: 保留续租、仓库保护、终态回执与交接。"
 ---
@@ -82,7 +83,53 @@ case "$TERMINAL_OUTCOME" in
     echo "PR #${PR_NUMBER} 已合并，仍有待验收项目，保留任务和工作树"
     ;;
   MERGED_COMPLETED|CLOSED_FAILED)
-    if [ ! -d "$WORKTREE_PATH/.git" ]; then
+    if ! CLEANUP_REPO=$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]'); then
+      echo "仓库身份未确认，保留工作树"
+    elif [ "$CLEANUP_REPO" = perfectuser21/cecelia ]; then
+      if [ "$TERMINAL_OUTCOME" = MERGED_COMPLETED ] && cd "$HOME"; then
+        if ! python3 -I - "$WORKTREE_PATH" "$DEV_MODE_FILE" "${EXPECTED_HEAD:-}" <<'PYTHON'
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+root, mode, expected = sys.argv[1:]
+tree = Path(root)
+entry = 'scripts/dev/worktree/worktree-manage.sh'
+path = tree / entry
+
+def git(*args):
+    return subprocess.check_output(['git', '-C', root, *args], text=True).strip()
+
+try:
+    task = os.environ.get('CECELIA_TASK_ID')
+    if (not task or os.environ.get('CECELIA_REPO') != 'cecelia'
+            or not all(os.environ.get(key) for key in ('CODEX_THREAD_ID', 'CECELIA_ROUTING_RECEIPT_ID',
+                                                        'CECELIA_BASE_SHA', 'WATCHDOG_CLAIM_RECEIPT'))
+            or tree.resolve(strict=True) != tree or tree.parent != Path.home() / 'worktrees/cecelia'
+            or not tree.name.startswith('cp-') or not (tree / '.git').is_file()
+            or Path(mode).resolve(strict=True).parent != tree or Path(mode).is_symlink()
+            or re.findall(r'^task_id:[ \t]*(\S+)[ \t]*$', Path(mode).read_text(), re.M) != [task]
+            or not re.fullmatch(r'[a-f0-9]{40}', expected) or git('rev-parse', 'HEAD') != expected
+            or git('branch', '--show-current') != tree.name
+            or not re.fullmatch(r'(https://github\.com/|git@github\.com:)perfectuser21/cecelia(\.git)?',
+                                git('remote', 'get-url', 'origin'), re.I)
+            or path.resolve(strict=True) != path or not path.is_file()
+            or git('rev-parse', expected + ':' + entry) != git('hash-object', '--no-filters', entry)
+            or git('status', '--porcelain', '--untracked-files=all')):
+        sys.exit(1)
+    os.execv('/bin/bash', ['bash', str(path), 'return-owner'])
+except (OSError, RuntimeError, UnicodeError, subprocess.SubprocessError):
+    sys.exit(1)
+PYTHON
+        then
+          echo "无法确认本人归还结果，保留 Cecelia 工作树"
+        fi
+      else
+        echo "未执行本人归还，保留 Cecelia 工作树"
+      fi
+    elif [ ! -d "$WORKTREE_PATH/.git" ]; then
       git -C "$WORKTREE_PATH" worktree remove "$WORKTREE_PATH" 2>/dev/null \
         && echo "worktree 已清理" || echo "worktree 清理未完成"
     fi
@@ -95,6 +142,7 @@ case "$TERMINAL_OUTCOME" in
 esac
 ```
 
+- Cecelia 从树外运行。归还依赖首次建锁时已导出的原单字段 `CECELIA_TASK_ID`、`CECELIA_REPO=cecelia`、`CECELIA_ROUTING_RECEIPT_ID`、`CECELIA_BASE_SHA`、`CODEX_THREAD_ID` 和私有 `WATCHDOG_CLAIM_RECEIPT`。主仓缺少新版入口时，从已核实的原单基线建立独立工作树，在树内首次执行同发行 engine-worktree 的 init-or-check。旧锁不补冻。`archived` 表示已归还本人锁，`protected` 或异常时保留现场。整树交由每日复核，禁止改用 Git 删除。
 - `MERGED_PENDING` 时读回 `result.ship_terminal.pending_criteria`，保留进行中的原单和工作树。补验后将 `WATCHDOG_FACTS_FILE` 指向符合 `engine-ship` 格式的证据 JSON 绝对路径，重跑本步骤。受管 Toonflow 只走 Brain 受保护的后置验收入口。
 - 编码任务须核实合并结果、同候选 CI、审查、独立验证及全部验收项。读回 `completed`、空待验列表和 `PASS` 交接后回收任务分支。未合并关闭则读回 `failed` 和 `FAIL`。回调已结单时补齐终态回执，保留匹配的交接。
 - Workspace、Toonflow 与登记产品受管独立仓仅在合并结单、GitHub 合并树与候选树一致且本地干净时回收精确本地开发分支，保留验收副本。登记仓还须读回同一任务、运行、仓库、PR、基线和候选，以及本仓成功 CI 与批准审查；GitHub 真实默认分支不匹配时保留现场。登记仓结单前还要核实原合并提交已进入默认分支，候选分支无保护规则且未被其他开放 PR 用作源或目标，再以原 HEAD 为期望值删除远端任务分支并读回缺席。远端状态未确认时将待回收项写入原单，保持进行中并保留本地现场。核对后重跑本步骤。
