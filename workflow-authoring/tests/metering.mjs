@@ -41,3 +41,22 @@ export function execution(plan) {
     workflow_key:plan.workflow_key,bindings:{default:'general',workflows:{}},
     activities:plan.opportunities.map(({id,scriptable}) => ({id,key:id,scriptable}))};
 }
+
+export function fixedSegment(plan,log) {
+  plan.token_reduction_pct = log.token_reduction_pct = 95;
+  plan.orders.forEach((order,i) => {
+    order.task_id = plan.trigger+'/task/'+i;
+    if (!i) for (const charge of order.charges) charge.input = 96;
+  });
+  log.usage = plan.orders.map(({ref,task_id,charges})=>({ref,task_id,charges:structuredClone(charges)}));
+  const actions = ['读取控件树','筛选整屏','按候选去重','交回候选'];
+  for (const [i,slot] of plan.opportunities.entries()) {
+    slot.fixed_actions = slot.scriptable ? actions : [];
+    log.activities[i].fixed_actions = [...slot.fixed_actions];
+  }
+  for (const event of log.orders) {
+    event.task_id = plan.orders.find(o => o.ref === event.ref).task_id;
+    const call = event.steps[0].call;
+    if (call.verified) call.actions = actions.map(id=>({id,call:call.ref,ref:call.ref+'/'+id,status:'ok'}));
+  }
+}

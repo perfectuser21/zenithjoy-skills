@@ -116,7 +116,7 @@
       ]
     },
     "douyin.comment-rows": {
-      "sha256": "e51c3f1b31a99ad31a25ad989d1316651c7169c7ec72802887d4efb62d3d7b32",
+      "sha256": "737600aeb1e34e09bf7e6a1a8aa7ce3e99cca7a538edfc537144bae91f8ddfad",
       "tests": [
         {
           "input": {
@@ -201,6 +201,35 @@
             "width": 100
           },
           "error": true
+        },
+        {
+          "input": {
+            "pages": [
+              {
+                "xml": "<hierarchy><node bounds=\"[0,90][100,150]\" text=\"\" content-desc=\"甲,提问,08-14, · 京,回复按钮\"><node content-desc=\"甲的头像\" bounds=\"[4,100][24,120]\"/></node><node text=\"\" content-desc=\"甲,作者,答,复,今天, · 沪,回复 按钮\" bounds=\"[0,0][100,80]\"><node content-desc=\"甲的头像\" bounds=\"[5,10][25,30]\"/></node></hierarchy>",
+                "width": 100,
+                "height": 150
+              }
+            ],
+            "remaining": 1,
+            "known": [],
+            "bindings": []
+          },
+          "expected": {
+            "selected": [
+              [
+                0,
+                1
+              ]
+            ],
+            "reserve": [],
+            "excluded": {
+              "author": 1,
+              "duplicate": 0
+            },
+            "review": [],
+            "unreadable": []
+          }
         }
       ]
     }

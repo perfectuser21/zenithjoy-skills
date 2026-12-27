@@ -27,6 +27,62 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         return json.loads(result.stdout)
 
+    def test_batch_selection(self):
+        sample = CATALOG["capabilities"][COMMENTS]["tests"][0]["input"]
+        page = dict(sample, height=150)
+        second = {**page, "xml": page["xml"].replace("甲", "丙")}
+        data = dict(pages=[page, second], remaining=1, known=["old"], bindings=[
+            dict(page=0, row=1, nick="甲", body="提问", key="old")])
+        got = self.invoke(COMMENTS, data)
+        self.assertEqual(got["selected"], [[1, 1]])
+        self.assertEqual(got["excluded"], {"author": 2, "duplicate": 1})
+        self.assertEqual(got["review"], [])
+        self.assertNotIn("提问", str(got))
+        for n in (1, 5, 20):
+            got = self.invoke(COMMENTS, dict(data, remaining=n, bindings=[], known=[]))
+            self.assertEqual(got["selected"], [[0, 1], [1, 1]][:n])
+            self.assertEqual(got["reserve"], [[0, 1], [1, 1]][n:])
+        for bad in (True, 0, -1, 1.5):
+            self.invoke(COMMENTS, dict(data, remaining=bad), error=True)
+        for patch in ({"row": -1}, {"row": 5}, {"nick": "旧行"}, {"key": ""}):
+            self.invoke(COMMENTS, dict(data, bindings=[{**data["bindings"][0], **patch}]), error=True)
+        self.invoke(COMMENTS, dict(data, bindings=data["bindings"] * 2), error=True)
+        self.invoke(COMMENTS, dict(data, pages=[page, dict(page, xml="<")]), error=True)
+
+    def test_batch_ambiguity(self):
+        sample = CATALOG["capabilities"][COMMENTS]["tests"][0]["input"]
+        page = dict(sample, height=150)
+        data = dict(pages=[page, page], remaining=2, known=[], bindings=[])
+        result = self.invoke(COMMENTS, data)
+        self.assertEqual(result["selected"], [])
+        self.assertEqual(result["review"], [[0, 1], [1, 1]])
+        bindings = [dict(page=i, row=1, nick="甲", body="提问", key="stable") for i in range(2)]
+        result = self.invoke(COMMENTS, dict(data, bindings=bindings))
+        self.assertEqual(result["selected"], [[0, 1]])
+        self.assertEqual(result["excluded"]["duplicate"], 1)
+        for height in (95, 120):
+            partial = self.invoke(COMMENTS, dict(data, pages=[dict(page, height=height)]))
+            self.assertEqual(partial["review"], [[0, 1]])
+        empty = self.invoke(COMMENTS, dict(data, pages=[dict(page, xml="<hierarchy><node/></hierarchy>")]))
+        self.assertEqual(empty["unreadable"], [0])
+
+    def test_relocate(self):
+        sample = CATALOG["capabilities"][COMMENTS]["tests"][0]["input"]
+        before = dict(sample, height=150)
+        xml = before["xml"]
+        first = xml[:xml.index("</node>")+7] + "</hierarchy>"
+
+        def check(returned):
+            return self.invoke(COMMENTS, {"before": before, "index": 1,
+                                          "returned": dict(before, xml=returned)})
+
+        self.assertEqual(check(first), {"candidate_index": 0})
+        self.assertEqual(check(first.replace("提问", "问")), {"review": "missing"})
+        self.assertEqual(check(first.replace("京", "沪")), {"review": "conflict"})
+        self.assertEqual(check(first.replace("甲的头像", "无")), {"review": "incomplete"})
+        twice = first.replace("</hierarchy>", first[len("<hierarchy>"):])
+        self.assertEqual(check(twice), {"review": "ambiguous"})
+
     def test_examples(self):
         self.assertEqual(CATALOG["schema"], 1)
         self.assertEqual(set(CATALOG["capabilities"]), {COMMENTS, "android.ui-tree", "records.dedup"})

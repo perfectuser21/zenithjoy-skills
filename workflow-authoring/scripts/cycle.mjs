@@ -14,23 +14,23 @@ const authors = new Map([
 const time = n => Number.isSafeInteger(n) && n > 0;
 const unique = values => values.every(text) && new Set(values).size === values.length;
 
-function accounting({plan,pin,inventory},original,base,used) {
+function accounting({plan,pin,inventory},original,base,used,findings) {
   const costs = [], metrics = [];
   if (plan.purpose==='behavior') {
-    check(inventory === undefined,'有成本清单须启用审计');
+    check(inventory === undefined && plan.token_reduction_pct === undefined,'有成本清单须启用审计');
     return {costs,metrics};
   }
   check(inventory && ['registration','cost','release'].includes(plan.purpose),'缺整单成本清单或验收范围');
   for (const run of inventory.runs) {
     check(![run.ref,run.readback,run.activity_receipt?.ref].some(ref=>text(ref) && used.has(ref)),'两版共用运行原件');
   }
-  const gaps = audit(inventory,false,original.inventory.costs,costs,original.inventory.execution,metrics,used);
+  const gaps = audit(inventory,false,original.inventory.costs,costs,original.inventory.execution,metrics,used,findings);
   check(!gaps.length,gaps.join('、'));
   check(plan.workflows.length && costs.length === plan.workflows.length && metrics.length === costs.length,
     '缺整单成本与执行原件');
   for (const id of plan.workflows) {
     const row = inventory.costs.find(c=>c.workflow_id===id);
-    check(row && row.workload===plan.batch && row.quality===plan.contract &&
+    check(row && row.token_reduction_pct===plan.token_reduction_pct && row.workload===plan.batch && row.quality===plan.contract &&
       row.target===plan.target && row.kind===plan.kind && equal(row.candidate_pin,pin) &&
       (!base || equal(row.baseline_pin,base)),'整单成本与对象、口径或版本不符');
     if (plan.kind==='Script') {
@@ -45,7 +45,7 @@ function evaluate(data,original,now,used,base) {
   check(Object.keys(data).every(k=>['plan','pin','packets','inventory'].includes(k)),'评估包含未知字段');
   const {plan,pin,packets} = data;
   check(Object.keys(plan).every(k=>['id','batch','kind','target','scope','contract','owner','input_sha256',
-    'environment','max_age_ms','workflows','purpose','feedback','handoff'].includes(k)),'计划包含未知字段');
+    'environment','max_age_ms','workflows','purpose','feedback','handoff','token_reduction_pct'].includes(k)),'计划包含未知字段');
   check(authors.has(plan.kind) && [plan.id,plan.batch,plan.target,plan.scope,plan.contract,plan.owner,pin.entry,pin.version].every(text)
     && text(plan.input_sha256) && /^[a-f0-9]{64}$/.test(plan.input_sha256)
     && text(pin.revision) && /^[a-f0-9]{40}$/.test(pin.revision)
@@ -82,7 +82,7 @@ function evaluate(data,original,now,used,base) {
     runs.push(order.run_id);
   }
   check(unique(refs) && unique(runs),'缺失或复用原件');
-  return {plan,pin,refs,runs,criteria,findings,...accounting(data,original,base,used),evidence:digest(data)};
+  return {plan,pin,refs,runs,criteria,findings,...accounting(data,original,base,used,findings),evidence:digest(data)};
 }
 
 function compareCosts(current,baseline,report) {

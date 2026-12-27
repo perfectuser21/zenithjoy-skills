@@ -13,6 +13,8 @@ description: 创建、评估或优化某个活动（Activity）、工作流（Wo
 
 001 负责整单组装（orchestration / package）。先从最终交件倒推验收。把每单可变的参数、来源和允许范围与固定约束分开，沿依赖顺序标明谁提供输入、交给谁、哪里读回、失败时停哪些下游。比如清理短码，原文从 `$input.text` 传给 trim，upper 只取 `$activity.trim.text`，交回大写短码。换原文沿用流程，要求保留首尾空格就须重审 trim 和验收。
 
+研发固定重复任务时，先按[整段复用](audit.md#整段复用)冻结每段从输入到交件的连续动作、判断边界和原单整单 Token 降幅目标（通常 95%–99%）。由 Agent 选用并发起整段脚本，正常路径只收结果和原件指针。遇异常交 Agent 查证、修复、复验。
+
 按[回执复用](../workflow-verification/SKILL.md#回执复用)确定验收范围。以下是正式登记流程。
 
 在 reuse 盘点触发，研发前按[执行清单](audit.md)冻结完整步骤、脚本机会、已有版本及整单对照口径。交[002](../activity-authoring/SKILL.md)确认活动合同，缺实现回 build。自动推进前须在提交 compose 前取得隔离对照。

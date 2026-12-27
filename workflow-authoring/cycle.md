@@ -105,7 +105,7 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 
 1. current 含 plan、pin、packets。plan 冻结 id、batch、kind、target、owner、scope、contract、input_sha256、environment=isolated、max_age_ms 和 workflows。workflows 按使用方目录列全受影响流程 ID，流程自身也列入。pin 取实际 entry、不可变 version 和完整提交 revision。
 2. packets 先放对象，再按 workflows 顺序各放一份整单评估的 [004](../workflow-verification/SKILL.md) 核验包。核对的是评分记录。id、object_id、phase 分别取原单、目标、版本。每次独立 run_id。output 包含 plan、pin、workflow_id（对象填 null）、独立评分原件 grade_ref 和 results。按冻结判据逐项填正常 normal、反例 wrong、缺证 missing、未见 unseen 是否达标。业务失败如实记 false，不能改写读回。评分记录本身无副作用。
-3. plan.purpose 仅行为对照用 behavior。正式登记、降本、投产评估分别用 registration、cost、release，附 [inventory 整单清单](audit.md)，含 costs、execution。每个流程一份成本对照，workload、quality 对应 batch、contract，附 kind、target、candidate_pin，改后另附 baseline_pin。核对脚本机会与实载调用。改后逐流程同价同负载比较旧新版正常复跑均价，均价须下降、质量不退步，禁止沿用旧流水。模拟不得证明生产收益。
+3. plan.purpose 仅行为对照用 behavior。正式登记、降本、投产评估分别用 registration、cost、release，附 [inventory 整单清单](audit.md)，含 costs、execution。每个流程一份成本对照，workload、quality 对应 batch、contract，附 kind、target、candidate_pin，改后另附 baseline_pin。固定重复任务按[整段复用](audit.md#整段复用)在 plan、各流程成本计划和执行原件冻结同一 token_reduction_pct，禁止仅用 behavior 验收降本。核对脚本机会与实载调用。改后逐流程同价同负载比较旧新版正常复跑均价，均价须下降、质量不退步，禁止沿用旧流水。模拟不得证明生产收益。
 4. created 加 change，含修订原件 ref、pin、完成时间 at（Unix 毫秒）。revised 加 change 和 baseline。baseline 为旧 current 加 receipt 字段，值为原评估输出全文。旧读回、回执、修订、新评估按时间依次核对。过期先补独立原件，禁止回填时间。
 5. 有[纠正交接](../workflow-improvement/SKILL.md)时，plan.handoff 保留原输出，旧新版 version 用交接 base 和盲评 revision。原 route、sources、request_key、scope、retest 不变。改后在 change.review 放同一交接的 review 完整结果。仅在核验者受控原件的 change 内保留 bundle、grades 和 readbacks，分别取原私有盲包、独立评分及 blind 已核对的独立 004 读回数组。旧版两边均带盲包与评分时仍逐项比对。历史无结构交接仍走原回放，不能替代本轮证据。
 

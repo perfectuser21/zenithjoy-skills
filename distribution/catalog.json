@@ -731,7 +731,7 @@
         {
           "path": "services/phone-adb-controller/commander/skills/wf-douyin_video_processing/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/commander/skills/wf-douyin_video_processing/SKILL.md",
-          "sha256": "8ef2f369c318c913fd5f7e2bd5f49f9d87cc5c9114d121ed32e8f737bd0370a0",
+          "sha256": "e182ad55af94a2899659a08fb20283a383f36083fc76543b122daa2661023b50",
           "mode": "100644"
         },
         {
@@ -761,13 +761,13 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-102/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-102/SKILL.md",
-          "sha256": "32a61637103333fafaefae9f09783939cd26dac7196fcb6b9994d6c373def31b",
+          "sha256": "725a8ea5cc3a272c9e0782517660414387b717e1bb3414d612d882446d4a704b",
           "mode": "100644"
         },
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json",
-          "sha256": "a7e352d2866712c3b19e7ecbcebc1d6f74801d20948f192f49a3fec394ea0701",
+          "sha256": "9c41d4cef44b4dce615e205f8e6e3efdef495c6511657dce8be01c87a87bbdc0",
           "mode": "100644"
         },
         {
@@ -833,7 +833,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-collection/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-102-collection/SKILL.md",
-          "sha256": "24260389a3fe5d73b8513468da9e42d55b1847fac65916d649da4ea0ffbda509",
+          "sha256": "4fe7ff334d1e2c552468c0d361e0483d29631b9bacd7f4b47ce9fd8817ba7c95",
           "mode": "100644"
         },
         {
@@ -1773,7 +1773,7 @@
         {
           "path": "packages/workflows/skills/workflow-authoring/SKILL.md",
           "source": "workflow-authoring/SKILL.md",
-          "sha256": "8a842857abf809fed7d0fa17e7c8439dcaad41f3be9c4c29eec0c89d4a05a78b",
+          "sha256": "e419c386c8451ef29a9f37063d9390c1401c68181df0f2e2861c8fdde1146761",
           "mode": "100644"
         },
         {

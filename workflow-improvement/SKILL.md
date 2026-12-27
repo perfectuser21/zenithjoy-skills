@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.6.0"
+  version: "4.7.0"
   changelog:
+    - "4.7.0 复盘固定动作遗漏与整单 Token 降幅。"
     - "4.6.0 直接读取独立评分，复评通过后按原授权接续。"
     - "4.5.0 严重首例先复核，按首次偏离交接研发，逐次核对独立读回和成本。"
     - "4.4.0 纠正原件先交研发，再用同一反馈核对回放和盲评。"
@@ -28,6 +29,8 @@ metadata:
 按固定 P-Stack `2f87c854fe3e2fcda44ca86b46ede35aad3c46b7` 的 [reflect](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/reflect/SKILL.md)、[correct](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/correct/SKILL.md)、[eval](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/eval.md) 处理。
 
 003 负责差错与成本复盘（mixed / package）。创建、变更或周期复查时，按[执行清单](../workflow-authoring/audit.md)核对历史决定、旧版、登记与实际触发。沿用[研发评估](../skill-evaluator/SKILL.md)的整单对照和四率，追查漏用、弃用、失败、重试与接管的费用，缺原件先补证。
+
+按[整段复用](../workflow-authoring/audit.md#整段复用)追查哪些固定动作仍由 Agent 逐项完成。异常时由 Agent 接管，先查副作用，再修复并复验。修订脚本须另验新单复用。整单 Token 降幅未达原单目标就交修，保留未达标账单。
 
 核对纠正前后的冻结活动与实载 Agent 绑定。流程删步时检查残留的指定角色，局部演练冒充整单时回 001 补查原整单。
 
