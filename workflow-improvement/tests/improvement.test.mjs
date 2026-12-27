@@ -484,15 +484,21 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
     });
   }
   const old = evaluation(base,'a'.repeat(40),Date.now()-500);
+  const incomplete = structuredClone(old);
+  delete incomplete.plan.handoff.sources;
+  assert.equal(assess(incomplete,1).status,'invalid');
   const receipt = assess(old);
   const at = Date.now();
   const next = evaluation(revision,'b'.repeat(40),at+1);
-  next.change = {at,pin:next.pin,ref:'提案',review:reviewResult};
+  next.change = {at,pin:next.pin,ref:'提案',review:reviewResult,bundle,grades:judge(bundle)};
   next.baseline = {...old,receipt};
   assert.equal(assess(next).status,'pending_human_review');
   const changed = structuredClone(next);
   changed.change.review.handoff = {...handoff,request_key:'其他反馈'};
   assert.equal(assess(changed,1).status,'invalid');
+  const missing = structuredClone(next);
+  delete missing.change.grades;
+  assert.equal(assess(missing,1).status,'invalid');
   next.change.review.status='revise';
   assert.equal(assess(next,1).status,'invalid');
 });

@@ -1,4 +1,4 @@
-import {pathToFileURL} from 'node:url';
+import {existsSync,realpathSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {readFileSync,statSync,fstatSync} from 'node:fs';
 
@@ -368,7 +368,7 @@ export function audit(data, checkSelf, trusted, costs, execution, metrics) {
   return gaps;
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) {
   const [file,...args] = process.argv.slice(2);
   const costs = [], metrics = [];
   let gaps;

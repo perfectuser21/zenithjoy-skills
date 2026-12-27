@@ -1,3 +1,4 @@
+import {checkTicket,recheckReview} from '../../workflow-improvement/scripts/local.mjs';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {digest,object,requireValue as check,text} from '../../activity-authoring/scripts/definition.mjs';
@@ -48,6 +49,7 @@ function evaluate(data,original,now,base) {
     && Array.isArray(packets) && packets.length===plan.workflows.length+1,'缺对象或受影响整单');
   if (plan.handoff!==undefined) {
     const h = plan.handoff;
+    checkTicket(h);
     check(h.status==='pending_development' && h.originals_checked===true && h.applied===false &&
       h.formal_release===false && text(h.request_key) && h.target===plan.target && h.owner===plan.owner &&
       h.scope===plan.scope && ['Workflow','Activity'].includes(plan.kind) &&
@@ -77,6 +79,30 @@ function evaluate(data,original,now,base) {
   return {plan,pin,refs,runs,criteria,findings,...accounting(data,original,base),evidence:digest(data)};
 }
 
+function compareCosts(current,baseline,report) {
+  const seen = new Set();
+  for (const inventory of [baseline.inventory,current.inventory]) {
+    for (const row of inventory.costs) {
+      for (const order of row.orders.filter(o=>o.phase==='reuse')) {
+        for (const ref of [order.ref,order.readback,...order.receipts,...order.charges.map(c=>c.ref),order.script_receipt]) {
+          if (ref===undefined) continue;
+          check(!seen.has(ref),'两版复用成本或调用回执');
+          seen.add(ref);
+        }
+      }
+    }
+  }
+  for (const row of current.inventory.costs) {
+    const old = baseline.inventory.costs.find(c=>c.workflow_id===row.workflow_id);
+    check(['model','pricing','rates','workload','quality','environment'].every(k=>equal(row[k],old[k])),'改版前后计价或负载不符');
+    const before = baseline.receipt.costs.find(c=>c.trigger===old.trigger);
+    const after = report.costs.find(c=>c.trigger===row.trigger);
+    check(BigInt(after.reuse)*BigInt(before.repeats)<BigInt(before.reuse)*BigInt(after.repeats),'较旧版复跑均价未下降');
+    const score = c=>Math.min(...c.orders.filter(o=>o.phase==='reuse').map(o=>o.score));
+    check(score(row)>=score(old),'旧版复跑质量退步');
+  }
+}
+
 function cycle(op,data,original,now) {
   check(['001','002','003'].includes(op) && equal(data,original),'操作无效或独立原件不符');
   const {change,baseline,...current} = data;
@@ -89,6 +115,7 @@ function cycle(op,data,original,now) {
     check(text(change.ref) && equal(change.pin,current.pin) && time(change.at) && current.packets.every(p=>p.order.at>change.at),'须先完成隔离修订再评估');
   }
   if (current.plan.handoff && change) {
+    recheckReview(change,original.change);
     const review = change.review;
     check(baseline && equal(review.handoff,current.plan.handoff) && review.target===current.plan.target &&
       review.base===baseline.pin.version && review.revision===current.pin.version && review.grades_checked===true &&
@@ -108,12 +135,13 @@ function cycle(op,data,original,now) {
   }
   const report = evaluate(current,original,now,baseline?.pin);
   if (baseline) {
+    if (current.inventory) compareCosts(current,baseline,report);
     check(equal(report.criteria,baseline.receipt.criteria),'两版评分项不一致');
     check(unique([...report.refs,...baseline.receipt.refs]) && unique([...report.runs,...baseline.receipt.runs]),'两版共用原件');
   }
   const status = before ? 'ready_for_revision' : report.findings.length ? 'findings'
     : op==='002' ? 'evaluated' : 'pending_human_review';
-  return {...report,author,status,at:now,...(change && {change}),...(baseline && {before:baseline.receipt.evidence})};
+  return {...report,author,status,at:now,...(change && {change:{ref:change.ref,at:change.at,pin:change.pin,review:change.review}}),...(baseline && {before:baseline.receipt.evidence})};
 }
 
 const [op,...args] = process.argv.slice(2);

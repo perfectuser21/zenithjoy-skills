@@ -111,3 +111,30 @@ test('独立活动可直接评估，旧版真实失败允许进入提案，未�
   after.packets[0].readback.output.results.wrong=false;
   assert.equal(run('003',after,after,1).status,'findings');
 });
+
+test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
+  const run = cli(t);
+  function measured(pin,at,trigger,input) {
+    const inventory = JSON.parse(readFileSync(new URL('./audit.json',import.meta.url)));
+    const row = inventory.runs[0];
+    row.environment='isolated';
+    row.trigger=inventory.triggers[0].id=trigger;
+    const meter=comparison(row);
+    meter.orders[1].charges[0].input=input;
+    const data=assessment('Activity',pin,at,{target:'read',workflows:['collect'],purpose:'cost',
+      batch:meter.workload,contract:meter.quality});
+    Object.assign(meter,{target:'read',kind:'Activity',candidate_pin:pin});
+    if (pin===next) meter.baseline_pin=old;
+    data.inventory={...inventory,costs:[meter],execution:[execution(meter)]};
+    return data;
+  }
+  const data=measured(old,now,'old',10);
+  const receipt=run('003',data);
+  const at=Date.now();
+  for (const [trigger,input,code] of [['new',1,0],['old',1,1],['new',10,1],['new',30,1]]) {
+    const after=measured(next,at+1,trigger,input);
+    after.change={ref:'改版',pin:next,at};
+    after.baseline={...data,receipt};
+    assert.equal(run('003',after,after,code).status,code?'invalid':'pending_human_review');
+  }
+});
