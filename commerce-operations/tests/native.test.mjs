@@ -197,3 +197,26 @@ test('复盘逐项检查宿主边界，拒绝未恢复、未达成和不安全�
     assert.equal((await f.verify()).verified,false,JSON.stringify(patch));
   }
 });
+
+test('同一线程允许首尾会话快照，仍须完整核对唯一的一轮执行', async t => {
+  const f = fixture(t);
+  const [start, ...calls] = f.events;
+  const end = calls.pop();
+  const snapshot = {type:'session.snapshot', thread_id:start.thread_id};
+  const goal = {type:'goal.updated', thread_id:start.thread_id};
+  const check = async (events, expected) => {
+    f.events.splice(0, f.events.length, ...events);
+    f.log();
+    assert.equal((await f.verify()).verified, expected);
+  };
+  await check([snapshot,start,goal,snapshot,...calls,snapshot,end,snapshot], true);
+  const normal = [start,...calls,end];
+  for (const events of [
+    [{...snapshot,thread_id:randomUUID()},...normal],
+    [...normal,{...snapshot,thread_id:randomUUID()}],
+    [goal,...normal], [...normal,calls[0],snapshot],
+    [start,...normal], [...normal,end], [start,...calls,snapshot],
+    [snapshot,...calls,end], [snapshot], [start,...calls.slice(1),end,snapshot],
+    [start,...calls,calls[0],end], [start,...calls,{...calls[0],item:{type:'webSearch'}},end],
+  ]) await check(events, false);
+});
