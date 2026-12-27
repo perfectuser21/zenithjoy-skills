@@ -42,6 +42,15 @@ node workflow-authoring/scripts/audit.mjs management.json --self-all --costs "$T
 - 按执行记录列全 children 子 Agent ID 和 retries 重试次数。charges 每笔独立计费事件一行，ref 全局唯一，order 对应整单 ref，agent 为 main 或子 ID，attempt 从 1 到 retries+1，每次均保留主 Agent 记录，model 与该角色的冻结模型一致。用互斥的 input（未缓存）、cache_write、cache_read、output 非负整数用量乘该模型 rates 中对应的每单位整数微额。按统一精度无损换算，禁止再加汇总费用。逐笔与独立流水对账，有其他无法计入的费用或计价不可比就停验。
 - 输出按阶段列总额（整数字符串）和正常复跑次数 repeats。仅当 reuse 总额小于 baseline 总额乘 repeats、质量不降且 gaps 为空才可建议投产。无固定金额门槛。任何结果均不授权发布。
 
+## 整段复用
+
+固定重复任务研发在开工前按原单冻结整单 Token 降幅目标，通常 95%–99%。范围给下限时用下限，指定单值按原单。成本计划与独立执行导出都填 token_reduction_pct（整数百分数，1–99）。旧单无该约定、无整段字段时沿用原费用检查，不能据此声称达到新目标。按[合成反例](tests/block-reuse.test.mjs)核对格式。
+
+1. 从实际操作轨迹划分连续固定动作。在权限、判断或副作用边界交回 Agent。每段一个脚本机会，由 Agent 一次发起，段内可调用共享工具。opportunities 和独立活动清单 activities 各自按顺序列 fixed_actions（动作 ID 数组，段内唯一，纯判断填空数组）。逐项核对实际范围，禁止只列控件树读取而漏掉整屏筛选、去重和交件。
+2. 每个验真通过的 call 附有序 actions，每项填 id、call（本次调用 ref）、独立动作原件 ref 和 status=ok。metrics.fixed_actions 计正常复跑中整段通过的动作数与应执行数。失败或结果未知交 Agent 按下文查证恢复。改写后另验新单。
+3. 成本和执行 orders 按真实任务填 task_id，禁止同单拆分。从执行侧独立导出 usage，按全部账单顺序逐单列 ref、task_id 和完整 charges，含探索、异常、失败重试与主子 Agent。用实际事件对账，禁止复制待验账单。逐单核对工作量和终点，发现缩量、漏单、挑样或混用上游立即停验。
+4. costs 中 tokens 按阶段汇总未缓存输入、缓存写入、缓存读取和输出的互斥计数。正常复跑降幅为 1 减去复跑平均 Token 除以基线 Token。reduction_bps 用万分数显示，向零截断。用未取整值判定，须达到原单目标且原费用与质量检查均通过。输出字节数、局部调用耗时或估算不能补实账。证据完整但降幅不足时，002 列出 token_reduction，003 可据此建立改前基线，改后仍不达标须修订复测。缺原件先补证。
+
 ## 逐步核对脚本使用
 
 按[合成样例 execution](tests/authoring.test.mjs)准备。研发前在每份成本计划中按 steps 顺序冻结 opportunities。每步填 id、reason、布尔 scriptable、已有适用版本 existing 和计划调用版本 tool。版本沿用 script 三字段，无则明确填 null。触发活动的 tool 必须是 plan.script。独立核验人对照原目录和完整任务查漏，拒绝事后缩小分母。

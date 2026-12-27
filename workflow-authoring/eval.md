@@ -9,7 +9,7 @@
 | [001 工作流](SKILL.md) | 读原流程 UUID、定义、阶段和实际入口。[自更新用例](scripts/self-update.mjs)只覆盖 1.0.0 到 1.1.0 | 冻结请求、投入和整链验收，组装活动并读回终点 |
 | [002 活动](../activity-authoring/SKILL.md) | 读原活动 key、合同、实现和使用方。共享时固定活动及版本 UUID 和摘要，版本随 spec | 交单项定义、样例、调用及独立读回，变更回到 001 复验连线 |
 | [003 改进](../workflow-improvement/SKILL.md) | 读事件原件与出错时的 target、base。变更前 4.3.0 要求已有双版 | 首次纠正或同类重复先交研发，修订后独立盲评，按原单授权接续 |
-| [004 核验](../workflow-verification/SKILL.md) | 读宿主和 verification 活动的实际绑定，[本地定义](../workflow-verification/scripts/local.mjs)为 2.4.0 | 对本次动作或交件给 PASS、FAIL 或 UNKNOWN |
+| [004 核验](../workflow-verification/SKILL.md) | 读宿主和 verification 活动的实际绑定，[本地定义](../workflow-verification/scripts/local.mjs)为 2.5.0 | 对本次动作或交件给 PASS、FAIL 或 UNKNOWN |
 
 本轮修改前的中央源为 `a580c3ee41c7b448e1c6b1e533a012580ecd38fa`。每轮另记当时主线、候选完整提交、发行、实际加载入口及版本。源码版本、登记版本、在用版本分列，未读到的保留未知。新建无旧版时用无技能对照。冻结同一请求、脱敏输入、工作量、环境、权限、模型计价和质量判据，在干净目录分别执行。先跑历史反例，再看正常与未见整单。
 

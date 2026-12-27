@@ -44,7 +44,7 @@ def avatar_center(row, nick, box):
     return None
 
 
-def comments(data):
+def comments(data, height=None):
     if not isinstance(data, dict) or set(data) != {"xml", "width"}:
         raise ValueError
     xml, width = data["xml"], data["width"]
@@ -76,14 +76,117 @@ def comments(data):
             continue
         rows.append((box[1], {
             "nick": nick, "body": rest[:tail.start()], "date": tail[1],
-            "region": tail[2], "author": author, "tap": avatar_center(row, nick, box),
+            "region": tail[2], "author": author, "tap": (None if height and (box[1] < 0 or box[3] > height)
+                                    else avatar_center(row, nick, box)),
         }))
     rows.sort(key=lambda item: item[0])
     return {"rows": [fields for _, fields in rows]}
 
 
+def panel(snapshot):
+    if not isinstance(snapshot, dict) or set(snapshot) != {"xml", "width", "height"}:
+        raise ValueError
+    height = snapshot["height"]
+    if type(height) is not int or height < 1:
+        raise ValueError
+    return comments({"xml": snapshot["xml"], "width": snapshot["width"]}, height)["rows"]
+
+
+def relocate(data):
+    if set(data) != {"before", "returned", "index"}:
+        raise ValueError
+    old, new = panel(data["before"]), panel(data["returned"])
+    index = data["index"]
+    if type(index) is not int or not 0 <= index < len(old):
+        raise ValueError
+    source = old[index]
+    if source["author"] or source["tap"] is None:
+        return {"review": "source"}
+
+    def matches(rows):
+        return [i for i, row in enumerate(rows)
+                if row["nick"] == source["nick"] and row["body"] == source["body"]]
+
+    candidates = matches(new)
+    if len(matches(old)) != 1 or len(candidates) > 1:
+        return {"review": "ambiguous"}
+    if not candidates:
+        return {"review": "missing"}
+    current = new[candidates[0]]
+    if any(current[k] != source[k] for k in ("author", "date", "region")):
+        return {"review": "conflict"}
+    if current["tap"] is None:
+        return {"review": "incomplete"}
+    return {"candidate_index": candidates[0]}
+
+
+def process(data):
+    if isinstance(data, dict):
+        if "pages" in data:
+            return select_batch(data)
+        if "returned" in data:
+            return relocate(data)
+    return comments(data)
+
+
+def stable_key(value):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError
+    return value
+
+
+def select_batch(data):
+    if set(data) != {"pages", "remaining", "known", "bindings"}:
+        raise ValueError
+    remaining = data["remaining"]
+    if type(remaining) is not int or remaining < 1 or not data["pages"]:
+        raise ValueError
+    if any(not isinstance(data[field], list) for field in ("pages", "known", "bindings")):
+        raise ValueError
+    seen = {stable_key(key) for key in data["known"]}
+    rows, repeats, unreadable = {}, {}, []
+    for page, snapshot in enumerate(data["pages"]):
+        parsed = panel(snapshot)
+        if not parsed:
+            unreadable.append(page)
+        for index, row in enumerate(parsed):
+            anchor = (row["nick"], row["body"])
+            rows[page, index] = row
+            if not row["author"]:
+                repeats[anchor] = repeats.get(anchor, 0) + 1
+
+    bindings = {}
+    for item in data["bindings"]:
+        if not isinstance(item, dict) or set(item) != {"page", "row", "nick", "body", "key"}:
+            raise ValueError
+        pos = (item["page"], item["row"])
+        if any(type(n) is not int for n in pos) or pos not in rows or pos in bindings:
+            raise ValueError
+        if any(item[field] != rows[pos][field] for field in ("nick", "body")):
+            raise ValueError
+        bindings[pos] = stable_key(item["key"])
+
+    eligible, review = [], []
+    excluded = {"author": 0, "duplicate": 0}
+    for pos, row in rows.items():
+        key = bindings.get(pos)
+        if row["author"]:
+            excluded["author"] += 1
+        elif key in seen:
+            excluded["duplicate"] += 1
+        elif row["tap"] is None or (not key and repeats[row["nick"], row["body"]] > 1):
+            review.append(pos)
+        else:
+            eligible.append(pos)
+            if key:
+                seen.add(key)
+    return {"selected": eligible[:remaining], "reserve": eligible[remaining:],
+            "excluded": excluded, "review": review, "unreadable": unreadable}
+
+
 if __name__ == "__main__":
     try:
-        print(json.dumps(comments(json.load(sys.stdin))))
+        data = json.load(sys.stdin)
+        print(json.dumps(process(data)))
     except (ET.ParseError, ValueError, RecursionError):
         sys.exit("INVALID_INPUT")

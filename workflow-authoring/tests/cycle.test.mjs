@@ -1,5 +1,5 @@
 import {sample as assessment,verifierExport} from './assessment.mjs';
-import {comparison,execution} from './metering.mjs';
+import {comparison,execution,fixedSegment} from './metering.mjs';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -126,6 +126,9 @@ test('复用整单清单复算成本，拒绝挪用、涨价和漏记重试',t=>
   Object.assign(meter,{target:data.plan.target,kind:'Script',candidate_pin:data.pin});
   data.inventory = {...inventory,costs:[meter],execution:[execution(meter)]};
   assert.equal(run('002',data).costs[0].reuse,'66');
+  const missing = structuredClone(data);
+  missing.plan.token_reduction_pct = 95;
+  assert.match(run('002',missing,missing,1).reason,/整单成本与对象/);
   for (const edit of [m=>m.target='其他脚本',m=>m.orders[1].charges[0].input=1000,m=>m.orders[1].charges.pop()]) {
     const x = structuredClone(data);
     edit(x.inventory.costs[0]);
@@ -166,6 +169,25 @@ test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
     if (pin===next) meter.baseline_pin=old;
     data.inventory={...inventory,costs:[meter],execution:[execution(meter)]};
     return data;
+  }
+  function targeted(pin,at,trigger,input) {
+    const d=measured(pin,at,trigger,input);
+    d.plan.token_reduction_pct=95;
+    fixedSegment(d.inventory.costs[0],d.inventory.execution[0]);
+    return d;
+  }
+  const original=targeted(old,now,'before',10);
+  const before=run('003',original);
+  assert.equal(before.status,'ready_for_revision');
+  assert.deepEqual(before.findings,[{workflow_id:'collect',key:'token_reduction'}]);
+  const changed=Date.now();
+  for (const input of [2,1]) {
+    const candidate=targeted(next,changed+1,'revised',input);
+    candidate.change={ref:'改版',pin:next,at:changed};
+    candidate.baseline={...original,receipt:before};
+    const checked=run('003',candidate,candidate,input-1);
+    if (input===2) assert.equal(checked.owner_action,'revise_and_retest');
+    else assert.equal(checked.status,'verified');
   }
   const data=measured(old,now,'old',10);
   const receipt=run('003',data);

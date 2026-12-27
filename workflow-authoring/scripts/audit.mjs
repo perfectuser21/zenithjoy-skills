@@ -31,7 +31,7 @@ function validPricing({model,pricing,rates}) {
       && counts(rates[id]) && Object.keys(rates[id]).length === meters.length);
 }
 
-function auditCost(plan, run, used, gap) {
+function auditCost(plan, run, used, gap, findings) {
   if (!plan) return gap('缺整单成本');
   if (!fields(plan,[...terms,'source','reader','ref']) || plan.reader !== run.reader
     || plan.workflow_id !== run.workflow_id || plan.environment !== 'isolated'
@@ -43,6 +43,7 @@ function auditCost(plan, run, used, gap) {
     return gap('缺冻结口径或脚本版本');
   }
   const totals = {baseline:0n,reuse:0n,exploration:0n,exception:0n};
+  const tokens = {...totals};
   let repeats = 0, bases = 0;
   const baseline = plan.orders.find(o => o?.phase === 'baseline');
   function record(ref) {
@@ -86,18 +87,36 @@ function auditCost(plan, run, used, gap) {
       if (charge.agent !== 'main') children.add(charge.agent);
       else attempts.add(charge.attempt);
       const rates = single ? plan.rates : plan.rates[model];
-      for (const key of meters) cost += BigInt(charge[key]) * BigInt(rates[key]);
+      for (const key of meters) {
+        tokens[phase] += BigInt(charge[key]);
+        cost += BigInt(charge[key]) * BigInt(rates[key]);
+      }
     }
     if (!Number.isSafeInteger(order.retries) || attempts.size !== order.retries + 1
       || !attempts.has(1) || order.charges.some(c => c.attempt > attempts.size)
       || !Array.isArray(order.children) || !unique(order.children)
       || (!single && children.size + 1 !== Object.keys(plan.model).length)
       || order.children.length !== children.size || order.children.some(id => !children.has(id))) gap('缺主子或重试明细');
+    if (plan.token_reduction_pct !== undefined && !order.charges.some(c => c.agent === 'main'
+      && meters.some(k => c[k] > 0))) gap('缺主 Agent 实际用量');
     totals[phase] += cost;
   }
   if (bases !== 1 || repeats < 2) gap('缺基线或多次复跑');
   else if (totals.reuse >= totals.baseline * BigInt(repeats)) gap('整单平均成本未下降');
-  return {trigger:run.trigger,repeats,...Object.fromEntries(Object.entries(totals).map(([k,v]) => [k,String(v)]))};
+  const stringify = row => Object.fromEntries(Object.entries(row).map(([k,v]) => [k,String(v)]));
+  const summary = {trigger:run.trigger,repeats,...stringify(totals)};
+  const target = plan.token_reduction_pct;
+  if (target !== undefined) {
+    const base = tokens.baseline * BigInt(repeats);
+    if (!Number.isInteger(target) || target < 1 || target > 99 || !base) return gap('整单 Token 目标或基线无效');
+    const saved = base - tokens.reuse;
+    if (saved * 100n < BigInt(target) * base) {
+      if (findings) findings.push({workflow_id:run.workflow_id,key:'token_reduction'});
+      else gap('整单 Token 降幅未达标');
+    }
+    Object.assign(summary,{tokens:stringify(tokens),token_reduction_pct:target,reduction_bps:String(saved * 10000n / base)});
+  }
+  return summary;
 }
 
 const sha256 = value => text(value) && /^[a-f0-9]{64}$/.test(value);
@@ -139,6 +158,23 @@ function auditExecution(plan,run,log,used,gap) {
   }
   const agents = activityAgents(plan,log,gap);
   if (!agents) return;
+  const strict = plan.token_reduction_pct !== undefined || log.token_reduction_pct !== undefined
+    || log.usage !== undefined || frozen.some(s=>s.fixed_actions !== undefined)
+    || log.activities.some(s=>s.fixed_actions !== undefined)
+    || log.orders.some(o=>o?.steps?.some(s=>s?.call?.actions !== undefined));
+  const fixed = [0,0];
+  if (strict) {
+    if (!plan.token_reduction_pct || log.token_reduction_pct !== plan.token_reduction_pct
+      || !unique(plan.orders.map(o=>o.task_id))
+      || !isDeepStrictEqual(log.usage,plan.orders.map(({ref,task_id,charges})=>({ref,task_id,charges})))) {
+      return gap('缺独立整单 Token 目标、任务或流水不符');
+    }
+    for (const [i,slot] of frozen.entries()) {
+      const ids = slot.fixed_actions;
+      if (!Array.isArray(ids) || !unique(ids) || Boolean(ids.length) !== slot.scriptable
+        || !isDeepStrictEqual(ids,log.activities[i].fixed_actions)) return gap(slot.id+' 固定动作清单不符');
+    }
+  }
   const coverage = [0,0], reuse = [0,0], success = [0,0], recovery = [0,0];
   const repairs = new Map();
   const rewrites = log.orders.some(e => e?.steps?.some(s => s?.recovery?.mode === 'rewrite'));
@@ -167,6 +203,7 @@ function auditExecution(plan,run,log,used,gap) {
     const normal = order.phase === 'reuse';
     if (!event || !matches(event,order,['ref','actor','reader','readback','environment'])
       || !Array.isArray(event.steps) || event.steps.length !== frozen.length) return gap('整单交付未核实');
+    if (strict && event.task_id !== order.task_id) gap('整单任务不符');
     if (rewrites && !matches(event,order,['task_id','started_at'])) gap('任务或时间与账单不符');
     if (event.delivery !== 'passed') gap('交付待核或失败');
     let failures = 0;
@@ -174,7 +211,10 @@ function auditExecution(plan,run,log,used,gap) {
       const step = event.steps[j];
       if (step?.id !== slot.id || step.receipt !== order.receipts[j]) return gap('步骤回执不符');
       if (step.agent !== agents[j]) gap(slot.id+' 实际 Agent 不符');
-      if (normal && slot.scriptable) coverage[1]++;
+      if (normal && slot.scriptable) {
+        coverage[1]++;
+        if (strict) fixed[1] += slot.fixed_actions.length;
+      }
       if (normal && slot.existing) reuse[1]++;
       const {call,recovery:fix} = step;
       if (!slot.tool) {
@@ -193,6 +233,16 @@ function auditExecution(plan,run,log,used,gap) {
         || !['ok','failed','unknown'].includes(call.status) || typeof call.verified !== 'boolean'
         || (call.status !== 'ok' && call.verified)) return gap('调用身份、版本或结果不符');
       evidence(call.decision,call.ref,call.output,call.check);
+      if (strict && call.verified) {
+        const ids = slot.fixed_actions;
+        if (!Array.isArray(call.actions) || call.actions.length !== ids.length
+          || call.actions.some((a,k)=>a?.id !== ids[k] || a.call !== call.ref || a.status !== 'ok')) {
+          gap(slot.id+' 固定动作未由同次调用完整执行');
+        } else {
+          evidence(...call.actions.map(a=>a.ref));
+          if (normal) fixed[0] += ids.length;
+        }
+      }
       if (normal) {
         if (slot.id === run.activity_id && call.ref !== order.script_receipt) gap('非本单脚本');
         coverage[0]++;
@@ -227,6 +277,7 @@ function auditExecution(plan,run,log,used,gap) {
   }
   if (!recovery[1]) gap('缺隔离恢复演练');
   const metrics = {trigger:run.trigger,coverage,reuse,success,recovery};
+  if (strict) metrics.fixed_actions = fixed;
   if (repairs.size) {
     let verified = 0;
     for (const [id,{fix,order,historical,position,stepIndex}] of repairs) {
@@ -242,7 +293,7 @@ function auditExecution(plan,run,log,used,gap) {
   return metrics;
 }
 
-export function audit(data, checkSelf, trusted, costs, execution, metrics, used=new Set()) {
+export function audit(data, checkSelf, trusted, costs, execution, metrics, used=new Set(), findings) {
   for (const source of Object.values(data?.sources ?? {})) used.add(source);
   for (const row of [...(trusted ?? []),...(execution ?? [])]) used.add(row.source);
   const gaps = [];
@@ -343,7 +394,7 @@ export function audit(data, checkSelf, trusted, costs, execution, metrics, used=
     if (skill?.script !== 'none' || skill?.scriptable || t.kind === 'script_run' || plan) {
       if (plan && registry.some(r => r.workflow_id === run.workflow_id && r.role !== 'retired'
         && !plan.steps?.includes(r.activity_id))) gap('整单缺登记活动');
-      const summary = auditCost(plan,run,used,gap);
+      const summary = auditCost(plan,run,used,gap,findings);
       if (summary) {
         costs.push(summary);
         const rates = auditExecution(plan,run,execution?.find(e => e.trigger === t.id),used,gap);
