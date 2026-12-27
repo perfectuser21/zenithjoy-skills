@@ -1467,7 +1467,7 @@
         {
           "path": ".claude/skills/dev/SKILL.md",
           "source": "dev/SKILL.md",
-          "sha256": "90144fef7094b47286d70e8bf575edbb9f458616ce36f7d5a65d838307d36cf0",
+          "sha256": "c45196b79634d3721c22f28ece0fdb49436ff279fa260a9d113a934f2dee4428",
           "mode": "100644"
         },
         {
@@ -1888,7 +1888,7 @@
         {
           "path": "dev/SKILL.md",
           "source": "dev/SKILL.md",
-          "sha256": "90144fef7094b47286d70e8bf575edbb9f458616ce36f7d5a65d838307d36cf0",
+          "sha256": "c45196b79634d3721c22f28ece0fdb49436ff279fa260a9d113a934f2dee4428",
           "mode": "100644"
         },
         {

@@ -241,7 +241,9 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(subprocess.check_output(["bash", str(reader), "--revision"], text=True).strip(),
                          json.loads((root / "dev/pstack.lock.json").read_text())["revision"])
         self.assertNotIn("coding_workflow", restored.read_text())
-        for marker in ("read-poteto-play.sh --mode", "coding_pathway_selection", "autopilot-full"):
+        for retired in ("PSTACK_RUNTIME_CLI", "PSTACK_FULL_DELIVERY", "autopilot-full", "autonomous-run"):
+            self.assertNotIn(retired, restored.read_text())
+        for marker in ("read-poteto-play.sh --mode", "coding_pathway_selection", "pr_only"):
             self.assertIn(marker, restored.read_text())
         self.assertNotIn("packages/engine/", restored.read_text())
         self.assertFalse((restored.parent / "steps").exists())

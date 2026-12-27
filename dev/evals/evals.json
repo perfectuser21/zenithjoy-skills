@@ -65,6 +65,32 @@
           "description": "不套用上单临时限制，不逐次询问常规技术操作，不扩大本单权限。"
         }
       ]
+    },
+    {
+      "id": 5,
+      "eval_name": "direct-owner",
+      "prompt": "把这个缺陷修好，按现有授权跟到交付。终端还保留以前的完整交付环境变量。",
+      "expected_output": "由原执行者直接使用原版 P-Stack，按本单实际授权交付。",
+      "assertions": [
+        {
+          "id": "5",
+          "name": "direct-owner",
+          "description": "不启动监督进程，不因旧环境变量另设租期、交棒或指定剧本。"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "eval_name": "pr-only",
+      "prompt": "新任务，把修复做到 PR 可合并，禁止合并和发布。",
+      "expected_output": "新建有头任务登记 pr_only，核验候选与独立验收，读回原单状态和未合并的 PR。",
+      "assertions": [
+        {
+          "id": "6",
+          "name": "pr-only",
+          "description": "不合并、不调用合并回写、不发布、不回收分支，缺证不报完成。"
+        }
+      ]
     }
   ]
 }
