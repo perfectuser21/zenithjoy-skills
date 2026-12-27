@@ -1,0 +1,148 @@
+import {spawnSync} from 'node:child_process';
+import {existsSync,realpathSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {object,text,requireValue as check} from '../../activity-authoring/scripts/definition.mjs';
+import {originalPath} from '../../workflow-verification/scripts/originals.mjs';
+
+const kinds = ['Workflow','Activity','Skill','Script'];
+const names = ['工作流','活动','技能','脚本'];
+const evaluation = ['冻结对象与范围','独立评估','核验评分与整单'];
+const iteration = [...evaluation,'隔离修订','独立复评','对照基线'];
+const flows = {
+  create:[['检查已有能力','冻结需求','隔离创建',...evaluation],'待人工审核','原主补证或退修复评'],
+  evaluate:[evaluation,'只读评估报告','报告缺证或差异'],
+  improve:[iteration,'待人工审核','原主补证或退修复评'],
+  deliver:[['核对交付方向','核对版本与授权','核对交付证据'],'交单次核验 004','补证或核查差异'],
+  govern:[['盘点依赖','核对影响范围','提出治理建议'],'待负责人决定','补证或核查差异'],
+  monitor:[['核对观察范围','汇总原件','报告观察结果'],'只读监控报告','补证或核查差异']
+};
+
+function route(id,name,flow,kind,first) {
+  const [steps,endpoint,failure] = flows[flow];
+  return {scene:String(id).padStart(2,'0'),name,flow,kind,steps:first?[first,...steps]:steps,
+    endpoint,failure,version:'1.0.0'};
+}
+
+function group(start,verb,flow,first) {
+  return kinds.map((kind,i)=>route(start+i,verb+names[i],flow,kind,first));
+}
+
+const routes = [
+  ...group(1,'创建','create'),
+  ...group(5,'评估','evaluate'),
+  ...group(9,'优化','improve'),
+  ...group(13,'故障修复 · ','improve','核对故障来源'),
+  ...group(17,'发布或回滚','deliver'),
+  ...group(21,'退役','govern','核对退役对象'),
+  route(25,'定期质量巡检','monitor',null,'核对巡检周期'),
+  route(26,'失败案例','monitor',null,'核对失败案例'),
+  route(27,'成功案例','monitor',null,'核对成功案例'),
+  route(28,'重复能力','govern',null,'核对能力重叠'),
+  route(29,'成本分析','monitor',null,'核对成本口径'),
+  route(30,'脚本复用','monitor',null,'核对脚本调用'),
+  route(31,'闲置清理','govern',null,'核对闲置记录'),
+  route(32,'用户纠正反馈','improve',null,'核对用户纠正来源'),
+  route(33,'跨版本回归','evaluate',null,'冻结旧版与新版'),
+  route(34,'共享变更影响','evaluate',null,'核对使用方范围')
+];
+
+function readRequest(path) {
+  const raw = readFileSync(path,'utf8');
+  const request = JSON.parse(raw);
+  // JSON.parse 会覆盖重名字段。对已通过语法检查的 JSON 按对象检查解码后的键。
+  const stack = [];
+  for (const [token] of raw.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/g)) {
+    if (token==='{') stack.push(new Set());
+    else if (token==='}') stack.pop();
+    else if (token.endsWith(':')) {
+      const key = JSON.parse(token.slice(0,-1));
+      check(!stack.at(-1).has(key),'请求字段重名');
+      stack.at(-1).add(key);
+    }
+  }
+  return request;
+}
+
+function makePlan(request,run) {
+  check(object(request) && text(request.target),'缺目标或请求格式不符');
+  const row = routes.find(r=>r.scene===request.scene);
+  check(row,'须唯一指定两位场景号 01–34');
+  const plan = {...row,target:request.target};
+  const fields = ['scene','target'];
+  if (row.flow==='deliver') {
+    check(['publish','rollback'].includes(request.direction),'须选择发布或回滚方向');
+    fields.push('direction');
+    plan.direction = request.direction;
+  }
+  if (run) {
+    check(object(request.data),'执行须提供数据包');
+    fields.push('data');
+  }
+  check(Object.keys(request).every(k=>fields.includes(k)),'请求含多余或不适用字段');
+  return plan;
+}
+
+function runCycle({scene,flow,target,kind},data,original) {
+  const p = data.plan;
+  check(p?.target===target && kinds.includes(p.kind) && (!kind || p.kind===kind),'对象或种类不符');
+  if (scene==='32' || (scene>='13' && scene<='16')) {
+    const f = p.feedback;
+    check(f?.source===(scene==='32'?'user':'incident') && [f.ref,f.source_id,f.feedback].every(text) &&
+      (f.target===undefined || f.target===target) &&
+      (f.base===undefined || f.base===(data.baseline?.pin ?? data.pin).version) &&
+      (!p.handoff || p.handoff.sources.some(s=>s.ref===f.ref && s.source_id===f.source_id)),
+      '缺对应反馈原件或来源不符');
+  }
+  if (scene==='34') check(Array.isArray(p.workflows) && p.workflows.length,'缺使用方范围');
+  const regression = scene==='33';
+  if (regression) check(object(data.baseline) && object(data.change),'跨版本回归须有旧版和新版');
+  const op = regression ? '003' : {create:'001',evaluate:'002',improve:'003'}[flow];
+  const dir = mkdtempSync(join(tmpdir(),'factory-'));
+  try {
+    const file = join(dir,'assessment');
+    writeFileSync(file,JSON.stringify(data),{mode:0o600});
+    const script = fileURLToPath(new URL('./cycle.mjs',import.meta.url));
+    const child = spawnSync(process.execPath,[script,op,file,'--original',original],
+      {encoding:'utf8',maxBuffer:16*1024*1024,env:{CECELIA_VERIFIER_SHA256:process.env.CECELIA_VERIFIER_SHA256}});
+    check([0,1].includes(child.status) && child.stdout,'评估入口未返回回执');
+    const receipt = JSON.parse(child.stdout);
+    if (regression) {
+      receipt.owner_action = 'report';
+      if (receipt.status==='pending_human_review') receipt.status = 'evaluated';
+    }
+    process.exitCode = child.status;
+    return receipt;
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+}
+
+async function main([command,...args]) {
+  if (command==='list' && !args.length) return routes;
+  const run = command==='run';
+  check((command==='plan' && args.length===1) ||
+    (run && (args.length===1 || (args.length===3 && args[1]==='--original'))),'用法 list | plan 请求 | run 请求 [--original 原件]');
+  const request = readRequest(args[0]);
+  const plan = makePlan(request,run);
+  if (!run) return plan;
+  if (['create','evaluate','improve'].includes(plan.flow)) {
+    const original = originalPath(args);
+    check(original,'须由核验者独立提供 --original');
+    return runCycle(plan,request.data,original);
+  }
+  check(args.length===1,'该场景不接受 --original');
+  const {runOperation} = await import('./factory-ops.mjs');
+  const result = runOperation(request,plan);
+  if (!['pending_verification','advisory','report'].includes(result.status)) process.exitCode = 1;
+  return result;
+}
+
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) try {
+  console.log(JSON.stringify(await main(process.argv.slice(2))));
+} catch (error) {
+  console.log(JSON.stringify({status:'invalid',reason:error.constructor===Error && !error.code
+    ? error.message : '请检查输入文件、字段和本地入口',applied:false,formal_release:false}));
+  process.exitCode = 1;
+}

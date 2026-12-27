@@ -1,0 +1,115 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const entry = fileURLToPath(new URL('../scripts/factory.mjs', import.meta.url));
+
+function run(scene, data, status, direction) {
+  const dir = mkdtempSync(join(tmpdir(), 'factory-ops-'));
+  try {
+    const path = join(dir, 'request.json');
+    writeFileSync(path, JSON.stringify({scene,target:'demo',direction,data}));
+    const child = spawnSync(process.execPath, [entry,'run',path], {encoding:'utf8'});
+    assert.equal(child.stderr, '');
+    const result = JSON.parse(child.stdout);
+    assert.equal(result.status, status, child.stdout);
+    assert.equal(child.status, ['report','advisory','pending_verification'].includes(status) ? 0 : 1);
+    assert.equal(result.applied, false);
+    assert.equal(result.formal_release, false);
+    assert.doesNotMatch(child.stdout, /隐私|approved/);
+    return result;
+  } finally {
+    rmSync(dir, {recursive:true,force:true});
+  }
+}
+
+test('交付两种方向都须匹配实际对象、目标端和版本，仍待 004 独立验收', () => {
+  const observed = {target:'demo',endpoint:'dev',version:'v2',ref:'snapshot'};
+  const plan = {from:'v1',to:'v2',endpoint:'dev',approved:true,applied:true};
+  for (const scene of ['17','18','19','20']) {
+    const result = run(scene, {...plan,observed}, 'pending_verification', 'publish');
+    assert.equal(result.evidence.verification, 'workflow-verification');
+  }
+  const old = {...plan,from:'v2',to:'v1'};
+  run('19', {...old,observed:{...observed,version:'v1'}}, 'pending_verification', 'rollback');
+  run('19', old, 'needs_evidence', 'rollback');
+  run('17', {...plan,observed:{...observed,ref:null}}, 'needs_evidence', 'publish');
+  for (const key of ['target','endpoint','version']) {
+    const result = run('18', {...plan,observed:{...observed,[key]:'wrong'}}, 'mismatch', 'publish');
+    assert.deepEqual(result.evidence.differences, [key]);
+  }
+  run('20', plan, 'invalid');
+  run('20', {...plan,to:'v1'}, 'invalid', 'rollback');
+});
+
+test('退役、重复和闲置仅建议，未知依赖不当空清单', () => {
+  for (const scene of ['21','22','23','24']) {
+    const report = run(scene,{ref:'catalog',dependents:['a','b']},'advisory');
+    assert.equal(report.evidence.affected, 2);
+  }
+  assert.equal(run('21',{ref:'catalog'},'needs_evidence').evidence.affected,null);
+  assert.equal(run('22',{ref:'catalog',dependents:[]},'advisory').evidence.affected,0);
+  const capabilities = [{id:'A',contract:'x'},{id:'B',contract:'y'},{id:'C',contract:'x'}];
+  assert.deepEqual(run('28',{ref:'catalog',capabilities},'advisory').evidence.duplicates,[['A','C']]);
+  run('28',{ref:'catalog',capabilities:[{id:'A'}]},'needs_evidence');
+  const old = {id:'A',last_used:'2024-02-28',dependents:[]};
+  const data = {ref:'log',as_of:'2024-03-01',idle_days:2,
+    items:[old,{...old,id:'B',dependents:['a']},{...old,id:'C',last_used:'2024-02-29'}]};
+  assert.deepEqual(run('31',data,'advisory').evidence.items.map(x=>x.candidate),[true,false,false]);
+  for (const key of ['last_used','dependents']) {
+    const result = run('31',{...data,items:[{...old,[key]:null}]},'needs_evidence');
+    assert.equal(result.evidence.items[0].candidate,null);
+  }
+  run('31',{...data,as_of:'2024-02-31'},'invalid');
+  run('31',{...data,as_of:'2023-12-31'},'invalid');
+});
+
+const success = {id:'隐私1',outcome:'success',code:'隐私A',input_tokens:3,output_tokens:7,
+  cost:1.25,script:'隐私脚本',reused:true,log:'隐私'};
+const failure = {...success,id:'隐私2',outcome:'failure',code:'隐私B',cost:0.25,reused:false};
+const runs = [success,failure,{...failure,id:'隐私3'}];
+
+test('巡检和案例按结果筛选、分组，不回显敏感原件', () => {
+  assert.equal(run('25',{runs},'report').evidence.success_rate,1/3);
+  assert.deepEqual(run('26',{runs},'report').evidence.groups,[[1,2]]);
+  assert.deepEqual(run('27',{runs},'report').evidence.groups,[[0]]);
+  for (const scene of ['25','26','27']) {
+    run(scene,{runs:[]},'needs_evidence');
+    run(scene,{runs:[success,{id:'隐私'}]},'needs_evidence');
+  }
+  run('26',{runs:[{...failure,code:null}]},'needs_evidence');
+  run('25',{runs:[success,success]},'invalid');
+  run('25',{runs:[{...success,outcome:'隐私'}]},'invalid');
+});
+
+test('失败费用计入每次成功成本，费用和用量独立处理缺证', () => {
+  const currency = 'CNY';
+  const report = run('29',{runs,currency},'report').evidence;
+  assert.equal(report.cost,1.75);
+  assert.equal(report.failure_cost,0.5);
+  assert.equal(report.cost_per_success,1.75);
+  assert.equal(report.total_tokens,30);
+  assert.equal(run('29',{runs:[failure],currency},'report').evidence.cost_per_success,null);
+  const partial = run('29',{runs:[success,{...failure,cost:null}],currency},'needs_evidence');
+  assert.equal(partial.evidence.cost,null);
+  assert.equal(partial.evidence.total_tokens,20);
+  assert.equal(partial.evidence.cost_per_success,null);
+  assert.equal(run('29',{runs},'needs_evidence').evidence.cost,null);
+  assert.equal(run('29',{runs:[{...success,input_tokens:null}],currency},'needs_evidence').evidence.total_tokens,null);
+  run('29',{runs:[success,{...failure,currency:'USD'}],currency},'invalid');
+  run('29',{runs:[{...failure,cost:-1}],currency},'invalid');
+});
+
+test('按调用次数计算复用率，缺复用标识不能推出比率', () => {
+  const report = run('30',{runs},'report').evidence;
+  assert.equal(report.calls,3);
+  assert.equal(report.reuse_rate,1/3);
+  assert.deepEqual(report.groups,[[0,1,2]]);
+  const unknown = run('30',{runs:[{...success,reused:null}]},'needs_evidence');
+  assert.equal(unknown.evidence.reuse_rate,null);
+  run('30',{runs:[{...success,reused:'false'}]},'invalid');
+});

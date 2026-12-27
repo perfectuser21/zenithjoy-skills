@@ -1,5 +1,50 @@
 # 创建、评估与优化
 
+## 研发场景
+
+部门负责人给出目标、对象、版本范围和已有授权。原主用同版 Node.js 22+ 入口查表，操作人员无需记编号。
+
+```bash
+node scripts/factory.mjs list
+node scripts/factory.mjs plan request.json
+node scripts/factory.mjs run request.json
+```
+
+先用 list 读取场景清单，按用户要求的结果选一项。plan 只收场景与目标，例如 `{"scene":"06","target":"102.qualification"}`；17–20 另须明确 direction 为 publish 或 rollback。run 在同一请求加 data。缺对象、方向或有多个相斥意图时先查原单，仍有歧义才问，不能默认为发布。场景号是两位字符串，旧操作 001–003 继续有效。004 是单次核验活动。
+
+| 用户要什么 | 选路 | 交付与接续 |
+|---|---|---|
+| 新建 | 01–04 create | 先查重，由下表负责人出隔离草案，001 验收后交审 |
+| 只评估 | 05–08 evaluate | 002 返回判据、缺证与失败项，不改对象 |
+| 优化或修复 | 09–12、13–16 improve | 003 对照同一基线，故障单保留现场与失败输入 |
+| 发布或退回已知版本 | 17–20 deliver | 核对源版、目标、回退点和目标端读回。只读结果不能授予发布权 |
+| 退役、合并重复能力、清理闲置 | 21–24、28、31 govern | 查使用方，列迁移与保留建议。有引用或证据不全时保留原件 |
+| 质量、成败样本、成本、复用 | 25–27、29–30 monitor | 读指定时间窗的记录，列分母、异常与缺项。沿用已有复盘与巡检，不开新定时 |
+| 用户纠正 | 32 improve | 保留反馈原件，按首次偏离位置交修并复评 |
+| 跨版回归、共享变更影响 | 33、34 evaluate | 仅报告对照或全部受影响流程的验收；未测使用方单列缺口 |
+
+前六组四连号按 Workflow、Activity、Skill、Script 排列。一个需求含多个独立对象时在同一原单分项留痕。优化已包含改前改后评估，不重复派评估单。例：「评估 102 录音活动」选 06，「改进该活动」选 10，「定位并修复录音中断」选 14。单问某一张录音交件是否完整，直接用[004](../workflow-verification/SKILL.md)。
+
+### 运行与交接
+
+01–16、32–34 的 data 用下文评估输入，run 同时传入核验者独立交回的原件和摘要。原单、版本、目标与实际调用记录必须对应，不能只凭场景名通过。
+
+```bash
+CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/factory.mjs run request.json --original "$TRUSTED_CURRENT"
+```
+
+13–16、32 在 plan.feedback 绑定 source（incident 或 user）、source_id、ref、feedback；沿用原交接。33 用有基线回执和改后读回的两版包，34 查实际消费者目录并提供 plan.workflows 与每个使用方的整单证据。
+
+17–31 只读分析脱敏快照。原主按授权从真实目录、目标端或运行账取数，按企业、对象、版本和时间窗隔离，不从自由文本推测。ref 引用证据原件。以下输出都是供原主核查的建议。
+
+- 交付填写 from、to、endpoint。独立查询目标后附 observed（target、endpoint、version、ref）。原主先核对同版投产验收、授权与回退版本，已有交付先查回执。实际变更走原有发布通道，另取目标端证据再核对。错版或结果不明先保全原件，未经授权不得回滚或重放。
+- 退役填写 dependents 和 ref，查重填写 capabilities（每项 id、contract）和 ref。合同相同只列候选，核对权限、执行效果与使用方后再建议合并。闲置填 as_of、idle_days、items（id、last_used、dependents）和 ref，日期用 YYYY-MM-DD。
+- 巡检填 runs，按 id 去重。25–27 用 outcome（success 或 failure），26、27 加脱敏分类 code。29 给 currency、每单 outcome、input_tokens、output_tokens 和实付 cost，整单含重试和主子 Agent。30 每次脚本调用提供独立 id、script、reused。失败样本保留去重标记，回流 003；成功样本交回归库前独立复核。
+
+原主在关键动作前与最终交件用 004 核对独立原件。记录原单、场景、版本、范围、证据和实际结果。计划、只读建议与待审均不等于实际变更。只读任务不自动转写；获准处理时沿原单接续，遇到真实硬阻碍保留恢复位置。
+
+## 原有操作
+
 主 Agent 先选操作，再选对象。点名业务活动时也先明确研发入口，例如「用 $workflow-authoring 操作 003 优化 102 评论采集 Activity」。只评现状就用「用 $workflow-authoring 操作 002 评估 102 评论采集 Activity」。不要启动采集。
 
 操作号只用于本页和 [cycle.mjs](scripts/cycle.mjs)。保留[内部编号](eval.md)、原 ID 和历史路由。内部 002 仍编写活动，004 仍核验单次原件。
