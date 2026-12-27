@@ -13,7 +13,7 @@
 
 ## 按操作执行
 
-在同版 workflow-authoring 目录用 Node.js 22+。主 Agent 冻结原单和受影响范围，取只读证据，按[回执复用](../workflow-verification/SKILL.md#回执复用)补缺。沿用[研发评估](../skill-evaluator/SKILL.md)的独立评分、四率和成本口径。无需安装独立 evaluator。只分发四个管理目录时按下方合同调用同版 004 和 audit，编写依赖缺失时停在评估。禁止改原件、联网派单或自行发布。
+在同版 workflow-authoring 目录用 Node.js 22+。主 Agent 冻结原单和受影响范围，取只读证据，按[回执复用](../workflow-verification/SKILL.md#回执复用)补缺。沿用[研发评估](../skill-evaluator/SKILL.md)的独立评分、四率和成本口径。无需安装独立 evaluator。只分发四个管理目录时按下方合同调用同版 004 和 audit，编写依赖缺失且无法取得时报告阻碍。禁止改原件、联网派单或自行发布。
 
 - 001 先由表中负责人交隔离草案。拿到 change 和评估原件后运行创建命令。裸草案不能交审核。
 - 002 从单个对象直接进入，只读汇总，不调用作者。没有使用方的独立对象也能评估。
@@ -25,6 +25,21 @@ node scripts/cycle.mjs 002 current.json --original "$TRUSTED_CURRENT"
 node scripts/cycle.mjs 003 current.json --original "$TRUSTED_CURRENT" > before.json
 node scripts/cycle.mjs 003 revised.json --original "$TRUSTED_REVISED"
 ```
+
+## 原主 Agent 跟进
+
+原主 Agent 每次读取 status 和 owner_action，退出码 1 也要读取。CLI 仅给出下一步，原主负责执行，不能等调用者催促或把复评交给作者。
+
+| owner_action | 原主当轮动作 |
+|---|---|
+| report | 002 只报现状、缺陷或缺证，至此结束，不试改。 |
+| revise_and_retest | 003 改前 ready_for_revision 或 001、003 的 findings，按原授权和缺口交作者隔离修订，接着独立复评。复跑均价未下降（reuse_cost）或质量退步（reuse_quality）必须退修。 |
+| repair_evidence_and_recheck | 001、003 的 invalid 先查原因，证据有缺口就补独立证据、复跑同一阶段。核实为真实不达标时转退修，保留失败记录。结果未知只查原单与流水，禁止重放业务动作、修改评分或用补证掩盖真实失败。 |
+| submit_for_review | pending_human_review 才交人工。behavior 只证明行为对照，不能宣称已上岗或已降本。 |
+
+每次修订完成，原主立即召唤独立核验者，从原单与实际候选原件盲测对象及全部受影响整单，另行提供独立 --original。原主拿到新包就复跑同单 001 创建命令或 003 改后命令。仍有 findings 就再修再测，每轮换新候选版本、提交、运行和评分原件，不用失败候选替换最初基线，不复用前轮证据。同计划、同判据、同负载与计价口径不变。旧版 002 或改前 003 回执没有 owner_action 仍可按原条件复用。
+
+只有确实缺授权、独立核验者或可信原件等无法继续的硬阻碍才中止未通过的 001、003。报告原单、当前版本、失败项、已查证据、阻碍和恢复位置，保留原基线。已有授权范围内能继续的步骤由原主直接完成。
 
 ## 证据包
 

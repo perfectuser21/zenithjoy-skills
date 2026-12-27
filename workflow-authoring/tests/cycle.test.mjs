@@ -40,6 +40,8 @@ for (const kind of ['Workflow','Activity','Skill','Script']) {
     assert.equal(run('001',created).status,'pending_human_review');
     const receipt = run('002',data);
     assert.equal(receipt.status,'evaluated');
+    assert.equal(receipt.owner_action,'report');
+    delete receipt.owner_action; // 旧版 002 回执
     assert.equal(run('003',data).status,'ready_for_revision');
     const at = Date.now();
     const after = sample(kind,next,at+1);
@@ -57,6 +59,34 @@ for (const kind of ['Workflow','Activity','Skill','Script']) {
     }
   });
 }
+
+test('只评估则报告，创建和优化由原主继续，失败候选不替换基线',t=>{
+  const run = cli(t);
+  const data = sample();
+  data.packets[0].readback.output.results.unseen=false;
+  assert.equal(run('002',data,data,1).owner_action,'report');
+  assert.equal(run('002',data,{},1).owner_action,'report');
+  const draft = {...data,change:{ref:'草案',pin:old,at:now-1}};
+  assert.equal(run('001',draft,draft,1).owner_action,'revise_and_retest');
+  assert.equal(run('001',draft,{},1).owner_action,'repair_evidence_and_recheck');
+  const receipt = run('003',data);
+  assert.equal(receipt.owner_action,'revise_and_retest');
+  for (const version of ['2','3','4']) {
+    const pin = {...next,version,revision:version.repeat(40)};
+    const at = Date.now();
+    const candidate = sample('Activity',pin,at+1);
+    candidate.baseline = {...data,receipt};
+    candidate.change = {ref:'修订/'+version,pin,at};
+    const pass = version==='4';
+    candidate.packets[1].readback.output.results.unseen=pass;
+    const result = run('003',candidate,candidate,pass?0:1);
+    assert.equal(result.before,receipt.evidence);
+    assert.equal(result.status,pass?'pending_human_review':'findings');
+    assert.equal(result.owner_action,pass?'submit_for_review':'revise_and_retest');
+    candidate.baseline.receipt = {...receipt,owner_action:'submit_for_review'};
+    assert.equal(run('003',candidate,candidate,1).owner_action,'repair_evidence_and_recheck');
+  }
+});
 
 test('102 评论采集不接受缺证、错版、过期、自验、漏回归或不合规成本',t=>{
   const run = cli(t);
@@ -138,7 +168,13 @@ test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
     const after=measured(next,at+1,trigger,input);
     after.change={ref:'改版',pin:next,at};
     after.baseline={...data,receipt};
-    assert.equal(run('003',after,after,code).status,code?'invalid':'pending_human_review');
+    const result=run('003',after,after,code);
+    if (trigger==='old') assert.equal(result.owner_action,'repair_evidence_and_recheck');
+    else if (code) {
+      assert.equal(result.status,'findings');
+      assert.deepEqual(result.findings,[{workflow_id:'collect',key:'reuse_cost'}]);
+      assert.equal(result.owner_action,'revise_and_retest');
+    } else assert.equal(result.status,'pending_human_review');
     if (!code) {
       for (const edit of [
         i=>i.costs[0].orders[1].charges[0].ref=data.inventory.costs[0].orders[4].charges[0].ref,
