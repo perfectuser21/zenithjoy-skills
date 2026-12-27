@@ -56,7 +56,7 @@ test('按独立清单逐项核实事件和回放，拒绝同指针冒用和缺�
   assert.equal(bundle.originals_checked, true);
   delete bundle.originals_checked;
   const historical = review(bundle, judge(bundle));
-  assert.equal(historical.status, 'pending_human_review');
+  assert.equal(historical.status, 'verified');
   assert.equal(historical.originals_checked, false);
   assert.equal(run('blind', request(), {...request(), ...originals}).status, 'invalid');
   for (const change of [
@@ -86,14 +86,14 @@ function judge({packet}) {
     ({prompt, A:mark(A), B:mark(B)}))};
 }
 
-test('盲包隐藏身份，旧错复现且新版全过也只交人工，输入原件不变', () => {
+test('盲包隐藏身份，旧错复现且新版全过返回核验成功，输入原件不变', () => {
   const input = request();
   input.proposal.approved = true;
   const bundle = blind(input);
   assert.deepEqual(Object.keys(bundle.packet).sort(), ['id','pairs','rubric']);
   for (const pair of bundle.packet.pairs) assert.deepEqual(Object.keys(pair).sort(), ['A','B','prompt']);
   const result = review(bundle, {...judge(bundle), approved:true}, {...judge(bundle), approved:true});
-  assert.equal(result.status, 'pending_human_review');
+  assert.equal(result.status, 'verified');
   assert.equal(result.proposal.approved, undefined);
   assert.deepEqual(result.categories, [{category:'错单', refs:['反馈一','复核二'], repeated:true}]);
   assert.deepEqual(result.results.map(r => [r.baseline,r.candidate]), [[false,true],[true,true]]);
@@ -127,6 +127,11 @@ test('旧版也过、候选退步或相同输出评分不一致时退回', () =>
 
 test('拒绝错配和缺证，不能靠重复指针凑数', () => {
   for (const change of [
+    x => x.cases[1].runs[1].source_id = x.cases[1].runs[0].source_id,
+    x => x.cases[1].runs[1].source_id = x.cases[0].runs[1].source_id,
+    x => x.cases[0].runs[0].source_id = x.findings[0].source_id,
+    x => delete x.findings[1].source_id,
+    x => delete x.cases[0].runs[0].source_id,
     x => x.cases.shift(),
     x => x.cases.pop(),
     x => x.cases[0].finding = '无关反馈',
@@ -158,7 +163,7 @@ test('拒绝自评、换单、变更提案和不完整评分', () => {
     const bundle = structuredClone(original);
     const ballot = judge(bundle);
     change(bundle, ballot);
-    assert.equal(review(bundle, ballot).status, 'invalid');
+    assert.equal(run('review',bundle,'--original',ballot).status, 'invalid');
   }
 });
 
@@ -167,24 +172,10 @@ test('同一系统两次独立事故足以发起，同一事件的工单和截�
   input.findings[0].source = 'incident';
   const bundle = blind(input);
   const report = review(bundle, judge(bundle));
-  assert.equal(report.status, 'pending_human_review');
+  assert.equal(report.status, 'verified');
   assert.equal(report.categories[0].repeated, true);
   input.findings[1].source_id = input.findings[0].source_id;
   assert.equal(blind(input).status, 'invalid');
-});
-
-test('多个指针来自同次回放、复用事故记录或原始身份缺失均拒绝', () => {
-  for (const change of [
-    x => x.cases[1].runs[1].source_id = x.cases[1].runs[0].source_id,
-    x => x.cases[1].runs[1].source_id = x.cases[0].runs[1].source_id,
-    x => x.cases[0].runs[0].source_id = x.findings[0].source_id,
-    x => delete x.findings[1].source_id,
-    x => delete x.cases[0].runs[0].source_id
-  ]) {
-    const input = request();
-    change(input);
-    assert.equal(blind(input).status, 'invalid');
-  }
 });
 
 test('评审只收到脱敏交件，错侧、漏填交件摘要或主管自评均无效', () => {
@@ -212,12 +203,10 @@ test('候选返回正确订单状态但同时泄露旁单，单项退步即退�
   assert.equal(report.results[1].candidate, false);
 });
 
-test('003 历史原件补齐后重开盲评，拒绝旧评分，纠正重评仍须人审', () => {
+test('003 历史原件补齐后重开盲评，拒绝旧评分，新评审独立通过', () => {
   const originals = JSON.parse(readFileSync(new URL('../examples/originals.json', import.meta.url)));
-  const input = request();
-  const bundle = run('blind',input,originals);
-  const old = judge(bundle);
-  const broken = structuredClone(old);
+  const input = request(), bundle = run('blind',input,originals);
+  const old = judge(bundle), broken = structuredClone(old);
   broken.grades[0].A.output_sha256 = '错侧';
   assert.equal(review(bundle,broken).status,'invalid');
   const missing = structuredClone(originals);
@@ -229,14 +218,13 @@ test('003 历史原件补齐后重开盲评，拒绝旧评分，纠正重评仍�
   assert.equal(review(fresh,old).status,'invalid');
   const result = review(fresh,judge(fresh));
   assert.ok(result.results.every(r => r.pass));
-  assert.equal(result.status,'pending_human_review');
+  assert.equal(result.status,'verified');
   assert.equal(result.applied,false);
 });
 
-test('003 旧命令、同文件、改署名和改依据无效，恢复独立评分只待人工', () => {
+test('003 缺原件、同文件、改署名和改依据无效，直接复用独立评分可通过', () => {
   const bundle = blind(request());
-  const original = judge(bundle);
-  const ballot = structuredClone(original);
+  const original = judge(bundle), ballot = structuredClone(original);
   assert.equal(run('review',bundle,ballot).status,'invalid');
   assert.equal(review(bundle,ballot,'同文件').status,'invalid');
   ballot.judge = '陌生评审';
@@ -247,7 +235,8 @@ test('003 旧命令、同文件、改署名和改依据无效，恢复独立评�
   assert.equal(review(bundle,ballot,original).status,'invalid');
   const restored = review(bundle,judge(bundle),original);
   assert.equal(restored.grades_checked,true);
-  assert.equal(restored.status,'pending_human_review');
+  assert.equal(restored.status,'verified');
+  assert.deepEqual(run('review',bundle,'--original',original),restored);
 });
 
 function correction() {
@@ -308,7 +297,7 @@ test('003 同一纠正贯穿交接、反例、正常回归和复验，错关联�
   assert.ok(bundle.packet);
   assert.equal(JSON.stringify(bundle.packet).includes('反馈一'),false);
   const report = review(bundle,judge(bundle));
-  assert.equal(report.status,'pending_human_review');
+  assert.equal(report.status,'verified');
   assert.deepEqual(report.handoff,handoff);
   assert.deepEqual(report.results.map(r => [r.finding,r.source_id,r.run_ids,r.pass]), [
     ['反馈一','订单系统/事件/31',['隔离回放/41','隔离回放/42'],true],
@@ -434,12 +423,11 @@ function replay({input,originals}) {
 }
 
 test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费用口径错配停验', () => {
-  const trial = iteration();
-  const bundle = replay(trial);
+  const trial = iteration(), bundle = replay(trial);
   assert.ok(bundle.packet,bundle.reason);
   assert.ok(!JSON.stringify(bundle.packet).includes('核对@'));
   const result = review(bundle,judge(bundle));
-  assert.equal(result.status,'pending_human_review');
+  assert.equal(result.status,'verified');
   assert.deepEqual(result.results[0].comparison.map(c=>[c.cost_micro,c.elapsed_ms,c.receipt,c.readback]),
     [[10,50,null,'核/回放一'],[9,49,'调用/回放二','核/回放二']]);
   for (const edit of [
@@ -463,17 +451,15 @@ test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费
 });
 
 test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',async t=>{
-  const {createHash} = await import('node:crypto');
   const {sample,verifierExport} = await import('../../workflow-authoring/tests/assessment.mjs');
-  const trial = iteration();
-  const bundle = replay(trial);
-  const reviewResult = review(bundle,judge(bundle));
+  const trial = iteration(), bundle = replay(trial), grades = judge(bundle);
+  const reviewResult = run('review',bundle,'--original',grades);
   const {handoff,base,revision} = reviewResult;
   const folder = mkdtempSync(join(tmpdir(),'交接-'));
   t.after(()=>rmSync(folder,{recursive:true,force:true}));
-  function assess(data,code=0) {
+  function assess(data,code=0,source=verifierExport(data)) {
     const paths = ['input','original'].map(name=>join(folder,name));
-    const bytes = JSON.stringify(verifierExport(data));
+    const bytes = JSON.stringify(source);
     writeFileSync(paths[0],JSON.stringify(data));
     writeFileSync(paths[1],bytes);
     const env = {...process.env,CECELIA_VERIFIER_SHA256:createHash('sha256').update(bytes).digest('hex')};
@@ -491,12 +477,17 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
   const incomplete = structuredClone(old);
   delete incomplete.plan.handoff.sources;
   assert.equal(assess(incomplete,1).status,'invalid');
-  const receipt = assess(old);
-  const at = Date.now();
+  const receipt = assess(old), at = Date.now();
   const next = evaluation(revision,'b'.repeat(40),at+1);
-  next.change = {at,pin:next.pin,ref:'提案',review:reviewResult,bundle,grades:judge(bundle)};
+  next.change = {at,pin:next.pin,ref:'提案',review:reviewResult};
   next.baseline = {...old,receipt};
-  assert.equal(assess(next).status,'pending_human_review');
+  const verification = {...next,change:{...next.change,bundle,grades,readbacks:trial.originals}};
+  assert.equal(assess(next,0,{verification}).status,'verified');
+  verification.change.readbacks[0].actor = '冒名';
+  assert.equal(assess(next,1,{verification}).status,'invalid');
+  Object.assign(next.change,{bundle,grades});
+  next.change.review.status = 'pending_human_review';
+  assert.equal(assess(next).status,'verified');
   const changed = structuredClone(next);
   changed.change.review.handoff = {...handoff,request_key:'其他反馈'};
   assert.equal(assess(changed,1).status,'invalid');

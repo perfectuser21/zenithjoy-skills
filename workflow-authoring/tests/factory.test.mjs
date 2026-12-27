@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {sample,verifierExport} from './assessment.mjs';
+import {sample} from './assessment.mjs';
 
 const old = {entry:'collection',version:'1',revision:'a'.repeat(40)};
 const next = {...old,version:'2',revision:'b'.repeat(40)};
@@ -25,7 +25,7 @@ function cli(t) {
       argv.push('request');
     }
     if (source) {
-      const bytes = JSON.stringify(verifierExport(source));
+      const bytes = JSON.stringify({verification:source});
       writeFileSync(join(dir,'trusted'),bytes);
       env.CECELIA_VERIFIER_SHA256 = pin ?? createHash('sha256').update(bytes).digest('hex');
     }
@@ -75,6 +75,7 @@ test('独立逐项核对 34 个场景与可执行计划',t=>{
     const row = list[i];
     assert.deepEqual([row.scene,row.flow,row.kind],[scene,flow,kind]);
     assert.ok(row.name.includes(name));
+    if (['create','improve'].includes(flow)) assert.equal(row.endpoint,'按原单授权继续');
     assert.ok(row.steps.length>1 && [...row.steps,row.endpoint,row.failure,row.version].every(v=>typeof v==='string' && v.trim()));
     const request = {scene,target,...(flow==='deliver' && {direction:i%2?'publish':'rollback'})};
     assert.deepEqual(cliRun('plan',request),{...row,...request});
@@ -100,10 +101,13 @@ test('创建、评估、优化沿用真实 001、002、003 和独立评分摘要
   const data = sample('Activity',old,at);
   const created = {...data,change:{pin:old,ref:'隔离稿',at:at-1}};
   const create = run('run',{scene:'02',target,data:created},0,created);
-  assert.equal(create.status,'pending_human_review');
-  assert.equal(create.owner_action,'submit_for_review');
+  assert.equal(create.status,'verified');
+  assert.equal(create.owner_action,'continue_if_authorized');
   const req = {scene:'06',target,data};
-  assert.equal(run('run',req,0,data).status,'evaluated');
+  const evaluation = run('run',req,0,data);
+  assert.equal(evaluation.status,'evaluated');
+  assert.equal(evaluation.owner_action,'report');
+  assert.equal(run('run',{...req,authorized:true},1,data).status,'invalid');
   assert.equal(run('run',{...req,scene:'10'},0,data).status,'ready_for_revision');
   assert.equal(run('run',req,1).status,'invalid');
   assert.match(run('run',req,1,data,'0'.repeat(64)).reason,/摘要/);
@@ -181,7 +185,7 @@ test('用户纠正可沿用原交接，反馈必须能在交接中找到同一�
 test('四类对象逐项运行创建、评估、优化与故障修复',t=>{
   const run = cli(t);
   for (const [i,kind] of ['Workflow','Activity','Skill','Script'].entries()) {
-    for (const [offset,status] of [[1,'pending_human_review'],[5,'evaluated'],[9,'ready_for_revision'],[13,'ready_for_revision']]) {
+    for (const [offset,status] of [[1,'verified'],[5,'evaluated'],[9,'ready_for_revision'],[13,'ready_for_revision']]) {
       const scene = String(i+offset).padStart(2,'0');
       const fields = offset===13 ? {feedback:{source:'incident',ref:'原件',source_id:'故障单',feedback:'未识别'}} : {};
       const data = sample(kind,old,at,fields);

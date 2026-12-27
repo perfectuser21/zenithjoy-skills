@@ -1,3 +1,7 @@
+## [2026-12-27] workflow-authoring / workflow-improvement — updated
+
+001、003 通过后按原单授权继续，002 只报告。直接复用 004 独立读回和盲评原件，兼容旧回执。技能安装沿用原授权。
+
 ## [2026-12-27] workflow-authoring — updated
 
 团队技能研发统一从同版清单选路，交接和重试复用原计划。执行与单次核验保持独立。

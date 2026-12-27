@@ -165,7 +165,7 @@ function review({request, order, nonce, packet}, {id, judge, grades}) {
   const {category, change, reason, level, rollback} = proposal;
   return {id, supervisor, owner, judge, target:request.target, base:request.base, revision:request.revision,
     handoff:request.handoff, categories, proposal:{category, change, reason, level, rollback}, results,
-    status:results.every(r => r.pass) ? 'pending_human_review' : 'revise'};
+    status:results.every(r => r.pass) ? 'verified' : 'revise'};
 }
 
 export function checkTicket(h) {
@@ -175,10 +175,15 @@ export function checkTicket(h) {
     equal(develop(ticket,decision),h),'交接缺来源或与研发请求不一致');
 }
 
-export function recheckReview({bundle,grades,review:report},original) {
+export function recheckReview(change,original) {
+  const compact = change.bundle === undefined && change.grades === undefined;
+  const {bundle,grades} = compact ? original : change;
+  const report = change.review;
   const runs = request=>request.cases.flatMap(c=>c.runs);
-  checkReplay(bundle.request,runs(bundle.request),runs(original.bundle.request).map(r=>r.verification.readback));
+  const readbacks = compact ? original.readbacks : runs(original.bundle.request).map(r=>r.verification.readback);
+  checkReplay(bundle.request,runs(bundle.request),readbacks);
   const result = review(bundle,grades);
+  if (!compact && result.status==='verified' && report.status==='pending_human_review') result.status = report.status;
   check(equal(report,{...result,grades_checked:true,originals_checked:false,applied:false,formal_release:false}),
     '盲评与评分原件不符');
 }
@@ -188,13 +193,14 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
   const blind = action === 'blind';
   const {originalsMatch, originalPath} = await import('../../workflow-verification/scripts/originals.mjs');
   const file = (blind || action === 'review') && originalPath(paths);
-  check(['handoff','blind','review'].includes(action) && paths.length === 2,
-    '用法为 handoff 或 blind 请求.json 独立原件.json [--original 读回.json] 或 review 私有包.json 评分.json --original 评分原件.json');
+  check(action === 'review' ? file && [1,2].includes(paths.length) : (blind || action === 'handoff') && paths.length === 2,
+    '用法为 handoff 或 blind 请求.json 独立原件.json [--original 读回.json] 或 review 私有包.json [评分.json] --original 评分原件.json');
   const [input, evidence] = paths.map(p => JSON.parse(readFileSync(p, 'utf8')));
   let report;
   if (action === 'review') {
-    check(file && equal(evidence, JSON.parse(readFileSync(file,'utf8'))), '缺独立评分原件或评分与原件不符');
-    report = {...review(input, evidence), grades_checked:true};
+    const grades = JSON.parse(readFileSync(file,'utf8'));
+    check(evidence === undefined || equal(evidence, grades), '评分与独立原件不符');
+    report = {...review(input, grades), grades_checked:true};
   } else {
     const {handoff:archive, context, ...originals} = evidence;
     check(equal(context, blind ? undefined : input.decision?.context), '独立目录与目标基线不符');

@@ -11,9 +11,9 @@ const names = ['工作流','活动','技能','脚本'];
 const evaluation = ['冻结对象与范围','独立评估','核验评分与整单'];
 const iteration = [...evaluation,'隔离修订','独立复评','对照基线'];
 const flows = {
-  create:[['检查已有能力','冻结需求','隔离创建',...evaluation],'待人工审核','原主补证或退修复评'],
+  create:[['检查已有能力','冻结需求','隔离创建',...evaluation],'按原单授权继续','原主补证或退修复评'],
   evaluate:[evaluation,'只读评估报告','报告缺证或差异'],
-  improve:[iteration,'待人工审核','原主补证或退修复评'],
+  improve:[iteration,'按原单授权继续','原主补证或退修复评'],
   deliver:[['核对交付方向','核对版本与授权','核对交付证据'],'交单次核验 004','补证或核查差异'],
   govern:[['盘点依赖','核对影响范围','提出治理建议'],'待负责人决定','补证或核查差异'],
   monitor:[['核对观察范围','汇总原件','报告观察结果'],'只读监控报告','补证或核查差异']
@@ -110,7 +110,7 @@ function runCycle({scene,flow,target,kind},data,original) {
     const receipt = JSON.parse(child.stdout);
     if (regression) {
       receipt.owner_action = 'report';
-      if (receipt.status==='pending_human_review') receipt.status = 'evaluated';
+      if (receipt.status==='verified') receipt.status = 'evaluated';
     }
     process.exitCode = child.status;
     return receipt;
