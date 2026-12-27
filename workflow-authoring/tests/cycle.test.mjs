@@ -168,7 +168,13 @@ test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
     const after=measured(next,at+1,trigger,input);
     after.change={ref:'改版',pin:next,at};
     after.baseline={...data,receipt};
-    assert.equal(run('003',after,after,code).status,code?'invalid':'pending_human_review');
+    const result=run('003',after,after,code);
+    if (trigger==='old') assert.equal(result.owner_action,'repair_evidence_and_recheck');
+    else if (code) {
+      assert.equal(result.status,'findings');
+      assert.deepEqual(result.findings,[{workflow_id:'collect',key:'reuse_cost'}]);
+      assert.equal(result.owner_action,'revise_and_retest');
+    } else assert.equal(result.status,'pending_human_review');
     if (!code) {
       for (const edit of [
         i=>i.costs[0].orders[1].charges[0].ref=data.inventory.costs[0].orders[4].charges[0].ref,
