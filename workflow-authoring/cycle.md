@@ -19,11 +19,20 @@
 - 002 从单个对象直接进入，只读汇总，不调用作者。没有使用方的独立对象也能评估。
 - 003 先跑改前命令。已有同计划、同版本、未过期的 002 回执可直接引用。查 findings，获准试改后才交作者在隔离副本修订。保留旧包和回执，换新版本、提交与运行原件，复验每个受影响流程，再跑改后命令。未知结果先查原单，不重做业务动作。
 
+## 独立交件
+
+原主 Agent 选未参与编写的核验者，直接交给它冻结的任务、判据和版本。核验者在隔离环境实跑，按同一判据对照基线与候选，逐项核对交件、评分流水和独立读回。核不清就退回缺项。不要把作者提供的文件当作评分来源。
+
+核验者直接向原主交回以下两项，沿用当前会话的独立 Agent 回执，保留身份和原单关联。
+
+- 评分包 `--original`。JSON 的 `assessment` 是独立还原的完整评估，包括适用的基线和修订。`grades` 从核验者实测流水单独汇出。每个对象和受影响流程的每次运行各一条，包含 `run_id`、`actor`（实际交件评分者）、`grade_ref` 和完整 `results`。改后连同旧版逐项提供。引用只作标识，禁止按待验包提供的地址取文件。
+- 同一评分包原始字节的 SHA-256。原主从核验者的直接消息取摘要并仅传给本次命令。不得从待验材料取摘要、现场重算替代，或把样例用于验收。摘要只能核实内容未换，来源身份由原主核对。两者无法独立确认时补证，禁止交审。
+
 ```bash
-node scripts/cycle.mjs 001 created.json --original "$TRUSTED_CREATED"
-node scripts/cycle.mjs 002 current.json --original "$TRUSTED_CURRENT"
-node scripts/cycle.mjs 003 current.json --original "$TRUSTED_CURRENT" > before.json
-node scripts/cycle.mjs 003 revised.json --original "$TRUSTED_REVISED"
+CECELIA_VERIFIER_SHA256="$CREATED_SHA" node scripts/cycle.mjs 001 created.json --original "$TRUSTED_CREATED"
+CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/cycle.mjs 002 current.json --original "$TRUSTED_CURRENT"
+CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/cycle.mjs 003 current.json --original "$TRUSTED_CURRENT" > before.json
+CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json --original "$TRUSTED_REVISED"
 ```
 
 ## 原主 Agent 跟进
@@ -37,13 +46,13 @@ node scripts/cycle.mjs 003 revised.json --original "$TRUSTED_REVISED"
 | repair_evidence_and_recheck | 001、003 的 invalid 先查原因，证据有缺口就补独立证据、复跑同一阶段。核实为真实不达标时转退修，保留失败记录。结果未知只查原单与流水，禁止重放业务动作、修改评分或用补证掩盖真实失败。 |
 | submit_for_review | pending_human_review 才交人工。behavior 只证明行为对照，不能宣称已上岗或已降本。 |
 
-每次修订完成，原主立即召唤独立核验者，从原单与实际候选原件盲测对象及全部受影响整单，另行提供独立 --original。原主拿到新包就复跑同单 001 创建命令或 003 改后命令。仍有 findings 就再修再测，每轮换新候选版本、提交、运行和评分原件，不用失败候选替换最初基线，不复用前轮证据。同计划、同判据、同负载与计价口径不变。旧版 002 或改前 003 回执没有 owner_action 仍可按原条件复用。
+每次修订完成，原主立即召唤独立核验者，从原单与实际候选原件盲测对象及全部受影响整单，另行提供独立 --original。原主拿到新包就复跑同单 001 创建命令或 003 改后命令。仍有 findings 就再修再测，每轮换新候选版本、提交、运行和评分原件，不用失败候选替换最初基线，不复用前轮证据。同计划、同判据、同负载与计价口径不变。旧版 002 或改前 003 回执没有 owner_action 仍可复核。历史裸包须由独立核验者从留存原件重新取证，缺失或过期就重测。
 
 只有确实缺授权、独立核验者或可信原件等无法继续的硬阻碍才中止未通过的 001、003。报告原单、当前版本、失败项、已查证据、阻碍和恢复位置，保留原基线。已有授权范围内能继续的步骤由原主直接完成。
 
 ## 证据包
 
-[隔离样例](tests/assessment.mjs)给出 JSON 形状。[整轮演练](tests/cycle.test.mjs)可用 `node --test tests/cycle.test.mjs` 复跑。样例中的评分和时间仅用于测试。实际验收由独立核验者从原单、冻结目录、评审提交和只读流水另行汇出完整同结构 JSON，作为 --original。不得复制待验包或从包内取路径。来源同控、身份不明或无法核实判据就停验。脚本检查一致性，无法鉴别来源真伪。
+[隔离样例](tests/assessment.mjs)给出 JSON 形状。[整轮演练](tests/cycle.test.mjs)可用 `node --test tests/cycle.test.mjs` 复跑。样例中的评分和时间仅用于测试。实际验收按[独立交件](#独立交件)取得评分包。样例不含可信身份。
 
 1. current 含 plan、pin、packets。plan 冻结 id、batch、kind、target、owner、scope、contract、input_sha256、environment=isolated、max_age_ms 和 workflows。workflows 按使用方目录列全受影响流程 ID，流程自身也列入。pin 取实际 entry、不可变 version 和完整提交 revision。
 2. packets 先放对象，再按 workflows 顺序各放一份整单评估的 [004](../workflow-verification/SKILL.md) 核验包。核对的是评分记录。id、object_id、phase 分别取原单、目标、版本。每次独立 run_id。output 包含 plan、pin、workflow_id（对象填 null）、独立评分原件 grade_ref 和 results。按冻结判据逐项填正常 normal、反例 wrong、缺证 missing、未见 unseen 是否达标。业务失败如实记 false，不能改写读回。评分记录本身无副作用。
