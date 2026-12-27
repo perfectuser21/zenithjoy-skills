@@ -18,6 +18,8 @@ metadata:
 
 # 工作流持续改进
 
+优化对象先走[操作 003 的改前评估](../workflow-authoring/cycle.md)，原交接和盲评结果回到同一入口复评。单独取证或生成交接沿用下文。
+
 主管对自己负责的流程发起复盘，指定维护人负责提案。主 Agent 组织取证、隔离回放和独立评审。仅限本地提案，未接入线上调度。主 Agent 和脚本均无批准权。只读原件，不改旧单、历史评分、技能、注册表或生产配置。
 
 按固定 P-Stack `2f87c854fe3e2fcda44ca86b46ede35aad3c46b7` 的 [reflect](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/reflect/SKILL.md)、[correct](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/correct/SKILL.md)、[eval](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/eval.md) 处理。

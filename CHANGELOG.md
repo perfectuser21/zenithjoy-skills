@@ -1,3 +1,7 @@
+## [2026-12-27] workflow-authoring — updated
+
+Workflow、Activity、Skill、Script 共用创建后、只读和优化前后评估。保留内部编号、纠正交接与人工审核。
+
 ## [2026-12-27] workflow-improvement — updated
 
 003 复核严重首例，按首次偏离交接 001 或 002，沿用 004 逐次核对回放并对照脚本复用、费用和耗时。

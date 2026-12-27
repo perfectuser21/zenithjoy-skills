@@ -5,6 +5,8 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 
 # 团队技能研发
 
+团队技能创建后、优化前后调用[同版评估入口](../workflow-authoring/cycle.md)。只评现状用操作 002。
+
 在 Codex 用 `$zj-skill-creator`。以简体中文交付。先核实用户目标、权限、输入、成功判据和已有证据，从缺项继续。仓库改动走团队 `/dev`，沿用原单。只在 perfectuser21/zenithjoy-skills 的独立工作树和任务分支维护源码。业务实现留在业务仓。
 
 ## 起草

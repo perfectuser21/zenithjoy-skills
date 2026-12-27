@@ -1,0 +1,151 @@
+import {checkTicket,recheckReview} from '../../workflow-improvement/scripts/local.mjs';
+import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual as equal} from 'node:util';
+import {digest,object,requireValue as check,text} from '../../activity-authoring/scripts/definition.mjs';
+import {verify} from '../../workflow-verification/scripts/local.mjs';
+import {originalPath} from '../../workflow-verification/scripts/originals.mjs';
+import {audit} from './audit.mjs';
+
+const authors = new Map([
+  ['Workflow','workflow-authoring'],['Activity','activity-authoring'],
+  ['Skill','zj-skill-creator'],['Script','dev']
+]);
+const time = n => Number.isSafeInteger(n) && n > 0;
+const unique = values => values.every(text) && new Set(values).size === values.length;
+
+function accounting({plan,pin,inventory},original,base,used) {
+  const costs = [], metrics = [];
+  if (plan.purpose==='behavior') {
+    check(inventory === undefined,'有成本清单须启用审计');
+    return {costs,metrics};
+  }
+  check(inventory && ['registration','cost','release'].includes(plan.purpose),'缺整单成本清单或验收范围');
+  for (const run of inventory.runs) {
+    check(![run.ref,run.readback,run.activity_receipt?.ref].some(ref=>text(ref) && used.has(ref)),'两版共用运行原件');
+  }
+  const gaps = audit(inventory,false,original.inventory.costs,costs,original.inventory.execution,metrics,used);
+  check(!gaps.length,gaps.join('、'));
+  check(plan.workflows.length && costs.length === plan.workflows.length && metrics.length === costs.length,
+    '缺整单成本与执行原件');
+  for (const id of plan.workflows) {
+    const row = inventory.costs.find(c=>c.workflow_id===id);
+    check(row && row.workload===plan.batch && row.quality===plan.contract &&
+      row.target===plan.target && row.kind===plan.kind && equal(row.candidate_pin,pin) &&
+      (!base || equal(row.baseline_pin,base)),'整单成本与对象、口径或版本不符');
+    if (plan.kind==='Script') {
+      check(['entry','version','revision'].every(k=>row.script[k]===pin[k] &&
+        (!base || row.baseline[k]===base[k])),'脚本成本版本不符');
+    }
+  }
+  return {costs,metrics};
+}
+
+function evaluate(data,original,now,used,base) {
+  check(Object.keys(data).every(k=>['plan','pin','packets','inventory'].includes(k)),'评估包含未知字段');
+  const {plan,pin,packets} = data;
+  check(authors.has(plan.kind) && [plan.id,plan.batch,plan.target,plan.scope,plan.contract,plan.owner,pin.entry,pin.version].every(text)
+    && text(plan.input_sha256) && /^[a-f0-9]{64}$/.test(plan.input_sha256)
+    && text(pin.revision) && /^[a-f0-9]{40}$/.test(pin.revision)
+    && plan.environment==='isolated' && time(plan.max_age_ms),'冻结计划或版本不完整');
+  check(Array.isArray(plan.workflows) && unique(plan.workflows)
+    && (plan.kind!=='Workflow' || plan.workflows.includes(plan.handoff?.decision?.context?.workflow_id ?? plan.target))
+    && Array.isArray(packets) && packets.length===plan.workflows.length+1,'缺对象或受影响整单');
+  if (plan.handoff!==undefined) {
+    const h = plan.handoff;
+    checkTicket(h);
+    check(h.status==='pending_development' && h.originals_checked===true && h.applied===false &&
+      h.formal_release===false && text(h.request_key) && h.target===plan.target && h.owner===plan.owner &&
+      h.scope===plan.scope && ['Workflow','Activity'].includes(plan.kind) &&
+      h.route===(plan.kind==='Workflow'?'001':'002') &&
+      plan.workflows.includes(h.decision.context.workflow_id) && h.base===(base ?? pin).version,'原交接不符');
+  }
+  const refs = [], runs = [], findings = [], criteria = [];
+  for (const [i,workflow_id] of [null,...plan.workflows].entries()) {
+    const packet = packets[i];
+    const {order,readback} = packet;
+    const result = verify(packet,now,original.packets[i].readback);
+    check(result.verdict==='PASS',result.verdict+' '+[...result.missing,...result.differences].join('、'));
+    const output = readback.output;
+    check(![readback.actor,packet.delivery.actor,packet.review?.actor].includes(plan.owner),'作者不能自验');
+    check(order.id===plan.id && order.object_id===plan.target && order.phase===pin.version
+      && order.max_age_ms===plan.max_age_ms && !order.side_effects.length
+      && equal(output.plan,plan) && equal(output.pin,pin) && output.workflow_id===workflow_id,'错单、错版或回归范围不符');
+    const marks = output.results;
+    check(object(marks) && ['normal','wrong','missing','unseen'].every(k=>Object.hasOwn(marks,k))
+      && Object.values(marks).every(v=>typeof v==='boolean'),'缺独立评分');
+    criteria.push(Object.keys(marks).sort());
+    for (const [key,pass] of Object.entries(marks)) if (!pass) findings.push({workflow_id,key});
+    refs.push(...result.refs,output.grade_ref);
+    runs.push(order.run_id);
+  }
+  check(unique(refs) && unique(runs),'缺失或复用原件');
+  return {plan,pin,refs,runs,criteria,findings,...accounting(data,original,base,used),evidence:digest(data)};
+}
+
+function compareCosts(current,baseline,report) {
+  for (const row of current.inventory.costs) {
+    const old = baseline.inventory.costs.find(c=>c.workflow_id===row.workflow_id);
+    check(['model','pricing','rates','workload','quality','environment'].every(k=>equal(row[k],old[k])),'改版前后计价或负载不符');
+    const before = baseline.receipt.costs.find(c=>c.trigger===old.trigger);
+    const after = report.costs.find(c=>c.trigger===row.trigger);
+    check(BigInt(after.reuse)*BigInt(before.repeats)<BigInt(before.reuse)*BigInt(after.repeats),'较旧版复跑均价未下降');
+    const score = c=>Math.min(...c.orders.filter(o=>o.phase==='reuse').map(o=>o.score));
+    check(score(row)>=score(old),'旧版复跑质量退步');
+  }
+}
+
+function cycle(op,data,original,now) {
+  check(['001','002','003'].includes(op) && equal(data,original),'操作无效或独立原件不符');
+  const used = new Set();
+  const {change,baseline,...current} = data;
+  const author = authors.get(current.plan.kind);
+  const before = op==='003' && change===undefined;
+  if (op==='001') check(change,'缺创建原件');
+  if (op==='002') check(change===undefined,'只读评估不能提交变更');
+  check((op==='003' && !before) === (baseline!==undefined),'阶段或基线缺失');
+  if (change!==undefined) {
+    check(text(change.ref) && equal(change.pin,current.pin) && time(change.at) && current.packets.every(p=>p.order.at>change.at),'须先完成隔离修订再评估');
+  }
+  if (current.plan.handoff && change) {
+    check(object(change.bundle) && object(change.grades) && object(change.review),'缺盲包、评分或复核原件');
+    recheckReview(change,original.change);
+    const review = change.review;
+    check(baseline && equal(review.handoff,current.plan.handoff) && review.target===current.plan.target &&
+      review.base===baseline.pin.version && review.revision===current.pin.version && review.grades_checked===true &&
+      review.status==='pending_human_review' && review.applied===false && review.formal_release===false &&
+      Array.isArray(review.results) && review.results.length && review.results.every(r=>r.pass===true),'缺对应交接的盲评原件');
+  }
+  if (baseline!==undefined) {
+    check(object(baseline),'缺基线包');
+    const {receipt,...old} = baseline;
+    const {status,at,...reported} = receipt;
+    check(time(at) && at<change.at &&
+      old.packets.every(p=>p.readback.at<=at) && equal(old.plan,current.plan)
+      && old.pin.version!==current.pin.version && old.pin.revision!==current.pin.revision,'须先评估同对象原版');
+    const prior = evaluate(old,original.baseline,now,used);
+    check((status==='ready_for_revision' || status===(prior.findings.length?'findings':'evaluated')) &&
+      equal(reported,{...prior,author,applied:false,formal_release:false}),'基线回执不符');
+  }
+  const report = evaluate(current,original,now,used,baseline?.pin);
+  if (baseline) {
+    if (current.inventory) compareCosts(current,baseline,report);
+    check(equal(report.criteria,baseline.receipt.criteria),'两版评分项不一致');
+    check(unique([...report.refs,...baseline.receipt.refs]) && unique([...report.runs,...baseline.receipt.runs]),'两版共用原件');
+  }
+  const status = before ? 'ready_for_revision' : report.findings.length ? 'findings'
+    : op==='002' ? 'evaluated' : 'pending_human_review';
+  return {...report,author,status,at:now,...(change && {change:{ref:change.ref,at:change.at,pin:change.pin,review:change.review}}),...(baseline && {before:baseline.receipt.evidence})};
+}
+
+const [op,...args] = process.argv.slice(2);
+const read = path=>JSON.parse(readFileSync(path,'utf8'));
+let result;
+try {
+  const original = originalPath(args);
+  check(original && args.length===1,'须独立提供 --original');
+  result = cycle(op,read(args[0]),read(original),Date.now());
+} catch (error) {
+  result = {status:'invalid',reason:error.constructor===Error ? error.message : '请检查原件文件和字段结构'};
+}
+console.log(JSON.stringify({...result,applied:false,formal_release:false}));
+if (['invalid','findings'].includes(result.status)) process.exitCode = 1;

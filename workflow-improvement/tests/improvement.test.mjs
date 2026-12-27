@@ -461,3 +461,44 @@ test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费
   const expensive = replay(trial);
   assert.equal(review(expensive,judge(expensive)).status,'revise');
 });
+
+test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',async t=>{
+  const {sample} = await import('../../workflow-authoring/tests/assessment.mjs');
+  const trial = iteration();
+  const bundle = replay(trial);
+  const reviewResult = review(bundle,judge(bundle));
+  const {handoff,base,revision} = reviewResult;
+  const folder = mkdtempSync(join(tmpdir(),'交接-'));
+  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+  function assess(data,code=0) {
+    const paths = ['input','original'].map(name=>join(folder,name));
+    for (const path of paths) writeFileSync(path,JSON.stringify(data));
+    const result = spawnSync(process.execPath,['scripts/cycle.mjs','003',paths[0],'--original',paths[1]],
+      {cwd:new URL('../../workflow-authoring/',import.meta.url),encoding:'utf8'});
+    assert.equal(result.status,code,result.stdout);
+    return JSON.parse(result.stdout);
+  }
+  function evaluation(version,revision,at) {
+    return sample('Workflow',{entry:'核对',version,revision},at,{
+      workflows:[handoff.decision.context.workflow_id],target:handoff.target,owner:handoff.owner,scope:handoff.scope,handoff
+    });
+  }
+  const old = evaluation(base,'a'.repeat(40),Date.now()-500);
+  const incomplete = structuredClone(old);
+  delete incomplete.plan.handoff.sources;
+  assert.equal(assess(incomplete,1).status,'invalid');
+  const receipt = assess(old);
+  const at = Date.now();
+  const next = evaluation(revision,'b'.repeat(40),at+1);
+  next.change = {at,pin:next.pin,ref:'提案',review:reviewResult,bundle,grades:judge(bundle)};
+  next.baseline = {...old,receipt};
+  assert.equal(assess(next).status,'pending_human_review');
+  const changed = structuredClone(next);
+  changed.change.review.handoff = {...handoff,request_key:'其他反馈'};
+  assert.equal(assess(changed,1).status,'invalid');
+  const missing = structuredClone(next);
+  delete missing.change.grades;
+  assert.match(assess(missing,1).reason,/缺盲包、评分或复核原件/);
+  next.change.review.status='revise';
+  assert.equal(assess(next,1).status,'invalid');
+});

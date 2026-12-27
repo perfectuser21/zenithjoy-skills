@@ -31,6 +31,8 @@ test('安装链接执行管理入口并交付实际结果', t => {
     return JSON.parse(stdout);
   }
 
+  const audit = run([join(root,author,'scripts/audit.mjs'),join(root,author,'tests/audit.json')],1);
+  assert.ok(JSON.parse(audit.stdout).gaps.includes('daily:缺整单成本'));
   const example = author + '/tests/example.mjs';
   const compose = author + '/scripts/compose.mjs';
   const client = author + '/scripts/client.mjs';

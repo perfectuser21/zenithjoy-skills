@@ -1,0 +1,153 @@
+import {sample as assessment} from './assessment.mjs';
+import {comparison,execution} from './metering.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {cpSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const now = Date.now()-30000;
+const old = {entry:'collection',version:'1',revision:'b'.repeat(40)};
+const next = {...old,version:'2',revision:'a'.repeat(40)};
+
+const sample = (kind='Activity',pin=old,at=now)=>assessment(kind,pin,at);
+
+function cli(t) {
+  const home = mkdtempSync(join(tmpdir(),'隔离管理 '));
+  t.after(()=>rmSync(home,{recursive:true,force:true}));
+  for (const name of ['workflow-authoring','workflow-improvement','workflow-verification','activity-authoring']) {
+    cpSync(new URL('../../'+name,import.meta.url),join(home,name),{recursive:true});
+  }
+  return (op,data,original=data,code=0)=>{
+    for (const [name,value] of Object.entries({data,original})) writeFileSync(join(home,name),JSON.stringify(value));
+    const result = spawnSync(process.execPath,['workflow-authoring/scripts/cycle.mjs',op,'data','--original','original'],
+      {encoding:'utf8',cwd:home,env:{HOME:home}});
+    assert.equal(result.status,code,result.stderr+result.stdout);
+    assert.equal(readFileSync(join(home,'data'),'utf8'),JSON.stringify(data));
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.applied,false);
+    assert.equal(report.formal_release,false);
+    return report;
+  };
+}
+
+for (const kind of ['Workflow','Activity','Skill','Script']) {
+  test(kind+' 创建、独立评估、改前复用与改后复评',t=>{
+    const run = cli(t);
+    const data = sample(kind);
+    const created = {...data,change:{ref:'草稿',pin:old,at:now-1}};
+    assert.equal(run('001',created).status,'pending_human_review');
+    const receipt = run('002',data);
+    assert.equal(receipt.status,'evaluated');
+    assert.equal(run('003',data).status,'ready_for_revision');
+    const at = Date.now();
+    const after = sample(kind,next,at+1);
+    after.baseline = {...data,receipt};
+    after.change = {ref:'隔离改版',pin:next,at};
+    assert.equal(run('003',after).status,'pending_human_review');
+    for (const edit of [
+      x=>x.baseline.receipt.at=x.change.at, x=>x.baseline.receipt.evidence='伪造',
+      x=>x.baseline.plan.target='别的对象', x=>x.baseline.pin.version='旧版',
+      x=>x.change.at=x.packets[0].order.at, x=>x.packets[0].readback.output.results.extra=true, x=>x.packets[1].readback.output.results.normal=false
+    ]) {
+      const x = structuredClone(after);
+      edit(x);
+      run('003',x,x,1);
+    }
+  });
+}
+
+test('102 评论采集不接受缺证、错版、过期、自验、漏回归或不合规成本',t=>{
+  const run = cli(t);
+  for (const change of [
+    d=>d.packets.pop(), d=>d.pin={...old,version:'3'}, d=>d.packets[0].readback.at=1,
+    d=>d.packets[0].readback.actor='评审', d=>d.plan.max_age_ms=10,
+    d=>d.plan.purpose='cost', d=>d.plan.owner='评审'
+  ]) {
+    const d = sample();
+    change(d);
+    assert.equal(run('002',d,d,1).status,'invalid');
+  }
+  const d = sample();
+  d.packets[1].readback.output.results.unseen=false;
+  assert.equal(run('002',d,d,1).status,'findings');
+  assert.equal(run('002',d,sample('Script'),1).status,'invalid');
+  assert.equal(run('001',d,d,1).status,'invalid');
+  const after = {...sample('Activity',next),change:{ref:'跳过基线',pin:next,at:now-1}};
+  assert.equal(run('003',after,after,1).status,'invalid');
+});
+
+test('复用整单清单复算成本，拒绝挪用、涨价和漏记重试',t=>{
+  const run = cli(t);
+  const inventory = JSON.parse(readFileSync(new URL('./audit.json',import.meta.url)));
+  const row = inventory.runs[0];
+  row.environment = 'isolated';
+  const meter = comparison(row);
+  const data = sample('Script',{entry:row.entry,version:row.version,revision:row.revision});
+  Object.assign(data.plan,{purpose:'cost',workflows:[row.workflow_id],batch:meter.workload,contract:meter.quality});
+  data.packets[1].readback.output.workflow_id = row.workflow_id;
+  Object.assign(meter,{target:data.plan.target,kind:'Script',candidate_pin:data.pin});
+  data.inventory = {...inventory,costs:[meter],execution:[execution(meter)]};
+  assert.equal(run('002',data).costs[0].reuse,'66');
+  for (const edit of [m=>m.target='其他脚本',m=>m.orders[1].charges[0].input=1000,m=>m.orders[1].charges.pop()]) {
+    const x = structuredClone(data);
+    edit(x.inventory.costs[0]);
+    assert.equal(run('002',x,x,1).status,'invalid');
+  }
+});
+
+test('独立活动可直接评估，旧版真实失败允许进入提案，未修复不交审核',t=>{
+  const run = cli(t);
+  const data = assessment('Activity',old,now,{workflows:[]});
+  data.packets[0].readback.output.results.wrong=false;
+  const receipt = run('002',data,data,1);
+  assert.deepEqual(receipt.findings,[{workflow_id:null,key:'wrong'}]);
+  const at = Date.now();
+  const after = assessment('Activity',next,at+1,{workflows:[]});
+  after.baseline = {...data,receipt};
+  after.change = {ref:'修订',pin:next,at};
+  assert.equal(run('003',after).status,'pending_human_review');
+  after.packets[0].readback.output.results.wrong=false;
+  assert.equal(run('003',after,after,1).status,'findings');
+});
+
+test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
+  const run = cli(t);
+  function measured(pin,at,trigger,input) {
+    const inventory = JSON.parse(readFileSync(new URL('./audit.json',import.meta.url)));
+    const row = inventory.runs[0];
+    row.environment='isolated';
+    row.trigger=inventory.triggers[0].id=trigger;
+    row.ref=row.activity_receipt.run=trigger+'/run';
+    row.readback=trigger+'/readback';
+    row.activity_receipt.ref=trigger+'/activity';
+    const meter=comparison(row);
+    meter.orders[1].charges[0].input=input;
+    const data=assessment('Activity',pin,at,{target:'read',workflows:['collect'],purpose:'cost',
+      batch:meter.workload,contract:meter.quality});
+    Object.assign(meter,{target:'read',kind:'Activity',candidate_pin:pin});
+    if (pin===next) meter.baseline_pin=old;
+    data.inventory={...inventory,costs:[meter],execution:[execution(meter)]};
+    return data;
+  }
+  const data=measured(old,now,'old',10);
+  const receipt=run('003',data);
+  const at=Date.now();
+  for (const [trigger,input,code] of [['new',1,0],['old',1,1],['new',10,1],['new',30,1]]) {
+    const after=measured(next,at+1,trigger,input);
+    after.change={ref:'改版',pin:next,at};
+    after.baseline={...data,receipt};
+    assert.equal(run('003',after,after,code).status,code?'invalid':'pending_human_review');
+    if (!code) {
+      for (const edit of [
+        i=>i.costs[0].orders[1].charges[0].ref=data.inventory.costs[0].orders[4].charges[0].ref,
+        i=>i.execution[0].orders[0].steps[0].call.output=data.inventory.execution[0].orders[0].steps[0].call.output
+      ]) {
+        const copy=structuredClone(after);
+        edit(copy.inventory);
+        assert.equal(run('003',copy,copy,1).status,'invalid');
+      }
+    }
+  }
+});

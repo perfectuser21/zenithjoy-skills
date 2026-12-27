@@ -2,7 +2,7 @@ import {createHash, randomInt, randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {draft, digest as stableDigest, uuid, version} from '../../activity-authoring/scripts/definition.mjs';
 import {verify} from '../../workflow-verification/scripts/local.mjs';
-import {readFileSync} from 'node:fs';
+import {existsSync,realpathSync,readFileSync} from 'node:fs';
 
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const text = s => typeof s === 'string' && s.length > 0 && s === s.trim();
@@ -168,7 +168,22 @@ function review({request, order, nonce, packet}, {id, judge, grades}) {
     status:results.every(r => r.pass) ? 'pending_human_review' : 'revise'};
 }
 
-try {
+export function checkTicket(h) {
+  const {decision,request_key,request,draft:activity,...ticket} = h;
+  check([h.supervisor,h.category,h.retest].every(text) && h.sources.length &&
+    unique(h.sources.map(s=>s.ref)) && unique(h.sources.map(s=>s.source_id)) &&
+    equal(develop(ticket,decision),h),'交接缺来源或与研发请求不一致');
+}
+
+export function recheckReview({bundle,grades,review:report},original) {
+  const runs = request=>request.cases.flatMap(c=>c.runs);
+  checkReplay(bundle.request,runs(bundle.request),runs(original.bundle.request).map(r=>r.verification.readback));
+  const result = review(bundle,grades);
+  check(equal(report,{...result,grades_checked:true,originals_checked:false,applied:false,formal_release:false}),
+    '盲评与评分原件不符');
+}
+
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) try {
   const [action, ...paths] = process.argv.slice(2);
   const blind = action === 'blind';
   const {originalsMatch, originalPath} = await import('../../workflow-verification/scripts/originals.mjs');
