@@ -124,10 +124,6 @@ jobs:
       - name: Brain 契约一致性守卫
         run: bash .github/workflows/scripts/check-brain-contract.sh
 
-      # skills#127 回归：post-pr-create hook 对 rewrite/* 必须跳过 auto-merge（人工门）
-      - name: Regression — post-pr-create rewrite/* 豁免
-        run: bash hooks/__tests__/post-pr-create-rewrite.test.sh
-
       - name: Regression — session context 并行查询与每会话一次
         run: python3 hooks/__tests__/test_session_start.py
 

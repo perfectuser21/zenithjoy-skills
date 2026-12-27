@@ -2,7 +2,6 @@
 """只记录同一PR/head的候选交付。"""
 import argparse
 import datetime
-import hashlib
 import json
 import runpy
 from pathlib import Path
@@ -15,12 +14,11 @@ import urllib.request
 import uuid
 
 
-SKILL_VERSION = '19.2.0'
+SKILL_VERSION = '19.3.0'
 TOONFLOW_REPO = 'perfectuser21/zenithjoy-toonflow'
 SELECTION_KEY = 'coding_pathway_selection'
 SELECTION_FIELDS = {'playbook': 'play', 'source_revision': 'upstream_sha', 'acceptance': 'dod'}
 REVISION = re.compile(r'[0-9a-f]{40}')
-DIGEST = re.compile(r'[0-9a-f]{64}')
 POTETO_WHITESPACE = (
     ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005'
     '\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
@@ -90,61 +88,22 @@ def brain_client(base):
     return request
 
 
-def has_text(value):
-    return isinstance(value, str) and bool(value.strip())
+def candidate_helpers():
+    helper = Path(__file__).resolve(strict=True).with_name('candidate_retry.py')
+    if helper.resolve(strict=True) != helper:
+        raise Unknown('候选依赖须来自同一物理发行')
+    return runpy.run_path(str(helper))
 
 
-def evidence_item(item):
-    required = {'path', 'sha256', 'command', 'result'}
-    return (isinstance(item, dict) and required.issubset(item)
-            and all(has_text(item[key]) for key in required)
-            and DIGEST.fullmatch(item['sha256'].lower()) is not None)
-
-
-def validate_evidence(items):
-    for item in items:
-        if not evidence_item(item):
-            raise Unknown('证据必须有location/hash/真实command与result')
-        location = item['path']
-        if location.startswith('https://'):
-            url = urllib.parse.urlsplit(location)
-            if (not url.hostname or url.username or url.password
-                    or (url.port is not None and url.port < 1)
-                    or any(c.isspace() for c in location)):
-                raise Unknown('HTTPS证据引用结构无效')
-            # 只确认引用结构；不下载、不声称URL的远端产物或业务效果已经验收。
-            continue
-        artifact = Path(location)
-        if not artifact.is_absolute() or not artifact.is_file():
-            raise Unknown('本地证据必须是存在的绝对文件路径')
-        digest = hashlib.sha256()
-        with artifact.open('rb') as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-                digest.update(chunk)
-        if digest.hexdigest() != item['sha256'].lower():
-            raise Unknown('本地产物实际SHA256不符')
-
-
-def distinct_keys(pairs):
-    value = dict(pairs)
-    if len(value) != len(pairs):
-        raise Unknown('证据JSON有重复键')
-    return value
-
-
-def facts_report(value):
-    path = Path(value)
-    if not path.is_absolute():
-        raise Unknown('事实证据文件必须绝对路径')
-    report = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=distinct_keys)
-    if (not isinstance(report, dict)
-            or set(report) not in ({'facts', 'evidence'}, {'facts', 'evidence', 'dod_evidence'})
-            or not isinstance(report['facts'], list) or not report['facts']
-            or not all(map(has_text, report['facts']))
-            or not isinstance(report['evidence'], list) or not report['evidence']):
-        raise Unknown('必须提供具体事实与证据引用')
-    validate_evidence(report['evidence'])
-    return report
+try:
+    retry = candidate_helpers()
+except (OSError, Unknown):
+    print('SHIP_UNKNOWN: 无法核实同一发行的候选依赖', file=sys.stderr)
+    sys.exit(12)
+DIGEST = retry['DIGEST']
+has_text = retry['has_text']
+evidence_item = retry['evidence_item']
+facts_report = retry['facts_report']
 
 
 def selection_actor(selection):
@@ -405,7 +364,7 @@ def check_checkout(directory, mode, branch, repo, pr, *, retired=False):
         raise Unknown('工作树与候选仓库、分支或提交不符')
 
 
-def main(retry):
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('loaded-skill', 'task-id', 'repo', 'pr', 'head', 'actor', 'facts-file', 'dev-mode'):
         parser.add_argument('--' + field, required=True)
@@ -518,12 +477,8 @@ def main(retry):
 
 if __name__ == '__main__':
     try:
-        helper = Path(__file__).resolve(strict=True).with_name('candidate_retry.py')
-        if helper.resolve(strict=True) != helper:
-            raise Unknown('候选依赖须来自同一物理发行')
-        retry = runpy.run_path(str(helper))
         with retry['worktree_lock']():
-            main(retry)
+            main()
     except InvalidReport as error:
         print(f'SHIP_UNKNOWN: {error}', file=sys.stderr)
         sys.exit(12)
