@@ -2,7 +2,7 @@
   "schema": 1,
   "capabilities": {
     "android.ui-tree": {
-      "sha256": "0350115cedd237f1a2429ae01da284c33d5dbfdafdf65197c9899e877d1b399d",
+      "sha256": "327ace8ffaca1ba025b0a3e9aa3ffbfe07f6c95a9ffabfa9cfcb42d0aab9ee2e",
       "tests": [
         {
           "input": {

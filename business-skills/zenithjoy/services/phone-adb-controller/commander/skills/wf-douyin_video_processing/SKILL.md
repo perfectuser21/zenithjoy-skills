@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_processing
-version: 0.15.2
+version: 0.15.3
 changelog:
   - "区分原生短链授权与共享脚本清单"
   - "核验评论与当批合格视频的绑定。"

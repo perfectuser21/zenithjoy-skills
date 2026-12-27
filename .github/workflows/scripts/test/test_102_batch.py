@@ -207,6 +207,12 @@ class QualificationGuard(unittest.TestCase):
             clip = wav("clip.wav", cycle)
             bounds = dict(duration_ms=1500, left=16000, right=32000, speed=1.5)
             self.assertTrue(check(raw, clip, start=16000, end=32000, **bounds))
+            extract = self.guard["verified_pcm"]
+            evidence = dict(bounds, continuous=True, start_us=1000000, end_us=2000000,
+                            anchors=[("v", 0, 16000), ("v", 750, 24000), ("v", 1500, 32000)])
+            self.assertEqual(extract(raw, "v", "v", 16000, 32000, **evidence), cycle)
+            self.assertIsNone(extract(raw, "v", "other", 16000, 32000, **evidence))
+            self.assertIsNone(extract(clip, "v", "v", 16000, 32000, **evidence))
             shifted = wav("shift.wav", cycle[8000:] + cycle[:8000])
             self.assertFalse(check(raw, shifted, start=20000, end=36000, **bounds))
             self.assertFalse(check(raw, shifted, start=16000, end=32000, **bounds))
@@ -393,6 +399,25 @@ class QualificationGuard(unittest.TestCase):
         self.assertNotIn("直到停录前不截图、不读控件树", body)
         for term in ("被动只读", "原生时间条", "更换观测方法", "authorized", "seconds"):
             self.assertIn(term, body)
+
+    def test_capture_limits_and_optional_timeouts(self):
+        plan = self.guard["audio_plan"]
+        decide = self.guard["capture_action"]
+        for duration, expected in [(90000, 60000), (240000, 120000)]:
+            args, play_ms = plan("device", "one.mka", duration, 1.5, 130)
+            self.assertEqual(play_ms, expected)
+            for flag in ("--no-video", "--no-control", "--require-audio", "--audio-source=playback",
+                         "--force-adb-forward", "--audio-codec=flac", "--time-limit=130"):
+                self.assertIn(flag, args)
+        for duration, speed, budget in [(0, 1.5, 60), (30000, 1, 60), (180000, 1.5, 119)]:
+            with self.assertRaises(ValueError):
+                plan("device", "one.mka", duration, speed, budget)
+        for elapsed, ready, started in [(9388, False, False), (19718, True, False), (18433, True, True)]:
+            self.assertEqual(decide("v", "v", ready, started, 130000 - elapsed),
+                             "continue" if started else "observe")
+        for vid, track, remaining in [("other", True, 1000), ("v", None, 1000), ("v", True, 0)]:
+            self.assertEqual(decide("v", vid, track, True, remaining), "stop")
+        self.assertEqual(decide("v", "v", True, False, 1000, failed=True), "stop")
 
     def test_start_probe(self):
         probe = self.guard["probe_started"]
