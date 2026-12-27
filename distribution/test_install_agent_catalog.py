@@ -26,8 +26,28 @@ class AgentCatalogTest(unittest.TestCase):
         self.bindings.write_text(json.dumps(bindings))
         install(self.root, self.home, True)
 
-    def test_published_activity_profiles_match_the_four_workflow_indexes(self):
+    def test_readonly_workflows(self):
         install(self.root, self.home, True)
+        catalog = json.loads(self.target.read_text())
+        base = Path(__file__).resolve().parents[1] / "business-skills/zenithjoy/services/phone-adb-controller/skills"
+        for number, workflow, keys in [
+            ("104-readonly", "douyin_lead_outreach", ["preflight", "cleanup"]),
+            ("105", "douyin_inbox_review", ["review"]),
+        ]:
+            index = json.loads((base / f"douyin-leadgen-{number}/references/activity-methods.json").read_text())
+            self.assertEqual(index["workflow_key"], workflow)
+            self.assertEqual([a["activity_ref"] for a in index["activities"]],
+                             [f"{workflow}.{key}" for key in keys])
+        self.assertEqual(catalog["workflows"]["douyin_lead_outreach"], {
+            "agent": "general", "activities": {"preflight": "operator", "cleanup": "operator"}})
+        self.assertNotIn("douyin_inbox_review", catalog["workflows"])
+        self.assertEqual(catalog["default"], "general")
+
+    def test_rollback_profiles_match_the_four_workflow_indexes(self):
+        rollback = json.loads(self.bindings.read_text())
+        rollback["workflows"]["douyin_lead_outreach"]["activities"].update(
+            send_dm="operator", write_back="operator")
+        self.publish(rollback)
         catalog = json.loads(self.target.read_text())
         base = Path(__file__).resolve().parents[1] / "business-skills/zenithjoy/services/phone-adb-controller/skills"
         self.assertEqual(catalog["default"], "general")

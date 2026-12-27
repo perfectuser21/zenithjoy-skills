@@ -811,8 +811,12 @@ function indexed(number) {
 test('104 只读冻结两步，实际四步覆盖不得通过，允许两步和默认角色', () => {
   const data = indexed('104-readonly');
   const log = data.execution[0], binding = log.bindings.workflows[log.workflow_key];
+  assert.deepEqual(audit(data).gaps,[]);
+  binding.activities.send_dm = 'operator';
+  binding.activities.write_back = 'operator';
   assert.ok(audit(data).gaps.some(g => g.includes('send_dm')));
   delete binding.activities.send_dm;
+  assert.ok(audit(data).gaps.some(g => g.includes('write_back')));
   delete binding.activities.write_back;
   assert.deepEqual(audit(data).gaps,[]);
   delete binding.activities;
