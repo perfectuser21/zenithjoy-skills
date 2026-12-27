@@ -11,3 +11,10 @@ export function sample(kind,pin,at,fields={}) {
   });
   return {plan,pin,packets};
 }
+
+export function verifierExport(assessment) {
+  const packets = [...(assessment.packets ?? []),...(assessment.baseline?.packets ?? [])];
+  const grades = packets.map(({delivery:{run_id,actor,output:{grade_ref,results}}})=>
+    ({run_id,actor,grade_ref,results}));
+  return structuredClone({assessment,grades});
+}

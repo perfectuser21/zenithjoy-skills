@@ -1,5 +1,6 @@
-import {sample as assessment} from './assessment.mjs';
+import {sample as assessment,verifierExport} from './assessment.mjs';
 import {comparison,execution} from './metering.mjs';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -13,16 +14,19 @@ const next = {...old,version:'2',revision:'a'.repeat(40)};
 
 const sample = (kind='Activity',pin=old,at=now)=>assessment(kind,pin,at);
 
+const sha = bytes=>createHash('sha256').update(bytes).digest('hex');
+
 function cli(t) {
   const home = mkdtempSync(join(tmpdir(),'隔离管理 '));
   t.after(()=>rmSync(home,{recursive:true,force:true}));
   for (const name of ['workflow-authoring','workflow-improvement','workflow-verification','activity-authoring']) {
     cpSync(new URL('../../'+name,import.meta.url),join(home,name),{recursive:true});
   }
-  return (op,data,original=data,code=0)=>{
-    for (const [name,value] of Object.entries({data,original})) writeFileSync(join(home,name),JSON.stringify(value));
+  return (op,data,source=data,code=0,bytes=JSON.stringify(verifierExport(source)),pin=sha(bytes))=>{
+    writeFileSync(join(home,'data'),JSON.stringify(data));
+    writeFileSync(join(home,'original'),bytes);
     const result = spawnSync(process.execPath,['workflow-authoring/scripts/cycle.mjs',op,'data','--original','original'],
-      {encoding:'utf8',cwd:home,env:{HOME:home}});
+      {encoding:'utf8',cwd:home,env:{HOME:home,...(pin && {CECELIA_VERIFIER_SHA256:pin})}});
     assert.equal(result.status,code,result.stderr+result.stdout);
     assert.equal(readFileSync(join(home,'data'),'utf8'),JSON.stringify(data));
     const report = JSON.parse(result.stdout);
@@ -185,5 +189,66 @@ test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
         assert.equal(run('003',copy,copy,1).status,'invalid');
       }
     }
+  }
+});
+
+test('两个评估包一起改为通过，也不能替换核验者固定的失败评分',t=>{
+  const run = cli(t);
+  const draft = assessment('Activity',old,now,{workflows:['102','103']});
+  draft.change={ref:'隔离创建',pin:old,at:now-1};
+  draft.packets[2].delivery.output.results.unseen=false;
+  const original = verifierExport(draft);
+  const pin = sha(JSON.stringify(original));
+  draft.packets[2].readback.output.results.unseen=true;
+  original.assessment.packets[2].readback.output.results.unseen=true;
+  const rejected = (bytes,hash)=>assert.equal(run('001',draft,null,1,bytes,hash).status,'invalid');
+  rejected(JSON.stringify(original.assessment),pin);
+  rejected(JSON.stringify(original),pin);
+  rejected(JSON.stringify(original));
+  original.grades[2].results.unseen=true;
+  rejected(JSON.stringify(original),pin);
+});
+
+test('摘要绑定原始字节，评分原件逐次唯一对应，不依赖排列顺序',t=>{
+  const run = cli(t);
+  const data = sample();
+  const source = verifierExport(data);
+  source.grades.reverse();
+  const bytes = JSON.stringify(source,null,2)+'\n';
+  assert.equal(run('002',data,null,0,bytes).status,'evaluated');
+  for (const pin of [null,'0'.repeat(64),sha(JSON.stringify(source))]) {
+    assert.equal(run('002',data,null,1,bytes,pin).status,'invalid');
+  }
+  for (const edit of [
+    x=>delete x.grades, x=>x.grades=[], x=>x.grades.pop(),
+    x=>x.grades[1]=x.grades[0], x=>x.grades.push({...x.grades[0],run_id:'其他运行'}),
+    x=>x.grades[0].actor='冒名', x=>x.grades[0].run_id='其他运行',
+    x=>x.grades[0].grade_ref='其他原件', x=>x.grades[0].results={},
+    x=>x.grades[0].results.wrong=false, x=>x.grades[0].results.extra=true,
+    x=>x.grades[0].id='其他任务', x=>x.grades[0].phase='其他版本'
+  ]) {
+    const copy = structuredClone(source);
+    edit(copy);
+    assert.equal(run('002',data,null,1,JSON.stringify(copy)).status,'invalid');
+  }
+  assert.equal(run('002',data,null,1,JSON.stringify(data)).status,'invalid');
+});
+
+test('旧 003 回执仍须逐个核对基线的对象和多工作流评分',t=>{
+  const run = cli(t);
+  const fields = {workflows:['102','103']};
+  const data = assessment('Activity',old,now,fields);
+  const receipt = run('003',data);
+  delete receipt.owner_action;
+  const at = Date.now();
+  const candidate = assessment('Activity',next,at+1,fields);
+  candidate.change = {ref:'修订',pin:next,at};
+  candidate.baseline = {...data,receipt};
+  const source = verifierExport(candidate);
+  assert.equal(run('003',candidate).status,'pending_human_review');
+  for (const i of [0,1,2,3,4,5]) {
+    const copy = structuredClone(source);
+    copy.grades[i].results.normal=false;
+    assert.equal(run('003',candidate,null,1,JSON.stringify(copy)).status,'invalid');
   }
 });
