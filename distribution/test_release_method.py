@@ -13,6 +13,37 @@ TESTS = ".github/workflows/scripts/test/"
 CLI = "distribution/release_method.py"
 
 
+class ReleasedReceiptTest(unittest.TestCase):
+    def test_102_terminal_projection(self):
+        skill = ROOT / BASE / 'skills/douyin-leadgen-102/SKILL.md'
+        code = re.search(r'^\x60{3}python workflow-receipt\n(.*?)^\x60{3}', skill.read_text(), re.M | re.S)
+        self.assertIsNotNone(code, "102 缺少可执行的终态组装方法")
+        keys = ['preflight', 'dedup', 'qualification', 'collection', 'cleanup']
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / 'evidence').mkdir()
+            files = {k: f'evidence/{k}-delivery.json' for k in keys}
+            request = dict(task_id='8619766c-e14e-495c-b2a7-c0f0e71fa213',
+                           run_id='405911e1-f9bb-47fb-a277-8cfa8fafc3d1',
+                           status='completed', summary='核对完成',
+                           evidence=[{'ref': name} for name in files.values()])
+            def assemble():
+                return subprocess.run([sys.executable, '-I', '-c', code[1]], cwd=root,
+                                      input=json.dumps(dict(request, files=files)),
+                                      capture_output=True, text=True, timeout=5)
+            for k, name in files.items():
+                (root / name).write_text(json.dumps(dict(outputs={'Run': k},
+                                                          evidence={'Run': {'id': [name]}})))
+            ok = assemble()
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertEqual(json.loads(ok.stdout), dict(request, deliveries=[
+                {'activity_key': k, 'outputs': {'Run': k}} for k in keys]))
+            (root / files['cleanup']).write_text('{"outputs":{"Run":"ok"},"evidence":{}}')
+            self.assertNotEqual(assemble().returncode, 0)
+            del files['cleanup']
+            self.assertNotEqual(assemble().returncode, 0)
+
+
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
