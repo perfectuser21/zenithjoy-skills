@@ -68,9 +68,9 @@ function handoff(request, group, {route, scope, retest, decision} = request) {
 function checkReplay(request, runs, originals) {
   const {handoff, target, owner, supervisor} = request;
   const actors = [owner,supervisor,handoff.decision.actor,handoff.decision.spec?.author,...runs.map(r=>r.actor)];
-  check(Array.isArray(originals) && originals.length === runs.length && unique(originals.map(o=>o.ref)),
+  check(Array.isArray(originals) && originals.length === runs.length,
     '缺逐次独立读回');
-  const receipts = [];
+  const refs = request.findings.map(f=>f.ref);
   for (const [i,run] of runs.entries()) {
     const {order,delivery,readback} = run.verification;
     const result = verify(run.verification,Date.now(),originals[i]);
@@ -81,16 +81,17 @@ function checkReplay(request, runs, originals) {
       delivery.actor === run.actor && delivery.ref === run.ref &&
       equal(delivery.output,{finding:run.finding,result:run.result,output:run.output}),
       '004 原件、身份或回放错配');
+    refs.push(...result.refs);
     const {cost_micro,elapsed_ms,currency,pricing,script,receipt} = run.measurement;
     check(Number.isSafeInteger(cost_micro) && cost_micro >= 0 && Number.isSafeInteger(elapsed_ms) &&
       elapsed_ms > 0 && text(currency) && text(pricing) && currency === runs[0].measurement.currency &&
       pricing === runs[0].measurement.pricing, '缺同口径成本或耗时');
     if (script !== null || receipt !== null) {
       check(text(script) && text(receipt), '缺脚本版本或调用回执');
-      receipts.push(receipt);
+      refs.push(receipt);
     }
   }
-  check(unique([...receipts,...originals.map(o=>o.ref),...runs.map(r=>r.ref)]), '重复调用或读回原件');
+  check(unique(refs), '反馈、核验和脚本调用须有独立原件');
 }
 
 function prepare(request, order, nonce) {

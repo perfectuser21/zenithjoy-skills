@@ -443,6 +443,9 @@ test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费
   assert.deepEqual(result.results[0].comparison.map(c=>[c.cost_micro,c.elapsed_ms,c.receipt,c.readback]),
     [[10,50,null,'核/回放一'],[9,49,'调用/回放二','核/回放二']]);
   for (const edit of [
+    (r,x)=>r.verification.readback.ref=x.originals[1].ref='反馈一',
+    (r,x)=>r.verification.readback.actor=x.originals[1].actor='主代理',
+    r=>r.measurement.receipt='反馈一',r=>r.verification.order.ref='反馈一',
     (_,x)=>x.originals.pop(),(_,x)=>x.originals[1].actor='冒名',
     r=>r.verification.readback.actor=r.actor,r=>r.verification.readback.actor='流程维护人',
     r=>r.verification.order.run_id='他单',r=>r.verification.delivery.phase='旧版',
