@@ -242,8 +242,8 @@ function auditExecution(plan,run,log,used,gap) {
   return metrics;
 }
 
-export function audit(data, checkSelf, trusted, costs, execution, metrics) {
-  const used = new Set(Object.values(data?.sources ?? {}));
+export function audit(data, checkSelf, trusted, costs, execution, metrics, used=new Set()) {
+  for (const source of Object.values(data?.sources ?? {})) used.add(source);
   for (const row of [...(trusted ?? []),...(execution ?? [])]) used.add(row.source);
   const gaps = [];
   function rows(key, id) {

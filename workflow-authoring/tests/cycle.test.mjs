@@ -119,6 +119,9 @@ test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
     const row = inventory.runs[0];
     row.environment='isolated';
     row.trigger=inventory.triggers[0].id=trigger;
+    row.ref=row.activity_receipt.run=trigger+'/run';
+    row.readback=trigger+'/readback';
+    row.activity_receipt.ref=trigger+'/activity';
     const meter=comparison(row);
     meter.orders[1].charges[0].input=input;
     const data=assessment('Activity',pin,at,{target:'read',workflows:['collect'],purpose:'cost',
@@ -136,5 +139,15 @@ test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
     after.change={ref:'改版',pin:next,at};
     after.baseline={...data,receipt};
     assert.equal(run('003',after,after,code).status,code?'invalid':'pending_human_review');
+    if (!code) {
+      for (const edit of [
+        i=>i.costs[0].orders[1].charges[0].ref=data.inventory.costs[0].orders[4].charges[0].ref,
+        i=>i.execution[0].orders[0].steps[0].call.output=data.inventory.execution[0].orders[0].steps[0].call.output
+      ]) {
+        const copy=structuredClone(after);
+        edit(copy.inventory);
+        assert.equal(run('003',copy,copy,1).status,'invalid');
+      }
+    }
   }
 });

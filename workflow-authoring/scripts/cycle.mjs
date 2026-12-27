@@ -13,14 +13,17 @@ const authors = new Map([
 const time = n => Number.isSafeInteger(n) && n > 0;
 const unique = values => values.every(text) && new Set(values).size === values.length;
 
-function accounting({plan,pin,inventory},original,base) {
+function accounting({plan,pin,inventory},original,base,used) {
   const costs = [], metrics = [];
   if (plan.purpose==='behavior') {
     check(inventory === undefined,'有成本清单须启用审计');
     return {costs,metrics};
   }
   check(inventory && ['registration','cost','release'].includes(plan.purpose),'缺整单成本清单或验收范围');
-  const gaps = audit(inventory,false,original.inventory.costs,costs,original.inventory.execution,metrics);
+  for (const run of inventory.runs) {
+    check(![run.ref,run.readback,run.activity_receipt?.ref].some(ref=>text(ref) && used.has(ref)),'两版共用运行原件');
+  }
+  const gaps = audit(inventory,false,original.inventory.costs,costs,original.inventory.execution,metrics,used);
   check(!gaps.length,gaps.join('、'));
   check(plan.workflows.length && costs.length === plan.workflows.length && metrics.length === costs.length,
     '缺整单成本与执行原件');
@@ -37,7 +40,7 @@ function accounting({plan,pin,inventory},original,base) {
   return {costs,metrics};
 }
 
-function evaluate(data,original,now,base) {
+function evaluate(data,original,now,used,base) {
   check(Object.keys(data).every(k=>['plan','pin','packets','inventory'].includes(k)),'评估包含未知字段');
   const {plan,pin,packets} = data;
   check(authors.has(plan.kind) && [plan.id,plan.batch,plan.target,plan.scope,plan.contract,plan.owner,pin.entry,pin.version].every(text)
@@ -76,22 +79,10 @@ function evaluate(data,original,now,base) {
     runs.push(order.run_id);
   }
   check(unique(refs) && unique(runs),'缺失或复用原件');
-  return {plan,pin,refs,runs,criteria,findings,...accounting(data,original,base),evidence:digest(data)};
+  return {plan,pin,refs,runs,criteria,findings,...accounting(data,original,base,used),evidence:digest(data)};
 }
 
 function compareCosts(current,baseline,report) {
-  const seen = new Set();
-  for (const inventory of [baseline.inventory,current.inventory]) {
-    for (const row of inventory.costs) {
-      for (const order of row.orders.filter(o=>o.phase==='reuse')) {
-        for (const ref of [order.ref,order.readback,...order.receipts,...order.charges.map(c=>c.ref),order.script_receipt]) {
-          if (ref===undefined) continue;
-          check(!seen.has(ref),'两版复用成本或调用回执');
-          seen.add(ref);
-        }
-      }
-    }
-  }
   for (const row of current.inventory.costs) {
     const old = baseline.inventory.costs.find(c=>c.workflow_id===row.workflow_id);
     check(['model','pricing','rates','workload','quality','environment'].every(k=>equal(row[k],old[k])),'改版前后计价或负载不符');
@@ -105,6 +96,7 @@ function compareCosts(current,baseline,report) {
 
 function cycle(op,data,original,now) {
   check(['001','002','003'].includes(op) && equal(data,original),'操作无效或独立原件不符');
+  const used = new Set();
   const {change,baseline,...current} = data;
   const author = authors.get(current.plan.kind);
   const before = op==='003' && change===undefined;
@@ -129,11 +121,11 @@ function cycle(op,data,original,now) {
     check(time(at) && at<change.at &&
       old.packets.every(p=>p.readback.at<=at) && equal(old.plan,current.plan)
       && old.pin.version!==current.pin.version && old.pin.revision!==current.pin.revision,'须先评估同对象原版');
-    const prior = evaluate(old,original.baseline,now);
+    const prior = evaluate(old,original.baseline,now,used);
     check((status==='ready_for_revision' || status===(prior.findings.length?'findings':'evaluated')) &&
       equal(reported,{...prior,author,applied:false,formal_release:false}),'基线回执不符');
   }
-  const report = evaluate(current,original,now,baseline?.pin);
+  const report = evaluate(current,original,now,used,baseline?.pin);
   if (baseline) {
     if (current.inventory) compareCosts(current,baseline,report);
     check(equal(report.criteria,baseline.receipt.criteria),'两版评分项不一致');
