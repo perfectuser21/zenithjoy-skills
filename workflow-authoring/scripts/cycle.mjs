@@ -88,10 +88,18 @@ function compareCosts(current,baseline,report) {
     check(['model','pricing','rates','workload','quality','environment'].every(k=>equal(row[k],old[k])),'改版前后计价或负载不符');
     const before = baseline.receipt.costs.find(c=>c.trigger===old.trigger);
     const after = report.costs.find(c=>c.trigger===row.trigger);
-    check(BigInt(after.reuse)*BigInt(before.repeats)<BigInt(before.reuse)*BigInt(after.repeats),'较旧版复跑均价未下降');
+    if (BigInt(after.reuse)*BigInt(before.repeats)>=BigInt(before.reuse)*BigInt(after.repeats))
+      report.findings.push({workflow_id:row.workflow_id,key:'reuse_cost'});
     const score = c=>Math.min(...c.orders.filter(o=>o.phase==='reuse').map(o=>o.score));
-    check(score(row)>=score(old),'旧版复跑质量退步');
+    if (score(row)<score(old)) report.findings.push({workflow_id:row.workflow_id,key:'reuse_quality'});
   }
+}
+
+function ownerAction(op,status) {
+  if (op!=='001' && op!=='003') return 'report';
+  if (status==='invalid') return 'repair_evidence_and_recheck';
+  if (status==='pending_human_review') return 'submit_for_review';
+  return 'revise_and_retest';
 }
 
 function cycle(op,data,original,now) {
@@ -118,7 +126,9 @@ function cycle(op,data,original,now) {
   if (baseline!==undefined) {
     check(object(baseline),'缺基线包');
     const {receipt,...old} = baseline;
-    const {status,at,...reported} = receipt;
+    const {status,at,owner_action,...reported} = receipt;
+    const sourceOp = status==='ready_for_revision' ? '003' : '002';
+    check(owner_action===undefined || owner_action===ownerAction(sourceOp,status),'基线回执动作不符');
     check(time(at) && at<change.at &&
       old.packets.every(p=>p.readback.at<=at) && equal(old.plan,current.plan)
       && old.pin.version!==current.pin.version && old.pin.revision!==current.pin.revision,'须先评估同对象原版');
@@ -147,5 +157,5 @@ try {
 } catch (error) {
   result = {status:'invalid',reason:error.constructor===Error ? error.message : '请检查原件文件和字段结构'};
 }
-console.log(JSON.stringify({...result,applied:false,formal_release:false}));
+console.log(JSON.stringify({...result,owner_action:ownerAction(op,result.status),applied:false,formal_release:false}));
 if (['invalid','findings'].includes(result.status)) process.exitCode = 1;
