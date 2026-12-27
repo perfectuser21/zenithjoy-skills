@@ -463,7 +463,8 @@ test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费
 });
 
 test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',async t=>{
-  const {sample} = await import('../../workflow-authoring/tests/assessment.mjs');
+  const {createHash} = await import('node:crypto');
+  const {sample,verifierExport} = await import('../../workflow-authoring/tests/assessment.mjs');
   const trial = iteration();
   const bundle = replay(trial);
   const reviewResult = review(bundle,judge(bundle));
@@ -472,9 +473,12 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
   t.after(()=>rmSync(folder,{recursive:true,force:true}));
   function assess(data,code=0) {
     const paths = ['input','original'].map(name=>join(folder,name));
-    for (const path of paths) writeFileSync(path,JSON.stringify(data));
+    const bytes = JSON.stringify(verifierExport(data));
+    writeFileSync(paths[0],JSON.stringify(data));
+    writeFileSync(paths[1],bytes);
+    const env = {...process.env,CECELIA_VERIFIER_SHA256:createHash('sha256').update(bytes).digest('hex')};
     const result = spawnSync(process.execPath,['scripts/cycle.mjs','003',paths[0],'--original',paths[1]],
-      {cwd:new URL('../../workflow-authoring/',import.meta.url),encoding:'utf8'});
+      {env,cwd:new URL('../../workflow-authoring/',import.meta.url),encoding:'utf8'});
     assert.equal(result.status,code,result.stdout);
     return JSON.parse(result.stdout);
   }

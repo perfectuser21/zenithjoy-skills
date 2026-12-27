@@ -1,4 +1,5 @@
 import {checkTicket,recheckReview} from '../../workflow-improvement/scripts/local.mjs';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {digest,object,requireValue as check,text} from '../../activity-authoring/scripts/definition.mjs';
@@ -102,6 +103,29 @@ function ownerAction(op,status) {
   return 'revise_and_retest';
 }
 
+function verifierAssessment(path) {
+  const bytes = readFileSync(path);
+  check(createHash('sha256').update(bytes).digest('hex')===process.env.CECELIA_VERIFIER_SHA256,
+    '缺核验者独立提供的原件摘要或摘要不符');
+  const source = JSON.parse(bytes.toString('utf8'));
+  check(object(source) && Object.keys(source).length===2 && object(source.assessment)
+    && Array.isArray(source.grades) && source.grades.length,'缺独立评估包或评分原件');
+  const {assessment,grades} = source;
+  const index = new Map();
+  for (const grade of grades) {
+    check(text(grade?.run_id) && !index.has(grade.run_id),'评分运行缺失或重复');
+    index.set(grade.run_id,grade);
+  }
+  for (const {order,delivery,readback} of [...assessment.packets,...(assessment.baseline?.packets ?? [])]) {
+    const {grade_ref,results} = readback.output;
+    check(equal(index.get(order.run_id),{run_id:order.run_id,actor:delivery.actor,grade_ref,results}),
+      '缺评分原件或运行、评分人、引用、结果不符');
+    index.delete(order.run_id);
+  }
+  check(!index.size,'多余评分原件');
+  return assessment;
+}
+
 function cycle(op,data,original,now) {
   check(['001','002','003'].includes(op) && equal(data,original),'操作无效或独立原件不符');
   const used = new Set();
@@ -153,7 +177,7 @@ let result;
 try {
   const original = originalPath(args);
   check(original && args.length===1,'须独立提供 --original');
-  result = cycle(op,read(args[0]),read(original),Date.now());
+  result = cycle(op,read(args[0]),verifierAssessment(original),Date.now());
 } catch (error) {
   result = {status:'invalid',reason:error.constructor===Error ? error.message : '请检查原件文件和字段结构'};
 }
