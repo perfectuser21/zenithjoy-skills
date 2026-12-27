@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {sample,verifierExport} from './assessment.mjs';
+
+const old = {entry:'collection',version:'1',revision:'a'.repeat(40)};
+const next = {...old,version:'2',revision:'b'.repeat(40)};
+const target = '102.collection';
+const at = Date.now()-30000;
+
+function cli(t) {
+  const dir = mkdtempSync(join(tmpdir(),'工厂 #'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  for (const name of ['workflow-authoring','workflow-improvement','workflow-verification','activity-authoring'])
+    symlinkSync(join(import.meta.dirname,'../..',name),join(dir,name),'dir');
+  return (command,request,code=0,source,pin,args=source?['--original','trusted']:[])=>{
+    const env = {HOME:dir};
+    const argv = ['--preserve-symlinks-main','workflow-authoring/scripts/factory.mjs',command];
+    if (request!==undefined) {
+      writeFileSync(join(dir,'request'),typeof request==='string'?request:JSON.stringify(request));
+      argv.push('request');
+    }
+    if (source) {
+      const bytes = JSON.stringify(verifierExport(source));
+      writeFileSync(join(dir,'trusted'),bytes);
+      env.CECELIA_VERIFIER_SHA256 = pin ?? createHash('sha256').update(bytes).digest('hex');
+    }
+    const result = spawnSync(process.execPath,[...argv,...args],{cwd:dir,env,encoding:'utf8'});
+    assert.equal(result.status,code,result.stderr+result.stdout);
+    return JSON.parse(result.stdout);
+  };
+}
+
+test('独立逐项核对 34 个场景与可执行计划',t=>{
+  const cliRun = cli(t);
+  const list = cliRun('list');
+  const groups = [
+    ['create','创建'],['evaluate','评估'],['improve','优化'],['improve','故障修复'],
+    ['deliver','发布或回滚'],['govern','退役']
+  ];
+  const expected = [
+    ...groups.flatMap(([flow,name])=>['Workflow','Activity','Skill','Script'].map(kind=>[flow,name,kind])),
+    ['monitor','定期质量巡检'],['monitor','失败案例'],['monitor','成功案例'],['govern','重复能力'],
+    ['monitor','成本分析'],['monitor','脚本复用'],['govern','闲置清理'],['improve','用户纠正反馈'],
+    ['evaluate','跨版本回归'],['evaluate','共享变更影响']
+  ];
+  assert.equal(list.length,34);
+  for (const [i,[flow,name,kind=null]] of expected.entries()) {
+    const scene = String(i+1).padStart(2,'0');
+    const row = list[i];
+    assert.deepEqual([row.scene,row.flow,row.kind],[scene,flow,kind]);
+    assert.ok(row.name.includes(name));
+    assert.ok(row.steps.length>1 && [...row.steps,row.endpoint,row.failure,row.version].every(v=>typeof v==='string' && v.trim()));
+    const request = {scene,target,...(flow==='deliver' && {direction:i%2?'publish':'rollback'})};
+    assert.deepEqual(cliRun('plan',request),{...row,...request});
+  }
+});
+
+test('拒绝缺项、多义场景、多余字段、错误方向和不适用参数',t=>{
+  const run = cli(t);
+  const request = {scene:'06',target};
+  for (const bad of [null,{},...['6','00','35',6,['06'],'004'].map(scene=>({scene,target})),
+    {...request,target:' '},{...request,kind:'Activity'},{...request,data:{}},{...request,direction:'publish'},
+    {scene:'17',target},{scene:'17',target,direction:'both'},
+    '{"scene":"05","sc\\u0065ne":"06","target":"对象"}']) {
+    assert.equal(run('plan',bad,1).status,'invalid');
+  }
+  assert.equal(run('run',request,1).status,'invalid');
+  assert.equal(run('list',request,1).status,'invalid');
+  assert.equal(run('run',{scene:'25',target,data:{}},1,{}).status,'invalid');
+});
+
+test('创建、评估、优化沿用真实 001、002、003 和独立评分摘要',t=>{
+  const run = cli(t);
+  const data = sample('Activity',old,at);
+  const created = {...data,change:{pin:old,ref:'隔离稿',at:at-1}};
+  const create = run('run',{scene:'02',target,data:created},0,created);
+  assert.equal(create.status,'pending_human_review');
+  assert.equal(create.owner_action,'submit_for_review');
+  const req = {scene:'06',target,data};
+  assert.equal(run('run',req,0,data).status,'evaluated');
+  assert.equal(run('run',{...req,scene:'10'},0,data).status,'ready_for_revision');
+  assert.equal(run('run',req,1).status,'invalid');
+  assert.match(run('run',req,1,data,'0'.repeat(64)).reason,/摘要/);
+  assert.match(run('run',req,1,sample('Script',old,at)).reason,/原件/);
+  for (const bad of [{...req,scene:'07'},{...req,target:'其他'},{...req,scene:'02'},{...req,data:created}])
+    assert.equal(run('run',bad,1,bad.data).status,'invalid');
+});
+
+test('故障与用户纠正原件不可互换，共享变更须有使用方',t=>{
+  const run = cli(t);
+  for (const [scene,source,wrong] of [['14','incident','32'],['32','user','14']]) {
+    const feedback = {ref:'反馈原件',source_id:'来源编号',source,feedback:'输出错误'};
+    const data = sample('Activity',old,at,{feedback});
+    assert.equal(run('run',{scene,target,data},0,data).status,'ready_for_revision');
+    assert.equal(run('run',{scene:wrong,target,data},1,data).status,'invalid');
+    delete feedback.ref;
+    assert.equal(run('run',{scene,target,data},1,data).status,'invalid');
+  }
+  for (const workflows of [[],['102']]) {
+    const data = sample('Activity',old,at,{workflows});
+    const result = run('run',{scene:'34',target,data},workflows.length?0:1,data);
+    assert.equal(result.status,workflows.length?'evaluated':'invalid');
+  }
+});
+
+test('跨版本复核只读，保留缺陷和失效状态',t=>{
+  const run = cli(t);
+  const before = sample('Activity',old,at);
+  const receipt = run('run',{scene:'06',target,data:before},0,before);
+  assert.equal(run('run',{scene:'33',target,data:before},1,before).status,'invalid');
+  const changed = Date.now();
+  const data = sample('Activity',next,changed+1);
+  data.baseline = {...before,receipt};
+  data.change = {at:changed,ref:'隔离修订',pin:next};
+  const request = {scene:'33',target,data};
+  const report = run('run',request,0,data);
+  assert.equal(report.before,receipt.evidence);
+  assert.equal(report.status,'evaluated');
+  assert.equal(report.owner_action,'report');
+  assert.equal(report.applied,false);
+  assert.equal(report.formal_release,false);
+  data.packets[0].readback.output.results.normal = false;
+  const findings = run('run',request,1,data);
+  assert.equal(findings.status,'findings');
+  assert.equal(findings.owner_action,'report');
+  receipt.evidence = '失效';
+  assert.equal(run('run',request,1,data).status,'invalid');
+});
+
+test('用户纠正可沿用原交接，反馈必须能在交接中找到同一来源',t=>{
+  const run = cli(t);
+  const dir = mkdtempSync(join(tmpdir(),'交接'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const context = {target,base:old.version,workflow_id:'662a3820-72d9-4141-ac6c-dce67dfc7864',expected_version:'1.0.0'};
+  const feedback = {target,base:old.version,category:'错单',source:'user',ref:'独立反馈',source_id:'事件一',feedback:'录音错误'};
+  const findings = [feedback];
+  const request = {target,base:old.version,owner:'维护人',supervisor:'监督者',scope:'录音',retest:'录音正确',
+    route:'001',decision:{actor:'主理人',basis:'工作流偏离',first:'workflow',context},findings};
+  writeFileSync(join(dir,'order'),JSON.stringify(request));
+  writeFileSync(join(dir,'archive'),JSON.stringify({finding:findings,context}));
+  const ticket = spawnSync(process.execPath,[join(import.meta.dirname,'../../workflow-improvement/scripts/local.mjs'),
+    'handoff','order','archive'],{cwd:dir,encoding:'utf8'});
+  assert.equal(ticket.status,0,ticket.stdout+ticket.stderr);
+  const data = sample('Workflow',old,at,{target,scope:request.scope,workflows:[context.workflow_id],
+    feedback,handoff:JSON.parse(ticket.stdout)});
+  const input = {scene:'32',target,data};
+  assert.equal(run('run',input,0,data).status,'ready_for_revision');
+  feedback.target = '其他目标';
+  assert.equal(run('run',input,1,data).status,'invalid');
+  feedback.target = target;
+  feedback.source_id = '事件二';
+  assert.equal(run('run',input,1,data).status,'invalid');
+});
+
+test('四类对象逐项运行创建、评估、优化与故障修复',t=>{
+  const run = cli(t);
+  for (const [i,kind] of ['Workflow','Activity','Skill','Script'].entries()) {
+    for (const [offset,status] of [[1,'pending_human_review'],[5,'evaluated'],[9,'ready_for_revision'],[13,'ready_for_revision']]) {
+      const scene = String(i+offset).padStart(2,'0');
+      const fields = offset===13 ? {feedback:{source:'incident',ref:'原件',source_id:'故障单',feedback:'未识别'}} : {};
+      const data = sample(kind,old,at,fields);
+      if (offset===1) data.change = {pin:old,ref:'隔离稿',at:at-1};
+      assert.equal(run('run',{scene,target:data.plan.target,data},0,data).status,status,scene);
+    }
+  }
+});
