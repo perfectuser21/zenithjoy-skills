@@ -22,7 +22,7 @@ function cli(t) {
   for (const name of ['workflow-authoring','workflow-improvement','workflow-verification','activity-authoring']) {
     cpSync(new URL('../../'+name,import.meta.url),join(home,name),{recursive:true});
   }
-  return (op,data,source=data,code=0,bytes=JSON.stringify(verifierExport(source)),pin=sha(bytes))=>{
+  return (op,data,source=data,code=0,bytes=JSON.stringify({verification:source}),pin=sha(bytes))=>{
     writeFileSync(join(home,'data'),JSON.stringify(data));
     writeFileSync(join(home,'original'),bytes);
     const result = spawnSync(process.execPath,['workflow-authoring/scripts/cycle.mjs',op,'data','--original','original'],
@@ -41,7 +41,9 @@ for (const kind of ['Workflow','Activity','Skill','Script']) {
     const run = cli(t);
     const data = sample(kind);
     const created = {...data,change:{ref:'草稿',pin:old,at:now-1}};
-    assert.equal(run('001',created).status,'pending_human_review');
+    const creation = run('001',created);
+    assert.equal(creation.status,'verified');
+    assert.equal(creation.owner_action,'continue_if_authorized');
     const receipt = run('002',data);
     assert.equal(receipt.status,'evaluated');
     assert.equal(receipt.owner_action,'report');
@@ -51,7 +53,7 @@ for (const kind of ['Workflow','Activity','Skill','Script']) {
     const after = sample(kind,next,at+1);
     after.baseline = {...data,receipt};
     after.change = {ref:'隔离改版',pin:next,at};
-    assert.equal(run('003',after).status,'pending_human_review');
+    assert.equal(run('003',after).status,'verified');
     for (const edit of [
       x=>x.baseline.receipt.at=x.change.at, x=>x.baseline.receipt.evidence='伪造',
       x=>x.baseline.plan.target='别的对象', x=>x.baseline.pin.version='旧版',
@@ -85,9 +87,9 @@ test('只评估则报告，创建和优化由原主继续，失败候选不替�
     candidate.packets[1].readback.output.results.unseen=pass;
     const result = run('003',candidate,candidate,pass?0:1);
     assert.equal(result.before,receipt.evidence);
-    assert.equal(result.status,pass?'pending_human_review':'findings');
-    assert.equal(result.owner_action,pass?'submit_for_review':'revise_and_retest');
-    candidate.baseline.receipt = {...receipt,owner_action:'submit_for_review'};
+    assert.equal(result.status,pass?'verified':'findings');
+    assert.equal(result.owner_action,pass?'continue_if_authorized':'revise_and_retest');
+    candidate.baseline.receipt = {...receipt,owner_action:'continue_if_authorized'};
     assert.equal(run('003',candidate,candidate,1).owner_action,'repair_evidence_and_recheck');
   }
 });
@@ -131,7 +133,7 @@ test('复用整单清单复算成本，拒绝挪用、涨价和漏记重试',t=>
   }
 });
 
-test('独立活动可直接评估，旧版真实失败允许进入提案，未修复不交审核',t=>{
+test('独立活动可直接评估，旧版真实失败允许进入提案，未修复不推进',t=>{
   const run = cli(t);
   const data = assessment('Activity',old,now,{workflows:[]});
   data.packets[0].readback.output.results.wrong=false;
@@ -141,7 +143,7 @@ test('独立活动可直接评估，旧版真实失败允许进入提案，未�
   const after = assessment('Activity',next,at+1,{workflows:[]});
   after.baseline = {...data,receipt};
   after.change = {ref:'修订',pin:next,at};
-  assert.equal(run('003',after).status,'pending_human_review');
+  assert.equal(run('003',after).status,'verified');
   after.packets[0].readback.output.results.wrong=false;
   assert.equal(run('003',after,after,1).status,'findings');
 });
@@ -178,7 +180,7 @@ test('优化按旧版实跑均价比较，拒绝跨版复用流水',t=>{
       assert.equal(result.status,'findings');
       assert.deepEqual(result.findings,[{workflow_id:'collect',key:'reuse_cost'}]);
       assert.equal(result.owner_action,'revise_and_retest');
-    } else assert.equal(result.status,'pending_human_review');
+    } else assert.equal(result.status,'verified');
     if (!code) {
       for (const edit of [
         i=>i.costs[0].orders[1].charges[0].ref=data.inventory.costs[0].orders[4].charges[0].ref,
@@ -245,10 +247,40 @@ test('旧 003 回执仍须逐个核对基线的对象和多工作流评分',t=>{
   candidate.change = {ref:'修订',pin:next,at};
   candidate.baseline = {...data,receipt};
   const source = verifierExport(candidate);
-  assert.equal(run('003',candidate).status,'pending_human_review');
+  assert.equal(run('003',candidate,null,0,JSON.stringify(source)).status,'verified');
   for (const i of [0,1,2,3,4,5]) {
     const copy = structuredClone(source);
     copy.grades[i].results.normal=false;
     assert.equal(run('003',candidate,null,1,JSON.stringify(copy)).status,'invalid');
   }
+});
+
+test('复用 004 原件须绑定摘要和实际评分，拒绝混用旧包或自行授权',t=>{
+  const run = cli(t);
+  const data = sample();
+  data.change = {ref:'创建',pin:old,at:now-1};
+  const bytes = JSON.stringify({verification:data});
+  const verify = (source,pin)=>run('001',data,null,1,source,pin);
+  for (const source of [{verification:data,...verifierExport(data)},{verification:data,grades:[]},
+    {assessment:data},{verification:data,authorized:true}]) {
+    assert.equal(verify(JSON.stringify(source)).status,'invalid');
+  }
+  assert.equal(verify(bytes,null).status,'invalid');
+  assert.equal(verify(bytes+'\n',sha(bytes)).status,'invalid');
+  for (const edit of [
+    x=>x.authorized=true, x=>x.change.authorized=true, x=>x.plan.authorized=true,
+    x=>delete x.packets[0].readback.output.grade_ref,
+    x=>x.packets[1].readback.output.grade_ref=x.packets[0].readback.output.grade_ref,
+    x=>x.packets[0].readback.actor=x.plan.owner,
+    x=>delete x.packets[0].readback.output.results.wrong
+  ]) {
+    const x = structuredClone(data);
+    edit(x);
+    assert.equal(run('001',x,x,1).status,'invalid');
+  }
+  const failed = structuredClone(data);
+  failed.packets[0].readback.output.results.normal = false;
+  const original = JSON.stringify({verification:failed});
+  assert.equal(verify(original).status,'invalid');
+  assert.equal(run('001',failed,null,1,original).status,'findings');
 });

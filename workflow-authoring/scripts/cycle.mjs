@@ -44,6 +44,8 @@ function accounting({plan,pin,inventory},original,base,used) {
 function evaluate(data,original,now,used,base) {
   check(Object.keys(data).every(k=>['plan','pin','packets','inventory'].includes(k)),'评估包含未知字段');
   const {plan,pin,packets} = data;
+  check(Object.keys(plan).every(k=>['id','batch','kind','target','scope','contract','owner','input_sha256',
+    'environment','max_age_ms','workflows','purpose','feedback','handoff'].includes(k)),'计划包含未知字段');
   check(authors.has(plan.kind) && [plan.id,plan.batch,plan.target,plan.scope,plan.contract,plan.owner,pin.entry,pin.version].every(text)
     && text(plan.input_sha256) && /^[a-f0-9]{64}$/.test(plan.input_sha256)
     && text(pin.revision) && /^[a-f0-9]{40}$/.test(pin.revision)
@@ -99,15 +101,27 @@ function compareCosts(current,baseline,report) {
 function ownerAction(op,status) {
   if (op!=='001' && op!=='003') return 'report';
   if (status==='invalid') return 'repair_evidence_and_recheck';
-  if (status==='pending_human_review') return 'submit_for_review';
+  if (status==='verified') return 'continue_if_authorized';
   return 'revise_and_retest';
 }
 
-function verifierAssessment(path) {
+function verifierAssessment(path,data) {
   const bytes = readFileSync(path);
   check(createHash('sha256').update(bytes).digest('hex')===process.env.CECELIA_VERIFIER_SHA256,
     '缺核验者独立提供的原件摘要或摘要不符');
   const source = JSON.parse(bytes.toString('utf8'));
+  if (object(source) && Object.hasOwn(source,'verification')) {
+    const {verification} = source;
+    check(Object.keys(source).length===1 && object(verification),'独立核验原件格式不符');
+    let expected = verification;
+    if (verification.plan?.handoff && verification.change) {
+      const {bundle,grades,readbacks,...change} = verification.change;
+      check(object(bundle) && object(grades) && Array.isArray(readbacks),'缺盲包、评分或独立读回');
+      expected = {...verification,change};
+    }
+    check(equal(data,expected),'独立原件不符');
+    return verification;
+  }
   check(object(source) && Object.keys(source).length===2 && object(source.assessment)
     && Array.isArray(source.grades) && source.grades.length,'缺独立评估包或评分原件');
   const {assessment,grades} = source;
@@ -123,11 +137,16 @@ function verifierAssessment(path) {
     index.delete(order.run_id);
   }
   check(!index.size,'多余评分原件');
+  check(equal(data,assessment),'独立原件不符');
+  if (assessment.plan?.handoff && assessment.change) {
+    const {bundle,grades,readbacks} = assessment.change;
+    check(object(bundle) && object(grades) && readbacks===undefined,'缺盲包、评分或复核原件');
+  }
   return assessment;
 }
 
 function cycle(op,data,original,now) {
-  check(['001','002','003'].includes(op) && equal(data,original),'操作无效或独立原件不符');
+  check(['001','002','003'].includes(op),'操作无效');
   const used = new Set();
   const {change,baseline,...current} = data;
   const author = authors.get(current.plan.kind);
@@ -136,15 +155,17 @@ function cycle(op,data,original,now) {
   if (op==='002') check(change===undefined,'只读评估不能提交变更');
   check((op==='003' && !before) === (baseline!==undefined),'阶段或基线缺失');
   if (change!==undefined) {
+    check(Object.keys(change).every(k=>['ref','pin','at'].includes(k) ||
+      (current.plan.handoff && ['review','bundle','grades'].includes(k))),'修订包含未知字段');
     check(text(change.ref) && equal(change.pin,current.pin) && time(change.at) && current.packets.every(p=>p.order.at>change.at),'须先完成隔离修订再评估');
   }
   if (current.plan.handoff && change) {
-    check(object(change.bundle) && object(change.grades) && object(change.review),'缺盲包、评分或复核原件');
+    check(object(change.review),'缺盲包、评分或复核原件');
     recheckReview(change,original.change);
     const review = change.review;
     check(baseline && equal(review.handoff,current.plan.handoff) && review.target===current.plan.target &&
       review.base===baseline.pin.version && review.revision===current.pin.version && review.grades_checked===true &&
-      review.status==='pending_human_review' && review.applied===false && review.formal_release===false &&
+      ['verified','pending_human_review'].includes(review.status) && review.applied===false && review.formal_release===false &&
       Array.isArray(review.results) && review.results.length && review.results.every(r=>r.pass===true),'缺对应交接的盲评原件');
   }
   if (baseline!==undefined) {
@@ -167,7 +188,7 @@ function cycle(op,data,original,now) {
     check(unique([...report.refs,...baseline.receipt.refs]) && unique([...report.runs,...baseline.receipt.runs]),'两版共用原件');
   }
   const status = before ? 'ready_for_revision' : report.findings.length ? 'findings'
-    : op==='002' ? 'evaluated' : 'pending_human_review';
+    : op==='002' ? 'evaluated' : 'verified';
   return {...report,author,status,at:now,...(change && {change:{ref:change.ref,at:change.at,pin:change.pin,review:change.review}}),...(baseline && {before:baseline.receipt.evidence})};
 }
 
@@ -177,7 +198,8 @@ let result;
 try {
   const original = originalPath(args);
   check(original && args.length===1,'须独立提供 --original');
-  result = cycle(op,read(args[0]),verifierAssessment(original),Date.now());
+  const data = read(args[0]);
+  result = cycle(op,data,verifierAssessment(original,data),Date.now());
 } catch (error) {
   result = {status:'invalid',reason:error.constructor===Error ? error.message : '请检查原件文件和字段结构'};
 }
