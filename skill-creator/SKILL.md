@@ -28,8 +28,8 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 按影响选择验证。纯结构变更用实际分发、解析和正反例验证。判断或行为变化执行下列对照，触发描述变化才测触发，涉及设备才做 RPA 评测。保留原单硬门禁和独立验收。
 
 1. 先冻结自然请求、正常与历史失败样例、可观察结果和判据。结构改动先让回归在基线失败。用相同脱敏输入在干净目录分别运行候选和旧版（新建时用无技能基线），让未参与编写的执行者只看自然请求、必要素材和本轮可用工具，从头交件，隐藏评分细则、参考答案和另一版本。检查实际交件、原始回执、缺依赖、异常和恢复，结果未知先读回。
-2. 先核对权限、交件正确性和必需回执，硬条件失败或缺证不能靠文风等偏好分抵消。每轮在仓外按 `eval-N/{with_skill,without_skill}/run-1/` 保存 outputs、执行记录和耗时。按[数据格式](references/schemas.md)交给未参与编写的[独立评分者](agents/grader.md)逐条核验证据，保存 grading.json。盲评时随机隐藏版本和文件线索，交[比较者](agents/comparator.md)判定。两份均未达标时记录双方缺口，不选赢家。有胜方再揭盲交[分析者](agents/analyzer.md)定位差异。无法独立验证时注明缺口。
-3. 在 skill-creator 目录运行 `python3 -m scripts.aggregate_benchmark <轮次目录>`，用 `python3 eval-viewer/generate_review.py <轮次目录> --static <报告路径>` 复核原件。记录通过数、总数、失败原因和反馈，从失败轨迹找出判断错在哪一步，换一组参数或相近意图检验修正，避免逐句追加例外。重跑旧例后，用从未参与调参的样例做最终验证。用过结果来改稿的样例转入开发集，另留新例。仅当冻结计划要求时运行[四项本地评测](../workflow-authoring/eval.md)。
+2. 先核对权限、交件正确性和必需回执，硬条件失败或缺证不能靠文风等偏好分抵消。已有同一原单、版本、样例、判据的有效[独立回执](../workflow-verification/SKILL.md#回执复用)时直接引用，缺项才补评。需要基准报告或专项对照时，在仓外按 `eval-N/{with_skill,without_skill}/run-1/` 保存 outputs、执行记录和耗时。按[数据格式](references/schemas.md)交给未参与编写的[独立评分者](agents/grader.md)逐条核验证据，保存 grading.json。常规评估直接引用独立核验原件，无需另生成 grading.json。盲评时随机隐藏版本和文件线索，交[比较者](agents/comparator.md)判定。两份均未达标时记录双方缺口，不选赢家。有胜方再揭盲交[分析者](agents/analyzer.md)定位差异。无法独立验证时注明缺口。
+3. 生成基准报告时，在 skill-creator 目录运行 `python3 -m scripts.aggregate_benchmark <轮次目录>`，用 `python3 eval-viewer/generate_review.py <轮次目录> --static <报告路径>` 复核原件。记录通过数、总数、失败原因和反馈，从失败轨迹找出判断错在哪一步，换一组参数或相近意图检验修正，避免逐句追加例外。重跑旧例后，用从未参与调参的样例做最终验证。用过结果来改稿的样例转入开发集，另留新例。仅当冻结计划要求时运行[四项本地评测](../workflow-authoring/eval.md)。
 
 ### RPA 技能评测
 
@@ -50,4 +50,4 @@ python3 -m scripts.run_loop --skill-path . --eval-set "$CASES" --model "$MODEL" 
 
 在根 CHANGELOG.md 记录变更，核验 frontmatter、相对引用和原仓 CI。打包前替换默认步骤和未完成的 TODO，确认正文引用的本地脚本随包提供。需要打包时在 skill-creator 目录用装有 PyYAML 的 Python 运行 `python3 -m scripts.package_skill <源码目录> <输出目录>`。上架前按[合同评审](../contract-reviewer/SKILL.md)处理致命问题。按原单走独立验收、PR 和主线读回。
 
-创建、评测和合并均不自动安装、登记或发布。另获安装授权时，`bash skill-creator/scripts/register-skill.sh core skill-creator "" "$PWD/skill-creator"` 在 ~/.agents/skills/zj-skill-creator 生成只引用原文的入口，保留系统 skill-creator。保持被引用的源目录有效，回收工作树前按分发流程切换到持久版本。消费者另按授权更新固定版本，验证还原，不提交生成正文。
+核对原单覆盖的技能、版本范围、目标和操作。已授权的常规安装或更新在独立验收与合并通过后直接执行，无需逐版重复询问。限定版本或摘要时严格匹配。缺权、失败或目标在用时停止切换，保留在途版本和回退点。登记、发布各自按原授权执行。团队创建入口用 `bash skill-creator/scripts/register-skill.sh core skill-creator "" "$PWD/skill-creator"` 在 ~/.agents/skills/zj-skill-creator 生成只引用原文的入口，保留系统 skill-creator。保持被引用的源目录有效，回收工作树前按分发流程切换到持久版本。消费者按原授权更新固定版本，读回实际加载路径与版本，验证还原，不提交生成正文。
