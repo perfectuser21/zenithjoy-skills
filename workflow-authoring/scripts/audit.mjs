@@ -99,6 +99,30 @@ function auditCost(plan, run, used, gap) {
   return {trigger:run.trigger,repeats,...Object.fromEntries(Object.entries(totals).map(([k,v]) => [k,String(v)]))};
 }
 
+const sha256 = value => text(value) && /^[a-f0-9]{64}$/.test(value);
+const agentName = value => text(value) && /^[a-z][a-z0-9_-]{0,63}$/.test(value);
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function activityAgents(plan,log,gap) {
+  const {activities,bindings,workflow_key:key} = log;
+  if (!text(key) || key !== plan.workflow_key || log.workflow_id !== plan.workflow_id
+    || !Array.isArray(activities) || !unique(activities.map(a => a.key))
+    || !isDeepStrictEqual(activities.map(a => a.id),plan.steps)) return gap('整单活动与冻结流程不符');
+  if (!agentName(bindings?.default) || !object(bindings.workflows)) return gap('缺实际 Agent 绑定');
+  const binding = Object.hasOwn(bindings.workflows,key) ? bindings.workflows[key] : {};
+  if (!object(binding) || (binding.agent !== undefined && !agentName(binding.agent))
+    || (binding.activities !== undefined && !object(binding.activities))) return gap('流程 Agent 绑定无效');
+  const overrides = binding.activities ?? {};
+  for (const [name,agent] of Object.entries(overrides)) {
+    if (!activities.some(a => a.key === name) || !agentName(agent)) gap('无效活动绑定 '+name);
+  }
+  return activities.map((activity,i) => {
+    if (activity.key !== plan.opportunities[i].key) gap(activity.id+' 活动键不符');
+    if (activity.scriptable !== plan.opportunities[i].scriptable) gap(activity.key+' 脚本适用性不符');
+    return Object.hasOwn(overrides,activity.key) ? overrides[activity.key] : binding.agent ?? bindings.default;
+  });
+}
+
 function auditExecution(plan,run,log,used,gap) {
   const frozen = plan.opportunities;
   const orders = plan.orders.filter(o => ['reuse','exception'].includes(o.phase));
@@ -112,6 +136,8 @@ function auditExecution(plan,run,log,used,gap) {
       || (s.id === run.activity_id && !isDeepStrictEqual(s.tool,plan.script)))) {
     return gap('缺冻结机会或独立执行记录');
   }
+  const agents = activityAgents(plan,log,gap);
+  if (!agents) return;
   const coverage = [0,0], reuse = [0,0], success = [0,0], recovery = [0,0];
   const repairs = new Map();
   const rewrites = log.orders.some(e => e?.steps?.some(s => s?.recovery?.mode === 'rewrite'));
@@ -126,7 +152,11 @@ function auditExecution(plan,run,log,used,gap) {
     }
   }
   for (const {id,existing,tool,upgrade} of frozen) {
-    if (!existing || !tool || matches(existing,tool,pin)) continue;
+    if (!existing || !tool) continue;
+    if (matches(existing,tool,pin)) {
+      if (existing.sha256 !== tool.sha256) gap(id+' 同版脚本内容不符');
+      continue;
+    }
     if (!text(upgrade?.reason) || existing.version === tool.version || existing.revision === tool.revision) {
       gap(id+' 缺有效升级依据');
     } else evidence(upgrade.check);
@@ -134,7 +164,7 @@ function auditExecution(plan,run,log,used,gap) {
   for (const [i,order] of orders.entries()) {
     const event = log.orders[i];
     const normal = order.phase === 'reuse';
-    if (!event || !matches(event,order,['ref','actor','reader','readback'])
+    if (!event || !matches(event,order,['ref','actor','reader','readback','environment'])
       || !Array.isArray(event.steps) || event.steps.length !== frozen.length) return gap('整单交付未核实');
     if (rewrites && !matches(event,order,['task_id','started_at'])) gap('任务或时间与账单不符');
     if (event.delivery !== 'passed') gap('交付待核或失败');
@@ -142,6 +172,7 @@ function auditExecution(plan,run,log,used,gap) {
     for (const [j,slot] of frozen.entries()) {
       const step = event.steps[j];
       if (step?.id !== slot.id || step.receipt !== order.receipts[j]) return gap('步骤回执不符');
+      if (step.agent !== agents[j]) gap(slot.id+' 实际 Agent 不符');
       if (normal && slot.scriptable) coverage[1]++;
       if (normal && slot.existing) reuse[1]++;
       const {call,recovery:fix} = step;
@@ -155,6 +186,8 @@ function auditExecution(plan,run,log,used,gap) {
       const expected = historical ? slot.existing : slot.tool;
       if (slot.id === run.activity_id && !isDeepStrictEqual(order.implementation,expected)) gap('整单脚本版本不符');
       if (!call || step.manual !== undefined || call.actor !== run.actor || call.initiator !== 'agent'
+        || call.kind !== 'run' || !sha256(slot.input_sha256) || call.input_sha256 !== slot.input_sha256
+        || !sha256(expected.sha256) || call.loaded_sha256 !== expected.sha256
         || !isDeepStrictEqual(call.implementation,expected)
         || !['ok','failed','unknown'].includes(call.status) || typeof call.verified !== 'boolean'
         || (call.status !== 'ok' && call.verified)) return gap('调用身份、版本或结果不符');
