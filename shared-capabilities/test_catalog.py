@@ -65,6 +65,15 @@ class CapabilityTests(unittest.TestCase):
         data = {"known": ["id2"], "keys": ["id1", "id2", "id1", "ID1", "id3"]}
         self.assertEqual(self.invoke("records.dedup", data), {"fresh": [0, 3, 4], "duplicates": [1, 2]})
 
+    def test_single_snapshot(self):
+        xml = '<hierarchy><node text="我" clickable="true" bounds="[0,0][8,10]"/></hierarchy>'
+        batch = dict(xml=xml, labels=["我", "分享"], screen=[8, 10])
+        old = self.invoke("android.ui-tree", batch)
+        nodes = self.invoke("android.ui-tree", {"xml": xml})
+        combined = self.invoke("android.ui-tree", dict(batch, include_nodes=True))
+        self.assertEqual(combined, {**nodes, **old})
+        self.invoke("android.ui-tree", dict(batch, include_nodes=1), True)
+
     def test_lookup(self):
         item = '<node text="我" bounds="[1,2][5,8]"/>'
         parent = '<node bounds="[0,0][8,10]" clickable="true">{}</node>'

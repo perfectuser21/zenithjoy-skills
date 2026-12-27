@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.15.6
+version: 0.15.7
 changelog:
   - "按同屏批查与本轮授权核分享链接"
   - "同步 101 工作流在 #550 更新的活动方法版本。"

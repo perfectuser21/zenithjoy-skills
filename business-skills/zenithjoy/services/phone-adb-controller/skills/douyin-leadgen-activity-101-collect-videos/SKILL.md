@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.5
+  version: 0.16.6
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.1
@@ -34,6 +34,8 @@ metadata:
 ```
 
 子 Agent 按冻结声明和本单授权选受信宿主的稳定版只读脚本。先核能力 ID、冻结版本与实载摘要，一致才调用。旧执行器禁用，历史脚本和 reuse-map 只供溯源。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。手机当前树用 `android.ui-tree` 批查完整标签，如 `{"xml":"…","labels":["我","分享"],"screen":[720,1280]}`，按实屏填宽高。只在 count 为 1 且 center 非空时核对候选与控件归属，换页即失效。旧版不支持或标签不明时用 `{"xml":"…"}` 本地筛选，信息不足看截图，禁止盲点。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。若现场复制短链，用上述筛重比对本轮不同目标的链接摘要，重复须排查剪贴板残留，未重复也须核实目标。
+
+同屏既要列卡片又要查多个控件时，先合并标签。在上面的批查输入加 `"include_nodes":true`，只调用一次 `android.ui-tree`，同时核 `nodes` 和逐标签 `matches`。节点只供定位，不能用节点中心绕过同名或缺失。保存本屏树摘要和回执，同一未变化页面直接复用。滚动、返回、弹层或身份变化后重新取树。版本不支持时沿用原有分查。
 
 在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>` 批查。留参数、版本、停止原因和原回执，按输入逐项对照输出与原件。同版同参同原件复用已核结果。缺入口、版本不符、漏项或报错时弃用可疑输出，Agent 按下文原生方法接管，无法核实就交缺口。
 

@@ -49,7 +49,10 @@ def rectangle(node):
 
 
 def extract(data):
-    if not isinstance(data, dict) or set(data) not in ({"xml"}, {"xml", "labels", "screen"}):
+    if not isinstance(data, dict):
+        raise ValueError
+    batch = {"xml", "labels", "screen"}
+    if set(data) not in ({"xml"}, batch, batch | {"include_nodes"}) or type(data.get("include_nodes", False)) is not bool:
         raise ValueError
     xml = data["xml"]
     if not isinstance(xml, str) or "<!DOCTYPE" in xml or "\x00" in xml:
@@ -62,8 +65,9 @@ def extract(data):
         if parent.get("visible-to-user") == "false":
             for child in parent:
                 child.set("visible-to-user", "false")
-    if "labels" in data:
-        return lookup(root, data["labels"], data["screen"])
+    result = lookup(root, data["labels"], data["screen"]) if "labels" in data else {}
+    if result and not data.get("include_nodes"):
+        return result
     nodes = []
     for node in root.iter("node"):
         bounds = rectangle(node)
@@ -76,7 +80,7 @@ def extract(data):
             "bounds": [left, top, right, bottom],
             "center": [(left + right) // 2, (top + bottom) // 2],
         })
-    return {"nodes": nodes}
+    return {**result, "nodes": nodes}
 
 
 if __name__ == "__main__":
