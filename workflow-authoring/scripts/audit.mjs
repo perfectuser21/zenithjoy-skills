@@ -1,3 +1,4 @@
+import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {readFileSync,statSync,fstatSync} from 'node:fs';
 
@@ -241,7 +242,7 @@ function auditExecution(plan,run,log,used,gap) {
   return metrics;
 }
 
-function audit(data, checkSelf, trusted, costs, execution, metrics) {
+export function audit(data, checkSelf, trusted, costs, execution, metrics) {
   const used = new Set(Object.values(data?.sources ?? {}));
   for (const row of [...(trusted ?? []),...(execution ?? [])]) used.add(row.source);
   const gaps = [];
@@ -367,28 +368,30 @@ function audit(data, checkSelf, trusted, costs, execution, metrics) {
   return gaps;
 }
 
-const [file,...args] = process.argv.slice(2);
-const costs = [], metrics = [];
-let gaps;
-try {
-  const data = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
-  const checkSelf = ['--self','--self-all'].includes(args[0]) && args.shift();
-  const files = [file === '-' ? fstatSync(0) : statSync(file)];
-  function original(flag) {
-    if (args[0] !== flag) return;
-    args.shift();
-    const path = args.shift();
-    const stat = statSync(path);
-    if (!stat.isFile() || files.some(f => f.dev === stat.dev && f.ino === stat.ino)) throw Error();
-    files.push(stat);
-    return JSON.parse(readFileSync(path,'utf8'));
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const [file,...args] = process.argv.slice(2);
+  const costs = [], metrics = [];
+  let gaps;
+  try {
+    const data = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
+    const checkSelf = ['--self','--self-all'].includes(args[0]) && args.shift();
+    const files = [file === '-' ? fstatSync(0) : statSync(file)];
+    function original(flag) {
+      if (args[0] !== flag) return;
+      args.shift();
+      const path = args.shift();
+      const stat = statSync(path);
+      if (!stat.isFile() || files.some(f => f.dev === stat.dev && f.ino === stat.ino)) throw Error();
+      files.push(stat);
+      return JSON.parse(readFileSync(path,'utf8'));
+    }
+    const trusted = original('--costs');
+    const execution = original('--execution');
+    if (args.length) throw Error();
+    gaps = audit(data,checkSelf,trusted,costs,execution,metrics);
+  } catch {
+    gaps = ['无法读取清单、成本或执行原件'];
   }
-  const trusted = original('--costs');
-  const execution = original('--execution');
-  if (args.length) throw Error();
-  gaps = audit(data,checkSelf,trusted,costs,execution,metrics);
-} catch {
-  gaps = ['无法读取清单、成本或执行原件'];
+  console.log(JSON.stringify({gaps,costs,metrics,formal_release:false}));
+  process.exitCode = gaps.length ? 1 : 0;
 }
-console.log(JSON.stringify({gaps,costs,metrics,formal_release:false}));
-process.exitCode = gaps.length ? 1 : 0;
