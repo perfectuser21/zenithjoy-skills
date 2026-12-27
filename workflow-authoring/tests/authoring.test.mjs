@@ -525,7 +525,7 @@ function comparison(run) {
   const terms = {workflow_id,workload:'batch/1',quality:'suite/1',model:'model/1',pricing:'rate/1',
     environment:'isolated',rates:{input:2,cache_write:3,cache_read:1,output:4},steps:[activity_id,'deliver']};
   const baseline = {entry:'manual',version:'1',revision:'b'.repeat(40)};
-  const script = {entry,version,revision};
+  const script = {entry,version,revision,sha256:'d'.repeat(64)};
   const orders = ['baseline','reuse','reuse','exploration','exception'].map((phase,i) => {
     const ref = trigger+'/order/'+i;
     const charges = ['main','child','main'].map((agent,j) => ({
@@ -538,10 +538,10 @@ function comparison(run) {
       ...(phase === 'reuse' && {skill,entry,version,revision,activity_id,normal:true,reused:true,script_receipt:ref+'/script'})};
   });
   const opportunities = [
-    {id:activity_id,scriptable:true,reason:'批量',existing:structuredClone(script),tool:script},
-    {id:'deliver',scriptable:false,reason:'需判断',existing:null,tool:null}
+    {id:activity_id,key:activity_id,input_sha256:'e'.repeat(64),scriptable:true,reason:'批量',existing:structuredClone(script),tool:script},
+    {id:'deliver',key:'deliver',scriptable:false,reason:'需判断',existing:null,tool:null}
   ];
-  return {...terms,trigger,reader,opportunities,source:'billing',ref:trigger+'/freeze',baseline,script,orders};
+  return {...terms,workflow_key:workflow_id,trigger,reader,opportunities,source:'billing',ref:trigger+'/freeze',baseline,script,orders};
 }
 
 function measured(data) {
@@ -818,18 +818,116 @@ function execution(plan) {
   const orders = plan.orders.filter(o => ['reuse','exception'].includes(o.phase)).map(o => {
     const {ref,actor,reader,readback} = o;
     const normal = o.phase === 'reuse';
-    const call = {actor,initiator:'agent',decision:ref+'/invoke',ref:o.script_receipt ?? ref+'/script',
+    const call = {kind:'run',input_sha256:plan.opportunities[0].input_sha256,loaded_sha256:plan.script.sha256,
+      actor,initiator:'agent',decision:ref+'/invoke',ref:o.script_receipt ?? ref+'/script',
       implementation:structuredClone(plan.script),status:normal?'ok':'failed',
       output:ref+'/output',check:ref+'/inspect',verified:normal};
     const recovery = {actor,reason:'输出异常',takeover:ref+'/takeover',effect:'absent',probe:ref+'/probe',
       mode:'visual',action:ref+'/fix',output:ref+'/fixed',check:ref+'/recheck',verified:true};
-    return {ref,actor,reader,readback,delivery:'passed',steps:[
-      {id:plan.steps[0],receipt:o.receipts[0],call,...(!normal && {recovery})},
-      {id:'deliver',receipt:o.receipts[1],manual:'现场决定'}
+    return {ref,actor,reader,readback,environment:plan.environment,delivery:'passed',steps:[
+      {id:plan.steps[0],agent:'general',receipt:o.receipts[0],call,...(!normal && {recovery})},
+      {id:'deliver',agent:'general',receipt:o.receipts[1],manual:'现场决定'}
     ]};
   });
-  return {trigger:plan.trigger,freeze:plan.ref,source:'events',orders};
+  return {trigger:plan.trigger,freeze:plan.ref,source:'events',orders,workflow_id:plan.workflow_id,
+    workflow_key:plan.workflow_key,bindings:{default:'general',workflows:{}},
+    activities:plan.opportunities.map(({id,scriptable}) => ({id,key:id,scriptable}))};
 }
+
+function indexed(number) {
+  const data = inventory([[number,'default']]);
+  const plan = data.costs[0], log = data.execution[0];
+  const path = '../../business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-';
+  const index = JSON.parse(readFileSync(new URL(path+number+'/references/activity-methods.json',import.meta.url)));
+  plan.workflow_key = log.workflow_key = index.workflow_key;
+  log.activities = index.activities.map(({activity_ref},i) => {
+    const key = activity_ref.split('.').at(-1);
+    return {key,id:number === '102' ? (key === 'dedup' ? 'read' : key === 'cleanup' ? 'deliver' : key) : plan.steps[i],
+      scriptable:number === '102' ? key !== 'qualification' : i === 0};
+  });
+  for (const slot of plan.opportunities) slot.key = log.activities.find(a => a.id === slot.id).key;
+  log.bindings = JSON.parse(readFileSync(new URL('../../agents/bindings.json',import.meta.url)));
+  for (const order of log.orders) for (const step of order.steps) step.agent = 'operator';
+  return data;
+}
+
+test('104 只读冻结两步，实际四步覆盖不得通过，允许两步和默认角色', () => {
+  const data = indexed('104-readonly');
+  const log = data.execution[0], binding = log.bindings.workflows[log.workflow_key];
+  assert.ok(audit(data).gaps.some(g => g.includes('send_dm')));
+  delete binding.activities.send_dm;
+  delete binding.activities.write_back;
+  assert.deepEqual(audit(data).gaps,[]);
+  delete binding.activities;
+  assert.ok(audit(data).gaps.length);
+  binding.agent = 'operator';
+  assert.deepEqual(audit(data).gaps,[]);
+  log.bindings = {default:'operator',workflows:{}};
+  assert.deepEqual(audit(data).gaps,[]);
+  log.activities[0].key = 'other';
+  assert.ok(audit(data).gaps.length);
+  log.activities[0].key = 'preflight';
+  delete log.bindings;
+  assert.ok(audit(data).gaps.length);
+});
+
+test('102 仅去重与交件未覆盖冻结五步', () => {
+  const data = indexed('102');
+  const log = data.execution[0];
+  assert.ok(audit(data).gaps.some(g => g.includes('整单活动')));
+  const plan = data.costs[0];
+  const dedup = plan.opportunities[0];
+  plan.steps = log.activities.map(a => a.id);
+  plan.opportunities = log.activities.map(({id,key,scriptable}) => {
+    if (key === 'dedup') return dedup;
+    if (!scriptable) return {id,key,scriptable,reason:'语义判定',existing:null,tool:null};
+    const tool = {...plan.script,entry:key};
+    return {...dedup,id,key,existing:tool,tool};
+  });
+  for (const order of plan.orders) {
+    order.steps = plan.steps;
+    order.receipts = order.steps.map(id => order.ref+'/'+id);
+  }
+  for (const event of log.orders) {
+    const [original] = event.steps;
+    event.steps = plan.opportunities.map(({id,tool}) => {
+      if (id === 'read') return original;
+      const receipt = event.ref+'/'+id;
+      if (!tool) return {id,receipt,agent:'analyst',manual:'核对语义'};
+      const call = {...original.call,implementation:tool,status:'ok',verified:true,
+        ref:receipt+'/run',decision:receipt+'/decide',output:receipt+'/output',check:receipt+'/check'};
+      return {id,receipt,agent:'operator',call};
+    });
+  }
+  assert.deepEqual(audit(data).gaps,[]);
+  assert.deepEqual(audit(data).metrics[0].coverage,[8,8]);
+  const collection = log.orders[0].steps[3];
+  collection.call.kind = 'show';
+  assert.ok(audit(data).gaps.length);
+  for (const event of log.orders) {
+    delete event.steps[3].call;
+    event.steps[3].manual = '手动代替';
+  }
+  Object.assign(plan.opportunities[3],{tool:null,existing:null,scriptable:false});
+  assert.ok(audit(data).gaps.some(g => g.includes('collection')));
+});
+
+test('样例或生产流水不能混入隔离整单', () => {
+  for (const environment of ['simulation','production',undefined]) {
+    const data = inventory([['102','default']]);
+    data.execution[0].orders[0].environment = environment;
+    assert.ok(audit(data).gaps.length);
+  }
+});
+
+test('调用须实跑，核对实际输入和实载版本', () => {
+  for (const change of [c => c.kind = 'show', c => delete c.kind, c => delete c.input_sha256,
+    c => c.input_sha256 = 'b'.repeat(64), c => delete c.loaded_sha256, c => c.loaded_sha256 = 'c'.repeat(64)]) {
+    const data = inventory([['102','default']]);
+    change(data.execution[0].orders[0].steps[0].call);
+    assert.ok(audit(data).gaps.length,String(change));
+  }
+});
 
 const rates = {trigger:'t0',coverage:[2,2],reuse:[2,2],success:[2,2],recovery:[1,1]};
 
