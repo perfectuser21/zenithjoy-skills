@@ -1,3 +1,7 @@
+## [2026-12-27] workflow-authoring — updated
+
+团队技能研发统一从同版清单选路，交接和重试复用原计划。执行与单次核验保持独立。
+
 ## [2026-12-27] engine-pr-watchdog / engine-ship — updated
 
 P-Stack 负责 CI 和评审。终态回写保留任务归属、真实合并、产品保护与验收核对，复用独立实测原件。移除旧 PR、步骤和停止钩子的研发流程。

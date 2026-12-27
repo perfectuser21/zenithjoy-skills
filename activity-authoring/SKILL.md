@@ -3,6 +3,8 @@ name: activity-authoring
 description: 创建、复用或更新可单独验收的 Activity，或按工作流的缺口补交活动定义。运行既有业务和创建整条工作流不触发。
 ---
 
+团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
+
 # 创建与更新活动
 
 直接评估活动走[操作 002](../workflow-authoring/cycle.md)，不改合同。创建后和优化前后也走该入口。下文 002 仍指活动编写。

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sample,verifierExport} from './assessment.mjs';
@@ -34,6 +34,27 @@ function cli(t) {
     return JSON.parse(result.stdout);
   };
 }
+
+test('七个研发入口共用场景表和工厂，单次交件核验不选路',()=>{
+  const entries = ['workflow-authoring','activity-authoring','skill-creator','workflow-improvement',
+    'skill-evaluator','workflow-verification','run-verify'];
+  for (const name of entries) {
+    const entry = new URL(`../../${name}/SKILL.md`,import.meta.url);
+    const body = readFileSync(entry,'utf8');
+    const link = body.match(/\[研发场景\]\(([^/:\s][^)]*#研发场景)\)/);
+    assert.ok(link,name);
+    const guide = new URL(link[1],entry);
+    assert.equal(guide.href,new URL('../cycle.md#研发场景',import.meta.url).href,name);
+    assert.doesNotMatch(body,/^\s*\|.*\|\s*(?:选路|01[–-]04 create)\s*\|/m,name);
+    if (name==='workflow-verification' || name==='run-verify')
+      assert.match(body,/核验一次交件[^。\n]*不启动研发/,name);
+    const section = readFileSync(guide,'utf8').split(/^## 研发场景$/m)[1]?.split(/^## /m)[0];
+    assert.match(section,/单次交件核验[^。\n]*不走研发/,name);
+    const command = section?.match(/^node (\S*factory\.mjs) list$/m);
+    assert.ok(command,name);
+    assert.equal(realpathSync(new URL(command[1],guide)),realpathSync(new URL('../scripts/factory.mjs',import.meta.url)),name);
+  }
+});
 
 test('独立逐项核对 34 个场景与可执行计划',t=>{
   const cliRun = cli(t);
