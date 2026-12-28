@@ -1,6 +1,6 @@
 ## [2026-12-28] 101–105 — updated
 
-六份流程索引明确共享 004 的动作前核验和终点读回。104 只读版与四步版分别核验，105 保持只读。
+五条流程按风险引用共享 004，102 在资格判定和清理后各核验一次。104 只读版与四步版分别核验，105 保持只读。
 
 ## [2026-12-28] workflow-authoring / activity-authoring / workflow-improvement / workflow-verification — updated
 

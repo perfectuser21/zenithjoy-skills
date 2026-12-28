@@ -24,21 +24,24 @@
     "key": "verification",
     "skill": "workflow-verification",
     "entry": "workflow-verification/scripts/local.mjs#runActivity",
-    "steps": [
+    "instances": [
       {
-        "key": "preflight",
-        "action": "read",
-        "end": false
-      },
-      {
-        "key": "collect_videos",
-        "action": "write",
-        "end": true
-      },
-      {
-        "key": "cleanup",
-        "action": "read",
-        "end": true
+        "key": "verify_final",
+        "activity_key": "verification",
+        "after": "cleanup",
+        "scope": [
+          "preflight",
+          "collect_videos",
+          "cleanup"
+        ],
+        "criteria": "按冻结筛选与配额逐 VID 对齐同片正评论证据、实际新增、重复、排除和缺口，核实双锁归还。",
+        "evidence": "独立查询同公司视频正本、指标和双锁账，对照原卡、分享原件与提交回执。",
+        "input_mapping": {
+          "order": "$input.verify_final_order",
+          "delivery": "$input.verify_final_delivery",
+          "readback": "$input.verify_final_readback",
+          "review": "$input.verify_final_review"
+        }
       }
     ]
   }
