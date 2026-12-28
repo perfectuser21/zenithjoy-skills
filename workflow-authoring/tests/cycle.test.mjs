@@ -306,3 +306,19 @@ test('复用 004 原件须绑定摘要和实际评分，拒绝混用旧包或自
   assert.equal(verify(original).status,'invalid');
   assert.equal(run('001',failed,null,1,original).status,'findings');
 });
+
+test('评分全绿也不能放行零次 004 调用，缺证可作 003 修订基线',t=>{
+  const run = cli(t);
+  const data = sample('Workflow');
+  delete data.packets[1].readback.output.verification_trace;
+  const receipt = run('003',data);
+  assert.deepEqual(receipt.findings,[{workflow_id:'102',key:'verification_trace'}]);
+  const draft = {...data,change:{ref:'草稿',pin:old,at:now-1}};
+  assert.equal(run('001',draft,draft,1).status,'findings');
+  assert.equal(run('002',data,data,1).status,'findings');
+  const at = Date.now();
+  const after = sample('Workflow',next,at+1);
+  after.change = {ref:'修订',pin:next,at};
+  after.baseline = {...data,receipt};
+  assert.equal(run('003',after).status,'verified');
+});
