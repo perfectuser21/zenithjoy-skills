@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.9 提前核取链授权并按终态接口交异常回执"
-  version: 0.15.9
+  change_summary: "0.15.10 核验补池只读重复命中与实际写入"
+  version: 0.15.10
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -92,7 +92,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.7` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.8` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
@@ -105,7 +105,7 @@ metadata:
 
 - 逐条核对有评论的证据。无评论或未核实不得入库、刷新或交下游。已写入不能代替核验。
 - 多屏按公司、业务线和 VID 排重，核重叠槽位、逐屏累计、停止原因和实际有效新增。未达目标且有授权槽位、时间及安全条件时续接原断点。触及真实边界则按实际新增交付，未满不等同失败。零条合格不能算目标达成，也不自动等同空结果。
-- 将预检读回的政策原件、设备锁归属和到期时间交采集。核对本次实测目标与尝试上限，分别报告新增、已提交的重复发现更新和只读重复命中。要求新增时只有本轮新增满足目标，配额用尽就交真实结果，不追加候选。
+- 将预检读回的政策原件、设备锁归属和到期时间交采集。核对本次实测目标与尝试上限，分别报告新增、已提交的重复发现更新和只读重复命中。补池遇历史 VID，按槽位、同片原件和原行独立核实未发起写入，核尝试计数与剩余额度。仅对实际写入核写前后原件和提交回执，已发起但结果未知时只对账。只有本轮新增计入目标，零新增不报达标，配额用尽就交真实结果，不追加候选。
 - 视频身份、筛选、同视频指标与来源持久读回。101不做公司业务资格判断、录音或评论采集。
 
 ## 工作流之间的异步交接

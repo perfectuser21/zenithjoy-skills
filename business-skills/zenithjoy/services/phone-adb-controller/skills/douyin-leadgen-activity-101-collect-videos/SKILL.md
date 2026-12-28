@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.7
+  version: 0.16.8
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.1
@@ -73,7 +73,13 @@ metadata:
 
 把详情和必要的面板证据按原槽位、作品身份、时间和摘要关联，返回详情核同一作品后再取链核 VID。只核实存在而无法确定总数时，保留原文、值 null 和分档 unknown，不能把可见条数当总数，不能填 1。仅判断是否存在，不采集评论人或评论明细。排除和未核实均计入尝试；能确认仍在原结果屏、筛选和设备归属不变时，继续下一个已授权槽位。
 
-从获授权的数据库核实 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `SELECT` 按本公司和 `(line_key, video_id)` 查原行。没有原行时以该唯一键用 `INSERT` 写入真实字段；发现同一 VID 的有效进行中租约时保留在途原件并报告冲突。冻结合同允许刷新同一记录时，仅以条件 `UPDATE` 比较本轮读到的原状态、原批次和版本，更新声明的发现字段，保留原处理状态、原采量和资格。写入或条件冲突之后，用新的 `SELECT` 查同一行。无法归因于本轮的写入不得计作本轮保存。
+从获授权的数据库核实 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `SELECT` 按本公司和 `(line_key, video_id)` 查原行。先核本轮原动作，写入结果未知时只对账，不得改判只读或重试。遇有效在途租约保留原件并报告冲突，停止处理该 VID。
+
+- 补池命中历史 VID 时只读跳过，保留原槽位、同片证据和原行读回。不创建写入动作，不刷新指标，不进 `outputs.Video`。新槽位耗一次尝试，不算新增，有额度且安全时继续下一新槽位。
+- 没有原行时以该唯一键用 `INSERT` 写入真实字段。唯一键冲突须先核原动作和同一行，不转为刷新。
+- 仅非补池、冻结合同允许且本单明确授权刷新时，才可对历史行用条件 `UPDATE` 比较原状态、原批次和版本，只更新冻结声明允许的发现字段。保留原 `harvest_batch`、转写、实采 `comment_count`、处理状态及资格，用 `discovery_metrics.run_id` 记录本轮来源。其余历史命中只读记录。
+
+实际写入或条件冲突之后，用新的 `SELECT` 查同一行。无法归因于本轮的写入不得计作本轮保存。
 
 发现业务字段为 `video_id`、`video_url`、`title` 和 `discovery_metrics`。`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档。正式交件使用 `likes: {raw,value}`、`comment_total: {raw,value}`、`comment_tier` 和已归档的 `evidence_id`。页面评论数未知记 `unknown`，0 记 `zero`，1–100 记 `1_100`，101–500 记 `101_500`，超过 500 记 `over_500`。以本轮真实取链及详情原件关联 `evidence_id`，不能用旧记录代填。保存实际页面原件及独立的 `evidence` 引用。从本轮任务、绑定和原件逐项核实并按真实表结构与合同保存 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key`、`company_binding`、`evidence` 和 `digest`。禁止猜值或自行填写系统签名。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
 
@@ -131,11 +137,9 @@ metadata:
 1. 从冻结输入读取业务范围、公司配置、允许的 Video 记录和本单证据目录。沿预检设备分配执行搜索并核对视频页签或补池的综合单列视频选项与实际筛选。保存筛选面板、选中项和筛选后原首屏。已选项不再点击。
 2. 按当前结果屏顺序记录槽位、标题、作者、时长、广告及未知项。只处理冻结额度允许的槽位，点开前再观察当前原槽位。进入本卡片的视频详情后按上述规则确认有评论，通过后才打开原生分享面板，按当前入口对应的取链方法读取该作品的链接和 VID。图文另列，不按标题猜 VID。
 3. 用同一次详情原件关联 VID、原生作者、页面点赞/评论原文、观测时间。精度不足或缺失的数值保留 null，记录原显示值；按冻结业务契约交分档和公司绑定。页面评论数与 PG 已采评论数分别保存。回不到同一结果屏和筛选时交部分结果。
-4. 在冻结证据目录保存首屏及后续各屏、每个实际槽位的详情及已读回的完整链接原件。记录文件名和实算 SHA-256；普通复制成功提示另行保留。用证据逐一核同视频、来源、筛选、合法原始链接和字段，仅将有评论证据的作品按原槽位顺序逐 VID 写入。写入后独立读回真实持久行及其证据引用。允许回写的字段由冻结声明决定。
+4. 在冻结证据目录保存首屏及后续各屏、每个实际槽位的详情及已读回的完整链接原件。记录文件名和实算 SHA-256；普通复制成功提示另行保留。用证据逐一核同视频、来源、筛选、合法原始链接和字段，仅对有评论证据的作品按原槽位顺序逐 VID 执行上述查重与写入分支。写入后独立读回真实持久行及其证据引用。允许回写的字段由冻结声明决定。
 
 单个 VID 已由其他运行认领、证据不足或写入未确认时，交具体 VID、已有成果及未决状态。原截止内恢复仍沿原结果屏和同一槽位，只读回结果未知的原动作。独立已确认的持久行不改批次，也不重复写入。
-
-区分本轮已提交和历史重复发现。历史 VID 无在途认领且本单授权更新时，按合同“重复发现”条款核对写前、写后原件，用 `discovery_metrics.run_id` 记录本轮来源，保留原 `harvest_batch`、转写、实采 `comment_count`、处理状态及资格。无更新授权时只读记录。重复命中消耗一次尝试，不算新增。仍有额度且无冲突、未知动作时继续原范围内下一槽位。
 
 从冻结 Activity Contract 和派单参数读取配额。`max_candidates` 对应首屏卡片上限，超额零候选动作；`max_attempts` 对应实际尝试上限，旧单首屏卡片多于 N 时只尝试前 N 个原槽位，成功的唯一 VID 也不得超过 N。额度来自当前正式任务，冲突或混用两种模式时在打开候选前停止。
 
@@ -143,9 +147,9 @@ metadata:
 
 真实 `no_cards` 只在同一搜索范围内明确的原生空结果证据符合当前合同的empty条件时交付empty，并停止依赖视频产物的后续业务，不凑造视频。
 
-每一行 outputs.Video 都交完整业务字段，含同一原行的 line_key、video_id、video_url、title、keyword、comment_count、harvest_batch、discovery_metrics 及同 VID 原生证据支持的 author。discovery_metrics 交原完整层级和值，含点赞及评论的 raw/value、分档、观测身份与时间、政策/公司绑定、evidence 类型和摘要。拿不到原值保持未决。用 handoff 按 VID 交原卡片、分享链接、指标原件、写前状态、写入和写后读回；按 run 交搜索页签、筛选、首屏和真实空态。大 XML 引用实际归档，不把摘要当成原件。
+每一行 outputs.Video 都交完整业务字段，含同一原行的 line_key、video_id、video_url、title、keyword、comment_count、harvest_batch、discovery_metrics 及同 VID 原生证据支持的 author。discovery_metrics 交原完整层级和值，含点赞及评论的 raw/value、分档、观测身份与时间、政策/公司绑定、evidence 类型和摘要。拿不到原值保持未决。对实际写入用 handoff 按 VID 交原卡片、分享链接、指标原件、写前状态、写入和写后读回；按 run 交搜索页签、筛选、首屏和真实空态。大 XML 引用实际归档，不把摘要当成原件。
 
-按本轮冻结的 delivery.report 保留 video_page_screenshot、cards_screenshot，要求 XML 时保留实际 video_page_xml、cards_xml。两种观察方式均以同一关键词、已选页签和同一原始结果屏为依据。每行原始指标保留 company_binding、source_commit、evidence_id、comment_tier、observed_at 和 digest。持久 inserted 只用原写入回执；judgment_status 属于资格，与本次新增独立。保留写前后原件和取链/详情动作名，不能事后补写前状态。
+按本轮冻结的 delivery.report 保留 video_page_screenshot、cards_screenshot，要求 XML 时保留实际 video_page_xml、cards_xml。两种观察方式均以同一关键词、已选页签和同一原始结果屏为依据。每行原始指标保留 company_binding、source_commit、evidence_id、comment_tier、observed_at 和 digest。持久 inserted 只用原写入回执；judgment_status 属于资格，与本次新增独立。保留取链和详情动作名，实际写入须保留写前后原件，不能事后补写前状态。
 
 ## 成功条件
 
