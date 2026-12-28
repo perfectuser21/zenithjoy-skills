@@ -83,7 +83,7 @@ class SyncManagement(unittest.TestCase):
         self.check_entries(self.old)
 
     def test_failed_readback_restores_all_entries(self):
-        (self.repo / "workflow-authoring/scripts/factory.mjs").write_text("console.log('[]')")
+        (self.repo / "workflow-authoring/scripts/factory.mjs").write_text("console.log('[{\"scene\":\"01\"}]')")
         broken = self.commit()
         self.git("update-ref", "refs/remotes/origin/main", broken)
         self.sync(self.old, broken, success=False)
