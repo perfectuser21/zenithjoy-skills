@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.8 按活动索引调用共享核验并保留独立读回"
-  version: 0.15.8
+  change_summary: "0.15.9 提前核取链授权并按终态接口交异常回执"
+  version: 0.15.9
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -31,6 +31,8 @@ metadata:
 
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，按现场证据执行。主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。历史复用清单不证明本轮可用。
 
+主 Agent 在委派采集前核本轮冻结授权和宿主能力，将获准路径和依据交采集者。复制前优先核同一作品原生分享原件中已获准直接读取的规范链接。走复制路径须确认复制与原生粘贴均可用；可能返回短链时另核原生 HTTPS HEAD。缺相应依据不复制，不把设备可用当成授权。无可行路径时停采，保留断点与缺口，按原授权收尾并核双锁，不报空结果。
+
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
 手机步骤按 `resources` 中的 `managed-device-assignment/v1` 交接同一设备、账号、中央租约和本地锁。按最早到期时间核唯一续期责任。Worker 已接管只核读回，否则在原授权内交原预检续本机锁并核新回执。归属或续期未明即停用。只有收尾可归还本人本轮资源。
@@ -39,7 +41,13 @@ metadata:
 
 由获授权的子 Agent 执行业务写入。凭据仅限获授权的原生客户端进程内使用，不暴露连接串、密钥或原生异常。不调用业务服务。核验参数化读写范围绑定租户、公司、业务线及目标，要求提交回执与独立读回。
 
-每个已完成的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。合同允许的空对象也须有当轮证据，若最终接口要求非空则保留证据报待核，不伪造。只有交件覆盖本次合同的全部 Activity，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
+每个已完成且有非空输出的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。空 `outputs` 不进入 `deliveries`，即使活动合同允许。若 `cleanup` 只交空对象，将真实归还凭据另存并用 `evidence` 引用，保留已核实的非空预检等交件，不补造字段、不重放收尾。只有交件覆盖本次合同的全部 Activity，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
+
+已确认失败用 `failed`，授权、交件或归还未决用 `needs_review`。以下仅示意没有可交活动输出时的回执，标识和引用须换成本轮真实值。
+
+```jsonl
+{"task_id":"T","run_id":"R","status":"needs_review","summary":"取链授权未核实，已停采，收尾核对结果见证据。","evidence":[{"ref":"cleanup.json"}],"deliveries":[]}
+```
 
 供下游 Workflow 使用的共享交件来自 `collect_videos`，按其 Activity Skill 交 `Video`。保留后续比对所需的真实业务字段、记录 ID 和证据摘要。下游仍从本公司业务库读回相同记录并核原运行，缺失或不一致时保持受阻。不要把截图原件、大段原始页面或凭据放入交件。
 
@@ -84,7 +92,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.6` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.7` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。

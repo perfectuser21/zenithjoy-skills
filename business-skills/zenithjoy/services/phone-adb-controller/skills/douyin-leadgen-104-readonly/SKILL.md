@@ -2,8 +2,8 @@
 name: douyin-leadgen-104-readonly
 description: 仅按冻结的两项合同只读核验 104 企业队列，不触达、不写回。
 metadata:
-  change_summary: "0.15.2 按活动索引调用共享核验并保留独立读回"
-  version: 0.15.2
+  change_summary: "0.15.3 异常交付保留已核非空输出和独立证据"
+  version: 0.15.3
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -25,5 +25,7 @@ metadata:
 主 Agent 按实例的 scope、criteria 和 evidence 组织核验。`input_mapping` 中的 `$input` 指主 Agent 的核验上下文，不新增客户输入。受信宿主按映射将 order、delivery、readback、review 原件指针和只读取证函数交给 `runActivity`。涉及语义时由未参与执行者按 run-verify 复核同批原件，原件变化重验，无需复核时 review 传空串。
 
 独立核验者按 `instance_key` 分存实际输入、实载版本、交件、独立读回和完整回执。每个实例从获准来源重新读回，核 Task/run、对象、版本、时效、预期字段与按序保留重复的副作用。读回不得早于所核动作，最终核验重新核对原单与实际交付，不跨实例复用读回或旧回执。仅 verdict=PASS 放行依赖，FAIL 查差异，UNKNOWN 只补证。非 PASS 停止依赖业务，不得报成功，仍按原授权安全收尾，不重放副作用。
+
+只读 cleanup 须独立读回本轮锁、发送和写回账。仅证实无占用、未发送、未写回时接受 `outputs.Run.metrics={"held":false,"sent":false,"written":false}`。缺证或未决不填默认值，另存原件并引用。空 `outputs` 不进入 `deliveries`，缺项不得报成功。失败或待核时只保留已核实的非空交件，没有则交 `deliveries: []`。
 
 收尾后写 workflow-result.json，原样带 task_id、run_id。deliveries 按顺序仅收已核实的 activity_key 短名和原样 outputs。活动嵌套证据另存，evidence 最多 24 项，每项仅含非空 ref，最长 500 字符。summary 用 1–2000 字符交脱敏结论与缺口。两项齐全且业务和收尾通过才用 status=completed，确证失败用 failed，其余 needs_review。读回本轮文件与宿主回执，结果未知只查原件。

@@ -28,6 +28,49 @@ class RegisteredActivityMethods(unittest.TestCase):
             text=True,
         )
 
+    def test_discovery_link_authority_before_copy(self):
+        for name in ("101", "activity-101-collect-videos"):
+            method = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{name}/SKILL.md")
+            with self.subTest(name=name):
+                gate = method.partition("复制前")[2].split("\n", 1)[0]
+                for term in ("规范链接", "原生粘贴", "HTTPS HEAD", "不复制"):
+                    self.assertIn(term, gate)
+
+    def test_discovery_blocked_receipt(self):
+        workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-101/SKILL.md")
+        self.assertIn("空 `outputs` 不进入 `deliveries`", workflow)
+        sample = json.loads(workflow.split("```jsonl\n", 1)[1].split("\n```", 1)[0])
+        self.assertEqual(sample["status"], "needs_review")
+        self.assertEqual(sample["deliveries"], [])
+        self.assertTrue(sample["evidence"][0]["ref"])
+
+    def test_inbox_independent_window_before_acquire(self):
+        workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-105/SKILL.md")
+        gate = workflow.split("## 领锁前核验发送凭据")[1].split("## 委派前")[0]
+        for term in ("confirmed_watermark", "sample_until", "授权有效期", "不申请锁"):
+            with self.subTest(term=term):
+                self.assertIn(term, gate)
+
+    def test_partial_deliveries_preserve_only_verified_nonempty_outputs(self):
+        for name in ("102", "103", "104-readonly"):
+            with self.subTest(name=name):
+                flow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{name}/SKILL.md")
+                self.assertTrue("空 `outputs` 不进入 `deliveries`" in flow)
+                self.assertTrue("`deliveries: []`" in flow)
+                self.assertTrue("不得报成功" in flow)
+
+    def test_readonly_cleanup_matches_registered_metrics(self):
+        directory = f"{CONTROLLER}/skills/douyin-leadgen-104-readonly"
+        flow = self.source(f"{directory}/SKILL.md")
+        methods = json.loads(self.source(f"{directory}/references/activity-methods.json"))
+        self.assertEqual([row["activity_ref"].split(".")[-1] for row in methods["activities"]],
+                         ["preflight", "cleanup"])
+        cleanup = self.source(methods["activities"][-1]["skill_path"])
+        for method in (cleanup, flow):
+            metrics = re.search(r"outputs.Run.metrics=(\{[^}]+\})", method)
+            self.assertIsNotNone(metrics)
+            self.assertEqual(json.loads(metrics[1]), {"held": False, "sent": False, "written": False})
+
     def test_reuse_boundaries_in_frozen_methods(self):
         methods = set()
         for number in range(101, 106):
