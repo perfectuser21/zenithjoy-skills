@@ -1,6 +1,6 @@
 ## [2026-12-28] workflow-authoring / activity-authoring / workflow-improvement / workflow-verification — updated
 
-组装按作用和终点列出核验位置。研发评估逐条比对实载 004 绑定与同次独立回执，缺证保留为修订项。
+001 支持同一共享只读活动多次引用，实例分别连线和留证。组装按作用和终点列出核验位置。研发评估逐条比对实载 004 绑定与同次独立回执，缺证保留为修订项。
 
 ## [2026-12-28] workflow-authoring / workflow-improvement / skill-creator — updated
 
