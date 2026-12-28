@@ -1,0 +1,38 @@
+import {digest} from '../../activity-authoring/scripts/definition.mjs';
+import {sample as assessment} from './assessment.mjs';
+import {comparison,execution} from './metering.mjs';
+import {readFileSync} from 'node:fs';
+
+export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolated/runner') {
+  const inventory = JSON.parse(readFileSync(new URL('./audit.json',import.meta.url)));
+  const row = inventory.runs[0];
+  row.environment = 'isolated';
+  for (const record of [row,row.activity_receipt,inventory.registry[0],inventory.triggers[0]]) {
+    record.workflow_id = workflow_id;
+  }
+  const meter = comparison(row);
+  const outreach = workflow_id==='104';
+  const activities = outreach ? ['preflight','cleanup'] : ['read','deliver'];
+  const operations = [workflow_id==='101'?'resolve_short_link':'read'];
+  const window = workflow_id==='105' ? {start:now-60000,end:now-1000} : null;
+  const roles = Object.fromEntries(activities.map(key=>[key,'general']));
+  const requirement = {endpoint,operations,roles,window,consumer:'ledger/finish',terminal:'accepted'};
+  const data = assessment('Script',{entry:row.entry,version:row.version,revision:row.revision},now,{
+    target:row.entry,workflows:[workflow_id],purpose:'release',batch:meter.workload,contract:meter.quality,
+    release:{[workflow_id]:requirement}
+  });
+  Object.assign(meter,{target:data.plan.target,kind:'Script',candidate_pin:data.pin});
+  const log = execution(meter);
+  activities.forEach((key,i)=>log.activities[i].key=meter.opportunities[i].key=key);
+  data.inventory = {...inventory,costs:[meter],execution:[log]};
+  const {order,readback} = data.packets[1];
+  const receipt = {run_id:order.run_id,output:[],reason:'empty'};
+  readback.output.installation = {
+    endpoint,ref:'installed/run',at:now,run_id:order.run_id,workflow_id,pin:data.pin,
+    input_sha256:data.plan.input_sha256,environment:'isolated',source:'installed',
+    operations:{[operations[0]]:'broker/grant'},bindings:structuredClone(log.bindings),
+    window:window && {...window,valid_until:now+600000},
+    closeout:{consumer:requirement.consumer,receipt,readback:{ref:'ledger/read',receipt_sha256:digest(receipt),status:'accepted'}}
+  };
+  return data;
+}
