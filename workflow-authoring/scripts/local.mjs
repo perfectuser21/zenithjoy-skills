@@ -1,3 +1,4 @@
+import { checkpoints } from '../../workflow-verification/scripts/trace.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {contractFields} from '../../activity-authoring/scripts/contract.mjs';
 import {check, fields, text, requireValue} from '../../activity-authoring/scripts/activity.mjs';
@@ -132,5 +133,8 @@ export async function simulate({plan,order,run,observe,readbacks}) {
   const completed = results.some(r => graph.ends.includes(r.key) && r.status === 'PASS');
   const failed = results.some(r => !['PASS','SKIP'].includes(r.status));
   const verdict = completed ? (failed ? 'PARTIAL' : 'PASS') : failed ? 'STOP' : 'SKIP';
-  return {id,verdict,results,formal_release:false,retry_allowed:false};
+  const steps = graph.steps.map(({contract,action}) => ({
+    key:contract.key,action,end:graph.ends.includes(contract.key)
+  }));
+  return {id,verdict,results,verification_plan:checkpoints(steps,true),formal_release:false,retry_allowed:false};
 }

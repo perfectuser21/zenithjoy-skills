@@ -1,3 +1,4 @@
+import { checkpoints } from '../../workflow-verification/scripts/trace.mjs';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { fresh, independentReadback } from '../../workflow-verification/scripts/local.mjs';
@@ -12,7 +13,12 @@ function connect(mapping, schema, sources) {
 }
 
 export function compose(state, plan, packages) {
-  return assemble(state,plan,packages);
+  const result = assemble(state,plan,packages);
+  if (result.gaps) return result;
+  const steps = result.definition.activities.map(({key,mutation_intent},index,all) => ({
+    key,action:mutation_intent === 'none' ? 'read' : mutation_intent,end:index === all.length-1
+  }));
+  return {...result,verification_plan:checkpoints(steps)};
 }
 
 function assemble(state,plan,packages,receipts) {

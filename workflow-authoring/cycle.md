@@ -111,6 +111,17 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 
 只有确实缺授权、独立核验者或可信原件等无法继续的硬阻碍才中止未通过的 001、003。报告原单、当前版本、失败项、已查证据、阻碍和恢复位置，保留原基线。已有授权范围内能继续的步骤由原主直接完成。
 
+## 核验位置与实跑证据
+
+001 在组装或依赖图回放时读 `verification_plan`。普通读取保留原活动校验。计费、写入、发送须在动作前核查对象、授权和幂等状态。各业务终点核对实际交件和副作用。并行分支按步骤键与位置核对，不按返回顺序配对。条件未命中的分支不执行，另用命中样本覆盖，不能把未执行记为成功。
+
+每份受影响整单的评分输出携带 `verification_trace`。由独立核验者从冻结目录、实载包和隔离执行记录取证。仅有文档、计划、执行者自报或评分全绿，均不能证明调用了 004。
+
+- `steps` 按该路径的执行顺序列出 key、action、end 和动作毫秒时间 at。事前冻结前三项，最后一步必须是终点。核对所有命中步骤和合同，禁止从已有回执反推应验范围。
+- `binding` 从目录取 verification 的 activity_id、version_id、skill_id、version、revision、entry、contract_sha256、sha256。entry 为 `workflow-verification/scripts/local.mjs#runActivity`，两个摘要分别对应活动合同与入口文件。每次调用从实际加载位置另取同组字段。独立版本分别核对，无需与业务版本一致。
+- `calls` 每个位置一份，含 key、stage（before 或 end）、核验完成时间 at、实载 binding、原件 packet 和完整 result。按[004](../workflow-verification/SKILL.md)核验同单同次同对象同版原件。预期与实际包含 workflow_id、pin、key、stage、action、fingerprint 和实际要核对的业务字段 value。fingerprint 对冻结步骤和 binding 取规范摘要，排除运行时间。先验通过才可执行，终点读回不得早于动作。
+- 评估入口按[同一规则](../workflow-verification/scripts/trace.mjs)重算并核对每次结论。缺证时依据 workflow_id 查首次缺口，补真实原件；漏接则退修，结果未知只查账，不重放副作用。核验者负责原件来源，样例和局部回放不证明生产接入。
+
 ## 证据包
 
 [隔离样例](tests/assessment.mjs)给出 JSON 形状。[整轮演练](tests/cycle.test.mjs)可用 `node --test tests/cycle.test.mjs` 复跑。样例中的评分和时间仅用于测试。实际验收按[独立交件](#独立交件)取得独立原件。样例不含可信身份。
