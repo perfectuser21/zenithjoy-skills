@@ -7,6 +7,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from leadgen_readonly_cases import LeadgenReadonlyCases
+
 ROOT = Path(__file__).resolve().parents[4]
 PROFILE = json.loads((ROOT / "distribution/catalog.json").read_text())["profiles"]["zenithjoy"]
 FILES = {item["path"]: item for item in PROFILE["files"]}
@@ -14,7 +16,7 @@ CONTROLLER = "services/phone-adb-controller"
 SHARED_REFERENCE = "references/foundation-managed-resources.md"
 
 
-class RegisteredActivityMethods(unittest.TestCase):
+class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
     def source(self, path):
         entry = FILES[path]
         data = (ROOT / entry["source"]).read_bytes()
