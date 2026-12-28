@@ -2,8 +2,8 @@
 name: douyin-leadgen-104
 description: Workflow 104的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.1 按只读合同核最早订单与历史尝试"
-  version: 0.15.1
+  change_summary: "0.15.2 按活动索引调用共享核验并保留独立读回"
+  version: 0.15.2
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-104/references/activity-methods.json
@@ -57,9 +57,15 @@ metadata:
 
 主 Agent 从本单冻结输入取参数。按原订单、检查范围和批准话术交触达事实。只读预检不授权发送，尝试未知只对账。派发前按索引逐项核对活动身份、路径、方法版本与实载摘要，缺失或不符停对应链。
 
-仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。每次高成本动作或写入前、每个分支终点和收尾后，从冻结合同核实 workflow-verification 的 verification 登记、ID 与摘要。未登记或不可用时只认合同允许的等效独立核验，不增活动。
+仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。
 
-独立核验者从获准来源取原件，核 Task/run、对象、版本、时效、预期字段与按序保留重复的实际副作用，动作前核拟执行参数和前置状态。语义项由未参与执行的复核人按 run-verify 逐条对照原单和技能标准，结论绑定同批证据摘要，原件变更重验。用共享入口时由受信宿主向 `runActivity` 传 order、delivery、readback、review 原件指针和只读取证函数，无需语义复核时 review 传空串。仅 verdict=PASS 放行，FAIL 查差异，UNKNOWN 补证。
+派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结业务顺序，在 `preflight` 后插入 `verify_stage`，在 `cleanup` 后插入 `verify_final`。阶段通过仍须在点击前核一次性登记与双锁。无可发订单或未决时不发送，不虚构写回，按实际占用收尾。只读请求不得启动四项合同。计费、写入、发送前仍由原活动逐次核对象、授权、额度与幂等状态。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
+
+受信宿主从本单授权目录绑定共享活动 004 `verification`，逐次比对实载 activity_id、version_id、skill_id、version、revision、合同 contract_sha256、入口 `workflow-verification/scripts/local.mjs#runActivity` 及文件 sha256。共享版本独立核对。未登记、不可用、版本不符或缺证即停受影响链，不得报成功，仍按原授权安全收尾。核验不授予实发权，不增加业务活动或 deliveries。
+
+主 Agent 按实例的 scope、criteria 和 evidence 组织核验。`input_mapping` 中的 `$input` 指主 Agent 的核验上下文，不新增客户输入。受信宿主按映射将 order、delivery、readback、review 原件指针和只读取证函数交给 `runActivity`。涉及语义时由未参与执行者按 run-verify 复核同批原件，原件变化重验，无需复核时 review 传空串。
+
+独立核验者按 `instance_key` 分存实际输入、实载版本、交件、独立读回和完整回执。每个实例从获准来源重新读回，核 Task/run、对象、版本、时效、预期字段与按序保留重复的副作用。读回不得早于所核动作，最终核验重新核对原单与实际交付，不跨实例复用读回或旧回执。仅 verdict=PASS 放行依赖，FAIL 查差异，UNKNOWN 只补证。非 PASS 停止依赖业务，不得报成功，仍按原授权安全收尾，不重放副作用。
 
 可并查原订单与批准话术、拒收记录、时窗及额度账。只读选单终点核本批清单与排除依据。预检未完成或缺任一必需对象时，部分事实只作证据，不把空对象、候选或残缺 preflight 写进 deliveries，不进入发送。按实际占用收尾。
 

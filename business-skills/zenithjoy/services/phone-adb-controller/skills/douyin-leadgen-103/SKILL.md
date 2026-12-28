@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.6 区分来源未决和可证空批"
-  version: 0.27.6
+  change_summary: "0.27.7 按活动索引调用共享核验并保留独立读回"
+  version: 0.27.7
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -73,9 +73,15 @@ metadata:
 
 主 Agent 从本单冻结输入取参数。按冻结来源模式与检查范围交评分和合格线索。身份链不全停在评分前，不换人补位。派发前按索引逐项核对活动身份、路径、方法版本与实载摘要，缺失或不符停对应链。
 
-仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。每次高成本动作或写入前、每个分支终点和收尾后，从冻结合同核实 workflow-verification 的 verification 登记、ID 与摘要。未登记或不可用时只认合同允许的等效独立核验，不增活动。
+仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。
 
-独立核验者从获准来源取原件，核 Task/run、对象、版本、时效、预期字段与按序保留重复的实际副作用，动作前核拟执行参数和前置状态。语义项由未参与执行的复核人按 run-verify 逐条对照原单和技能标准，结论绑定同批证据摘要，原件变更重验。用共享入口时由受信宿主向 `runActivity` 传 order、delivery、readback、review 原件指针和只读取证函数，无需语义复核时 review 传空串。仅 verdict=PASS 放行，FAIL 查差异，UNKNOWN 补证。
+派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结业务顺序，在 `mark_leads` 后插入 `verify_final`。空批仍按合同委派 mark_leads 核空输入。待配送不算送达。计费、写入、发送前仍由原活动逐次核对象、授权、额度与幂等状态。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
+
+受信宿主从本单授权目录绑定共享活动 004 `verification`，逐次比对实载 activity_id、version_id、skill_id、version、revision、合同 contract_sha256、入口 `workflow-verification/scripts/local.mjs#runActivity` 及文件 sha256。共享版本独立核对。未登记、不可用、版本不符或缺证即停受影响链，不得报成功，仍按原授权安全收尾。核验不授予实发权，不增加业务活动或 deliveries。
+
+主 Agent 按实例的 scope、criteria 和 evidence 组织核验。`input_mapping` 中的 `$input` 指主 Agent 的核验上下文，不新增客户输入。受信宿主按映射将 order、delivery、readback、review 原件指针和只读取证函数交给 `runActivity`。涉及语义时由未参与执行者按 run-verify 复核同批原件，原件变化重验，无需复核时 review 传空串。
+
+独立核验者按 `instance_key` 分存实际输入、实载版本、交件、独立读回和完整回执。每个实例从获准来源重新读回，核 Task/run、对象、版本、时效、预期字段与按序保留重复的副作用。读回不得早于所核动作，最终核验重新核对原单与实际交付，不跨实例复用读回或旧回执。仅 verdict=PASS 放行依赖，FAIL 查差异，UNKNOWN 只补证。非 PASS 停止依赖业务，不得报成功，仍按原授权安全收尾，不重放副作用。
 
 可并查获准的已提交评论原文、冻结政策与同公司跨账号历史。评分前核来源与范围，保存前由独立核验者对照原文和画像规则检查依据，不增加模型复核或二次判分。证据不足不强判、不标记、不外送。评分终点查逐条评分正本或空批依据。标记前核合格 ID、历史去重、路由和写权，终点查线索、资格与待配送记录。只在原单另有外送授权时核准对应动作并查目标端回执，待配送不算送达。
 

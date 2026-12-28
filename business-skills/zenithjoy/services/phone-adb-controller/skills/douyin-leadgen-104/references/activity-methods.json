@@ -25,5 +25,47 @@
       "skill_version": "0.11.0",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-104-cleanup/SKILL.md"
     }
-  ]
+  ],
+  "verification": {
+    "key": "verification",
+    "skill": "workflow-verification",
+    "entry": "workflow-verification/scripts/local.mjs#runActivity",
+    "instances": [
+      {
+        "key": "verify_stage",
+        "activity_key": "verification",
+        "after": "preflight",
+        "scope": [
+          "preflight"
+        ],
+        "criteria": "原订单、收件人、发送账号、批准话术、时窗与授权一致，首次发送须无拒收、重复或未决尝试且额度可用，补写仅核已有发送事实与写权，不再发送。",
+        "evidence": "独立查询 PG 原单、拒收记录、尝试与额度账，核批准版本和冻结路由所需的配送原件。",
+        "input_mapping": {
+          "order": "$input.verify_stage_order",
+          "delivery": "$input.verify_stage_delivery",
+          "readback": "$input.verify_stage_readback",
+          "review": "$input.verify_stage_review"
+        }
+      },
+      {
+        "key": "verify_final",
+        "activity_key": "verification",
+        "after": "cleanup",
+        "scope": [
+          "preflight",
+          "send_dm",
+          "write_back",
+          "cleanup"
+        ],
+        "criteria": "复核原单授权、唯一尝试、实际发送和双侧写回一致，核清额度与双锁归属，未决不算成功。",
+        "evidence": "重新查询原会话发件气泡、尝试与额度账、PG 原订单、获准目标端和双锁状态。",
+        "input_mapping": {
+          "order": "$input.verify_final_order",
+          "delivery": "$input.verify_final_delivery",
+          "readback": "$input.verify_final_readback",
+          "review": "$input.verify_final_review"
+        }
+      }
+    ]
+  }
 }

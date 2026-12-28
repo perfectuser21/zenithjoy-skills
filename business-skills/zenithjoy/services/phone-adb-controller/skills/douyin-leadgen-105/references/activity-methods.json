@@ -7,5 +7,28 @@
       "skill_version": "0.3.0",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-105-review/SKILL.md"
     }
-  ]
+  ],
+  "verification": {
+    "key": "verification",
+    "skill": "workflow-verification",
+    "entry": "workflow-verification/scripts/local.mjs#runActivity",
+    "instances": [
+      {
+        "key": "verify_final",
+        "activity_key": "verification",
+        "after": "review",
+        "scope": [
+          "review"
+        ],
+        "criteria": "按授权窗口复核八项指标、会话覆盖、去重归因和双锁归还，无外发、客户写入或正式水位推进。",
+        "evidence": "独立对照原单发送凭据、授权会话原件、原水位和双锁账，按原版本重算脱敏结果。",
+        "input_mapping": {
+          "order": "$input.verify_final_order",
+          "delivery": "$input.verify_final_delivery",
+          "readback": "$input.verify_final_readback",
+          "review": "$input.verify_final_review"
+        }
+      }
+    ]
+  }
 }

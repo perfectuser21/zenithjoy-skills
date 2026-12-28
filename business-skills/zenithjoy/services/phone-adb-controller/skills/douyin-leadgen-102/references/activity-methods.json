@@ -31,5 +31,50 @@
       "skill_version": "0.13.3",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-102-cleanup/SKILL.md"
     }
-  ]
+  ],
+  "verification": {
+    "key": "verification",
+    "skill": "workflow-verification",
+    "entry": "workflow-verification/scripts/local.mjs#runActivity",
+    "instances": [
+      {
+        "key": "verify_stage",
+        "activity_key": "verification",
+        "after": "qualification",
+        "scope": [
+          "preflight",
+          "dedup",
+          "qualification"
+        ],
+        "criteria": "同一 VID 来源、认领及资格依据与冻结政策一致，仅持久 matched 且有本轮回执者可采集。",
+        "evidence": "独立查询同租户视频正本与认领记录，对照原片覆盖、转写回执或获准缓存原件。",
+        "input_mapping": {
+          "order": "$input.verify_stage_order",
+          "delivery": "$input.verify_stage_delivery",
+          "readback": "$input.verify_stage_readback",
+          "review": "$input.verify_stage_review"
+        }
+      },
+      {
+        "key": "verify_final",
+        "activity_key": "verification",
+        "after": "cleanup",
+        "scope": [
+          "preflight",
+          "dedup",
+          "qualification",
+          "collection",
+          "cleanup"
+        ],
+        "criteria": "复核资格与采样目标，评论逐条绑定同批合格 VID，正文、身份、提交集合和已核数量一致，核实认领与双锁收尾。",
+        "evidence": "重新查询同租户视频判定、评论正本、认领与双锁账，对照身份原件及批次提交回执。",
+        "input_mapping": {
+          "order": "$input.verify_final_order",
+          "delivery": "$input.verify_final_delivery",
+          "readback": "$input.verify_final_readback",
+          "review": "$input.verify_final_review"
+        }
+      }
+    ]
+  }
 }
