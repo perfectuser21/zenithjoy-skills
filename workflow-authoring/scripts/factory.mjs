@@ -148,9 +148,12 @@ async function main([command,...args]) {
     check(original,'须由核验者独立提供 --original');
     return runCycle(plan,request.data,original);
   }
-  check(args.length===1,'该场景不接受 --original');
+  check(plan.direction==='publish' || args.length===1,'该场景不接受 --original');
   const {runOperation} = await import('./factory-ops.mjs');
-  const result = runOperation(request,plan);
+  const result = runOperation(request,plan,assessment=>{
+    const original = originalPath(args);
+    if (original) return runCycle({...plan,flow:'evaluate'},assessment,original);
+  });
   if (!['pending_verification','advisory','report'].includes(result.status)) process.exitCode = 1;
   return result;
 }
