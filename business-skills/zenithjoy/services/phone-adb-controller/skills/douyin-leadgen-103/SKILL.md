@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.7 按活动索引调用共享核验并保留独立读回"
-  version: 0.27.7
+  change_summary: "0.27.8 异常交付保留已核非空输出和独立证据"
+  version: 0.27.8
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -53,7 +53,7 @@ metadata:
 
 由获授权的子 Agent 执行业务写入。凭据仅限获授权的原生客户端进程内使用，不暴露连接串、密钥或原生异常。不调用业务服务。核验参数化读写范围绑定租户、公司、业务线及目标，要求提交回执与独立读回。
 
-每个已完成的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。合同允许的空对象也须有当轮证据，若最终接口要求非空则保留证据报待核，不伪造。只有交件覆盖本次合同的全部 Activity，且业务和收尾验收通过，才写 `completed`。失败或待核时只保留已核实的交件，在 `summary` 写明缺项；没有已核实的交件时写空数组。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
+每个已完成且有非空输出的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。按 scoring 和 mark_leads 的合同逐项核对数组字段，已核实的合法空数组与空输出对象分开处理。缺证只引用真实原件，不补造字段。只有交件覆盖本次合同的全部 Activity，且业务和收尾验收通过，才写 `completed`。空 `outputs` 不进入 `deliveries`，缺项不得报成功。失败或待核时只保留已核实的非空交件，每项仅含 `activity_key` 和 `outputs`，活动证据另存并引用。没有可交项则交 `deliveries: []`。在 `summary` 写明缺项。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
 
 提交前核对整份 `workflow-result.json` 最终 UTF-8 字节数，含所有活动和证据，最多 32768 字节。使用精简交件，按评论 ID 关联原评分、线索和配送状态。完整公司档案、原始材料与外部响应留在业务库和本轮受控原件中，通过记录主键、摘要和原件引用复核。即使只有一个评论也不要直接复制整行。
 
