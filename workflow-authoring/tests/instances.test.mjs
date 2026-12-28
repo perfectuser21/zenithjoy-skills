@@ -40,7 +40,7 @@ async function prepare() {
     };
     const output=await runActivity(refs,(role,ref)=>files[role]?.ref===ref?files[role]:undefined);
     assert.equal(output.verdict,'PASS');
-    const base={id:trialId,fingerprint};
+    const base={id:trialId,fingerprint,instance_key:key};
     steps[key]={
       order:{...base,ref:key+'/需求',actor,input:refs,expected:output},
       delivery:{...base,ref:key+'/交付',actor:'核验者',destination:spec.destination,output},
@@ -56,7 +56,7 @@ async function prepare() {
     runs[verdict]=verdict==='UNKNOWN'?{delivery}:{delivery,readback};
   }
   const packages={verification:{spec,suite,runs}};
-  Object.assign(plan.workflow,{source:spec.source,input_schema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false},output_schema:spec.outputs});
+  Object.assign(plan.workflow,{input_schema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false},output_schema:spec.outputs});
   plan.output_mapping=Object.fromEntries(Object.keys(spec.outputs.properties).map(k=>[k,'$activity.verify_final.'+k]));
   const build=()=>compose(state,plan,packages);
   const result=build();
@@ -78,6 +78,7 @@ test('001 同一 004 定义两次引用，参数、回执及终点独立',async(
 test('001 拒绝重复实例、非共享包、缺失输入、错版和重复原件',async()=>{
   for(const edit of [
     x=>x.plan.steps[1].key=phases[0],
+    x=>x.packages.verification.spec.source.ref='other',
     x=>x.packages.verification.spec.operation='create',
     x=>x.plan.steps[1].input_mapping.order='$input.none',
     x=>x.state.catalog.activity_versions[0].contract_sha256='0'.repeat(64)
@@ -95,4 +96,27 @@ test('001 阶段核验缺原件不能放行，补回后沿原单复查',async()=
   assert.equal(x.run().verdict,'UNKNOWN');
   step.readback=original;
   assert.equal(x.run().verdict,'PASS');
+});
+test('001 独立实例不得换证，失败或证据不足不推进',async()=>{
+  const x=await prepare();
+  x.trial.steps.verify_final.readback.instance_key='verify_stage';
+  assert.throws(x.run,/实例/);
+  for(const verdict of ['FAIL','UNKNOWN']){
+    const y=await prepare();
+    const s=y.trial.steps.verify_stage;
+    s.delivery.output.verdict=verdict;
+    const result=y.run();
+    assert.equal(result.verdict,verdict);
+    assert.equal(result.step,'verify_stage');
+  }
+});
+test('001 输入完全相同时，前一实例的独立读回不能冒充本次证据',async()=>{
+  const x=await prepare();
+  const {verify_stage:a,verify_final:b}=x.trial.steps;
+  for(const role of Object.keys(a.order.input)){
+    x.trial.order.input['verify_final_'+role]=a.order.input[role];
+  }
+  b.order.input=a.order.input;
+  x.trial.order.expected=x.trial.readback.output=b.order.expected=b.delivery.output=b.readback.output=a.delivery.output;
+  assert.throws(x.run,/重复|复用/);
 });
