@@ -1,3 +1,7 @@
+## [2026-12-28] workflow-authoring / workflow-improvement / skill-creator — updated
+
+003 用原单目标核对整单降本，行为对照单列。已授权的六个本机入口合并后统一切换、复验并保留回退。
+
 ## [2026-12-28] 102 — updated
 
 主 Agent 验收后调用内嵌脚本组装终态，复用五份活动输出，逐项证据保存在原件。

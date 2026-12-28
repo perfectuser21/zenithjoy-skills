@@ -51,3 +51,14 @@ python3 -m scripts.run_loop --skill-path . --eval-set "$CASES" --model "$MODEL" 
 在根 CHANGELOG.md 记录变更，核验 frontmatter、相对引用和原仓 CI。打包前替换默认步骤和未完成的 TODO，确认正文引用的本地脚本随包提供。需要打包时在 skill-creator 目录用装有 PyYAML 的 Python 运行 `python3 -m scripts.package_skill <源码目录> <输出目录>`。上架前按[合同评审](../contract-reviewer/SKILL.md)处理致命问题。按原单走独立验收、PR 和主线读回。
 
 核对原单覆盖的技能、版本范围、目标和操作。已授权的常规安装或更新在独立验收与合并通过后直接执行，无需逐版重复询问。限定版本或摘要时严格匹配。缺权、失败或目标在用时停止切换，保留在途版本和回退点。登记、发布各自按原授权执行。团队创建入口用 `bash skill-creator/scripts/register-skill.sh core skill-creator "" "$PWD/skill-creator"` 在 ~/.agents/skills/zj-skill-creator 生成只引用原文的入口，保留系统 skill-creator。保持被引用的源目录有效，回收工作树前按分发流程切换到持久版本。消费者按原授权更新固定版本，读回实际加载路径与版本，验证还原，不提交生成正文。
+
+### 管理入口合并后同步
+
+原单覆盖本机更新且涉及管理技能时，原主在合并后、结单前自动完成本步。不另派任务。只处理已有五个管理链接和团队 Creator。先解析本次执行的真实版本目录，在途任务沿用该目录。核对安装端空闲、原授权、独立验收候选、CI 和合并主线，冻结当前安装、合并、独验三个完整提交号。在中心仓运行：
+
+```bash
+git fetch origin main
+python3 distribution/sync_management.py --from "$INSTALLED" --to "$MERGED" --candidate "$VERIFIED_HEAD"
+```
+
+从本机入口重跑本次原判据，核对六处真实路径与版本。任一失败时先读回，若新版本仍生效则以新版为 --from、原安装版本为 --to 和 --candidate 恢复并复验。原单记录实际版本、读回结果及回退点。尚未读回就保持待验。没有安装授权时只交付获准范围，禁止改生产和其他机器。

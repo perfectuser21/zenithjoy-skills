@@ -71,6 +71,14 @@ function makePlan(request,run) {
   check(row,'须唯一指定两位场景号 01–34');
   const plan = {...row,target:request.target};
   const fields = ['scene','target'];
+  if (request.goal!==undefined) {
+    const {goal} = request;
+    const pct = goal?.token_reduction_pct;
+    check(row.flow==='improve' && object(goal) && Object.keys(goal).length===1 &&
+      Number.isInteger(pct) && pct>=1 && pct<=99,'仅优化流程可指定 1–99 的整单 Token 降幅整数');
+    fields.push('goal');
+    plan.goal = goal;
+  }
   if (row.flow==='deliver') {
     check(['publish','rollback'].includes(request.direction),'须选择发布或回滚方向');
     fields.push('direction');
@@ -84,9 +92,13 @@ function makePlan(request,run) {
   return plan;
 }
 
-function runCycle({scene,flow,target,kind},data,original) {
+function runCycle({scene,flow,target,kind,goal},data,original) {
   const p = data.plan;
   check(p?.target===target && kinds.includes(p.kind) && (!kind || p.kind===kind),'对象或种类不符');
+  if (flow==='improve' && (goal || p.token_reduction_pct!==undefined)) {
+    check(goal && p.purpose==='cost' && p.token_reduction_pct===goal.token_reduction_pct,
+      '整单降本须保留原单目标，成本评估计划与目标须一致');
+  }
   if (scene==='32' || (scene>='13' && scene<='16')) {
     const f = p.feedback;
     check(f?.source===(scene==='32'?'user':'incident') && [f.ref,f.source_id,f.feedback].every(text) &&
@@ -111,6 +123,10 @@ function runCycle({scene,flow,target,kind},data,original) {
     if (regression) {
       receipt.owner_action = 'report';
       if (receipt.status==='verified') receipt.status = 'evaluated';
+    }
+    if (flow==='improve' && receipt.status==='verified') {
+      receipt.verified_scope = p.purpose;
+      if (goal) receipt.goal = goal;
     }
     process.exitCode = child.status;
     return receipt;
@@ -142,7 +158,9 @@ async function main([command,...args]) {
 if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) try {
   console.log(JSON.stringify(await main(process.argv.slice(2))));
 } catch (error) {
-  console.log(JSON.stringify({status:'invalid',reason:error.constructor===Error && !error.code
+  console.log(JSON.stringify({status:'invalid',
+    ...(process.argv[2]==='run' && {owner_action:'repair_evidence_and_recheck'}),
+    reason:error.constructor===Error && !error.code
     ? error.message : '请检查输入文件、字段和本地入口',applied:false,formal_release:false}));
   process.exitCode = 1;
 }
