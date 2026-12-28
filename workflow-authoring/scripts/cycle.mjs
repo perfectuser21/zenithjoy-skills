@@ -42,10 +42,59 @@ function accounting({plan,pin,inventory},original,base,used,findings) {
   return {costs,metrics};
 }
 
+function installedRoles(roles,bindings,log) {
+  if (!object(roles) || !text(bindings?.default) || !object(bindings.workflows)
+    || !Array.isArray(log?.activities) || Object.keys(roles).length!==log.activities.length) return false;
+  const key = log.workflow_key;
+  const binding = Object.hasOwn(bindings.workflows,key) ? bindings.workflows[key] : {};
+  if (!object(binding) || (binding.agent!==undefined && !text(binding.agent))) return false;
+  const overrides = binding.activities===undefined ? {} : binding.activities;
+  return object(overrides) && Object.keys(overrides).every(k=>Object.hasOwn(roles,k)) &&
+    log.activities.every(({key},i)=>{
+      const role = Object.hasOwn(overrides,key) ? overrides[key] : binding.agent ?? bindings.default;
+      return text(role) && roles[key]===role && log.orders.every(o=>o.steps[i].agent===role);
+    });
+}
+
+function coversWindow(window,grant,order,delivery) {
+  if (window===null) return grant===null;
+  return object(window) && time(window.start) && time(window.end)
+    && window.start<window.end && window.end<=order.at
+    && grant?.start===window.start && grant.end===window.end
+    && time(grant.valid_until) && grant.valid_until>=delivery.at;
+}
+
+function checkInstallation({order,delivery,readback},inventory,now,refs,findings) {
+  const {plan,pin,workflow_id,installation:actual} = readback.output;
+  const required = plan.release?.[workflow_id];
+  const gap = key=>findings.push({workflow_id,key});
+  if (!object(plan.release) || !equal(Object.keys(plan.release).sort(),[...plan.workflows].sort())
+    || !object(required) || !object(actual) || !text(actual.ref)
+    || !text(required.endpoint) || actual.endpoint!==required.endpoint || actual.source!=='installed'
+    || actual.environment!==plan.environment || actual.workflow_id!==workflow_id || actual.run_id!==order.run_id
+    || !equal(actual.pin,pin) || actual.input_sha256!==plan.input_sha256
+    || !time(actual.at) || actual.at<order.at || actual.at>delivery.at || now-actual.at>plan.max_age_ms) {
+    return gap('installation');
+  }
+  refs.push(actual.ref);
+  const {operations,roles,window,consumer,terminal} = required;
+  if (!Array.isArray(operations) || !operations.length || !unique(operations)
+    || !object(actual.operations) || !operations.every(key=>text(actual.operations[key]))) gap('operations');
+  const log = inventory.execution.find(e=>e.workflow_id===workflow_id);
+  if (!installedRoles(roles,actual.bindings,log)) gap('bindings');
+  if (!coversWindow(window,actual.window,order,delivery)) gap('window');
+  const close = actual.closeout;
+  if (!text(consumer) || close?.consumer!==consumer || terminal!=='accepted'
+    || !object(close.receipt) || close.receipt.run_id!==order.run_id || Object.keys(close.receipt).length<2
+    || !text(close.readback?.ref) || close.readback.status!==terminal
+    || close.readback.receipt_sha256!==digest(close.receipt)) gap('closeout');
+  else refs.push(close.readback.ref);
+}
+
 function evaluate(data,original,now,used,base) {
   check(Object.keys(data).every(k=>['plan','pin','packets','inventory'].includes(k)),'评估包含未知字段');
   const {plan,pin,packets} = data;
-  check(Object.keys(plan).every(k=>['id','batch','kind','target','scope','contract','owner','input_sha256',
+  check(Object.keys(plan).every(k=>k==='release' ? plan.purpose==='release' : ['id','batch','kind','target','scope','contract','owner','input_sha256',
     'environment','max_age_ms','workflows','purpose','feedback','handoff','token_reduction_pct'].includes(k)),'计划包含未知字段');
   check(authors.has(plan.kind) && [plan.id,plan.batch,plan.target,plan.scope,plan.contract,plan.owner,pin.entry,pin.version].every(text)
     && text(plan.input_sha256) && /^[a-f0-9]{64}$/.test(plan.input_sha256)
@@ -75,6 +124,7 @@ function evaluate(data,original,now,used,base) {
       && order.max_age_ms===plan.max_age_ms && !order.side_effects.length
       && equal(output.plan,plan) && equal(output.pin,pin) && output.workflow_id===workflow_id,'错单、错版或回归范围不符');
     if (workflow_id!==null) {
+      if (plan.purpose==='release') checkInstallation(packet,data.inventory,now,refs,findings);
       const evidence = traceRefs(packet,original.packets[i].readback.output.verification_trace,now);
       if (evidence) refs.push(...evidence);
       else findings.push({workflow_id,key:'verification_trace'});

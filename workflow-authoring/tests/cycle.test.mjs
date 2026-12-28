@@ -380,3 +380,45 @@ for (const [name,id,key,edit] of [
   assert.equal(run('002',legacy,legacy,1).status,'findings');
   assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:id,key}]);
 });
+
+test('发布实装证据逐单比对，默认角色可补位，核验不授权',t=>{
+  const run = cli(t);
+  for (const id of ['101','104','105']) {
+    const data = release(id);
+    if (id==='104') {
+      const bindings = data.packets[1].readback.output.installation.bindings;
+      bindings.default='operator';
+      bindings.workflows[id]={agent:'general',activities:{preflight:'general'}};
+    }
+    const result = run('002',data);
+    assert.equal(result.status,'evaluated');
+    assert.equal(result.plan.purpose,'release');
+    assert.equal(result.plan.environment,'isolated');
+    data.change={ref:'创建',pin:data.pin,at:data.packets[0].order.at-1};
+    assert.equal(run('001',data).status,'verified');
+    delete data.packets[1].readback.output.installation;
+    assert.equal(run('001',data,data,1).status,'findings');
+    delete data.change;
+    const before = run('003',data);
+    assert.equal(before.status,'ready_for_revision');
+    assert.deepEqual(before.findings,[{workflow_id:id,key:'installation'}]);
+  }
+});
+
+test('拒绝模拟、自报、错单错版、过期、错绑、窗口漂移和收尾原件被替换',t=>{
+  const run = cli(t);
+  for (const [key,edits] of Object.entries({
+    installation:[x=>x.source='simulation',x=>x.environment='live',x=>x.ref='',x=>x.at--,
+      x=>x.run_id='other',x=>x.workflow_id='101',x=>x.endpoint='other',x=>x.pin={...x.pin,version:'other'},
+      x=>x.input_sha256='f'.repeat(64)],
+    operations:[x=>x.operations.read=true,x=>x.operations.read=''],
+    bindings:[x=>x.bindings.workflows['105']={activities:{read:'operator'}},x=>delete x.bindings],
+    window:[x=>x.window.start++,x=>x.window.end--,x=>x.window.valid_until=x.at-1],
+    closeout:[x=>x.closeout.consumer='other',x=>x.closeout.receipt.output=['other'],
+      x=>x.closeout.readback={accepted:true},x=>delete x.closeout]
+  })) for (const edit of edits) {
+    const data = release('105');
+    edit(data.packets[1].readback.output.installation);
+    assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:'105',key}],String(edit));
+  }
+});
