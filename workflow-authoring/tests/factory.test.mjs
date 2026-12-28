@@ -6,6 +6,7 @@ import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} 
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sample} from './assessment.mjs';
+import {comparison,execution,fixedSegment} from './metering.mjs';
 
 const old = {entry:'collection',version:'1',revision:'a'.repeat(40)};
 const next = {...old,version:'2',revision:'b'.repeat(40)};
@@ -191,6 +192,95 @@ test('四类对象逐项运行创建、评估、优化与故障修复',t=>{
       const data = sample(kind,old,at,fields);
       if (offset===1) data.change = {pin:old,ref:'隔离稿',at:at-1};
       assert.equal(run('run',{scene,target:data.plan.target,data},0,data).status,status,scene);
+    }
+  }
+});
+
+const goal = {token_reduction_pct:95};
+const order = {scene:'10',target:'read',goal};
+
+test('003 冻结整单降本目标，拒绝歧义和不适用场景',t=>{
+  const run = cli(t);
+  assert.deepEqual(run('plan',order).goal,goal);
+  for (const bad of [null,{}, {...goal,other:1}, ...[0,100,95.1,'95'].map(token_reduction_pct=>({token_reduction_pct}))])
+    assert.equal(run('plan',{...order,goal:bad},1).status,'invalid');
+  assert.equal(run('plan',{...order,scene:'06'},1).status,'invalid');
+});
+
+test('003 行为通过只覆盖行为，不能替代整单降本，缺独立原件指明补证动作',t=>{
+  const run = cli(t);
+  const initial = sample('Activity',old,at,{target:'read'});
+  const request = {scene:'10',target:'read'};
+  const receipt = run('run',{...request,data:initial},0,initial);
+  const changed = receipt.at+1;
+  const data = {...sample('Activity',next,changed+1,{target:'read'}),
+    baseline:{...initial,receipt},change:{pin:next,ref:'修订',at:changed}};
+  const result = run('run',{...request,data},0,data);
+  assert.equal(result.status,'verified');
+  assert.equal(result.verified_scope,'behavior');
+  for (const source of [data,undefined]) {
+    const rejected = run('run',{...order,data},1,source);
+    assert.equal(rejected.status,'invalid');
+    assert.equal(rejected.owner_action,'repair_evidence_and_recheck');
+  }
+});
+
+function measured(pin,time,input) {
+  const inventory = JSON.parse(readFileSync(new URL('./audit.json',import.meta.url)));
+  const row = inventory.runs[0];
+  row.environment = 'isolated';
+  row.trigger = inventory.triggers[0].id = 'run/'+pin.version;
+  row.ref = row.activity_receipt.run = row.trigger+'/run';
+  row.readback = row.trigger+'/readback';
+  row.activity_receipt.ref = row.trigger+'/activity';
+  const cost = comparison(row);
+  cost.orders[1].charges[0].input = input;
+  Object.assign(cost,{kind:'Activity',target:'read',candidate_pin:pin});
+  if (pin===next) cost.baseline_pin = old;
+  const log = execution(cost);
+  fixedSegment(cost,log);
+  const data = sample('Activity',pin,time,{target:'read',workflows:['collect'],purpose:'cost',
+    batch:cost.workload,contract:cost.quality,...goal});
+  return {...data,inventory:{...inventory,costs:[cost],execution:[log]}};
+}
+
+test('003 删目标、改低目标、缺整单账或替换原件均须补证复验',t=>{
+  const run = cli(t);
+  const data = measured(old,at,10);
+  const missing = {...data,inventory:undefined};
+  const lowered = {token_reduction_pct:90};
+  const altered = structuredClone(data);
+  Object.assign(altered.plan,lowered);
+  Object.assign(altered.inventory.costs[0],lowered);
+  Object.assign(altered.inventory.execution[0],lowered);
+  for (const [request,source] of [[{...order,goal:undefined,data},data],[{...order,goal:lowered,data},data],
+    [{...order,data:missing},missing],[{...order,data:altered},altered],[{...order,goal:lowered,data:altered},data],
+    [{...order,data},undefined]]) {
+    const rejected = run('run',request,1,source);
+    assert.equal(rejected.status,'invalid');
+    assert.equal(rejected.owner_action,'repair_evidence_and_recheck');
+  }
+});
+
+test('003 整单降本未达标退修复验，恰达 95% 才按授权接续',t=>{
+  const run = cli(t);
+  const initial = measured(old,at,10);
+  const receipt = run('run',{...order,data:initial},0,initial);
+  assert.equal(receipt.status,'ready_for_revision');
+  const changed = receipt.at+1;
+  for (const input of [2,1]) {
+    const data = {...measured(next,changed+1,input),baseline:{...initial,receipt},change:{pin:next,ref:'修订',at:changed}};
+    const result = run('run',{...order,data},input-1,data);
+    if (input===2) {
+      assert.equal(result.status,'findings');
+      assert.deepEqual(result.findings,[{workflow_id:'collect',key:'token_reduction'}]);
+      assert.equal(result.owner_action,'revise_and_retest');
+    } else {
+      assert.equal(result.status,'verified');
+      assert.equal(result.verified_scope,'cost');
+      assert.deepEqual(result.goal,goal);
+      assert.equal(result.costs[0].reduction_bps,'9500');
+      assert.equal(result.owner_action,'continue_if_authorized');
     }
   }
 });
