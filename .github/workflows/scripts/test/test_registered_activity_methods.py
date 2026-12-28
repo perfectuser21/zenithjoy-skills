@@ -28,6 +28,29 @@ class RegisteredActivityMethods(unittest.TestCase):
             text=True,
         )
 
+    def test_discovery_link_authority_before_copy(self):
+        for name in ("101", "activity-101-collect-videos"):
+            method = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{name}/SKILL.md")
+            with self.subTest(name=name):
+                gate = method.partition("复制前")[2].split("\n", 1)[0]
+                for term in ("规范链接", "原生粘贴", "HTTPS HEAD", "不复制"):
+                    self.assertIn(term, gate)
+
+    def test_discovery_blocked_receipt(self):
+        workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-101/SKILL.md")
+        self.assertIn("空 `outputs` 不进入 `deliveries`", workflow)
+        sample = json.loads(workflow.split("```jsonl\n", 1)[1].split("\n```", 1)[0])
+        self.assertEqual(sample["status"], "needs_review")
+        self.assertEqual(sample["deliveries"], [])
+        self.assertTrue(sample["evidence"][0]["ref"])
+
+    def test_inbox_independent_window_before_acquire(self):
+        workflow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-105/SKILL.md")
+        gate = workflow.split("## 领锁前核验发送凭据")[1].split("## 委派前")[0]
+        for term in ("confirmed_watermark", "sample_until", "授权有效期", "不申请锁"):
+            with self.subTest(term=term):
+                self.assertIn(term, gate)
+
     def test_reuse_boundaries_in_frozen_methods(self):
         methods = set()
         for number in range(101, 106):
