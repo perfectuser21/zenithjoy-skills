@@ -18,7 +18,7 @@ metadata:
 2. 核同批唯一订单数等于 checked 加 unchecked，checked = excluded + unresolved + candidate_count。区分实际读到 unknown 与未查，未决不得交可发送结论。
 3. 即使预检中断也委派 cleanup 查本轮实际占用和副作用。独立核验者从授权上游核实原单、两项原件、范围和收尾结果。缺证、未决或非 PASS 不得报成功。
 
-派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结编排顺序 `preflight → cleanup → verify_final`。仅只读选单，无候选、未决或预检中断仍委派 cleanup。禁止发送、认领和业务写回。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
+派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结业务顺序，在 `cleanup` 后插入 `verify_final`。仅只读选单，无候选、未决或预检中断仍委派 cleanup。禁止发送、认领和业务写回。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
 
 受信宿主从本单授权目录绑定共享活动 004 `verification`，逐次比对实载 activity_id、version_id、skill_id、version、revision、合同 contract_sha256、入口 `workflow-verification/scripts/local.mjs#runActivity` 及文件 sha256。共享版本独立核对。未登记、不可用、版本不符或缺证即停受影响链，不得报成功，仍按原授权安全收尾。核验不授予实发权，不增加业务活动或 deliveries。
 

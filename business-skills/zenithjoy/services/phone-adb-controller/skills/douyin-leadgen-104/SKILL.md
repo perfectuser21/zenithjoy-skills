@@ -59,7 +59,7 @@ metadata:
 
 仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。普通步骤核字段和原件指针。
 
-派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结编排顺序 `preflight → verify_stage → send_dm → write_back → cleanup → verify_final`。阶段通过仍须在点击前核一次性登记与双锁。无可发订单或未决时不发送，不虚构写回，按实际占用收尾。只读请求不得启动四项合同。计费、写入、发送前仍由原活动逐次核对象、授权、额度与幂等状态。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
+派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结业务顺序，在 `preflight` 后插入 `verify_stage`，在 `cleanup` 后插入 `verify_final`。阶段通过仍须在点击前核一次性登记与双锁。无可发订单或未决时不发送，不虚构写回，按实际占用收尾。只读请求不得启动四项合同。计费、写入、发送前仍由原活动逐次核对象、授权、额度与幂等状态。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
 
 受信宿主从本单授权目录绑定共享活动 004 `verification`，逐次比对实载 activity_id、version_id、skill_id、version、revision、合同 contract_sha256、入口 `workflow-verification/scripts/local.mjs#runActivity` 及文件 sha256。共享版本独立核对。未登记、不可用、版本不符或缺证即停受影响链，不得报成功，仍按原授权安全收尾。核验不授予实发权，不增加业务活动或 deliveries。
 
