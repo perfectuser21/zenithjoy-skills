@@ -19,7 +19,7 @@ function graph() {
     if(!key.startsWith('verify')) return {...base,needs,contract:{...base.contract,key}};
     const input_mapping={};
     const common={id:'102',run_id:'隔离',object_id:'视频',phase:key,at:Date.now(),side_effects:[]};
-    const output={phase:key};
+    const output=key==='verify_stage'?{clip:'视频',eligible:true}:{clip:'视频',ids:[1,2],released:true};
     const packet={
       order:{source:'任务',actor:'委托人',expected:output,semantic:false,max_age_ms:60000,via:'快照'},
       delivery:{source:'回执',actor:'业务',output},
@@ -27,7 +27,7 @@ function graph() {
     };
     for(const role of Object.keys(spec.inputs.properties)){
       const name=key+'_'+role;
-      input_mapping[role]='$input.'+name;
+      input_mapping[role]=role==='delivery'?'$activity.'+needs[0]+'.text':'$input.'+name;
       input[name]=role==='review'?'':name;
       if(packet[role])files[name]={...common,...packet[role],ref:name};
     }
@@ -37,7 +37,8 @@ function graph() {
   const goals={[tag]:{actor:'需求方',source:'目标库',ref:'目标',target:{verdict:'PASS'},via:spec.readback}};
   const run=async(key,args)=>{
     calls.push(key);
-    const output=key.startsWith('verify')?await runActivity(args,(_,ref)=>files[ref]):args;
+    const pointers={qualification:'verify_stage_delivery',cleanup:'verify_final_delivery'};
+    const output=key.startsWith('verify')?await runActivity(args,(_,ref)=>files[ref]):{text:pointers[key]??args.text};
     records[key+'/end']={actor:'复核人',source:spec.readback,ref:'复验',id:'102',tag:key+'/end',value:output};
     return {actor:base.actor,ref:'交件/'+key,instance_key:key,output};
   };
@@ -62,7 +63,7 @@ test('004 非 PASS、实例串件或复用读回原件时停止依赖',async()=>
     if(status==='UNKNOWN') delete x.files.verify_stage_readback;
     if(status==='错实例') x.run=async(...args)=>({...await run(...args),instance_key:'verify_final'});
     if(status==='重复读回'){
-      for(const role of ['order','delivery','readback']) x.order.input['verify_final_'+role]='verify_stage_'+role;
+      x.order.input.verify_final_readback='verify_stage_readback';
     }
     const result=await simulate(x);
     assert.equal(result.verdict,'STOP');
