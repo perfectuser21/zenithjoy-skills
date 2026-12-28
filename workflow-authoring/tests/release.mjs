@@ -3,7 +3,7 @@ import {sample as assessment} from './assessment.mjs';
 import {comparison,execution} from './metering.mjs';
 import {readFileSync} from 'node:fs';
 
-export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolated/runner') {
+export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolated/runner',kind='Script') {
   const inventory = JSON.parse(readFileSync(new URL('./audit.json',import.meta.url)));
   const row = inventory.runs[0];
   row.environment = 'isolated';
@@ -20,11 +20,11 @@ export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolate
   const window = workflow_id==='105' ? {start:now-60000,end:now-1000} : null;
   const roles = Object.fromEntries(activities.map(key=>[key,'general']));
   const requirement = {endpoint,operations,roles,window,consumer:'ledger/finish',terminal:'accepted'};
-  const data = assessment('Script',{entry:row.entry,version:row.version,revision:row.revision},now,{
-    target:row.entry,workflows:[workflow_id],purpose:'release',batch:meter.workload,contract:meter.quality,
+  const data = assessment(kind,{entry:row.entry,version:row.version,revision:row.revision},now,{
+    target:kind==='Workflow'?workflow_id:row.entry,workflows:[workflow_id],purpose:'release',batch:meter.workload,contract:meter.quality,
     release:{[workflow_id]:requirement}
   });
-  Object.assign(meter,{target:data.plan.target,kind:'Script',candidate_pin:data.pin});
+  Object.assign(meter,{target:data.plan.target,kind,candidate_pin:data.pin});
   const log = execution(meter);
   activities.forEach((key,i)=>log.activities[i].key=meter.opportunities[i].key=key);
   data.inventory = {...inventory,costs:[meter],execution:[log]};

@@ -147,3 +147,18 @@ test('按调用次数计算复用率，缺复用标识不能推出比率', () =>
   assert.equal(unknown.evidence.reuse_rate,null);
   run('30',{runs:[{...success,reused:'false'}]},'invalid');
 });
+
+test('四类发布对象共用 002，单据完整才交 004，收尾拒绝时不交付',()=>{
+  for (const [index,kind] of ['Workflow','Activity','Skill','Script'].entries()) {
+    const scene = String(index+17);
+    const endpoint = 'isolated/runner';
+    const assessment = release('104',Date.now()-30000,endpoint,kind);
+    const {target} = assessment.plan;
+    const to = assessment.pin.version;
+    const observed = {target,endpoint,version:to,ref:'snapshot'};
+    const data = {from:'0.9.0',to,endpoint,observed,assessment};
+    run(scene,data,'pending_verification','publish',target,assessment);
+    assessment.packets[1].readback.output.installation.closeout.readback.status='rejected';
+    run(scene,data,'needs_evidence','publish',target,assessment);
+  }
+});
