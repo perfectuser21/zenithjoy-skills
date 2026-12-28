@@ -30,6 +30,8 @@ metadata:
 
 按固定 P-Stack `2f87c854fe3e2fcda44ca86b46ede35aad3c46b7` 的 [reflect](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/reflect/SKILL.md)、[correct](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/correct/SKILL.md)、[eval](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/eval.md) 处理。
 
+003 按[共享活动引用](../workflow-authoring/cycle.md#共享活动引用)排查漏验、重复核验、串用回执和无效开销。位置或参数映射问题交 001，定义或实现问题交 002。修订后按受影响实例和整单复测，比较质量与成本，保留关键风险覆盖。
+
 003 按[核验位置与实跑证据](../workflow-authoring/cycle.md#核验位置与实跑证据)逐条复评受影响流程。基线漏接 004 时保留缺口，交 001 补绑定或交 002 修正作用声明。候选仍有缺口时继续修订，禁止仅凭盲评通过建议上线。
 
 003 负责差错与成本复盘（mixed / package）。创建、变更或周期复查时，按[执行清单](../workflow-authoring/audit.md)核对历史决定、旧版、登记与实际触发。沿用[研发评估](../skill-evaluator/SKILL.md)的整单对照和四率，追查漏用、弃用、失败、重试与接管的费用，缺原件先补证。
