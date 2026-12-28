@@ -120,9 +120,8 @@ test('复用整单清单复算成本，拒绝挪用、涨价和漏记重试',t=>
   const row = inventory.runs[0];
   row.environment = 'isolated';
   const meter = comparison(row);
-  const data = sample('Script',{entry:row.entry,version:row.version,revision:row.revision});
+  const data = assessment('Script',{entry:row.entry,version:row.version,revision:row.revision},now,{workflows:[row.workflow_id]});
   Object.assign(data.plan,{purpose:'cost',workflows:[row.workflow_id],batch:meter.workload,contract:meter.quality});
-  data.packets[1].readback.output.workflow_id = row.workflow_id;
   Object.assign(meter,{target:data.plan.target,kind:'Script',candidate_pin:data.pin});
   data.inventory = {...inventory,costs:[meter],execution:[execution(meter)]};
   assert.equal(run('002',data).costs[0].reuse,'66');
@@ -321,4 +320,38 @@ test('评分全绿也不能放行零次 004 调用，缺证可作 003 修订基�
   after.change = {ref:'修订',pin:next,at};
   after.baseline = {...data,receipt};
   assert.equal(run('003',after).status,'verified');
+});
+
+test('004 逐点复算动作前与各终点，拒绝空壳、错版、错单、补签与虚报 PASS',async t=>{
+  const {runActivity} = await import('../../workflow-verification/scripts/local.mjs');
+  const run = cli(t);
+  const data = sample('Workflow');
+  const trace = d=>d.packets[1].readback.output.verification_trace;
+  for (const call of trace(data).calls) {
+    const {order,delivery,readback} = call.packet;
+    call.result = await runActivity({order:order.ref,delivery:delivery.ref,readback:readback.ref,review:''},
+      async role=>call.packet[role]);
+    assert.equal(call.result.verdict,'PASS');
+  }
+  trace(data).calls.reverse();
+  assert.equal(run('002',data).status,'evaluated');
+  for (const edit of [
+    t=>t.calls=[],t=>t.calls.pop(),t=>t.calls.splice(1,1),t=>t.calls.shift(),
+    t=>t.calls[1]=t.calls[0],t=>t.steps.pop(),t=>t.steps[1].end=false,
+    t=>t.steps[0].action='read',t=>t.calls[2].at=t.steps[0].at,
+    t=>t.calls[0].binding.version='0.1.0',t=>t.calls[0].binding.sha256='a'.repeat(64),
+    t=>t.calls[0].packet.readback.output={错误:true},t=>t.calls[0].packet.readback.actor='维护人',
+    t=>t.calls[0].result.evidence_sha256='0'.repeat(64),t=>t.calls[0].packet.order.id='其他单',
+    t=>t.calls[0].packet.order.phase='2',t=>t.calls[0].packet.order.run_id='别的运行'
+  ]) {
+    const bad = structuredClone(data);
+    edit(trace(bad));
+    assert.equal(run('002',bad,bad,1).status,'findings',String(edit));
+  }
+  const reused = structuredClone(data);
+  trace(reused).calls[0].packet.order.ref=trace(reused).calls[1].packet.order.ref;
+  const call = trace(reused).calls[0];
+  call.result = await runActivity({order:call.packet.order.ref,delivery:call.packet.delivery.ref,
+    readback:call.packet.readback.ref,review:''},async role=>call.packet[role]);
+  assert.equal(run('002',reused,reused,1).status,'invalid');
 });
