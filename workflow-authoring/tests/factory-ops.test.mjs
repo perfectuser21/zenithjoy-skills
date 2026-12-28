@@ -31,7 +31,8 @@ test('交付两种方向都须匹配实际对象、目标端和版本，仍待 0
   const observed = {target:'demo',endpoint:'dev',version:'v2',ref:'snapshot'};
   const plan = {from:'v1',to:'v2',endpoint:'dev',approved:true,applied:true};
   for (const scene of ['17','18','19','20']) {
-    const result = run(scene, {...plan,observed}, 'pending_verification', 'publish');
+    const result = run(scene, {...plan,observed}, 'needs_evidence', 'publish');
+    assert.ok(result.missing.includes('assessment'));
     assert.equal(result.evidence.verification, 'workflow-verification');
   }
   const old = {...plan,from:'v2',to:'v1'};
