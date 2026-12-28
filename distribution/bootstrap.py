@@ -47,21 +47,28 @@ def classify_fetch_error(stderr):
 
 
 def fetch_pinned_revision(source, remote, revision, env, key):
-    command = ['git', '-C', str(source), 'fetch', '--quiet', '--depth=1', remote, revision]
     for attempt in range(1, FETCH_ATTEMPTS + 1):
-        try:
-            result = subprocess.run(command, env=env, capture_output=True, text=True,
-                                    timeout=FETCH_TIMEOUT_SECONDS)
-            if result.returncode == 0:
-                return
-            original_error = result.stderr.strip() or f'git fetch exit {result.returncode}'
-            category, retryable = classify_fetch_error(original_error)
-        except subprocess.TimeoutExpired as error:
-            partial = error.stderr or ''
-            if isinstance(partial, bytes):
-                partial = partial.decode('utf-8', errors='replace')
-            original_error = partial.strip() or f'git fetch timed out after {FETCH_TIMEOUT_SECONDS}s'
-            category, retryable = 'transport_timeout', True
+        # A killed shallow fetch can leave shallow.lock behind. Never discard a
+        # lock in the shared cache or reuse an interrupted transport directory.
+        with tempfile.TemporaryDirectory(prefix='skill-source-fetch-') as scratch:
+            subprocess.run(['git', 'init', '-q', scratch], env=env, check=True)
+            command = ['git', '-C', scratch, 'fetch', '--quiet', '--depth=1', remote, revision]
+            try:
+                result = subprocess.run(command, env=env, capture_output=True, text=True,
+                                        timeout=FETCH_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired as error:
+                partial = error.stderr or ''
+                if isinstance(partial, bytes):
+                    partial = partial.decode('utf-8', errors='replace')
+                original_error = partial.strip() or f'git fetch timed out after {FETCH_TIMEOUT_SECONDS}s'
+                category, retryable = 'transport_timeout', True
+            else:
+                if result.returncode == 0:
+                    subprocess.run(['git', '-C', str(source), 'fetch', '--quiet', '--depth=1',
+                                    scratch, revision], env=env, check=True, timeout=FETCH_TIMEOUT_SECONDS)
+                    return
+                original_error = result.stderr.strip() or f'git fetch exit {result.returncode}'
+                category, retryable = classify_fetch_error(original_error)
         if retryable and attempt < FETCH_ATTEMPTS:
             delay = FETCH_RETRY_DELAYS[attempt - 1]
             print(f'skill source fetch attempt {attempt}/{FETCH_ATTEMPTS} failed '
