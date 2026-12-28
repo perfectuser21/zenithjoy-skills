@@ -111,6 +111,29 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 
 只有确实缺授权、独立核验者或可信原件等无法继续的硬阻碍才中止未通过的 001、003。报告原单、当前版本、失败项、已查证据、阻碍和恢复位置，保留原基线。已有授权范围内能继续的步骤由原主直接完成。
 
+## 共享活动引用
+
+在现有编排数组 `plan.steps` 中，每项代表一个 Activity 实例，字段名沿用旧接口。实例的 `key` 在流程内唯一，`activity_key` 指向已冻结的共享只读定义，`input_mapping` 单独连线。未声明共享引用时沿用原规则。依赖、条件、输出路径和运行原件都按实例名区分。显式实例的原件用 `instance_key` 标识归属。
+
+例如资格核验 `verify_stage` 和最终交付核验 `verify_final` 均引用 `verification`。前者传入资格目标、判断结果和独立依据，后者传入整单目标、交付及最终状态读回。每次按 order、delivery、readback、review 传原件指针，无语义复核时 review 传空串。结论变化会影响交付时重新读取关键来源，不能只凭旧回执推定仍然有效。仅 PASS 推进依赖，FAIL 修正差异，UNKNOWN 补证后按原单复查。
+
+一份共享定义只交一份包。Workflow 在每处引用上确定要核对的上游交件、预期结果、独立证据来源和放行条件。阶段核验只查影响下一步决策的依据，最终核验对照原单目标和实际交付。两次允许沿用原单，各自必须取得独立读回。具体参数留在 Workflow，不写入共享定义。
+
+例如五个业务 Activity 在资格判定后和清理后各引用一次 004，共七个 Activity 实例，只有一份核验定义。内部 Step 和动作前保护不计入活动数。在中央仓用 `workflow-authoring/tests/graph-instances.test.mjs`核对实际输入和阻断行为。
+
+按业务风险在设计时插入关键决策核验和最终交付核验。一般字段检查、授权、幂等和额度保护仍由原活动完成，不因此逐项新增 Activity。已有终点核验不再重复创建。
+
+## 核验位置与实跑证据
+
+001 在组装或依赖图回放时读 `verification_plan`。普通读取保留原活动校验。计费、写入、发送须在动作前核查对象、授权和幂等状态。各业务终点核对实际交件和副作用。并行分支按活动实例名与位置核对，不按返回顺序配对。条件未命中的分支不执行，另用命中样本覆盖，不能把未执行记为成功。
+
+每份受影响整单的评分输出携带 `verification_trace`。由独立核验者从冻结目录、实载包和隔离执行记录取证。仅有文档、计划、执行者自报或评分全绿，均不能证明调用了 004。
+
+- `steps` 按该路径的执行顺序列出 key、action、end 和动作毫秒时间 at。事前冻结前三项，最后一步必须是终点。核对所有命中步骤和合同，禁止从已有回执反推应验范围。
+- `binding` 从目录取 verification 的 activity_id、version_id、skill_id、version、revision、entry、contract_sha256、sha256。entry 为 `workflow-verification/scripts/local.mjs#runActivity`，两个摘要分别对应活动合同与入口文件。每次调用从实际加载位置另取同组字段。独立版本分别核对，无需与业务版本一致。
+- `calls` 每个位置一份，含 key、stage（before 或 end）、核验完成时间 at、实载 binding、原件 packet 和完整 result。按[004](../workflow-verification/SKILL.md)核验同单同次同对象同版原件。预期与实际包含 workflow_id、pin、key、stage、action、fingerprint 和实际要核对的业务字段 value。fingerprint 对冻结步骤和 binding 取规范摘要，排除运行时间。先验通过才可执行，终点读回不得早于动作。
+- 评估入口按[同一规则](../workflow-verification/scripts/trace.mjs)重算并核对每次结论。缺证时依据 workflow_id 查首次缺口，补真实原件；漏接则退修，结果未知只查账，不重放副作用。核验者负责原件来源，样例和局部回放不证明生产接入。
+
 ## 证据包
 
 [隔离样例](tests/assessment.mjs)给出 JSON 形状。[整轮演练](tests/cycle.test.mjs)可用 `node --test tests/cycle.test.mjs` 复跑。样例中的评分和时间仅用于测试。实际验收按[独立交件](#独立交件)取得独立原件。样例不含可信身份。

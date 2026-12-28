@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { digest, draft, text } from '../../activity-authoring/scripts/definition.mjs';
 
+export const verificationVersion = '2.6.0';
+
 function schema(properties) {
   return {type:'object', properties, required:Object.keys(properties), additionalProperties:false};
 }
@@ -11,7 +13,7 @@ function schema(properties) {
 export function definition(skill_id, revision, author, catalog_ref) {
   const path = 'workflow-verification/SKILL.md';
   const repo = 'perfectuser21/zenithjoy-skills';
-  const version = '2.5.0';
+  const version = verificationVersion;
   const names = ['order','delivery','readback','review'];
   const list = {type:'array',items:{type:'string'}};
   const spec = {

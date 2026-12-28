@@ -1,6 +1,7 @@
+import { checkpoints } from '../../workflow-verification/scripts/trace.mjs';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { fresh, independentReadback } from '../../workflow-verification/scripts/local.mjs';
+import { definition as verificationDefinition, fresh, independentReadback } from '../../workflow-verification/scripts/local.mjs';
 import { originalsMatch } from '../../workflow-verification/scripts/originals.mjs';
 import { check, cli, conforms, digest, fields, key, newer, requireValue, text, uuid, verify, version } from '../../activity-authoring/scripts/activity.mjs';
 
@@ -12,7 +13,13 @@ function connect(mapping, schema, sources) {
 }
 
 export function compose(state, plan, packages) {
-  return assemble(state,plan,packages);
+  const result = assemble(state,plan,packages);
+  if (result.gaps) return result;
+  const steps = result.definition.activities.map(({key,activity_key,mutation_intent},index,all) => ({
+    key,action:mutation_intent === 'none' ? 'read' : mutation_intent,
+    end:activity_key === 'verification' || index === all.length-1
+  }));
+  return {...result,verification_plan:checkpoints(steps)};
 }
 
 function assemble(state,plan,packages,receipts) {
@@ -51,40 +58,56 @@ function assemble(state,plan,packages,receipts) {
     const choices = outputs.reuse.candidates.filter(c => c.kind === kind && c.id === id);
     return choices.length === 1 && choices[0].decision === 'reuse';
   }
-  const gaps = [], activities = [], names = new Set();
+  const gaps = [], activities = [], names = new Set(), verified = new Map();
   const sources = new Map(fields(workflow.input_schema).map(k => ['$input.' + k,workflow.input_schema.properties[k]]));
   for (const step of steps) {
     requireValue(key(step.key) && text(step.goal) && !names.has(step.key), '活动目标缺失或标识重复');
     requireValue(step.needs === undefined && step.when === undefined, '依赖或条件须用隔离图回放');
     names.add(step.key);
-    const pkg = Object.hasOwn(packages,step.key) && packages[step.key];
+    const explicit = Object.hasOwn(step,'activity_key');
+    const definitionKey = explicit ? step.activity_key : step.key;
+    requireValue(key(definitionKey), '活动定义标识无效');
+    const binding = explicit ? {activity_key:definitionKey} : {};
+    const pkg = Object.hasOwn(packages,definitionKey) && packages[definitionKey];
     if (!pkg) {
-      gaps.push({skill:'activity-authoring',key:step.key,goal:step.goal,sources:step.input_mapping,
-        candidates:catalog.activities.filter(a => a.activity_key?.split('.').at(-1) === step.key).map(a => a.id)});
+      gaps.push({skill:'activity-authoring',key:step.key,...binding,goal:step.goal,sources:step.input_mapping,
+        candidates:catalog.activities.filter(a => a.activity_key?.split('.').at(-1) === definitionKey).map(a => a.id)});
       continue;
     }
     const {spec,suite,runs} = pkg;
-    const {activity,results} = verify(spec,suite,runs,catalog.readbacks?.[step.key]);
+    if (!verified.has(definitionKey)) {
+      verified.set(definitionKey,verify(spec,suite,runs,catalog.readbacks?.[definitionKey]));
+    }
+    const {activity,results} = verified.get(definitionKey);
     receipts?.set(step.key,results);
     requireValue(step.action === undefined || step.action === (spec.side_effects === 'none' ? 'read' : spec.side_effects),
       '步骤动作与作用合同不符');
-    requireValue(spec.goal === step.goal && spec.key === step.key && active(activity.implementation.skill_id)
-      && equal(spec.sources,step.input_mapping) && equal(spec.source,source), '活动、来源或实现不符 ' + step.key);
+    const impl = activity.implementation;
+    requireValue(!explicit || spec.operation === 'reuse', '活动实例须引用已冻结的共享活动');
+    requireValue(spec.goal === step.goal && spec.key === definitionKey && active(impl.skill_id)
+      && (explicit || (equal(spec.sources,step.input_mapping) && equal(spec.source,source))),
+      '活动、来源或实现不符 ' + step.key);
     requireValue(spec.operation === 'reuse' || reused('skill',activity.implementation.skill_id), '缺实现复用决策 ' + step.key);
     if (spec.operation === 'reuse') {
       const rows = catalog.activities.filter(a => a.id === spec.shared.id);
       const versions = catalog.activity_versions?.filter(v => v.id === spec.shared.version_id);
       const [row] = rows, frozen = versions?.[0];
+      if (explicit && !equal(spec.source,source)) {
+        const origin = frozen?.payload?.source ?? (definitionKey === 'verification'
+          ? verificationDefinition(impl.skill_id,impl.revision,spec.author,spec.catalog_ref).source : undefined);
+        requireValue(equal(spec.source,origin) && spec.source.repo === impl.repo && spec.source.revision === impl.revision,
+          '共享活动来源未冻结 ' + step.key);
+      }
       requireValue(rows.length === 1 && row.status === 'active' && row.contract_sha256 === spec.shared.sha256
         && versions?.length === 1 && frozen.activity_id === row.id && frozen.payload?.activity_id === row.id
         && frozen.contract_sha256 === row.contract_sha256 && equal(frozen.payload.contract,row.contract)
         && (row.contract?.side_effects === undefined || row.contract.side_effects === 'none')
-        && row.contract?.key === step.key && digest(row.contract) === row.contract_sha256
+        && row.contract?.key === definitionKey && digest(row.contract) === row.contract_sha256
         && reused('activity',row.id)
         && ['implementation','input_schema','output_schema','acceptance','mutation_intent','executor_kind']
           .every(k => equal(row.contract?.[k],activity[k])), '共享活动已改变或缺复用证据');
     }
-    activities.push({...activity,input_mapping:step.input_mapping});
+    activities.push({...activity,key:step.key,...binding,input_mapping:step.input_mapping});
   }
   if (gaps.length) return {gaps,formal_release:false};
   for (const activity of activities) {
@@ -128,24 +151,40 @@ function inspectTrial(state, plan, packages, trial, originals) {
     && conforms(order.input,d.input_schema) && conforms(order.expected,d.output_schema), '缺整链原单或版本不符');
   const values = new Map(Object.entries(order.input).map(([k,v]) => ['$input.' + k,v]));
   const project = mapping => Object.fromEntries(Object.entries(mapping).map(([k,v]) => [k,values.get(v)]));
-  const keys = new Set();
+  const keys = new Set(), verificationReadbacks = new Set();
   const refs = [order.ref];
   const records = {order:[order],delivery:[],readback:[readback],review:[]};
   if (order.anomaly || readback?.anomaly) return {verdict:'FAIL',differences:['整链异常'],reverify:true,refs};
   requireValue(Object.keys(steps).length === d.activities.length, '整链活动数量不符');
   for (const activity of d.activities) {
     const run = steps[activity.key];
-    requireValue(order.actor !== packages[activity.key].spec.author && run.order.actor === order.actor
+    const pkg = packages[activity.activity_key ?? activity.key];
+    requireValue(Object.hasOwn(steps,activity.key) && order.actor !== pkg.spec.author && run?.order?.actor === order.actor
       && run.order.id === order.id && equal(run.order.input,project(activity.input_mapping)), '上游交件不符 ' + activity.key);
     if (activity.mutation_intent !== 'none') {
       requireValue(!keys.has(run.order.idempotency_key), '整链重复幂等键');
       keys.add(run.order.idempotency_key);
     }
     const original = originals?.readback?.find(r => r?.ref === run.readback?.ref);
-    const result = trialResult(packages[activity.key],run,original,receipts.get(activity.key));
+    const result = trialResult(pkg,run,original,receipts.get(activity.key));
     if (result.reverify) return {...result,step:activity.key};
+    if (activity.activity_key) {
+      requireValue([run.order,run.delivery,run.readback,run.judgment].filter(Boolean)
+        .every(record => record.instance_key === activity.key), '活动原件实例不符 ' + activity.key);
+    }
     requireValue(result.refs.every(ref => !refs.includes(ref)), '活动原件重复');
     refs.push(...result.refs);
+    if (activity.activity_key === 'verification') {
+      const {verdict,refs:evidence} = run.delivery.output;
+      if (verdict !== 'PASS') return {verdict:verdict === 'FAIL' ? 'FAIL' : 'UNKNOWN',step:activity.key,reverify:true,refs};
+      const {order,delivery,readback,review} = run.order.input;
+      const inputs = [order,delivery,readback];
+      if (review !== '') inputs.push(review);
+      requireValue(inputs.every(text) && new Set(inputs).size === inputs.length && equal(evidence,inputs),
+        '核验原件与实例输入不符 ' + activity.key);
+      requireValue(!verificationReadbacks.has(readback), '核验实例重复使用独立读回 ' + activity.key);
+      verificationReadbacks.add(readback);
+    }
     records.order.push(run.order);
     records.delivery.push(run.delivery);
     records.readback.push(run.readback);
@@ -156,7 +195,7 @@ function inspectTrial(state, plan, packages, trial, originals) {
   if (!equal(project(d.output_mapping),order.expected)) return {verdict:'FAIL',differences:['最终交件'],reverify:true,refs};
   if (!text(readback?.ref) || !text(readback.actor) || !readback.output) return {verdict:'UNKNOWN',reverify:true,refs};
   requireValue(!refs.includes(readback.ref) && !d.activities.some(a =>
-    [steps[a.key].delivery.actor,packages[a.key].spec.author].includes(readback.actor))
+    [steps[a.key].delivery.actor,packages[a.activity_key ?? a.key].spec.author].includes(readback.actor))
     && readback.actor !== order.actor && readback.id === order.id && readback.fingerprint === fingerprint
     && text(order.source) && readback.source === order.source, '整链缺独立读回或来源不符');
   const ok = equal(readback.output,order.expected);

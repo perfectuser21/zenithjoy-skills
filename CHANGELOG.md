@@ -2,6 +2,10 @@
 
 六份流程索引明确共享 004 的动作前核验和终点读回。104 只读版与四步版分别核验，105 保持只读。
 
+## [2026-12-28] workflow-authoring / activity-authoring / workflow-improvement / workflow-verification — updated
+
+001–004 共用活动引用规则。共享只读活动只维护一份定义，各实例分别连线、留证和复验。组装按作用和终点列出核验位置。研发评估逐条比对实载 004 绑定与同次独立回执，缺证保留为修订项。
+
 ## [2026-12-28] workflow-authoring / workflow-improvement / skill-creator — updated
 
 003 用原单目标核对整单降本，行为对照单列。已授权的六个本机入口合并后统一切换、复验并保留回退。
