@@ -46,6 +46,40 @@ def classify_fetch_error(stderr):
     return 'permanent', False
 
 
+def import_pinned_revision(source, scratch, revision, env):
+    # Deployment permits SSH only. Transfer Git objects through a pack stream,
+    # without asking Git to open another transport or changing its policy.
+    target = ['git', '-C', str(source)]
+    shallow = Path(subprocess.check_output(
+        [*target, 'rev-parse', '--path-format=absolute', '--git-path', 'shallow'],
+        env=env, text=True).rstrip('\n'))
+    pin = (revision + '\n').encode('ascii')
+    if (Path(scratch) / '.git' / 'shallow').read_bytes() != pin:
+        raise ValueError('unexpected shallow boundary in pinned source')
+    with tempfile.TemporaryFile() as pack:
+        subprocess.run(['git', '-C', scratch, 'pack-objects', '--stdout', '--revs'],
+                       input=pin, stdout=pack, env=env, check=True, timeout=FETCH_TIMEOUT_SECONDS)
+        pack.seek(0)
+        # Follow Git's exclusive lock convention. Preserve earlier pins and
+        # never remove another writer's lock if exclusive creation failed.
+        lock = shallow.with_name('shallow.lock')
+        handle = lock.open('xb')
+        try:
+            with handle:
+                previous = shallow.read_bytes() if shallow.exists() else b''
+                if previous and not previous.endswith(b'\n'):
+                    raise ValueError('invalid shallow cache')
+                handle.write(previous)
+                if pin not in previous.splitlines(keepends=True):
+                    handle.write(pin)
+                subprocess.run([*target, 'index-pack', '--stdin'], stdin=pack, stdout=subprocess.DEVNULL,
+                               env=env, check=True, timeout=FETCH_TIMEOUT_SECONDS)
+            lock.replace(shallow)
+        except BaseException:
+            lock.unlink(missing_ok=True)
+            raise
+
+
 def fetch_pinned_revision(source, remote, revision, env, key):
     for attempt in range(1, FETCH_ATTEMPTS + 1):
         # A killed shallow fetch can leave shallow.lock behind. Never discard a
@@ -64,8 +98,7 @@ def fetch_pinned_revision(source, remote, revision, env, key):
                 category, retryable = 'transport_timeout', True
             else:
                 if result.returncode == 0:
-                    subprocess.run(['git', '-C', str(source), 'fetch', '--quiet', '--depth=1',
-                                    scratch, revision], env=env, check=True, timeout=FETCH_TIMEOUT_SECONDS)
+                    import_pinned_revision(source, scratch, revision, env)
                     return
                 original_error = result.stderr.strip() or f'git fetch exit {result.returncode}'
                 category, retryable = classify_fetch_error(original_error)
