@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.7.0"
+  version: "4.8.0"
   changelog:
+    - "4.8.0 沿用原单整单降本目标，局部修复后继续原计划。"
     - "4.7.0 复盘固定动作遗漏与整单 Token 降幅。"
     - "4.6.0 直接读取独立评分，复评通过后按原授权接续。"
     - "4.5.0 严重首例先复核，按首次偏离交接研发，逐次核对独立读回和成本。"
@@ -107,6 +108,8 @@ node --test tests/improvement.test.mjs
 ```
 
 ## 复评后接续
+
+降本任务先读回[003 整单降本](../workflow-authoring/cycle.md#003-整单降本)的原目标。主 Agent 对照每轮 owner_action 执行退修、补证或接续，不能用子任务成功替代原目标。
 
 blind 成功时 originals_checked=true 仅表示与独立提供的清单一致，清单来源由核验者确认。review 核对独立评分与盲包、评审身份和输出摘要后返回 grades_checked=true。该步骤不重复查验事件和回放，仍标注 originals_checked=false。历史票缺独立评分原件返回 invalid。禁止用评分回放代替原件核验。
 
