@@ -1,3 +1,4 @@
+import {release} from './release.mjs';
 import {sample as assessment,verifierExport} from './assessment.mjs';
 import {comparison,execution,fixedSegment} from './metering.mjs';
 import {createHash} from 'node:crypto';
@@ -354,4 +355,83 @@ test('004 逐点复算动作前与各终点，拒绝空壳、错版、错单、�
   call.result = await runActivity({order:call.packet.order.ref,delivery:call.packet.delivery.ref,
     readback:call.packet.readback.ref,review:''},async role=>call.packet[role]);
   assert.equal(run('002',reused,reused,1).status,'invalid');
+});
+
+test('发布评估不能凭全绿行为、004 和计量通过未实装的整单',t=>{
+  const run = cli(t);
+  const data = release();
+  delete data.plan.release;
+  delete data.packets[1].readback.output.installation;
+  const result = run('002',data,data,1);
+  assert.deepEqual(result.findings,[{workflow_id:'101',key:'installation'}]);
+});
+
+for (const [name,id,key,edit] of [
+  ['短链操作没有可用依据','101','operations',x=>x.operations={}],
+  ['只读合同混入旧活动','104','bindings',x=>x.bindings.workflows['104']={activities:{send_dm:'operator',write_back:'operator'}}],
+  ['独立授权缺采样窗口','105','window',x=>delete x.window],
+  ['空输出收尾被消费者拒绝','101','closeout',x=>x.closeout.readback.status='rejected']
+]) test('发布回放 '+id+' '+name,t=>{
+  const run = cli(t);
+  const data = release(id);
+  edit(data.packets[1].readback.output.installation);
+  const legacy = structuredClone(data);
+  delete legacy.plan.release;
+  assert.equal(run('002',legacy,legacy,1).status,'findings');
+  assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:id,key}]);
+});
+
+test('发布实装证据逐单比对，默认角色可补位，核验不授权',t=>{
+  const run = cli(t);
+  for (const id of ['101','104','105']) {
+    const data = release(id);
+    if (id==='104') {
+      const bindings = data.packets[1].readback.output.installation.bindings;
+      bindings.default='operator';
+      bindings.workflows[id]={agent:'general',activities:{preflight:'general'}};
+      data.inventory.execution[0].bindings=structuredClone(bindings);
+    }
+    const result = run('002',data);
+    assert.equal(result.status,'evaluated');
+    assert.equal(result.plan.purpose,'release');
+    assert.equal(result.plan.environment,'isolated');
+    data.change={ref:'创建',pin:data.pin,at:data.packets[0].order.at-1};
+    assert.equal(run('001',data).status,'verified');
+    delete data.packets[1].readback.output.installation;
+    assert.equal(run('001',data,data,1).status,'findings');
+    delete data.change;
+    const before = run('003',data);
+    assert.equal(before.status,'ready_for_revision');
+    assert.deepEqual(before.findings,[{workflow_id:id,key:'installation'}]);
+  }
+});
+
+test('拒绝模拟、自报、错单错版、过期、错绑、窗口漂移和收尾原件被替换',t=>{
+  const run = cli(t);
+  for (const [key,edits] of Object.entries({
+    installation:[x=>x.source='simulation',x=>x.environment='live',x=>x.ref='',x=>x.at--,
+      x=>x.run_id='other',x=>x.workflow_id='101',x=>x.endpoint='other',x=>x.pin={...x.pin,version:'other'},
+      x=>x.input_sha256='f'.repeat(64)],
+    operations:[x=>x.operations.read=true,x=>x.operations.read=''],
+    bindings:[x=>x.bindings.workflows['105']={activities:{read:'operator'}},x=>delete x.bindings],
+    window:[x=>x.window.start++,x=>x.window.end--,x=>x.window.valid_until=x.at-1,x=>x.window.valid_until=x.at+1000],
+    closeout:[x=>x.closeout.consumer='other',x=>x.closeout.receipt.output=['other'],
+      x=>x.closeout.readback={accepted:true},x=>delete x.closeout]
+  })) for (const edit of edits) {
+    const data = release('105');
+    edit(data.packets[1].readback.output.installation);
+    assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:'105',key}],String(edit));
+  }
+});
+
+test('局部角色一致仍需核对实际默认角色，其他流程不影响本单',t=>{
+  const run = cli(t);
+  const data = release('104');
+  const bindings = data.packets[1].readback.output.installation.bindings;
+  bindings.workflows['104']={agent:'general'};
+  data.inventory.execution[0].bindings=structuredClone(bindings);
+  bindings.workflows['other']={agent:'operator'};
+  assert.equal(run('002',data).status,'evaluated');
+  bindings.default='operator';
+  assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:'104',key:'bindings'}]);
 });

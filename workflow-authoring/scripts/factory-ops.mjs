@@ -20,7 +20,26 @@ function records(data, key, missing) {
   return rows ?? [];
 }
 
-function delivery({direction, target, data}, kind, missing) {
+function checkRelease(assessment, evidence, missing, evaluate) {
+  const {expected,kind,differences} = evidence;
+  const {plan,pin} = assessment ?? {};
+  if (plan?.target && plan.target !== expected.target) differences.push('assessment.target');
+  if (plan?.kind && plan.kind !== kind) differences.push('assessment.kind');
+  if (pin?.version && pin.version !== expected.version) differences.push('assessment.version');
+  if (differences.length) return;
+  if (plan?.purpose !== 'release' || !plan.target || !plan.kind) {
+    missing.push('assessment');
+    return;
+  }
+  const receipt = evaluate?.(assessment);
+  if (!receipt) missing.push('--original');
+  else if (receipt.status !== 'evaluated') missing.push('assessment');
+  else if (receipt.plan.workflows.some(id => receipt.plan.release[id].endpoint !== expected.endpoint))
+    differences.push('assessment.endpoint');
+  else evidence.assessment = receipt.evidence;
+}
+
+function delivery({direction, target, data}, kind, missing, evaluate) {
   check(['publish','rollback'].includes(direction), '须指定发布或回退');
   const {from, to, endpoint, observed} = data;
   check([from,to,endpoint].every(text) && from !== to, '须指定目标端和不同的起止版本');
@@ -33,7 +52,10 @@ function delivery({direction, target, data}, kind, missing) {
     if (value && key !== 'ref' && value !== expected[key]) differences.push(key);
   }
   const evidence = {kind, direction, from, recovery_version:from, expected, readback, differences, verification:'workflow-verification'};
+  if (direction === 'publish' && !differences.length) checkRelease(data.assessment, evidence, missing, evaluate);
   if (differences.length) return {status:'mismatch', evidence, next:'停止推进，核查目标端差异和受影响对象，禁止重发。'};
+  if (direction === 'publish' && missing.length)
+    return {status:'needs_evidence', evidence, next:'补齐目标端读回、同版发布整单评估和独立原件，交 002 复核，禁止重发。'};
   return {status:'pending_verification', evidence, next:missing.length
     ? '核对授权和当前版本，补取目标端独立读回，状态未知时禁止重发。'
     : '交 004 用独立原件核验对象、版本、入口、授权和副作用。'};
@@ -159,14 +181,14 @@ function monitoring({scene, data}, missing) {
   return {status:'report', evidence:{samples_count:runs.length,...metrics}, next:missing.length ? '补齐样本缺项后按同一口径重算。' : next};
 }
 
-export function runOperation(request, plan) {
+export function runOperation(request, plan, evaluate) {
   check(object(request) && object(request.data) && text(request.target) && text(request.scene)
     && request.scene === plan?.scene, '缺少对象、场景、数据或计划不符');
   const missing = [];
   let result;
   if (plan.flow === 'deliver') {
     check(/^(1[789]|20)$/.test(plan.scene) && plan.kind, '未知交付场景');
-    result = delivery(request, plan.kind, missing);
+    result = delivery(request, plan.kind, missing, evaluate);
   } else {
     check(request.direction === undefined, '仅交付可指定方向');
     if (plan.flow === 'govern') result = governance(request, plan.kind, missing);

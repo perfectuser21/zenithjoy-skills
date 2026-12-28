@@ -1,3 +1,6 @@
+import {createHash} from 'node:crypto';
+import {release} from './release.mjs';
+import {sample} from './assessment.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -8,12 +11,20 @@ import {fileURLToPath} from 'node:url';
 
 const entry = fileURLToPath(new URL('../scripts/factory.mjs', import.meta.url));
 
-function run(scene, data, status, direction) {
+function run(scene, data, status, direction, target='demo', source) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-ops-'));
   try {
     const path = join(dir, 'request.json');
-    writeFileSync(path, JSON.stringify({scene,target:'demo',direction,data}));
-    const child = spawnSync(process.execPath, [entry,'run',path], {encoding:'utf8'});
+    writeFileSync(path, JSON.stringify({scene,target,direction,data}));
+    const args = [entry,'run',path], env = {};
+    if (source) {
+      const original = join(dir,'original');
+      const bytes = JSON.stringify({verification:source});
+      writeFileSync(original,bytes);
+      env.CECELIA_VERIFIER_SHA256 = createHash('sha256').update(bytes).digest('hex');
+      args.push('--original',original);
+    }
+    const child = spawnSync(process.execPath, args, {encoding:'utf8',env});
     assert.equal(child.stderr, '');
     const result = JSON.parse(child.stdout);
     assert.equal(result.status, status, child.stdout);
@@ -31,7 +42,8 @@ test('交付两种方向都须匹配实际对象、目标端和版本，仍待 0
   const observed = {target:'demo',endpoint:'dev',version:'v2',ref:'snapshot'};
   const plan = {from:'v1',to:'v2',endpoint:'dev',approved:true,applied:true};
   for (const scene of ['17','18','19','20']) {
-    const result = run(scene, {...plan,observed}, 'pending_verification', 'publish');
+    const result = run(scene, {...plan,observed}, 'needs_evidence', 'publish');
+    assert.ok(result.missing.includes('assessment'));
     assert.equal(result.evidence.verification, 'workflow-verification');
   }
   const old = {...plan,from:'v2',to:'v1'};
@@ -44,6 +56,28 @@ test('交付两种方向都须匹配实际对象、目标端和版本，仍待 0
   }
   run('20', plan, 'invalid');
   run('20', {...plan,to:'v1'}, 'invalid', 'rollback');
+});
+
+test('发布只接受同对象、同种类、同版、同端的 002 整单复核，仍须 004', () => {
+  const assessment = release();
+  const {target} = assessment.plan;
+  const endpoint = 'isolated/runner', to = assessment.pin.version;
+  const observed = {target,endpoint,version:to,ref:'snapshot'};
+  const data = {from:'0.9.0',to,endpoint,observed,assessment};
+  const result = run('20',data,'pending_verification','publish',target,assessment);
+  assert.equal(result.evidence.verification,'workflow-verification');
+  assert.deepEqual(result.missing,[]);
+  run('20',data,'needs_evidence','publish',target);
+  run('20',data,'needs_evidence','publish',target,{...assessment,packets:[]});
+  run('19',data,'mismatch','publish',target,assessment);
+  run('20',{...data,observed:{...observed,target:'other'}},'mismatch','publish','other',assessment);
+  run('20',{...data,to:'2',observed:{...observed,version:'2'}},'mismatch','publish',target,assessment);
+  run('20',{...data,endpoint:'other',observed:{...observed,endpoint:'other'}},'mismatch','publish',target,assessment);
+  const behavior = sample('Script',assessment.pin,Date.now()-30000,{target});
+  const incomplete = release();
+  delete incomplete.packets[1].readback.output.installation;
+  for (const input of [behavior,incomplete,{status:'evaluated',approved:true}])
+    run('20',{...data,assessment:input},'needs_evidence','publish',target,input);
 });
 
 test('退役、重复和闲置仅建议，未知依赖不当空清单', () => {
@@ -112,4 +146,19 @@ test('按调用次数计算复用率，缺复用标识不能推出比率', () =>
   const unknown = run('30',{runs:[{...success,reused:null}]},'needs_evidence');
   assert.equal(unknown.evidence.reuse_rate,null);
   run('30',{runs:[{...success,reused:'false'}]},'invalid');
+});
+
+test('四类发布对象共用 002，单据完整才交 004，收尾拒绝时不交付',()=>{
+  for (const [index,kind] of ['Workflow','Activity','Skill','Script'].entries()) {
+    const scene = String(index+17);
+    const endpoint = 'isolated/runner';
+    const assessment = release('104',Date.now()-30000,endpoint,kind);
+    const {target} = assessment.plan;
+    const to = assessment.pin.version;
+    const observed = {target,endpoint,version:to,ref:'snapshot'};
+    const data = {from:'0.9.0',to,endpoint,observed,assessment};
+    run(scene,data,'pending_verification','publish',target,assessment);
+    assessment.packets[1].readback.output.installation.closeout.readback.status='rejected';
+    run(scene,data,'needs_evidence','publish',target,assessment);
+  }
 });
