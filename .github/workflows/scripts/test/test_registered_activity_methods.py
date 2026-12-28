@@ -51,6 +51,26 @@ class RegisteredActivityMethods(unittest.TestCase):
             with self.subTest(term=term):
                 self.assertIn(term, gate)
 
+    def test_partial_deliveries_preserve_only_verified_nonempty_outputs(self):
+        for name in ("102", "103", "104-readonly"):
+            with self.subTest(name=name):
+                flow = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{name}/SKILL.md")
+                self.assertTrue("空 `outputs` 不进入 `deliveries`" in flow)
+                self.assertTrue("`deliveries: []`" in flow)
+                self.assertTrue("不得报成功" in flow)
+
+    def test_readonly_cleanup_matches_registered_metrics(self):
+        directory = f"{CONTROLLER}/skills/douyin-leadgen-104-readonly"
+        flow = self.source(f"{directory}/SKILL.md")
+        methods = json.loads(self.source(f"{directory}/references/activity-methods.json"))
+        self.assertEqual([row["activity_ref"].split(".")[-1] for row in methods["activities"]],
+                         ["preflight", "cleanup"])
+        cleanup = self.source(methods["activities"][-1]["skill_path"])
+        for method in (cleanup, flow):
+            metrics = re.search(r"outputs.Run.metrics=(\{[^}]+\})", method)
+            self.assertIsNotNone(metrics)
+            self.assertEqual(json.loads(metrics[1]), {"held": False, "sent": False, "written": False})
+
     def test_reuse_boundaries_in_frozen_methods(self):
         methods = set()
         for number in range(101, 106):
