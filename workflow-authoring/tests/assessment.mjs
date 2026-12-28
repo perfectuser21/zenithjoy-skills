@@ -1,3 +1,27 @@
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {digest} from '../../activity-authoring/scripts/definition.mjs';
+import {verify,verificationVersion} from '../../workflow-verification/scripts/local.mjs';
+
+const sha256 = createHash('sha256').update(readFileSync(new URL('../../workflow-verification/scripts/local.mjs',import.meta.url))).digest('hex');
+const binding = {key:'verification',activity_id:'cccccccc-1111-2222-3333-444444444444',
+  version_id:'dddddddd-1111-2222-3333-444444444444',skill_id:'eeeeeeee-1111-2222-3333-444444444444',
+  version:verificationVersion,revision:'f'.repeat(40),entry:'workflow-verification/scripts/local.mjs#runActivity',
+  contract_sha256:'c'.repeat(64),sha256};
+
+function trace(ids,workflow_id,pin,at,max_age_ms) {
+  const steps = [{key:'保存',action:'write',end:true,at:at+1},{key:'查看',action:'read',end:true,at:at+1}];
+  const fingerprint = digest({steps:steps.map(({at,...step})=>step),binding});
+  function call({key,action},stage,time) {
+    const output = {workflow_id,pin,key,stage,action,fingerprint,value:{对象:'隔离样例'}};
+    const record = actor=>({...ids,actor,source:actor,ref:[ids.run_id,key,stage,actor].join('/'),at:time,side_effects:[]});
+    const packet = {order:{...record('出单人'),via:'取证人',max_age_ms,semantic:false,expected:output},
+      delivery:{...record('执行人'),output},readback:{...record('取证人'),output}};
+    return {key,stage,at:time,binding:{...binding},packet,result:verify(packet,time,structuredClone(packet.readback))};
+  }
+  return {steps,binding:{...binding},calls:[call(steps[0],'before',at),call(steps[0],'end',at+1),call(steps[1],'end',at+1)]};
+}
+
 export function sample(kind,pin,at,fields={}) {
   const plan = {id:'研发单',batch:'隔离批次',kind,target:kind==='Workflow'?'102':'102.collection',scope:'只读评论',contract:'合同/1',
     input_sha256:'e'.repeat(64),workflows:['102'],purpose:'behavior',owner:'维护人',environment:'isolated',max_age_ms:600000,...fields};
@@ -5,6 +29,7 @@ export function sample(kind,pin,at,fields={}) {
     const key = pin.version+'/'+(workflow_id ?? 'object');
     const ids = {id:plan.id,object_id:plan.target,phase:pin.version,run_id:key};
     const output = {plan,pin,workflow_id,grade_ref:key+'/grade',results:{normal:true,wrong:true,missing:true,unseen:true}};
+    if (workflow_id!==null) output.verification_trace = trace(ids,workflow_id,pin,at,plan.max_age_ms);
     const record = (actor,offset)=>({...ids,actor,source:actor,ref:key+'/'+actor,at:at+offset,side_effects:[]});
     return {order:{...record('主管',0),via:'核验者',max_age_ms:plan.max_age_ms,semantic:false,expected:output},
       delivery:{...record('评审',1),output},readback:{...record('核验者',2),output}};

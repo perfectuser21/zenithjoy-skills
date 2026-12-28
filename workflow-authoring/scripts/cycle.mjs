@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {digest,object,requireValue as check,text} from '../../activity-authoring/scripts/definition.mjs';
+import {traceRefs} from '../../workflow-verification/scripts/trace.mjs';
 import {verify} from '../../workflow-verification/scripts/local.mjs';
 import {originalPath} from '../../workflow-verification/scripts/originals.mjs';
 import {audit} from './audit.mjs';
@@ -73,6 +74,11 @@ function evaluate(data,original,now,used,base) {
     check(order.id===plan.id && order.object_id===plan.target && order.phase===pin.version
       && order.max_age_ms===plan.max_age_ms && !order.side_effects.length
       && equal(output.plan,plan) && equal(output.pin,pin) && output.workflow_id===workflow_id,'错单、错版或回归范围不符');
+    if (workflow_id!==null) {
+      const evidence = traceRefs(packet,original.packets[i].readback.output.verification_trace,now);
+      if (evidence) refs.push(...evidence);
+      else findings.push({workflow_id,key:'verification_trace'});
+    }
     const marks = output.results;
     check(object(marks) && ['normal','wrong','missing','unseen'].every(k=>Object.hasOwn(marks,k))
       && Object.values(marks).every(v=>typeof v==='boolean'),'缺独立评分');
