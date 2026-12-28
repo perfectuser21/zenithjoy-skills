@@ -13,5 +13,22 @@
       "skill_version": "0.22.3",
       "skill_path": "services/phone-adb-controller/skills/douyin-leadgen-activity-103-mark-leads/SKILL.md"
     }
-  ]
+  ],
+  "verification": {
+    "key": "verification",
+    "skill": "workflow-verification",
+    "entry": "workflow-verification/scripts/local.mjs#runActivity",
+    "steps": [
+      {
+        "key": "scoring",
+        "action": "write",
+        "end": true
+      },
+      {
+        "key": "mark_leads",
+        "action": "write",
+        "end": true
+      }
+    ]
+  }
 }
