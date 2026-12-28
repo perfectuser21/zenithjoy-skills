@@ -43,25 +43,19 @@ function accounting({plan,pin,inventory},original,base,used,findings) {
 }
 
 function installedRoles(roles,bindings,log) {
-  if (!object(roles) || !text(bindings?.default) || !object(bindings.workflows)
-    || !Array.isArray(log?.activities) || Object.keys(roles).length!==log.activities.length) return false;
-  const key = log.workflow_key;
-  const binding = Object.hasOwn(bindings.workflows,key) ? bindings.workflows[key] : {};
-  if (!object(binding) || (binding.agent!==undefined && !text(binding.agent))) return false;
-  const overrides = binding.activities===undefined ? {} : binding.activities;
-  return object(overrides) && Object.keys(overrides).every(k=>Object.hasOwn(roles,k)) &&
-    log.activities.every(({key},i)=>{
-      const role = Object.hasOwn(overrides,key) ? overrides[key] : binding.agent ?? bindings.default;
-      return text(role) && roles[key]===role && log.orders.every(o=>o.steps[i].agent===role);
-    });
+  if (!object(roles) || !object(bindings?.workflows) || !object(log?.bindings?.workflows)) return false;
+  const {workflow_key:key,activities,orders} = log;
+  return bindings.default===log.bindings.default && equal(bindings.workflows[key],log.bindings.workflows[key])
+    && Object.keys(roles).length===activities.length
+    && activities.every(({key},i)=>orders.every(o=>o.steps[i].agent===roles[key]));
 }
 
-function coversWindow(window,grant,order,delivery) {
+function coversWindow(window,grant,order,now) {
   if (window===null) return grant===null;
   return object(window) && time(window.start) && time(window.end)
     && window.start<window.end && window.end<=order.at
     && grant?.start===window.start && grant.end===window.end
-    && time(grant.valid_until) && grant.valid_until>=delivery.at;
+    && time(grant.valid_until) && grant.valid_until>=now;
 }
 
 function checkInstallation({order,delivery,readback},inventory,now,refs,findings) {
@@ -82,7 +76,7 @@ function checkInstallation({order,delivery,readback},inventory,now,refs,findings
     || !object(actual.operations) || !operations.every(key=>text(actual.operations[key]))) gap('operations');
   const log = inventory.execution.find(e=>e.workflow_id===workflow_id);
   if (!installedRoles(roles,actual.bindings,log)) gap('bindings');
-  if (!coversWindow(window,actual.window,order,delivery)) gap('window');
+  if (!coversWindow(window,actual.window,order,now)) gap('window');
   const close = actual.closeout;
   if (!text(consumer) || close?.consumer!==consumer || terminal!=='accepted'
     || !object(close.receipt) || close.receipt.run_id!==order.run_id || Object.keys(close.receipt).length<2
