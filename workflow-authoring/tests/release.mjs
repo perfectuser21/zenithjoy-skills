@@ -11,8 +11,11 @@ export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolate
     record.workflow_id = workflow_id;
   }
   const meter = comparison(row);
-  const outreach = workflow_id==='104';
-  const activities = outreach ? ['preflight','cleanup'] : ['read','deliver'];
+  const activities = {
+    '101':['collect_videos','cleanup'],
+    '104':['preflight','cleanup'],
+    '105':['review','verify_final']
+  }[workflow_id] ?? ['read','deliver'];
   const operations = [workflow_id==='101'?'resolve_short_link':'read'];
   const window = workflow_id==='105' ? {start:now-60000,end:now-1000} : null;
   const roles = Object.fromEntries(activities.map(key=>[key,'general']));
