@@ -28,9 +28,7 @@ metadata:
 
 每轮修订后让独立核验者按[新增反例](../workflow-authoring/cycle.md#新增反例)找一条旧测试没覆盖的边界，先定预期，再实跑。缺证补证，错判退修并固化回归，同单继续。
 
-按[原单冻结与恢复](../workflow-authoring/cycle.md#原单冻结与恢复)保存和恢复修订进度。主 Agent 继续执行到目标达成或有可核实的硬阻碍。
-
-优化对象先走[优化场景的改前评估](../workflow-authoring/cycle.md)，原交接和盲评结果回到同一入口复评。单独取证或生成交接沿用下文。
+003 是改进职责。factory 按对象选优化 09–12、修复 13–16 或纠正 32。按[原单冻结与恢复](../workflow-authoring/cycle.md#原单冻结与恢复)保留改前基线，恢复时先读 last.owner_action。缺证补原件，实错沿 retry 退修，原主用同一目录 resume 提交新候选和独立原件复评。单独取证或生成交接沿用下文。
 
 主管对自己负责的流程发起复盘，指定维护人负责提案。主 Agent 组织取证、隔离回放和独立评审。本地复评只读原件，不授予权限或写入线上配置。原主依据原单已有授权接续。
 
@@ -128,8 +126,8 @@ blind 成功时 originals_checked=true 仅表示与独立提供的清单一致�
 
 输入错配或缺证返回 invalid，退出码 1。其余按 status 判断。每例须业务结果与 expected 完全一致且全部判据通过才算该版成功。历史反例须旧败新过，正常样本须双过。未达标或同一输出评分矛盾返回 revise。全部通过返回 verified，始终 applied=false、formal_release=false。摘要只用于发现错配，不证明来源或授权。
 
-主 Agent 核对分歧、风险和回退点。将复评结果与原件指针沿[原单](../workflow-authoring/cycle.md#原主-agent-跟进)接回复验，整单通过后直接推进已授权步骤。失败、缺证、错版或缺权时停止下游操作，保留恢复位置。
+原主读回 handoff、盲包 id、评审原件和 results。由 finding、source_id 定位纠正，用 refs、run_ids 核对旧新回放、scope 和 retest。将盲评原件交回原计划，按[回执动作](../workflow-authoring/cycle.md#原主-agent-跟进)继续。
 
-用原单读回 handoff、盲包 id、评审原件和 results。由 finding、source_id 定位纠正，用 refs、run_ids 核对旧新回放，逐项检查修订仍在 scope 内且满足 retest。只有原授权覆盖发布、按原门禁发布后，读回同一目标实际加载的 revision，并由[通用核验](../workflow-verification/SKILL.md)确认对应新运行的终点和原件为 PASS，才记录生效。缺运行、仍载旧版或验收未通过就保留待验或失败，回到同一反馈复查，不以合并、盲评或自报代替。
+按[从研发到交付](../workflow-authoring/cycle.md#从研发到交付)核对 verified_scope。业务发布须有 release 通过的 delivery，管理技能走合并后同步。原主按授权执行，关联原反馈核对 004 的目标端独立读回，仍载旧版或缺证时保留待验，不能结单。
 
 仅研发或改版时用 `$zj-skill-creator` 做[同版依赖与本地评测](../workflow-authoring/eval.md)。业务运行不加载创建技能。
