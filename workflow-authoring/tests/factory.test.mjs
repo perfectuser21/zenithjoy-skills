@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {sample} from './assessment.mjs';
+import {sample,anchor,trusted} from './assessment.mjs';
 import {comparison,execution,fixedSegment} from './metering.mjs';
 
 const old = {entry:'collection',version:'1',revision:'a'.repeat(40)};
@@ -26,8 +26,9 @@ function cli(t) {
       argv.push('request');
     }
     if (source) {
-      const bytes = JSON.stringify({verification:source});
+      const bytes = JSON.stringify(trusted(source));
       writeFileSync(join(dir,'trusted'),bytes);
+      if (source.plan) env.CECELIA_REQUIREMENTS_SHA256 = anchor(source);
       env.CECELIA_VERIFIER_SHA256 = pin ?? createHash('sha256').update(bytes).digest('hex');
     }
     const result = spawnSync(process.execPath,[...argv,...args],{cwd:dir,env,encoding:'utf8'});
@@ -122,7 +123,7 @@ test('故障与用户纠正原件不可互换，共享变更须有使用方',t=>
   for (const [scene,source,wrong] of [['14','incident','32'],['32','user','14']]) {
     const feedback = {target,base:old.version,ref:'反馈原件',source_id:'来源编号',source,feedback:'输出错误'};
     const data = sample('Activity',old,at,{feedback});
-    assert.equal(run('run',{scene,target,data},0,data).status,'ready_for_revision');
+    assert.equal(run('run',{scene,target,data},source==='user'?1:0,data).status,source==='user'?'invalid':'ready_for_revision');
     assert.equal(run('run',{scene:wrong,target,data},1,data).status,'invalid');
     for (const key of ['ref','target','base']) {
       const missing = structuredClone(data);
@@ -335,4 +336,16 @@ test('003 整单降本未达标退修复验，恰达 95% 才按授权接续',t=>
       assert.equal(result.owner_action,'continue_if_authorized');
     }
   }
+});
+
+test('003 保留发布范围内的整单目标，不能改低指标或退回行为评估', async t=>{
+  const {release}=await import('./release.mjs');
+  const run=cli(t);
+  const data=release('101',Date.now()-30000,'isolated/runner','Workflow');
+  const request={scene:'09',target:'101',goal,data};
+  const before=run('run',request,0,data);
+  assert.equal(before.status,'ready_for_revision');
+  assert.deepEqual(before.retry.goal,goal);
+  for(const value of [undefined,{token_reduction_pct:90}])
+    assert.equal(run('run',{...request,goal:value},1,data).status,'invalid');
 });

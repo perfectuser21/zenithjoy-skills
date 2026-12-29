@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {release} from './release.mjs';
-import {sample} from './assessment.mjs';
+import {sample,anchor,trusted} from './assessment.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -19,8 +19,9 @@ function run(scene, data, status, direction, target='demo', source) {
     const args = [entry,'run',path], env = {};
     if (source) {
       const original = join(dir,'original');
-      const bytes = JSON.stringify({verification:source});
+      const bytes = JSON.stringify(trusted(source));
       writeFileSync(original,bytes);
+      if (source.plan) env.CECELIA_REQUIREMENTS_SHA256 = anchor(source);
       env.CECELIA_VERIFIER_SHA256 = createHash('sha256').update(bytes).digest('hex');
       args.push('--original',original);
     }

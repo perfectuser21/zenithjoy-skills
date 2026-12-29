@@ -41,5 +41,26 @@ export function verifierExport(assessment) {
   const packets = [...(assessment.packets ?? []),...(assessment.baseline?.packets ?? [])];
   const grades = packets.map(({delivery:{run_id,actor,output:{grade_ref,results}}})=>
     ({run_id,actor,grade_ref,results}));
-  return {assessment:structuredClone(assessment),grades:structuredClone(grades)};
+  return {requirements:requirements(assessment),assessment:structuredClone(assessment),grades:structuredClone(grades)};
+}
+
+export function requirements(data) {
+  const {plan,pin,inventory} = data;
+  const steps = [{key:'保存',action:'write',end:true},{key:'查看',action:'read',end:true}];
+  const workflows = plan.workflows.map(id=>{
+    const row = inventory?.costs?.find(c=>c.workflow_id===id);
+    const actions = row?.opportunities?.map(({key,fixed_actions})=>({key,fixed_actions:fixed_actions??[]}));
+    return {id,steps,binding,...(actions && {actions})};
+  });
+  return structuredClone({plan_sha256:digest(plan),entry:pin.entry,workflows});
+}
+
+export const anchor = data=>digest(requirements(data));
+
+export function trusted(verification) {
+  if (!verification?.plan) return {verification};
+  const usage = data=>data?.inventory?.costs?.map(({workflow_id,orders})=>({workflow_id,
+    orders:orders.map(({ref,children,retries,charges})=>({ref,children,retries,charges}))}));
+  return structuredClone({verification,requirements:requirements(verification),
+    usage:usage(verification),previous_usage:usage(verification.baseline)});
 }
