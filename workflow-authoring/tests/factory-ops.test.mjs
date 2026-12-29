@@ -13,12 +13,16 @@ import {fileURLToPath} from 'node:url';
 
 const entry = fileURLToPath(new URL('../scripts/factory.mjs', import.meta.url));
 
-function run(scene, data, status, direction, target='demo', source, goal, exportOriginal=trusted,proof) {
+function run(scene, data, status, direction, target='demo', source, goal, exportOriginal=trusted,proof,state) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-ops-'));
   try {
     const path = join(dir, 'request.json');
     writeFileSync(path, JSON.stringify({scene,target,direction,data,goal}));
     const args = [entry,'run',path], env = {};
+    if (state) {
+      if (state.id) args.splice(1,2,'resume',state.id,'--state-dir',state.dir,path);
+      else args.push('--state-dir',state.dir);
+    }
     if (source) {
       const original = join(dir,'original');
       const bytes = JSON.stringify(exportOriginal(source));
@@ -222,7 +226,7 @@ test('发布复算 001 创建包，退修保留创建场景，不能剥去变更
   assert.deepEqual(failed.retry,{scene:'04',target});
 });
 
-function revisedRelease() {
+function revisedRelease(state) {
   const endpoint='isolated/runner';
   const before=release('101',Date.now()-30000,endpoint,'Skill');
   const {plan,pin}=before;
@@ -231,7 +235,7 @@ function revisedRelease() {
   plan.feedback={source:'incident',source_id:'故障单',ref:'故障原件',feedback:'未达到目标',target,base:pin.version};
   before.inventory.costs[0].orders[1].charges[0].input=10;
   before.inventory.execution[0].usage[1].charges[0].input=10;
-  const receipt=run('15',before,'ready_for_revision',undefined,target,before,goal);
+  const receipt=run('15',before,'ready_for_revision',undefined,target,before,goal,trusted,undefined,state);
   const at=receipt.at+1, to='1.1.0';
   const next={entry:pin.entry,version:to,revision:'b'.repeat(40)};
   const after=sample('Skill',next,at+1,plan);
@@ -257,7 +261,7 @@ function revisedRelease() {
   after.inventory={...inventory,costs:[meter],execution:[log]};
   after.change={pin:next,at,ref:'修订'};
   after.baseline={...before,receipt};
-  const ready=run('15',after,'verified',undefined,target,after,goal);
+  const ready=run('15',after,'verified',undefined,target,after,goal,trusted,undefined,state && {...state,id:plan.id});
   assert.deepEqual(ready.delivery,{scene:'19',direction:'publish',target,task_id:plan.id,
     pin:next,endpoints:[endpoint],action:'publish_and_verify'});
   const observed={target,endpoint,version:to,ref:'snapshot'};
@@ -295,6 +299,33 @@ test('发布复算 003 修复包，保留基线、独立挑战、原场景和整
   assert.deepEqual(failed.retry,baseline.receipt.retry);
 });
 
+test('003 原单恢复直接取复评原件交 004，不能替换候选或复用旧材料',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'resume-delivery-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const {assessment,...observed}=revisedRelease({dir});
+  const {id,target,max_age_ms}=assessment.plan;
+  const state={dir,id};
+  const expected={target,endpoint:observed.endpoint,from:observed.from,pin:assessment.pin,direction:'publish'};
+  const at=Date.now();
+  const row=actor=>({actor,id,run_id:'恢复发布',phase:'publish/end',object_id:target,
+    at,ref:actor,source:actor,side_effects:['安装']});
+  const proof={
+    order:{...row('授权'),expected,max_age_ms,semantic:false,via:'snapshot'},
+    delivery:{...row('同步'),output:expected},
+    readback:{...row('snapshot'),output:expected}
+  };
+  const verify=(status,data,packet,original=trusted)=>run('19',data,status,'publish',
+    target,assessment,undefined,original,packet,state);
+  assert.equal(verify('pending_verification',observed).owner_action,'verify_delivery');
+  verify('invalid',{...observed,assessment},proof);
+  verify('invalid',observed,proof,data=>{
+    const source=trusted(data);
+    source.challenge.readback.at=source.challenge_original.at=at;
+    return source;
+  });
+  assert.equal(verify('delivery_verified',observed,proof).owner_action,'record_and_close');
+});
+
 test('003 复评到 19 发布再到 004 最终读回，只有相同版本可结单',()=>{
   const data=revisedRelease();
   const {assessment,from,endpoint}=data;
@@ -313,6 +344,25 @@ test('003 复评到 19 发布再到 004 最终读回，只有相同版本可结�
   const final=accept('delivery_verified');
   assert.equal(final.verification.verdict,'PASS');
   assert.equal(final.owner_action,'record_and_close');
+  const {challenge}=trusted(assessment);
+  const {receipt}=assessment.baseline;
+  for (const ref of [challenge.delivery.ref,receipt.refs[0],assessment.change.ref]) {
+    const replay=structuredClone(proof);
+    replay.delivery.ref=ref;
+    run('19',data,'invalid','publish',target,assessment,undefined,trusted,replay);
+  }
+  for (const run_id of [challenge.order.run_id,receipt.runs[0]]) {
+    const replay=structuredClone(proof);
+    for (const record of Object.values(replay)) record.run_id=run_id;
+    run('19',data,'invalid','publish',target,assessment,undefined,trusted,replay);
+  }
+  const delayed=input=>{
+    const source=trusted(input);
+    source.challenge.readback.at=source.challenge_original.at=at+1;
+    return source;
+  };
+  run('19',data,'pending_verification','publish',target,assessment,undefined,delayed);
+  run('19',data,'invalid','publish',target,assessment,undefined,delayed,proof);
   proof.readback.output.pin.revision='0'.repeat(40);
   assert.equal(accept('mismatch').owner_action,'inspect_delivery');
 });

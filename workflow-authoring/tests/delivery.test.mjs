@@ -77,3 +77,19 @@ test('交付按原单复验真实 004，缺证不结单，重读不重发',t=>{
   }
   assert.notEqual(run(null,true,true).code,0);
 });
+
+test('发布原单、交件和目标端读回不能借用研发原件',t=>{
+  const run=fixture(t);
+  for (const edit of [
+    (p,a)=>p.order.ref=a.packets[0].readback.ref,
+    (p,a)=>p.delivery.ref=a.packets[1].readback.output.grade_ref,
+    (p,a,d)=>d.observed.ref=p.readback.ref=a.packets[1].readback.output.installation.ref,
+    (p,a)=>p.delivery.ref=a.packets[1].readback.output.verification_trace.calls[0].packet.order.ref,
+    (p,a)=>{for(const r of Object.values(p))r.run_id=a.packets[0].order.run_id},
+    (p,a)=>p.order.at=a.packets[1].readback.at-1
+  ]) {
+    const result=run((p,{data})=>edit(p,data.assessment,data));
+    assert.equal(result.status,'invalid',String(edit));
+    assert.equal(result.code,1);
+  }
+});
