@@ -292,6 +292,7 @@ def main(argv):
     os.environ['PGOPTIONS'] = '-c default_transaction_read_only=on'
     blockers, diagnostics = {}, {}
     task = name = None
+    details = None
     try:
         action, flag, value, *args = argv
         require(flag == '--task-id' and str(UUID(value)) == value)
@@ -305,6 +306,7 @@ def main(argv):
         with contextlib.redirect_stdout(None), contextlib.redirect_stderr(None):
             status, code = run(name, task, args, blockers, diagnostics, brain)
             if brain and status == '业务阻断':
+                details = [blockers, dict(diagnostics)]
                 brain.save(dict(task_id=task, activity=name, status=status, exit=code,
                                 blockers=blockers, diagnostics=diagnostics))
                 diagnostics.clear()
@@ -317,6 +319,16 @@ def main(argv):
         receipt['blockers'] = blockers
     if diagnostics:
         receipt['diagnostics'] = diagnostics
+    if name and (name != 'check' or brain) and status != '拒绝':
+        try:
+            folder = REPORTS / 'health'
+            if folder.is_dir():
+                import health_log
+                health_log.record(folder, task, name, status, code, args[1] if name in SCOPED else name,
+                                  details, datetime.now(window.TZ))
+        except Exception:
+            # A reporting fault must not replay a manager handoff or hide a failed check.
+            receipt['health_log'] = '汇总待核'
     print(json.dumps(receipt, ensure_ascii=False))
     return code
 
