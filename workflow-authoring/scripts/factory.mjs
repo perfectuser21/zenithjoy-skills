@@ -1,4 +1,6 @@
 import {isDeepStrictEqual as equal} from 'node:util';
+import {createHash} from 'node:crypto';
+import {runActivity} from '../../workflow-verification/scripts/local.mjs';
 import {spawnSync} from 'node:child_process';
 import {existsSync,realpathSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -51,8 +53,9 @@ const routes = [
   route(34,'共享变更影响','evaluate',null,'核对使用方范围')
 ];
 
-function readRequest(path) {
+function readRequest(path,hash) {
   const raw = readFileSync(path,'utf8');
+  if (hash!==undefined) check(createHash('sha256').update(raw).digest('hex')===hash,'交付原件摘要不符');
   const request = JSON.parse(raw);
   // JSON.parse 会覆盖重名字段。对已通过语法检查的 JSON 按对象检查解码后的键。
   const stack = [];
@@ -137,12 +140,46 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
     if (receipt.status==='verified') {
       receipt.verified_scope = p.purpose;
       if (goal) receipt.goal = goal;
+      if (p.purpose==='release') {
+        const endpoints=[...new Set(p.workflows.map(id=>p.release[id].endpoint))];
+        receipt.delivery={scene:String(17+kinds.indexOf(p.kind)),target,direction:'publish',
+          task_id:p.id,pin:data.pin,endpoints,action:endpoints.length===1?'publish_and_verify':'check_target_scope'};
+      }
     }
     process.exitCode = child.status;
     return receipt;
   } finally {
     rmSync(dir,{recursive:true,force:true});
   }
+}
+
+// 发布动作仍由原主通过已有发布渠道执行。此处只核对独立取回的实际交付。
+async function verifyDelivery(request,result,path) {
+  if (result.status!=='pending_verification') {
+    result.owner_action ??= result.status==='mismatch' ? 'inspect_delivery' : 'repair_evidence_and_recheck';
+    return result;
+  }
+  if (!path) return {...result,owner_action:'verify_delivery'};
+  const hash=process.env.CECELIA_DELIVERY_SHA256;
+  check(text(hash),'缺交付核验者提供的原件摘要');
+  const packet=readRequest(path,hash);
+  const {order,delivery,readback}=packet;
+  const {target,direction,data:{assessment,endpoint,from,observed}}=request;
+  const {pin,plan}=assessment;
+  const expected={target,endpoint,from,pin,direction};
+  check(equal(Object.keys(packet).sort(),['delivery','order','readback']) && order?.semantic===false &&
+    order.id===plan.id && order.object_id===target && order.phase==='publish/end' &&
+    order.max_age_ms===plan.max_age_ms && equal(order.expected,expected) && readback?.ref===observed.ref &&
+    assessment.packets.every(p=>p.readback.at<=order.at && p.order.run_id!==order.run_id) &&
+    order.side_effects?.length>0 && readback.actor!==plan.owner,'交付原件与原单、候选、时序或独立来源不符');
+  const verification=await runActivity({order:order.ref,delivery:delivery?.ref,readback:readback.ref,review:''},
+    role=>packet[role]);
+  const pass=verification.verdict==='PASS';
+  if (!pass) process.exitCode=1;
+  return {...result,verification,task_id:plan.id,delivery_sha256:hash,
+    status:pass?'delivery_verified':verification.verdict==='FAIL'?'mismatch':'needs_evidence',
+    owner_action:pass?'record_and_close':'inspect_delivery',
+    next:pass?'将实际版本和核验原件记回原单，读回完成状态。':'核查差异或补独立原件，不重放发布。'};
 }
 
 async function main([command,...args]) {
@@ -175,12 +212,14 @@ async function main([command,...args]) {
     const assess = data=>runCycle(plan,data,original);
     return state ? resume(dir,state,request,original,assess) : begin(dir,request,original,assess);
   }
+  const proof=command==='run' && args.length===5 && args[3]==='--delivery' ? args.splice(3)[1] : undefined;
   const run = command==='run';
   check((command==='plan' && args.length===1) ||
     (run && (args.length===1 || (args.length===3 && args[1]==='--original'))),'用法 list | plan 请求 | run 请求 [--original 原件]');
   const request = readRequest(args[0]);
   const plan = makePlan(request,run);
   if (!run) return plan;
+  if (proof!==undefined) check(text(proof) && plan.direction==='publish','仅发布可附交付原件');
   if (['create','evaluate','improve'].includes(plan.flow)) {
     const original = originalPath(args);
     check(original,'须由核验者独立提供 --original');
@@ -188,12 +227,19 @@ async function main([command,...args]) {
   }
   check(plan.direction==='publish' || args.length===1,'该场景不接受 --original');
   const {runOperation} = await import('./factory-ops.mjs');
-  const result = runOperation(request,plan,assessment=>{
+  const result = runOperation(request,plan,(assessment,operation)=>{
     const original = originalPath(args);
-    if (original) return runCycle({...plan,flow:'evaluate'},assessment,original);
+    if (!original) return;
+    const {feedback,token_reduction_pct}=assessment.plan;
+    const offset=kinds.indexOf(plan.kind);
+    const scene=operation==='001' ? offset+1 : operation==='002' ? offset+5
+      : feedback?.source==='user' ? 32 : feedback?.source==='incident' ? offset+13 : offset+9;
+    const assessmentRequest={scene:String(scene).padStart(2,'0'),target:plan.target};
+    if (operation==='003' && token_reduction_pct!==undefined) assessmentRequest.goal={token_reduction_pct};
+    return runCycle(makePlan(assessmentRequest,false),assessment,original);
   });
   if (!['pending_verification','advisory','report'].includes(result.status)) process.exitCode = 1;
-  return result;
+  return plan.direction==='publish' ? verifyDelivery(request,result,proof) : result;
 }
 
 if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) try {

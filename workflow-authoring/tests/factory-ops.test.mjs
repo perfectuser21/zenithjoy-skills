@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 
 const entry = fileURLToPath(new URL('../scripts/factory.mjs', import.meta.url));
 
-function run(scene, data, status, direction, target='demo', source, goal, exportOriginal=trusted) {
+function run(scene, data, status, direction, target='demo', source, goal, exportOriginal=trusted,proof) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-ops-'));
   try {
     const path = join(dir, 'request.json');
@@ -27,11 +27,18 @@ function run(scene, data, status, direction, target='demo', source, goal, export
       env.CECELIA_VERIFIER_SHA256 = createHash('sha256').update(bytes).digest('hex');
       args.push('--original',original);
     }
+    if (proof) {
+      const file=join(dir,'proof');
+      const raw=JSON.stringify(proof);
+      writeFileSync(file,raw);
+      env.CECELIA_DELIVERY_SHA256=createHash('sha256').update(raw).digest('hex');
+      args.push('--delivery',file);
+    }
     const child = spawnSync(process.execPath, args, {encoding:'utf8',env});
     assert.equal(child.stderr, '');
     const result = JSON.parse(child.stdout);
     assert.equal(result.status, status, child.stdout);
-    assert.equal(child.status, ['report','advisory','pending_verification','ready_for_revision','verified'].includes(status) ? 0 : 1);
+    assert.equal(child.status, ['report','advisory','pending_verification','ready_for_revision','verified','delivery_verified'].includes(status) ? 0 : 1);
     assert.equal(result.applied, false);
     assert.equal(result.formal_release, false);
     assert.doesNotMatch(child.stdout, /隐私|approved/);
@@ -250,7 +257,9 @@ function revisedRelease() {
   after.inventory={...inventory,costs:[meter],execution:[log]};
   after.change={pin:next,at,ref:'修订'};
   after.baseline={...before,receipt};
-  run('15',after,'verified',undefined,target,after,goal);
+  const ready=run('15',after,'verified',undefined,target,after,goal);
+  assert.deepEqual(ready.delivery,{scene:'19',direction:'publish',target,task_id:plan.id,
+    pin:next,endpoints:[endpoint],action:'publish_and_verify'});
   const observed={target,endpoint,version:to,ref:'snapshot'};
   return {from:pin.version,to,endpoint,observed,assessment:after};
 }
@@ -284,4 +293,26 @@ test('发布复算 003 修复包，保留基线、独立挑战、原场景和整
   const failed=run('19',data,'needs_evidence','publish',target,assessment);
   assert.equal(failed.owner_action,'revise_and_retest');
   assert.deepEqual(failed.retry,baseline.receipt.retry);
+});
+
+test('003 复评到 19 发布再到 004 最终读回，只有相同版本可结单',()=>{
+  const data=revisedRelease();
+  const {assessment,from,endpoint}=data;
+  const {pin,plan}=assessment;
+  const {target,id,max_age_ms}=plan;
+  const expected={target,endpoint,from,pin,direction:'publish'};
+  const at=Date.now();
+  const record=actor=>({actor,id,run_id:'交付批次',phase:'publish/end',object_id:target,
+    at,ref:actor,source:actor,side_effects:['安装']});
+  const proof={
+    order:{...record('原单'),expected,max_age_ms,semantic:false,via:'snapshot'},
+    delivery:{...record('安装方'),output:expected},
+    readback:{...record('snapshot'),output:structuredClone(expected)}
+  };
+  const accept=status=>run('19',data,status,'publish',target,assessment,undefined,trusted,proof);
+  const final=accept('delivery_verified');
+  assert.equal(final.verification.verdict,'PASS');
+  assert.equal(final.owner_action,'record_and_close');
+  proof.readback.output.pin.revision='0'.repeat(40);
+  assert.equal(accept('mismatch').owner_action,'inspect_delivery');
 });
