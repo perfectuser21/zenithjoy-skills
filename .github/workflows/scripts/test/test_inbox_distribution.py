@@ -76,6 +76,29 @@ class InboxDistribution(unittest.TestCase):
                      "发送方", "收件人", "发送状态", "发送时间", "话术版本", "不申请锁"):
             self.assertIn(term, before)
 
+    def test_review_authority_and_navigation_before_lock_and_device_access(self):
+        root = f"{CONTROLLER}/skills/douyin-leadgen-105"
+        workflow = self.source(root + "/SKILL.md")
+        activity, = json.loads(self.source(root + "/references/activity-methods.json"))["activities"]
+        review = self.source(activity["skill_path"])
+        prelock, after = workflow.split("GET /api/brain/device-locks", 1)
+        preflight = review.split("核对前台实际账号", 1)[0]
+        for role, text in (("主 Agent", prelock), ("review", preflight)):
+            with self.subTest(role=role, check="授权"):
+                for rule in ("独立决定直接核本单原件", "仅在引用批次时核对批次决定原件",
+                             "105 单次授权", "授权原件或受信宿主的一次分配记录",
+                             "task_id", "run_id", "任务或运行不符",
+                             "101", "不得反推", "缺失或冲突"):
+                    self.assertTrue(rule in text, f"{role} 缺少 {rule}")
+            with self.subTest(role=role, check="导航"):
+                for rule in ("受管导航入口", "宿主", "原生", "只读", "不操作手机"):
+                    self.assertTrue(rule in text, f"{role} 缺少 {rule}")
+        handoff = after.split("召唤子 Agent", 1)[1].split("## 收尾")[0]
+        self.assertIn("受管导航上下文", handoff)
+        self.assertIn("本单授权及绑定依据", handoff)
+        self.assertIn("受管导航上下文", preflight)
+        self.assertIn("无共享脚本不能判定入口缺失", preflight)
+
     def test_activity_checks_proof_and_current_screen(self):
         root = f"{CONTROLLER}/skills/douyin-leadgen-105"
         activity, = json.loads(self.source(root + "/references/activity-methods.json"))["activities"]
