@@ -9,13 +9,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Live(unittest.TestCase):
-    def collect(self, scenario, ok=False):
+    def collect(self, scenario, ok=False, settings=None):
         with tempfile.TemporaryDirectory() as directory:
             browser = Path(directory) / "browser"
             browser.mkdir()
             (browser / "DevToolsActivePort").write_text("9222\n/devtools/browser/abc")
+            mock = ROOT / "tests/mock-browser.mjs"
+            if settings is not None:
+                source = mock.read_text()
+                old = r"'\n预算（元）：每日1,500.00\n1 小时净成交 ROI 目标: 1.80'"
+                self.assertEqual(source.count(old), 1)
+                mock = Path(directory) / "mock.mjs"
+                mock.write_text(source.replace(old, json.dumps("\n" + settings)))
             proc = subprocess.run([
-                "node", "--import", ROOT / "tests/mock-browser.mjs", "--input-type=module", "-",
+                "node", "--import", mock, "--input-type=module", "-",
                 "100000000000", "200000000000", "300000000000", *(["--window"] if scenario in ("latePages", "allPending", "retryPages", "retryChanged", "window", "settings", "noGMV", "noNet", "rejected") else [])
             ], cwd=directory, input=(ROOT / "scripts/live.mjs").read_text(),
                 env=dict(os.environ, SCENARIO=scenario), text=True, capture_output=True, timeout=10)
@@ -94,6 +101,26 @@ class Live(unittest.TestCase):
         self.assertEqual(self.collect("rejected", True)["rejected_paid"], 1)
         for case in ("noGMV", "noNet"):
             self.collect(case)
+
+    def test_multiline_plan_settings(self):
+        row = "投放中\n审核建议\n\t\n每日预算\n500元\n净成交ROI目标\n1.60\n退款优化周期\n1小时净成交\n控成本投放"
+        for value, expected in (
+            (row, [500, 1.6]),
+            (row.replace("500元", "1,500.25元"), [1500.25, 1.6]),
+            (row.replace("500元", "5,00元"), [None, 1.6]),
+            (row.replace("500元", "500元起"), [None, 1.6]),
+            (row.replace("500元", "500元元"), [None, 1.6]),
+            (row.replace("500元", "500"), [None, 1.6]),
+            (row.replace("1.60", "1.60%"), [500, None]),
+            (row.replace("1小时净成交", "24小时净成交"), [500, None]),
+            (row.replace("退款优化周期", "其他字段\n退款优化周期"), [500, None]),
+            (row + "\n退款优化周期\n24小时净成交", [500, None]),
+            (row + "\n每日预算\n600元", [None, 1.6]),
+            (row + "\n净成交ROI目标\n2.00", [500, None]),
+            (row + "\n预算（元）：每日500元\n1 小时净成交 ROI 目标: 1.60", [None, None]),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(self.collect("settings", True, value)["settings"], expected)
 
     def test_pending(self):
         for scenario in ["extraVideo", "extraProduct", "duplicate", "missing", "date", "wrong", "changed", "gap", "midnight", "close", "bad", "drift", "repeat"]:
