@@ -116,6 +116,36 @@ class SharePanel(unittest.TestCase):
         self.assertIn("系统返回一次", PANEL)
         self.assertIn("原槽位", PANEL)
 
+    def test_copy_confirmation_privacy_check(self):
+        # 7bc3e83d 截图可见标签与区域的脱敏重建，非实机树。批查不输出勾选归属。
+        title = "链接已复制成功，去粘贴分享："
+        option = "可以通过分享的链接找到我"
+        card = (
+            f'<node text="{title}" bounds="[24,909][336,935]"/>'
+            '<node text="微信" bounds="[48,1070][84,1089]"/>'
+            '<node text="微信朋友圈" bounds="[135,1070][225,1089]"/>'
+            '<node text="微博" bounds="[276,1070][312,1089]"/>'
+            f'<node checked="true" text="{option}" bounds="[36,1132][306,1154]"/>'
+        )
+        for background in ("助力成功", "项目收尾"):
+            frame = self.observe(f'<node text="{background}" bounds="[250,430][475,490]"/>' + card)
+            self.assertEqual([n["text"] for n in frame["nodes"][1:]],
+                             [title, "微信", "微信朋友圈", "微博", option])
+            self.assertEqual(frame["matches"]["发送"]["count"], 0)
+        # 已选联系人同样可能没有「发送」标签，不能拿零命中放行。
+        unsafe = self.observe(RECIPIENT.replace('clickable', 'checked') + card)
+        self.assertEqual(unsafe["matches"]["发送"]["count"], 0)
+        rule = PANEL.partition("4. ")[2].partition("5. ")[0]
+        self.assertIn(option, rule, "复制成功面板缺少唯一隐私勾选的归属核对")
+        for term in (title, "微信、微信朋友圈、微博", "连续两次", "原始截图", "唯一勾选",
+                     "已选联系人", "草稿", "发送", "背景", "归属不明", "不改选项",
+                     "系统返回一次", "立即", "原槽位", "不连退"):
+            with self.subTest(term=term):
+                self.assertIn(term, rule)
+        self.assertNotIn("已选联系人、勾选、", PANEL)
+        self.assertIn("采集和收尾合计", WORKFLOW)
+        self.assertIn("不重放", WORKFLOW.partition("采集和收尾合计")[2].splitlines()[0])
+
     def test_missing_duplicate_and_competing_targets(self):
         # 从原件派生的反例，不计作实机回执。
         self.assertEqual(self.lookup(CANCEL)["分享链接"]["count"], 0)

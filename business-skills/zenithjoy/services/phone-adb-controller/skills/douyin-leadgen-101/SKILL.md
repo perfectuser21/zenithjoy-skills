@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.13 同步搜索历史受限恢复方法"
-  version: 0.15.13
+  change_summary: "0.15.14 核实复制成功面板唯一隐私勾选与单次退出"
+  version: 0.15.14
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -47,6 +47,10 @@ metadata:
 **取链与采集交接**
 
 取链交接时核同片、原槽位和路径。自复制须核面板重排后两次独立稳定观察、最新唯一自复制目标、单次动作与复制成功原件、空框粘贴前后及链接读回。退出核系统返回后的原页面。发现误选、草稿或状态不明即停采，不派新动作纠正，交原授权收尾核双锁。动作账与送达分开记录，缺独立依据保留送达未知，交 `needs_review`，不得据面板消失或无发送动作判定未送达。
+
+若复制成功面板留到收尾，向 `cleanup` 交本次复制原件、动作账和以下限制。只在本人双锁、归位授权与动作终态均已核实、尚未返回时，重新连续两次独立取当前树与原图。两帧均须同片、面板稳定无遮挡，完整显示「链接已复制成功，去粘贴分享：」，仅微信、微信朋友圈、微博三个未选通道，唯一勾选只属于下方「可以通过分享的链接找到我」。确属视频背景的「助力成功」不证明动作结果。任何联系人、其它勾选、草稿、发送控件、其它弹层、树图冲突或归属不明都停止并保留保护。
+
+本次面板退出采集和收尾合计只准系统返回一次，立即取新树和原图复核面板消失且回到同片原槽位。不点面板、不改选项、不重放。返回结果不明只读留证，收尾不得恢复采集或粘贴。
 
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
@@ -107,7 +111,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.11` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.12` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
