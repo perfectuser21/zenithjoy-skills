@@ -435,3 +435,37 @@ test('局部角色一致仍需核对实际默认角色，其他流程不影响�
   bindings.default='operator';
   assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:'104',key:'bindings'}]);
 });
+
+test('003 旧题全绿也要有新反例，缺原件补证、实测不符退修',t=>{
+  const run=cli(t);
+  const base=sample();
+  const receipt=run('003',base);
+  const at=Date.now();
+  const data={...sample('Activity',next,at+1),baseline:{...base,receipt},change:{ref:'候选',pin:next,at}};
+  for(const build of [trusted,verifierExport]){
+    const assess=(edit,code=1)=>{
+      const source=build(data);
+      edit(source);
+      return run('003',data,null,code,JSON.stringify(source));
+    };
+    assert.equal(assess(s=>{delete s.challenge;delete s.challenge_original}).status,'invalid');
+    assert.equal(assess(s=>{},0).status,'verified');
+    for(const edit of [
+      s=>delete s.challenge_original,
+      s=>s.challenge_original.output.observation={accepted:true},
+      s=>s.challenge.delivery.actor=base.plan.owner,
+      s=>s.challenge.order.at=at,
+      s=>s.challenge.delivery.ref=receipt.refs[0],
+      s=>s.challenge.delivery.output.input={age:5},
+      s=>s.challenge.delivery.output.pin=old,
+      s=>s.challenge.order.side_effects=['发送'],
+    ]) assert.equal(assess(edit).status,'invalid');
+    const failed=assess(s=>{
+      for(const r of [s.challenge.delivery,s.challenge.readback,s.challenge_original])
+        r.output.observation={accepted:true};
+    });
+    assert.equal(failed.status,'findings');
+    assert.ok(failed.findings.some(f=>f.key==='challenge'));
+    assert.equal(failed.owner_action,'revise_and_retest');
+  }
+});
