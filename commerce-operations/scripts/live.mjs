@@ -54,14 +54,29 @@ function inspect(expected, day, plan, page, previous, detailed, revisit, returni
       return {waiting: '计划清单不全、重复或缺指定计划', empty}
     }
     if (detailed) {
-      const setting = pattern => {
-        const matches = [...row.innerText.matchAll(pattern)]
-        const number = matches.length === 1 && Number(matches[0][1].replaceAll(',', ''))
+      const lines = row.innerText.split(/[\n\t]/).map(line => line.trim())
+      const setting = (label, read) => {
+        const index = lines.findIndex(line => label.test(line))
+        if (index < 0 || lines.some((line, i) => i > index && label.test(line))) return null
+        const raw = read(lines[index], index)
+        const number = Number(raw?.replaceAll(',', ''))
         return number > 0 && number < 1e12 ? number : null
       }
       snapshot.settings = [
-        setting(/(?:^|\n)\s*预算\s*[(（]\s*元\s*[)）]\s*[:：]\s*每日\s*[¥￥]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?=\s|元|$)/g),
-        setting(/(?:^|\n)\s*1\s*小时净成交\s*ROI\s*目标\s*[:：]\s*(\d+(?:\.\d{1,4})?)(?=\s|$)/g)
+        setting(/^(?:每日预算|预算\s*[(（]\s*元\s*[)）])/, (line, i) => {
+          const value = line === '每日预算'
+            ? lines[i + 1]?.match(/^([^元]+)元$/)?.[1]
+            : line.match(/^预算\s*[(（]\s*元\s*[)）]\s*[:：]\s*每日\s*(.+)$/)?.[1]
+          return value?.match(/^[¥￥]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*元?$/)?.[1]
+        }),
+        setting(/^(?:1\s*小时)?净成交\s*ROI\s*目标/, (line, i) => {
+          if (/^净成交\s*ROI\s*目标$/.test(line)) {
+            if (lines[i + 2] !== '退款优化周期' || lines[i + 3] !== '1小时净成交' ||
+                lines.filter(text => text === '退款优化周期').length !== 1) return
+            return lines[i + 1].match(/^(\d+(?:\.\d{1,4})?)$/)?.[1]
+          }
+          return line.match(/^1\s*小时净成交\s*ROI\s*目标\s*[:：]\s*(\d+(?:\.\d{1,4})?)$/)?.[1]
+        })
       ]
     }
     if (previous && JSON.stringify(snapshot) === previous) {
