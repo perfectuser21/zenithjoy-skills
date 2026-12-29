@@ -86,6 +86,8 @@ test('发布原单、交件和目标端读回不能借用研发原件',t=>{
     (p,a,d)=>d.observed.ref=p.readback.ref=a.packets[1].readback.output.installation.ref,
     (p,a)=>p.delivery.ref=a.packets[1].readback.output.verification_trace.calls[0].packet.order.ref,
     (p,a)=>{for(const r of Object.values(p))r.run_id=a.packets[0].order.run_id},
+    (p,a)=>p.delivery.ref=a.inventory.costs[0].orders[0].charges[0].ref,
+    (p,a)=>p.delivery.ref=a.inventory.runs[0].readback,
     (p,a)=>p.order.at=a.packets[1].readback.at-1
   ]) {
     const result=run((p,{data})=>edit(p,data.assessment,data));
