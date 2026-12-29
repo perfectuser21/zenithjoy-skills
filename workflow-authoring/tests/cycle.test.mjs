@@ -452,7 +452,7 @@ test('003 旧题全绿也要有新反例，缺原件补证、实测不符退修'
     assert.equal(assess(s=>{},0).status,'verified');
     for(const edit of [
       s=>delete s.challenge_original,
-      s=>s.challenge_original.output.observation={accepted:false},
+      s=>s.challenge_original.output.observation={accepted:true},
       s=>s.challenge.delivery.actor=base.plan.owner,
       s=>s.challenge.order.at=at,
       s=>s.challenge.delivery.ref=receipt.refs[0],
