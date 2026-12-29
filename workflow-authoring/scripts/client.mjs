@@ -121,8 +121,20 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
     const state = await status(id), receipt = state.outputs?.register;
     if (state.stage !== 'completed' || receipt?.readback_verified !== true) throw new Error('正式登记和回读尚未完成，不能收尾');
     if (self(state,state.outputs?.compose?.definition)) {
-      await native(id,state);
+      const {definition:d} = await native(id,state);
       await validate(id,state,state.outputs.verify.validation_task_id);
+      const {workflows} = await call('/workflows?capability_id='+encodeURIComponent(d.capability_id));
+      const rows = workflows.filter(w=>w.id===receipt.workflow_id);
+      const [live] = rows;
+      const {digest} = await import('../../activity-authoring/scripts/definition.mjs');
+      if (rows.length!==1 || live.key!==d.key || live.version!==d.version || live.status!=='active'
+        || live.capability_id!==d.capability_id || live.activities?.length!==d.activities.length
+        || !d.activities.every((a,i)=>{
+          const row=live.activities[i];
+          const contract={...a,workflow_authoring:{source:d.source,runtime:d.runtime,workflow_key:d.key}};
+          return row.id===receipt.activity_ids[i] && row.status==='active' && row.sequence_no===i+1
+            && row.activity_key===d.key+'.'+a.key && equal(row.contract,contract) && row.contract_sha256===digest(contract);
+        })) throw new Error('当前目录与登记的版本、顺序、合同或来源不符，保留原单核查');
     }
     return call(`/tasks/${taskId(id)}`,'PATCH',{status:'completed',result:{
       summary:`工作流 ${receipt.key} ${receipt.version} 已登记并回读`,actor:state.request.actor,
