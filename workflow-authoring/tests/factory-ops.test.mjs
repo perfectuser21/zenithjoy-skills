@@ -58,12 +58,18 @@ test('交付两种方向都须匹配实际对象、目标端和版本，仍待 0
   run('20', {...plan,to:'v1'}, 'invalid', 'rollback');
 });
 
-test('发布只接受同对象、同种类、同版、同端的 002 整单复核，仍须 004', () => {
+function publication() {
   const assessment = release();
   const {target} = assessment.plan;
   const endpoint = 'isolated/runner', to = assessment.pin.version;
   const observed = {target,endpoint,version:to,ref:'snapshot'};
   const data = {from:'0.9.0',to,endpoint,observed,assessment};
+  return {target,data,assessment};
+}
+
+test('发布只接受同对象、同种类、同版、同端的 002 整单复核，仍须 004', () => {
+  const {target,data,assessment} = publication();
+  const {observed} = data;
   const result = run('20',data,'pending_verification','publish',target,assessment);
   assert.equal(result.evidence.verification,'workflow-verification');
   assert.deepEqual(result.missing,[]);
@@ -161,4 +167,33 @@ test('四类发布对象共用 002，单据完整才交 004，收尾拒绝时不
     assessment.packets[1].readback.output.installation.closeout.readback.status='rejected';
     run(scene,data,'needs_evidence','publish',target,assessment);
   }
+});
+
+for (const [name,edit] of [
+  ['裸文本拒绝',ops=>ops.resolve_short_link='未获授权'],
+  ['裸引用',ops=>ops.resolve_short_link='broker/grant'],
+  ['额外操作',ops=>ops.send_dm={granted:true,ref:'broker/send'}],
+  ['明确拒绝',ops=>ops.resolve_short_link={granted:false,ref:'broker/grant'}],
+  ['缺授权标记',ops=>ops.resolve_short_link={ref:'broker/grant'}],
+  ['授权标记为字符串',ops=>ops.resolve_short_link={granted:'true',ref:'broker/grant'}],
+  ['缺引用',ops=>ops.resolve_short_link={granted:true}],
+  ['空引用',ops=>ops.resolve_short_link={granted:true,ref:' '}],
+  ['操作错位',ops=>{ops.read=ops.resolve_short_link; delete ops.resolve_short_link;}]
+]) test('发布拒绝不符合计划的操作依据：'+name,()=>{
+  const {target,data,assessment} = publication();
+  edit(assessment.packets[1].readback.output.installation.operations);
+  run('20',data,'needs_evidence','publish',target,assessment);
+});
+
+test('多项授权逐项复核，顺序不限，提交件不能替换原件引用',()=>{
+  const {target,data,assessment} = publication();
+  assessment.plan.release['101'].operations.unshift('read');
+  const ops = assessment.packets[1].readback.output.installation.operations;
+  ops.read={granted:true,ref:'broker/read'};
+  run('20',data,'pending_verification','publish',target,assessment);
+  const original = structuredClone(assessment);
+  ops.resolve_short_link.ref='broker/other';
+  run('20',data,'needs_evidence','publish',target,original);
+  ops.resolve_short_link.granted=false;
+  run('20',data,'needs_evidence','publish',target,assessment);
 });
