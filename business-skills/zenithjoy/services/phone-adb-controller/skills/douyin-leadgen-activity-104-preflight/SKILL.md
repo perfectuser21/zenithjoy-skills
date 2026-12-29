@@ -3,9 +3,9 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.10.1
+  version: 1.10.2
   activity_ref: douyin_lead_outreach.preflight
-  activity_version: 5.3.11
+  activity_version: 5.3.12
   validation: awaiting-real-run
   support_files: []
   method_role: single-activity
@@ -18,12 +18,16 @@ metadata:
 
 仅接受 company_queue，只按授权视图核实冻结排序、检查上限和同批原件，最早三张内不超过冻结上限，不向后补位。先核下方冻结声明、版本、实载摘要与调用权限。Agent 用 records.dedup 一次核同批脱敏订单键，按原下标核顺序和唯一性。脚本失败改对有序原件，清单冲突停查。
 
-先复用同批获准历史原件。仅在另有冻结只读视图授权时按同公司同批编号批查订单编号、尝试时间、状态及回执是否存在，不读正文。查无行不证明从未尝试。区分已读状态 unknown、查无记录、查询失败与尚未读。实际查过但历史缺失、矛盾或尝试未明记 unresolved，不得发送或写入。范围可信且订单独立时继续顺序核余项，首张确证合格即停。未读计 unchecked。候选不授权发送。
+核对派单与交接的绑定、原件范围和权限缺口。若 `account_bindings` 仅含本机且主机、profile、设备序列号一致，`history_assets` 为空只表示未附跨绑定历史。先按订单编号复用获准的本机同公司、同账号、同批历史原件，核尝试时间、状态及双侧回执。涉及其他绑定时按冻结范围另核对应历史，缺证待核。只读账号仅能读队列时，不从队列推断发送账，不扩大查询。
+
+仅在另有冻结只读视图授权时按同公司同批编号批查订单编号、尝试时间、状态及回执是否存在，不读正文。查无行不证明从未尝试。区分已读状态 unknown、查无记录、查询失败与尚未读。实际查过但历史缺失、矛盾或尝试未明记 unresolved，不得发送或写入。
+
+范围和顺序可信时，即使首单尝试未明，也在上限内按序逐单核对其余订单的独立字段（编号、入池时间、状态、资格）及各自获准原件。只见清单未读计 unchecked，实际核过字段但必要历史未明计 checked 中的 unresolved。业务独立性未证时不得推进依赖、改选后单或放行。首张确证合格即停，候选不授权发送。
 
 按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。unresolved > 0 时保留证据，交 needs_review，不报成功。缺证待核。只读至此返回，下文设备和实发要求不适用。
 
 
-仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.11`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
+仅执行 `douyin_lead_outreach.preflight`，业务合同版本 `5.3.12`。本方法自包含，普通任务不以旧Skill、Workflow母说明或Commander会话作为操作前置。
 
 ## 合同、执行提案与独立验收
 

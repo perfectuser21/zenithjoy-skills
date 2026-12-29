@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.10 核验补池只读重复命中与实际写入"
-  version: 0.15.10
+  change_summary: "0.15.11 核验动态分享面板与取链中断"
+  version: 0.15.11
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -32,6 +32,8 @@ metadata:
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，按现场证据执行。主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。历史复用清单不证明本轮可用。
 
 主 Agent 在委派采集前核本轮冻结授权和宿主能力，将获准路径和依据交采集者。复制前优先核同一作品原生分享原件中已获准直接读取的规范链接。走复制路径须确认复制与原生粘贴均可用；可能返回短链时另核原生 HTTPS HEAD。缺相应依据不复制，不把设备可用当成授权。无可行路径时停采，保留断点与缺口，按原授权收尾并核双锁，不报空结果。
+
+取链交接时核同片、原槽位和路径。自复制须核面板重排后两次独立稳定观察、最新唯一自复制目标、单次动作与复制成功原件、空框粘贴前后及链接读回。退出核系统返回后的原页面。发现误选、草稿或状态不明即停采，不派新动作纠正，交原授权收尾核双锁。动作账与送达分开记录，缺独立依据保留送达未知，交 `needs_review`，不得据面板消失或无发送动作判定未送达。
 
 由启动指令交来的 `workflow-run-input.json` 读取原 Task、run、业务入参和截止。主 Agent 按下表为每个 Activity 启动子 Agent，明确 `fork_turns=none`，传该 Activity 的 Skill 绝对路径、冻结输入文件路径、两条绝对截止、上一步回执和实际需要的其他前序真实交件。主 Agent 核实际返回和原件再启动下一项。
 
@@ -92,7 +94,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.8` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.9` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。

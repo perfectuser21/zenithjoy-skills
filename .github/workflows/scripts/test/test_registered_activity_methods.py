@@ -320,7 +320,7 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
 
         check_version(self.source(prefix + "-readonly/SKILL.md"), "0.15.0")
         for suffix, version, activity_version in [
-            ("104-preflight","1.10.0","5.3.11"), ("104-cleanup","0.11.0","3.5.11"),
+            ("104-preflight","1.10.0","5.3.12"), ("104-cleanup","0.11.0","3.5.11"),
             ("102-collection","0.13.1","2.8.21"), ("102-qualification","0.12.6","3.6.22")
         ]:
             check_version(self.method(suffix), version)

@@ -2,8 +2,8 @@
 name: douyin-leadgen-104-readonly
 description: 仅按冻结的两项合同只读核验 104 企业队列，不触达、不写回。
 metadata:
-  change_summary: "0.15.4 派发前核同批历史与本轮副作用账的只读权限"
-  version: 0.15.4
+  change_summary: "0.15.5 交接绑定与同批原件，保留独立核查结果"
+  version: 0.15.5
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -18,7 +18,7 @@ metadata:
 
 若受管 `account_bindings` 仅有本机绑定，且主机、profile 和设备序列号一致，`history_assets` 为空只表示没有附带跨绑定历史，不能据此判定订单历史缺失或从未尝试。预检优先复用已获准的本机同公司、同账号、同批订单原件，按订单编号核尝试时间、状态及双侧回执是否存在。不扫描无关账本，不读正文。另查历史视图须有单独冻结的只读授权，不补查底表。
 
-1. 仅接受冻结 scope 中 input_mode=company_queue、read_only=true、company_scope=binding_key、order=oldest_first、check_limit 为 1–50 整数且 handoff_limit=1 的输入。缺失、混用或指定单均退回，不切换实发。委派 preflight 按受管只读来源核实同批有序清单、排除依据、未决和未查项。只交真实计数和停止原因，候选不授予发送权限。
+1. 仅接受冻结 scope 中 input_mode=company_queue、read_only=true、company_scope=binding_key、order=oldest_first、check_limit 为 1–50 整数且 handoff_limit=1 的输入。缺失、混用或指定单均退回，不切换实发。委派 preflight 时交绑定核对结果、获准的同批原件引用及权限缺口。按受管只读来源核实同批有序清单、排除依据、未决和未查项。只交真实计数和停止原因，候选不授予发送权限。
 2. 核同批唯一订单数等于 checked 加 unchecked，checked = excluded + unresolved + candidate_count。未查订单计 unchecked。已查但状态 unknown、历史缺失或回执矛盾计 unresolved，未决不得交可发送结论。批次范围未核实时不填零。
 3. 即使预检中断也委派 cleanup 查本轮实际占用和副作用。独立核验者从授权上游核实原单、两项原件、范围和收尾结果。缺证、未决或非 PASS 不得报成功。
 

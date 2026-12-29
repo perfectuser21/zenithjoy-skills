@@ -30,3 +30,16 @@ class LeadgenReadonlyCases:
                      "不得报成功", "不填默认值"):
             with self.subTest(evidence=term):
                 self.assertIn(term, after)
+
+    def test_readonly_preflight_can_check_rows_without_parent_instructions(self):
+        flow = self.source("services/phone-adb-controller/skills/douyin-leadgen-104-readonly/SKILL.md")
+        dispatch = flow.split("委派 preflight", 1)[1].split("\n", 1)[0]
+        method = self.method("104-preflight").split("只读至此返回", 1)[0]
+        for term in ("绑定核对结果", "同批原件引用", "权限缺口"):
+            with self.subTest(dispatch=term):
+                self.assertIn(term, dispatch)
+        for term in ("account_bindings", "history_assets", "跨绑定", "本机同公司、同账号",
+                     "仅能读队列", "不能证明", "逐单核对", "独立字段", "不得推进依赖",
+                     "未读计 unchecked", "unresolved", "needs_review"):
+            with self.subTest(preflight=term):
+                self.assertIn(term, method)
