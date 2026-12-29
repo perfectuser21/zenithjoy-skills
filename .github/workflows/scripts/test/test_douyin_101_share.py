@@ -52,6 +52,31 @@ class LinkAuthority(unittest.TestCase):
         self.assertIn("未确认的动作不得重发", METHOD)
 
 
+class SearchHistory(unittest.TestCase):
+    def test_unique_history_label_without_clickable_ancestor(self):
+        # 3a6aabf6 的两帧搜索树，同一行几何，替换原关键词。
+        row = (
+            '<node content-desc="，测试词，按钮" clickable="false" enabled="true" bounds="[24,120][654,180]">'
+            '<node content-desc="测试词" clickable="false" enabled="true" bounds="[60,133][160,167]"/>'
+            '</node><node content-desc="删除按钮" bounds="[654,120][708,180]"/>'
+        )
+        request = {"xml": f"<hierarchy>{row}</hierarchy>", "labels": ["测试词"],
+                   "screen": [720, 1280], "include_nodes": True}
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "shared-capabilities/android.ui-tree/main.py")],
+            input=json.dumps(request), text=True, capture_output=True, check=True)
+        observed = json.loads(result.stdout)
+        self.assertEqual(observed["matches"]["测试词"], {"count": 1, "center": None})
+        self.assertEqual(observed["nodes"][1]["bounds"], [60, 133, 160, 167])
+        search = METHOD.partition("原生搜索：")[2].partition("复制前复核")[0]
+        self.assertIn("搜索历史", search, "唯一历史词无可点击祖先时缺少受限视觉恢复")
+        for term in ("本单已授权", "空且聚焦", "连续两次", "当前树和原始截图",
+                     "同屏唯一", "完整匹配", "可见且启用", "center=null",
+                     "删除", "文字中心点一次", "禁止猜点", "结果页", "不得重试"):
+            with self.subTest(term=term):
+                self.assertIn(term, search)
+
+
 class SharePanel(unittest.TestCase):
     def observe(self, nodes):
         query = re.search(r'\{"xml":"…","labels":\[.*?\],"screen":\[.*?\],"include_nodes":true\}', PANEL)
