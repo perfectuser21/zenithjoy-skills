@@ -381,6 +381,26 @@ for (const [name,id,key,edit] of [
   assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:id,key}]);
 });
 
+for (const [id,missing] of [
+  ['104','record_read'],['104','action_reservation_read'],['105','capture_adb_original']
+]) test('发布回放 '+id+' 缺少 '+missing,t=>{
+  const data = release(id);
+  delete data.packets[1].readback.output.installation.operations[missing];
+  assert.deepEqual(cli(t)('002',data,data,1).findings,[{workflow_id:id,key:'operations'}]);
+});
+
+for (const id of ['104','105']) test('发布回放 '+id+' 只交泛读授权',t=>{
+  const data = release(id);
+  data.packets[1].readback.output.installation.operations={read:{granted:true,ref:'broker/read'}};
+  assert.deepEqual(cli(t)('002',data,data,1).findings,[{workflow_id:id,key:'operations'}]);
+});
+
+test('发布回放 105 不将终点核验列为业务角色',t=>{
+  const {roles} = cli(t)('002',release('105')).plan.release['105'];
+  assert.ok(roles.review);
+  assert.equal(Object.hasOwn(roles,'verify_final'),false);
+});
+
 test('发布实装证据逐单比对，默认角色可补位，核验不授权',t=>{
   const run = cli(t);
   for (const id of ['101','104','105']) {
@@ -412,7 +432,7 @@ test('拒绝模拟、自报、错单错版、过期、错绑、窗口漂移和�
     installation:[x=>x.source='simulation',x=>x.environment='live',x=>x.ref='',x=>x.at--,
       x=>x.run_id='other',x=>x.workflow_id='101',x=>x.endpoint='other',x=>x.pin={...x.pin,version:'other'},
       x=>x.input_sha256='f'.repeat(64)],
-    operations:[x=>x.operations.read=true,x=>x.operations.read=''],
+    operations:[x=>x.operations.capture_adb_original=true,x=>x.operations.capture_adb_original=''],
     bindings:[x=>x.bindings.workflows['105']={activities:{read:'operator'}},x=>delete x.bindings],
     window:[x=>x.window.revoked=true,x=>x.window.granted=false,x=>x.window.status='denied',x=>x.window.start++,x=>x.window.end--,x=>x.window.valid_until=x.at-1,x=>x.window.valid_until=x.at+1000],
     closeout:[x=>x.closeout.consumer='other',x=>x.closeout.receipt.output=['other'],
