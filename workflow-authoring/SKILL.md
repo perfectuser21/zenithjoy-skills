@@ -5,11 +5,9 @@ description: 创建、评估或优化某个活动（Activity）、工作流（Wo
 
 # 创建与更新工作流
 
-在执行前按[原单冻结与恢复](cycle.md#原单冻结与恢复)固定步骤、核验绑定和可复用动作。
+001–004 是[管理职责](eval.md)，factory 用两位[研发场景](cycle.md#研发场景)，旧 cycle.mjs 的位置参数只用于旧调用。原主 Agent 按交付对象选路一次，已有计划沿用原单。001 先[冻结](cycle.md#原单冻结与恢复)步骤、核验绑定和可复用动作。只评估只报告。创建或改版按[回执动作](cycle.md#原主-agent-跟进)补证或退修，由原主组织独立盲测并复跑原计划。
 
-团队研发先按[研发场景](cycle.md#研发场景)选唯一流程，已有计划沿用原单。原主 Agent 负责目标和交接。创建后、修订前后用同一个评估入口，单独评估只报告。按[回执动作](cycle.md#原主-agent-跟进)主动补证、组织隔离修订和独立盲测，亲自复跑同一操作，通过后自动完成原单已授权的步骤，缺权或验收失败时停止下游动作。不得等调用者催促。
-
-下文 001–004 为内部职责。只有明确要求正式登记且已有授权时才进入登记流程。
+复评通过按[从研发到交付](cycle.md#从研发到交付)核对验收范围。改这四个管理技能本身时，按原授权合并和同步，逐端取得 004 独立读回并复跑原判据，回写原单并确认 completed、无待验项。仅明确要求且已授权正式登记时才走下列六阶段。
 
 这是一个六骨干活动的管理 workflow。你是当前对话的执行者，按服务器返回的阶段连续执行；需要开发时调用现有 `/dev`，完成后回到本流程。Brain 保存任务、阶段和证据，禁止另建 Notion／飞书任务账或直接修改数据库。不要仅创建六个任务就宣称流程可运行。
 
@@ -35,7 +33,7 @@ verify 提交前由[独立研发评估](../skill-evaluator/SKILL.md)核对整单
 
 ## 调用入口
 
-用户说“创建／更新 workflow”即进入此流程。复用本会话已有请求身份；后续补充、重试和恢复沿用同一 task_id。只追问实际缺少的目标或验收条件，已有授权持续有效。
+正式登记时使用此入口。复用本会话已有请求身份；后续补充、重试和恢复沿用同一 task_id。只追问实际缺少的目标或验收条件，已有授权持续有效。
 
 在本机终端直接用 Node.js 22+ 运行本技能的 `scripts/client.mjs`。`CECELIA_API_BASE_URL` 默认指向 `http://localhost:5221/api/brain`。调用敏感 API 时按组织凭据规则从 1Password 将 `CECELIA_INTERNAL_TOKEN` 注入环境，绝不把凭据写入 JSON、输出或命令参数。执行前检查本机脚本和请求文件可读、Brain API 可达。若失败，先核对执行主机、文件路径和 API 地址。
 
@@ -161,7 +159,7 @@ node workflow-authoring/scripts/client.mjs self-update --task-id "$TASK_ID" > ne
 
 ## 收尾和恢复
 
-服务器返回`state.stage=completed`且`outputs.register.readback_verified=true`后，调用：
+仅正式登记在服务器返回`state.stage=completed`且`outputs.register.readback_verified=true`后调用以下命令。finish 只收尾登记，原单另有发布目标时仍须核验实际生效。
 
 ```text
 node <本skill绝对路径>/scripts/client.mjs finish --task-id <task_id>

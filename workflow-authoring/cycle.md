@@ -66,7 +66,7 @@ node scripts/factory.mjs resume "$ORDER_ID" --state-dir "$STATE"
 CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/factory.mjs resume "$ORDER_ID" --state-dir "$STATE" revised.json --original "$TRUSTED_REVISED"
 ```
 
-ORDER_ID 对应 plan.id。恢复读回 baseline、retry、last、history。原主按 last.owner_action 继续，核对已用证据与原件位置。续评请求用 retry 加修订 data，基线由入口回填，独立原件须含同一基线。已经 verified 则只读结果。恢复点不重放任何业务动作，也不负责唤醒进程。
+ORDER_ID 对应 plan.id。恢复读回 baseline、retry、last、history。原主按 last.owner_action 继续，核对已用证据与原件位置。续评请求用 retry 加修订 data，基线由入口回填，独立原件须含同一基线。已经 verified 只读结果，不再提交修订。恢复点不重放任何业务动作，也不负责唤醒进程。
 
 ### 运行与交接
 
@@ -157,6 +157,12 @@ CECELIA_DELIVERY_SHA256="$DELIVERY_SHA" node scripts/factory.mjs run delivery.js
 ```
 
 核验者从三个不同来源提取 [004](../workflow-verification/SKILL.md) 的 order、delivery、readback，单独交付文件和原始字节摘要。order 来自授权原单，id、object_id、max_age_ms 对齐评估计划，phase 为 publish/end，semantic=false。使用本次发布的 run_id，在评估后签发。expected 和两份 output 均含 target、endpoint、from、完整 pin 和 direction=publish。按顺序列出实际副作用，读回 ref 等于 observed.ref。不能凭请求里的批准标志或自行计算摘要获得发布权限。
+
+003 已保存单端 release 复评结果时，用同一恢复点直接核验交付。沿用冻结需求和复评原件的独立摘要，发布请求只填 delivery 指定的 scene、target、direction 及 data 的 from、to、endpoint、observed。入口从独立原件恢复 assessment。缺目标端原件时不带 --delivery，只查待验状态。发布批次和交件引用不得借用研发、挑战或计费记录。
+
+```sh
+node scripts/factory.mjs resume "$ORDER_ID" --state-dir "$STATE" publish.json --original "$TRUSTED_REVISED" --delivery "$PROOF"
+```
 
 4. 只有实际目标全部核对通过才 record_and_close。delivery_verified 是对已发生交付的核验，命令自身不执行发布。差异先核查，按授权回退并复验，不能以回退成功代替目标达成。将主线、实际版本、交付原件和 004 结论按原单回写 Brain，读回 completed 和无待验项才结束。
 
