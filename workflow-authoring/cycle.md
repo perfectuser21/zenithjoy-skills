@@ -41,6 +41,16 @@ node scripts/factory.mjs run request.json
 
 按 [P-Stack Hillclimb](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/hillclimb.md) 推进。原主每轮只改一个可验证的原因，同一负载复评，记录假设、版本、前后指标、质量与取舍。无改善或质量退步则撤销该尝试，保留有效修复。连败时换方向，别重复收费动作。未达标先排查可复用脚本、无效调用和重复上下文，直接执行下一项有证据支持的改进。只有 verified_scope=cost、目标匹配且质量和费用均通过，才核销降本项。缺账先补证，确实无可行尝试时保留未达标及恢复条件，不降低门槛、不重复询问已批准事项。
 
+### 新增反例
+
+003 改后复评时，独立核验者从真实风险中选一个现有题库没有覆盖的输入。先查历史用例，记录为什么旧题会漏、依据哪条合同确定预期，再用隔离候选实跑。只传脱敏业务输入，版本号、时间戳、随机数不能用来伪装新题。保留原用例，禁止为取证重放生产副作用。新发现的错误用同一题复现、修正并纳入长期回归，下一轮另选一道新题。
+
+在独立核验者的 `--original` 顶层同时提供 `challenge` 和 `challenge_original`，不要放进作者的 data。前者复用 [004 核验包](../workflow-verification/SKILL.md) 的 order、delivery、readback。后者由独立核验者从指定来源另读整份 readback，不能由交件复制。两种评分导出格式都适用。
+
+- 同单、同对象、同版本和有效期。修订后出题，使用独立运行编号、原件引用和不同角色，零副作用。结构化断言用 semantic=false。
+- order.expected、delivery.output、readback.output 均为 `{pin,input,observation}`。pin 完整，input 是同一个非空对象。observation 是非空对象，分别写预期值、实测值和独立读回值。语义质量另按原盲评要求核对。
+- 原件不全或互相矛盾时补证。交件与读回一致却偏离预期时按 findings 退修。沿同一恢复目录继续，入口拒绝与原输入摘要相同或与历次退修重复的挑战输入。新题是否有意义由独立核验者判断。
+
 ### 原单冻结与恢复
 
 001 取原单和实际流程定义，002 逐项列出合同要求。运行前将 `{plan,entry,workflows}` 交给 `node scripts/factory.mjs freeze declaration.json`。entry 是固定入口，workflows 按 plan.workflows 排列。每项含 id、从定义取得的 steps（仅 key、action、end）、从独立登记读回的 004 binding。计量时另含 actions，按活动顺序列出每项 key 和 fixed_actions，纯判断填空数组。目标端验收前覆盖全部可脚本化动作。禁止根据已执行的步骤反推要求。

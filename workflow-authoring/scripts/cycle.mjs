@@ -170,7 +170,7 @@ function verifierAssessment(path,data) {
   const bytes = readFileSync(path);
   check(createHash('sha256').update(bytes).digest('hex')===process.env.CECELIA_VERIFIER_SHA256,
     '缺核验者独立提供的原件摘要或摘要不符');
-  const {requirements,usage,previous_usage,...source} = JSON.parse(bytes.toString('utf8'));
+  const {requirements,usage,previous_usage,challenge,challenge_original,...source} = JSON.parse(bytes.toString('utf8'));
   check(object(requirements) && digest(requirements)===process.env.CECELIA_REQUIREMENTS_SHA256,
     '缺原单冻结要求或摘要不符');
   for (const [part,bills] of [[data,usage],[data.baseline,previous_usage]]) {
@@ -200,7 +200,7 @@ function verifierAssessment(path,data) {
       expected = {...verification,change};
     }
     check(equal(data,expected),'独立原件不符');
-    return {original:verification,requirements};
+    return {original:verification,requirements,challenge,challenge_original};
   }
   check(object(source) && Object.keys(source).length===2 && object(source.assessment)
     && Array.isArray(source.grades) && source.grades.length,'缺独立评估包或评分原件');
@@ -222,10 +222,36 @@ function verifierAssessment(path,data) {
     const {bundle,grades,readbacks} = assessment.change;
     check(object(bundle) && object(grades) && readbacks===undefined,'缺盲包、评分或复核原件');
   }
-  return {original:assessment,requirements};
+  return {original:assessment,requirements,challenge,challenge_original};
 }
 
-function cycle(op,data,{original,requirements},now) {
+function checkChallenge(packet,original,report,change,used,now) {
+  check(object(packet) && equal(Object.keys(packet).sort(),['delivery','order','readback'])
+    && object(original),'缺独立挑战或读回原件');
+  const {order,delivery,readback} = packet;
+  const {plan,pin} = report;
+  const result = verify(packet,now,original);
+  check(!result.missing.length && result.differences.every(k=>['交件.observation','读回.observation'].includes(k)),
+    '挑战核验失败 '+[...result.missing,...result.differences].join('、'));
+  check(![order.actor,delivery.actor,readback.actor].includes(plan.owner),'作者不能自验挑战');
+  check(order.id===plan.id && order.object_id===plan.target && order.phase===pin.version
+    && order.max_age_ms===plan.max_age_ms && order.at>change.at && !order.side_effects.length,
+    '挑战错单、错版、早于修订或有副作用');
+  const {expected} = order;
+  const {output} = readback;
+  const nonempty = value=>object(value) && Object.keys(value).length>0;
+  check(equal(delivery.output,output) && [expected,output].every(row=>equal(row.pin,pin)
+    && nonempty(row.input) && nonempty(row.observation) && Object.keys(row).length===3)
+    && equal(expected.input,output.input),'挑战版本、输入、观测或交件与读回不符');
+  check(result.refs.every(ref=>ref!==change.ref && !used.has(ref)),'挑战复用修订或运行原件');
+  report.refs.push(...result.refs);
+  report.runs.push(order.run_id);
+  report.challenge_input_sha256 = digest(output.input);
+  check(report.challenge_input_sha256!==plan.input_sha256,'挑战不能复用原单输入');
+  if (!equal(expected.observation,output.observation)) report.findings.push({workflow_id:null,key:'challenge'});
+}
+
+function cycle(op,data,{original,requirements,challenge,challenge_original},now) {
   check(['001','002','003'].includes(op),'操作无效');
   const used = new Set();
   const {change,baseline,...current} = data;
@@ -235,6 +261,7 @@ function cycle(op,data,{original,requirements},now) {
   if (current.plan.feedback?.source==='user') check(current.plan.handoff,'用户纠正缺原交接');
   if (op==='002') check(change===undefined,'只读评估不能提交变更');
   check((op==='003' && !before) === (baseline!==undefined),'阶段或基线缺失');
+  if (!baseline) check(challenge===undefined && challenge_original===undefined,'仅改后复评接受挑战原件');
   if (change!==undefined) {
     check(Object.keys(change).every(k=>['ref','pin','at'].includes(k) ||
       (current.plan.handoff && ['review','bundle','grades'].includes(k))),'修订包含未知字段');
@@ -268,6 +295,7 @@ function cycle(op,data,{original,requirements},now) {
   }
   const report = evaluate(current,original,now,used,requirements,baseline?.pin);
   if (baseline) {
+    checkChallenge(challenge,challenge_original,report,change,used,now);
     if (current.inventory) compareCosts(current,baseline,report);
     check(equal(report.criteria,baseline.receipt.criteria),'两版评分项不一致');
     check(unique([...report.refs,...baseline.receipt.refs]) && unique([...report.runs,...baseline.receipt.runs]),'两版共用原件');

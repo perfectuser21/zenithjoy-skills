@@ -21,12 +21,14 @@ const retry = [...read,'请求'];
 function cli(t) {
   const cwd = mkdtempSync(join(tmpdir(),'中断恢复'));
   t.after(()=>rmSync(cwd,{recursive:true,force:true}));
-  function run(args,code=0,data,verification=data,options=order,frozen) {
+  function run(args,code=0,data,verification=data,options=order,frozen,prepare) {
     const env = {};
     const command = [join(import.meta.dirname,'../scripts/factory.mjs'),...args];
     if (data) {
       writeFileSync(join(cwd,'请求'),JSON.stringify({...options,data}));
-      const original = JSON.stringify(trusted(verification));
+      const source = trusted(verification);
+      prepare?.(source);
+      const original = JSON.stringify(source);
       writeFileSync(join(cwd,'独立'),original);
       env.CECELIA_REQUIREMENTS_SHA256 = frozen ?? anchor(data);
       env.CECELIA_VERIFIER_SHA256 = createHash('sha256').update(original).digest('hex');
@@ -150,4 +152,48 @@ test('退修后旧候选改分、复用历史原件或倒签修订不能通过�
   reused.packets[0].readback.output.grade_ref = old.packets[0].readback.output.grade_ref;
   reject(reused);
   assert.equal(run(retry,0,fourth,{...fourth,baseline}).status,'verified');
+});
+
+for (const [reuse,versionNumber] of [['最早退修版本改分',2],['新版引用最早评分原件',6]]) {
+  test('四轮退修后拒绝'+reuse+'，独立新版可通过',t=>{
+    const {run} = cli(t);
+    const baseline = {...initial,receipt:run(start,0,initial)};
+    let last = baseline.receipt;
+    let firstRef;
+    for (const n of [2,3,4,5]) {
+      const data = revision(n,last.at+1);
+      const output = data.packets[0].readback.output;
+      firstRef ??= output.grade_ref;
+      output.results.normal = false;
+      last = run(retry,1,data,{...data,baseline});
+      assert.equal(last.status,'findings');
+    }
+    const candidate = revision(versionNumber,last.at+1);
+    if (versionNumber===6) candidate.packets[0].readback.output.grade_ref = firstRef;
+    const rejected = run(retry,1,candidate,{...candidate,baseline});
+    assert.equal(rejected.status,'invalid');
+    assert.match(rejected.reason,/退修/);
+    const next = revision(6,last.at+1);
+    assert.equal(run(retry,0,next,{...next,baseline}).status,'verified');
+  });
+}
+
+test('换版、换原件、重排字段仍不得复用已退修的挑战输入',t=>{
+  const {run} = cli(t);
+  const baseline = {...initial,receipt:run(start,0,initial)};
+  const bad = revision(2,baseline.receipt.at+1);
+  bad.packets[0].readback.output.results.wrong = false;
+  const previous = trusted({...bad,baseline}).challenge.order.expected.input;
+  const failed = run(retry,1,bad,{...bad,baseline});
+  assert.equal(failed.status,'findings');
+  const next = revision(3,failed.at+1);
+  const rejected = run(retry,1,next,{...next,baseline},order,undefined,source=>{
+    const input = Object.fromEntries(Object.entries(previous).reverse());
+    source.challenge.order.expected.input = input;
+    source.challenge.delivery.output.input = input;
+    source.challenge.readback.output.input = input;
+    source.challenge_original.output.input = input;
+  });
+  assert.match(rejected.reason,/退修/);
+  assert.equal(run(retry,0,next,{...next,baseline}).status,'verified');
 });
