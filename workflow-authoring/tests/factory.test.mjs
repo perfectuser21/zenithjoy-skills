@@ -158,22 +158,62 @@ test('跨版本复核只读，保留缺陷和失效状态',t=>{
   assert.equal(run('run',request,1,data).status,'invalid');
 });
 
-test('用户纠正可沿用原交接，反馈必须能在交接中找到同一来源',t=>{
-  const run = cli(t);
+function handoff(t,request,context) {
   const dir = mkdtempSync(join(tmpdir(),'交接'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  writeFileSync(join(dir,'order'),JSON.stringify(request));
+  writeFileSync(join(dir,'archive'),JSON.stringify({finding:request.findings,context}));
+  const ticket = spawnSync(process.execPath,[join(import.meta.dirname,'../../workflow-improvement/scripts/local.mjs'),
+    'handoff','order','archive'],{cwd:dir,encoding:'utf8'});
+  assert.equal(ticket.status,0,ticket.stdout+ticket.stderr);
+  return JSON.parse(ticket.stdout);
+}
+
+test('003 普通首例留痕后按原修复单复测，缺 004 退修，修复通过也不投产',t=>{
+  const run = cli(t);
+  const request = {scene:'13',target:'102'};
+  const feedback = {target:request.target,base:old.version,category:'取链缺证',source:'incident',
+    ref:'核验原件',source_id:'事件一',feedback:'进入分享面板后才发现缺少取链依据'};
+  const fields = {feedback,scope:'在领设备前核对取链依据'};
+  const ticket = handoff(t,{target:request.target,base:old.version,owner:'维护人',supervisor:'监督者',findings:[feedback]});
+  assert.equal(ticket.status,'recorded');
+  assert.equal(ticket.owner_action,'check_original_goal');
+  assert.deepEqual(ticket.sources,[{ref:feedback.ref,source_id:feedback.source_id}]);
+
+  const initial = sample('Workflow',old,at,fields);
+  initial.packets[1].readback.output.results.wrong = false;
+  const receipt = run('run',{...request,data:initial},0,initial);
+  assert.equal(receipt.status,'ready_for_revision');
+  assert.deepEqual(receipt.findings,[{workflow_id:request.target,key:'wrong'}]);
+  function revise(pin,time,ref) {
+    return {...sample('Workflow',pin,time+1,fields),baseline:{...initial,receipt},change:{pin,at:time,ref}};
+  }
+  const incomplete = revise(next,receipt.at+1,'首次修复');
+  delete incomplete.packets[1].readback.output.verification_trace;
+  const failed = run('run',{...request,data:incomplete},1,incomplete);
+  assert.equal(failed.status,'findings');
+  assert.deepEqual(failed.findings,[{workflow_id:request.target,key:'verification_trace'}]);
+  assert.equal(failed.owner_action,'revise_and_retest');
+
+  const fixed = revise({...next,version:'3',revision:'c'.repeat(40)},failed.at+1,'再次修复');
+  const result = run('run',{...request,data:fixed},0,fixed);
+  assert.equal(result.before,receipt.evidence);
+  assert.deepEqual(result.plan.feedback,feedback);
+  assert.equal(result.status,'verified');
+  assert.equal(result.owner_action,'continue_if_authorized');
+  assert.equal(result.applied,false);
+  assert.equal(result.formal_release,false);
+});
+
+test('用户纠正可沿用原交接，反馈必须能在交接中找到同一来源',t=>{
+  const run = cli(t);
   const context = {target,base:old.version,workflow_id:'662a3820-72d9-4141-ac6c-dce67dfc7864',expected_version:'1.0.0'};
   const feedback = {target,base:old.version,category:'错单',source:'user',ref:'独立反馈',source_id:'事件一',feedback:'录音错误'};
   const findings = [feedback];
   const request = {target,base:old.version,owner:'维护人',supervisor:'监督者',scope:'录音',retest:'录音正确',
     route:'001',decision:{actor:'主理人',basis:'工作流偏离',first:'workflow',context},findings};
-  writeFileSync(join(dir,'order'),JSON.stringify(request));
-  writeFileSync(join(dir,'archive'),JSON.stringify({finding:findings,context}));
-  const ticket = spawnSync(process.execPath,[join(import.meta.dirname,'../../workflow-improvement/scripts/local.mjs'),
-    'handoff','order','archive'],{cwd:dir,encoding:'utf8'});
-  assert.equal(ticket.status,0,ticket.stdout+ticket.stderr);
   const data = sample('Workflow',old,at,{target,scope:request.scope,workflows:[context.workflow_id],
-    feedback,handoff:JSON.parse(ticket.stdout)});
+    feedback,handoff:handoff(t,request,context)});
   const input = {scene:'32',target,data};
   assert.equal(run('run',input,0,data).status,'ready_for_revision');
   feedback.target = '其他目标';

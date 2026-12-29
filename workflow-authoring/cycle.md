@@ -106,6 +106,15 @@ CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/cycle.mjs 003 current.json -
 CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json --original "$TRUSTED_REVISED"
 ```
 
+## 核对原目标
+
+收到 handoff 的 `recorded` 和 `owner_action=check_original_goal`，回到 Brain 原单核对任务目的。旧版 recorded 没有动作字段时同样处理。记录成功只证明核过事件原件。
+
+- 仅巡检或留档时记下来源，不新派研发。只评估时沿原计划交 002 报告。
+- 原单已有创建、修复或优化目标时，主 Agent 当轮续跑原计划，不等第二次故障，不新开同目标单。只有明确要求修复而尚无计划时，按对象选 13–16，将同一事件原件的 source、source_id、ref、feedback、target 和 base 绑定到 plan.feedback。普通记录不填 plan.handoff，不改严重程度，不凭事件扩大授权。
+- 先复用同目标同版的有效改前评估。没有就用独立原件运行上面的 factory run。对照原目标定位最早失败点，修订后复测原反例、正常路径和受影响整单。按下表继续到原目标有独立通过证据。仅有代码检查、可加载或隔离推演时，不得结业务成功。
+- 缺证先在原范围内查证。无法补齐时保留原单、未达指标、已查来源、阻碍和恢复步骤，继续其他独立项。恢复先读回原动作，未决操作不重放，已用尽的真机轮次不续发。
+
 ## 原主 Agent 跟进
 
 原主 Agent 每次读取 status 和 owner_action，退出码 1 也要读取。CLI 仅给出下一步，原主负责执行，不能等调用者催促或把复评交给作者。
