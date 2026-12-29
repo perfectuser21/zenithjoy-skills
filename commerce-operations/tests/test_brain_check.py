@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from uuid import UUID
 
 import test_check
 from test_check import ENTRY, SCOPE, TASK
@@ -36,6 +37,49 @@ class BrainCheck(unittest.TestCase):
         row = self.invoke(**kw)
         self.assertIn(row['status'], ('异常', '拒绝'))
         self.assertNotEqual(row['exit'], 0)
+
+
+    def summarize(self, rows, code=0):
+        result = subprocess.run(
+            [sys.executable, '-I', '-B', ENTRY.with_name('brain_check.py'),
+             '2026-12-29T00:00:00+08:00', '2026-12-30T00:00:00+08:00'],
+            input=''.join(json.dumps(row) + '\n' for row in rows), capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertNotIn('SECRET', result.stdout + result.stderr)
+        self.assertNotIn(SCOPE, result.stdout + result.stderr)
+        if code:
+            self.assertEqual(result.stdout, '')
+            return
+        return json.loads(result.stdout)
+
+    def test_group_verified_check_receipts(self):
+        rows = []
+        for i in range(21):
+            receipt = dict(self.manual, task_id=str(UUID(int=i+1)))
+            if i >= 8:
+                receipt['blockers'] = dict(receipt['blockers'], review=['商品归属或审核待核'])
+            rows.append(dict(receipt=receipt, at=f'2026-12-29T{i:02}:55:00+08:00', scope=SCOPE))
+        outside = dict(rows[0], at='2026-12-29T16:00:00Z', receipt=dict(self.manual))
+        summary = self.summarize([outside, *reversed(rows), rows[0]])
+        self.assertEqual(summary, self.summarize(rows))
+        self.assertEqual(summary['blocked_tasks'], 21)
+        self.assertEqual([g['count'] for g in summary['groups']], [8, 13])
+        self.assertEqual(summary['groups'][0]['first'], rows[0]['at'])
+        self.assertEqual(summary['groups'][1]['last'], rows[-1]['at'])
+        self.assertEqual(summary['groups'][1]['latest_task_id'], rows[-1]['receipt']['task_id'])
+        self.assertEqual(summary['groups'][1]['blockers'], rows[-1]['receipt']['blockers'])
+        changed = dict(rows[-1]['receipt']['diagnostics'], policy='SECRET')
+        rows[-1]['receipt']['diagnostics'] = changed
+        self.assertEqual([g['count'] for g in self.summarize(rows)['groups']], [8, 12, 1])
+
+    def test_reject_unbound_or_conflicting_checks(self):
+        row = dict(receipt=self.manual, at='2026-12-29T01:00:00+08:00', scope=SCOPE)
+        for other in [dict(row, at='2026-12-29T01:00:00'), dict(row, scope=None),
+                      dict(row, scope=SCOPE+'2', receipt=dict(self.manual, task_id=str(UUID(int=5)))),
+                      dict(row, receipt=dict(self.manual, activity='live')),
+                      dict(row, receipt=dict(self.manual, blockers={'review': ['SECRET']})),
+                      dict(row, at='2026-12-29T02:00:00+08:00')]:
+            self.summarize([row, other], 2)
 
     def test_receipt(self):
         expected = self.manual.copy()

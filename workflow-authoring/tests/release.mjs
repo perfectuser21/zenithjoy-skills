@@ -1,6 +1,6 @@
 import {digest} from '../../activity-authoring/scripts/definition.mjs';
 import {sample as assessment} from './assessment.mjs';
-import {comparison,execution} from './metering.mjs';
+import {comparison,execution,fixedSegment} from './metering.mjs';
 import {readFileSync} from 'node:fs';
 
 export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolated/runner',kind='Script') {
@@ -27,15 +27,17 @@ export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolate
   Object.assign(meter,{target:data.plan.target,kind,candidate_pin:data.pin});
   const log = execution(meter);
   activities.forEach((key,i)=>log.activities[i].key=meter.opportunities[i].key=key);
+  fixedSegment(meter,log);
+  data.plan.token_reduction_pct=meter.token_reduction_pct;
   data.inventory = {...inventory,costs:[meter],execution:[log]};
   const {order,readback} = data.packets[1];
-  const receipt = {run_id:order.run_id,output:[],reason:'empty'};
+  const receipt = {ref:'ledger/receipt',run_id:order.run_id,status:'completed',goal_met:true,output:[],reason:'empty'};
   readback.output.installation = {
     endpoint,ref:'installed/run',at:now,run_id:order.run_id,workflow_id,pin:data.pin,
     input_sha256:data.plan.input_sha256,environment:'isolated',source:'installed',
-    operations:{[operations[0]]:'broker/grant'},bindings:structuredClone(log.bindings),
+    operations:{[operations[0]]:{granted:true,ref:'broker/grant',valid_until:now+600000}},bindings:structuredClone(log.bindings),
     window:window && {...window,valid_until:now+600000},
-    closeout:{consumer:requirement.consumer,receipt,readback:{ref:'ledger/read',receipt_sha256:digest(receipt),status:'accepted'}}
+    closeout:{consumer:requirement.consumer,receipt,readback:{ref:'ledger/read',receipt_sha256:digest(receipt),status:'accepted',goal_met:true}}
   };
   return data;
 }

@@ -14,13 +14,13 @@ node scripts/factory.mjs plan request.json
 node scripts/factory.mjs run request.json
 ```
 
-先用 list 读取场景清单，按用户要求的结果选一项。plan 只收场景与目标，例如 `{"scene":"06","target":"102.qualification"}`；17–20 另须明确 direction 为 publish 或 rollback。run 在同一请求加 data。缺对象、方向或有多个相斥意图时先查原单，仍有歧义才问，不能默认为发布。场景号是两位字符串，旧操作 001–003 继续有效。004 是单次核验活动。
+先用 list 读取场景清单，按用户要求的结果选一项。plan 只收场景与目标，例如 `{"scene":"06","target":"102.qualification"}`；17–20 另须明确 direction 为 publish 或 rollback。run 在同一请求加 data。缺对象、方向或有多个相斥意图时先查原单，仍有歧义才问，不能默认为发布。场景号是两位字符串，三位编号只称内部职责，见[基线](eval.md)。场景 05 是评估工作流，不新增 005。
 
 | 用户要什么 | 选路 | 交付与接续 |
 |---|---|---|
-| 新建 | 01–04 create | 先查重，由下表负责人出隔离草案，001 通过后按原授权继续 |
-| 只评估 | 05–08 evaluate | 002 返回判据、缺证与失败项，不改对象 |
-| 优化或修复 | 09–12、13–16 improve | 003 对照同一基线，故障单保留现场与失败输入 |
+| 新建 | 01–04 create | 先查重，由下表负责人出隔离草案，创建通过后按原授权继续 |
+| 只评估 | 05–08 evaluate | 评估返回判据、缺证与失败项，不改对象 |
+| 优化或修复 | 09–12、13–16 improve | 改版对照同一基线，故障单保留现场与失败输入 |
 | 发布或退回已知版本 | 17–20 deliver | 核对源版、目标、回退点和目标端读回。只读结果不能授予发布权 |
 | 退役、合并重复能力、清理闲置 | 21–24、28、31 govern | 查使用方，列迁移与保留建议。有引用或证据不全时保留原件 |
 | 质量、成败样本、成本、复用 | 25–27、29–30 monitor | 读指定时间窗的记录，列分母、异常与缺项。沿用已有复盘与巡检，不开新定时 |
@@ -37,19 +37,46 @@ node scripts/factory.mjs run request.json
 {"scene":"09","target":"douyin_video_processing","goal":{"token_reduction_pct":95}}
 ```
 
-用同一 factory.mjs plan 和 run。前后评估采用 purpose=cost，data.plan.token_reduction_pct、成本清单和独立用量原件均与 goal 一致。正常复跑至少两次，按[整单计量](audit.md#整段复用)含主子 Agent、缓存与重试。行为修复可以单独回归，但 verified_scope=behavior 只核销该缺陷。任何局部回执都不能覆盖原单降本目标。
+用同一 factory.mjs plan 和 run。单独降本前后评估采用 purpose=cost，修复发布范围内的问题保留 purpose=release 和原整单目标，data.plan.token_reduction_pct、成本清单和独立用量原件均与 goal 一致。正常复跑至少两次，按[整单计量](audit.md#整段复用)含主子 Agent、缓存与重试。行为修复可以单独回归，但 verified_scope=behavior 只核销该缺陷。任何局部回执都不能覆盖原单降本目标。
 
 按 [P-Stack Hillclimb](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/hillclimb.md) 推进。原主每轮只改一个可验证的原因，同一负载复评，记录假设、版本、前后指标、质量与取舍。无改善或质量退步则撤销该尝试，保留有效修复。连败时换方向，别重复收费动作。未达标先排查可复用脚本、无效调用和重复上下文，直接执行下一项有证据支持的改进。只有 verified_scope=cost、目标匹配且质量和费用均通过，才核销降本项。缺账先补证，确实无可行尝试时保留未达标及恢复条件，不降低门槛、不重复询问已批准事项。
+
+### 新增反例
+
+003 改后复评时，独立核验者从真实风险中选一个现有题库没有覆盖的输入。先查历史用例，记录为什么旧题会漏、依据哪条合同确定预期，再用隔离候选实跑。只传脱敏业务输入，版本号、时间戳、随机数不能用来伪装新题。保留原用例，禁止为取证重放生产副作用。新发现的错误用同一题复现、修正并纳入长期回归，下一轮另选一道新题。
+
+在独立核验者的 `--original` 顶层同时提供 `challenge` 和 `challenge_original`，不要放进作者的 data。前者复用 [004 核验包](../workflow-verification/SKILL.md) 的 order、delivery、readback。后者由独立核验者从指定来源另读整份 readback，不能由交件复制。两种评分导出格式都适用。
+
+- 同单、同对象、同版本和有效期。修订后出题，使用独立运行编号、原件引用和不同角色，零副作用。结构化断言用 semantic=false。
+- order.expected、delivery.output、readback.output 均为 `{pin,input,observation}`。pin 完整，input 是同一个非空对象。observation 是非空对象，分别写预期值、实测值和独立读回值。语义质量另按原盲评要求核对。
+- 原件不全或互相矛盾时补证。交件与读回一致却偏离预期时按 findings 退修。沿同一恢复目录继续，入口拒绝与原输入摘要相同或与历次退修重复的挑战输入。新题是否有意义由独立核验者判断。
+
+### 原单冻结与恢复
+
+001 取原单和实际流程定义，002 逐项列出合同要求。运行前将 `{plan,entry,workflows}` 交给 `node scripts/factory.mjs freeze declaration.json`。entry 是固定入口，workflows 按 plan.workflows 排列。每项含 id、从定义取得的 steps（仅 key、action、end）、从独立登记读回的 004 binding。计量时另含 actions，按活动顺序列出每项 key 和 fixed_actions，纯判断填空数组。目标端验收前覆盖全部可脚本化动作。禁止根据已执行的步骤反推要求。
+
+把输出 requirements 和 requirements_sha256 连同原计划保存在 Brain 原单。各轮从原单取摘要设置 CECELIA_REQUIREMENTS_SHA256。旧材料缺冻结依据时从原订单和当时版本独立补证，不能按结果重签。变更目标需要另行核实授权。
+
+003 优化、纠正、修复用原单的独占本机目录保存断点，在 Brain 原单记目录、机器、执行版本和阶段。首轮与续评都从受信回执取新原件摘要。只读恢复不需要评分文件。
+
+```bash
+export CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA"
+CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/factory.mjs run before.json --state-dir "$STATE" --original "$TRUSTED_CURRENT"
+node scripts/factory.mjs resume "$ORDER_ID" --state-dir "$STATE"
+CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/factory.mjs resume "$ORDER_ID" --state-dir "$STATE" revised.json --original "$TRUSTED_REVISED"
+```
+
+ORDER_ID 对应 plan.id。恢复读回 baseline、retry、last、history。原主按 last.owner_action 继续，核对已用证据与原件位置。续评请求用 retry 加修订 data，基线由入口回填，独立原件须含同一基线。已经 verified 只读结果，不再提交修订。恢复点不重放任何业务动作，也不负责唤醒进程。
 
 ### 运行与交接
 
 01–16、32–34 的 data 用下文评估输入，run 同时传入核验者独立交回的原件和摘要。原单、版本、目标与实际调用记录必须对应，不能只凭场景名通过。
 
 ```bash
-CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/factory.mjs run request.json --original "$TRUSTED_CURRENT"
+CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/factory.mjs run request.json --original "$TRUSTED_CURRENT"
 ```
 
-13–16、32 在 plan.feedback 绑定 source（incident 或 user）、source_id、ref、feedback；沿用原交接。33 用有基线回执和改后读回的两版包，34 查实际消费者目录并提供 plan.workflows 与每个使用方的整单证据。
+32 须先由 003 取得结构化交接并在修订时核对同一反馈盲评。13–16、32 在 plan.feedback 绑定 source（incident 或 user）、source_id、ref、feedback、target 和改前版本 base。缺少对象或版本时沿原交接补证。33 用有基线回执和改后读回的两版包，34 查实际消费者目录并提供 plan.workflows 与每个使用方的整单证据。
 
 17–31 只读分析脱敏快照。原主按授权从真实目录、目标端或运行账取数，按企业、对象、版本和时间窗隔离，不从自由文本推测。ref 引用证据原件。以下输出都是供原主核查的建议。
 
@@ -61,11 +88,11 @@ CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/factory.mjs run request.json
 
 ## 原有操作
 
-主 Agent 先选操作，再选对象。点名业务活动时也先明确研发入口，例如「用 $workflow-authoring 操作 003 优化 102 评论采集 Activity」。只评现状就用「用 $workflow-authoring 操作 002 评估 102 评论采集 Activity」。不要启动采集。
+例：优化 102 评论采集活动选场景 10，只评估选 06。不要启动采集。
 
-操作号只用于本页和 [cycle.mjs](scripts/cycle.mjs)。保留[内部编号](eval.md)、原 ID 和历史路由。内部 002 仍编写活动，004 仍核验单次原件。
+仅旧版 [cycle.mjs](scripts/cycle.mjs) 的位置参数 001、002、003 表示创建、评估、改版。新调用统一用 factory 两位场景号，内部 002 始终负责活动编写。
 
-| 对象 kind | 操作 001 创建与 003 改版的负责人 | 操作 002 直接评估的原件 |
+| 对象 kind | 创建与改版的负责人 | 直接评估的原件 |
 |---|---|---|
 | Workflow | [工作流编写](SKILL.md)组装隔离草案 | 冻结阶段、连线、活动与 Agent 绑定、整单终点 |
 | Activity | [活动编写](../activity-authoring/SKILL.md)起草合同 | key、合同、实现、独立样例和所有使用方 |
@@ -76,19 +103,19 @@ CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/factory.mjs run request.json
 
 在同版 workflow-authoring 目录用 Node.js 22+。主 Agent 冻结原单和受影响范围，取只读证据，按[回执复用](../workflow-verification/SKILL.md#回执复用)补缺。沿用[研发评估](../skill-evaluator/SKILL.md)的独立评分、四率和成本口径。无需安装独立 evaluator。只分发四个管理目录时按下方合同调用同版 004 和 audit，编写依赖缺失且无法取得时报告阻碍。禁止改原件、联网派单或自行发布。
 
-- 001 先由表中负责人交隔离草案。拿到 change 和评估原件后运行创建命令。裸草案不能作为交付凭据。
-- 002 从单个对象直接进入，只读汇总，不调用作者。没有使用方的独立对象也能评估。
-- 003 先跑改前命令。已有同计划、同版本、未过期的 002 回执可直接引用。查 findings，获准试改后才交作者在隔离副本修订。保留旧包和回执，换新版本、提交与运行原件，复验每个受影响流程，再跑改后命令。未知结果先查原单，不重做业务动作。
+- 创建先由表中负责人交隔离草案。拿到 change 和评估原件后运行创建命令。裸草案不能作为交付凭据。
+- 评估从单个对象直接进入，只读汇总，不调用作者。没有使用方的独立对象也能评估。
+- 改版先跑改前命令。已有同计划、同版本、未过期的评估回执可直接引用。查 findings，获准试改后才交作者在隔离副本修订。保留旧包和回执，换新版本、提交与运行原件，复验每个受影响流程，再跑改后命令。未知结果先查原单，不重做业务动作。
 
 ## 发布前整单回放
 
 遇到线上失败，先按原单查最早偏离的环节。003 在原故障或纠正记录下同时回答两件事。业务为什么失败？之前的评估为什么没有发现？保留脱敏输入、故障配置、实际拒绝原因和已有副作用。把旧例与修正例交给同一评估入口，旧例应在预期位置被识别，修正例需通过同一标准。不能复现就保留未证实项，不重做真实发送、扣费或入库。
 
-001 从实际合同、目标端配置和上下游入口冻结每条受影响流程的要求。002 在隔离环境装载候选包和目标端配置，调用实际入口和收尾消费者。失败路径也要跑，特别是零产出、部分成功和拒收。004 独立取回各次原件。只测编排、用输入直接替代业务输出、由作者填写通过标志，都不能证明可投产。
+工作流作者从实际合同、目标端配置和上下游入口冻结每条受影响流程的要求。独立评估者在隔离环境装载候选包和目标端配置，调用实际入口和收尾消费者。失败路径也要跑，特别是零产出、部分成功和拒收。004 独立取回各次原件。只测编排、用输入直接替代业务输出、由作者填写通过标志，都不能证明可投产。
 
 - 在原评估中用 `purpose=release`。按 `plan.release[workflow_id]` 记录目标端 endpoint、必需操作 operations、业务活动到角色的映射 roles、采样窗口 window（不适用填 null）、收尾消费者 consumer 和期望接收状态 terminal。操作依据来自当前授权，回放本身不增加授权。
-- 每条整单的独立 `readback.output.installation` 对应本次实装运行。核对运行、版本、输入、目标端和时间。操作逐项附依据引用。读取本机实际绑定，默认角色只能补缺，已退役活动不得混入。采样覆盖与授权有效期分别核实。收尾原件和消费者读回按摘要核对。具体字段见[脱敏样例](tests/release.mjs)，样例不作实跑证据。
-- 场景 17–20 的 publish 在 data.assessment 提供同对象同版的 002 评估输入，用 `--original` 和独立摘要复核。缺证回原单补齐，错版先核目标端。通过后只交 004 核对目标端实际读回。rollback 沿用已有恢复路径。业务可用仍需同版实单证据，不能从隔离回放推定。
+- 每条整单的独立 `readback.output.installation` 对应本次实装运行。核对运行、版本、输入、目标端和时间。operations 必须与冻结的操作集合完全一致。每项由独立取证人从原授权读回，例如 `{"read":{"granted":true,"ref":"broker/grant"}}`。旧字符串需从原件重取，禁止直接补 true。授权有效期如有填 valid_until，过期或矛盾字段不收。每项独立引用，不复用。读取本机实际绑定，默认角色只能补缺，已退役活动不得混入。采样要求只含 start 和 end，窗口回执再含 valid_until。撤销或矛盾声明不通过。收尾 receipt 给出 ref、run_id、status=completed、goal_met=true 和 output。空对象或空数组须附 reason=empty。独立 readback 另给 ref、receipt_sha256、status=accepted 和 goal_met=true，收件和达标分开核实。具体字段见[脱敏样例](tests/release.mjs)，样例不作实跑证据。
+- 场景 17–20 的 publish 在 data.assessment 提供同对象同版的评估输入，用 `--original` 和独立摘要复核。缺证回原单补齐，错版先核目标端。通过后只交 004 核对目标端实际读回。rollback 沿用已有恢复路径。业务可用仍需同版实单证据，不能从隔离回放推定。
 
 ## 独立交件
 
@@ -96,15 +123,48 @@ CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/factory.mjs run request.json
 
 核验者在同一份独立回执保留原单、身份、原件位置和摘要。原主直接引用，后续步骤无需重交。
 
-- 独立原件 `--original` 只含 `verification`，值为核验者从实测流水还原的完整评估，含适用的基线和修订。直接复用每次 004 读回的 grade_ref 与 results，并核对 run_id 和实际交件者。旧格式 `{assessment, grades}` 仍逐条核对，缺项不得降级为新格式。禁止按待验包提供的地址取文件。
+- 独立原件 `--original` 包含原单冻结的 requirements 和 `verification`。后者为核验者从实测流水还原的完整评估，含适用的基线和修订。直接复用每次 004 读回的 grade_ref 与 results，并核对 run_id 和实际交件者。旧格式 `{assessment, grades}` 仍逐条核对，缺项不得降级为新格式。旧格式同样须提供 requirements。禁止按待验包提供的地址取文件。
+- 计量时从计费端独立导出 usage，复评另附 previous_usage。逐流程列出 workflow_id 和 orders，各单含 ref、children、retries、charges 全文。不得从待验包拷贝。
 - 原主从核验者的直接回执取原件字节的 SHA-256，绑定到对应命令。不得从待验材料取摘要、现场重算替代，或把样例用于验收。摘要只能核实内容未换，来源身份由原主核对。两者无法独立确认时补证，停止推进。
 
 ```bash
+export CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA"
 CECELIA_VERIFIER_SHA256="$CREATED_SHA" node scripts/cycle.mjs 001 created.json --original "$TRUSTED_CREATED"
 CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/cycle.mjs 002 current.json --original "$TRUSTED_CURRENT"
 CECELIA_VERIFIER_SHA256="$CURRENT_SHA" node scripts/cycle.mjs 003 current.json --original "$TRUSTED_CURRENT" > before.json
 CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json --original "$TRUSTED_REVISED"
 ```
+
+## 核对原目标
+
+收到 handoff 的 `recorded` 和 `owner_action=check_original_goal`，回到 Brain 原单核对任务目的。旧版 recorded 没有动作字段时同样处理。记录成功只证明核过事件原件。
+
+- 仅巡检或留档时记下来源，不新派研发。只评估时沿原计划交评估报告。
+- 原单已有创建、修复或优化目标时，主 Agent 当轮续跑原计划，不等第二次故障，不新开同目标单。只有明确要求修复而尚无计划时，按对象选 13–16，将同一事件原件的 source、source_id、ref、feedback、target 和 base 绑定到 plan.feedback。普通记录不填 plan.handoff，不改严重程度，不凭事件扩大授权。
+- 先复用同目标同版的有效改前评估。没有就用独立原件运行上面的 factory run。对照原目标定位最早失败点，修订后复测原反例、正常路径和受影响整单。按下表继续到原目标有独立通过证据。仅有代码检查、可加载或隔离推演时，不得结业务成功。
+- 缺证先在原范围内查证。无法补齐时保留原单、未达指标、已查来源、阻碍和恢复步骤，继续其他独立项。恢复先读回原动作，未决操作不重放，已用尽的真机轮次不续发。
+
+## 从研发到交付
+
+主 Agent 从原请求保留目标端、完成条件、可执行操作和回退范围。只评估或仅交 PR 按原范围结束。用户要实际生效时，原单覆盖的合并、发布、同步和复验连续完成。不得在建单时自行收窄成“仅本机”，也不能把历史单的一次授权扩到新任务。改版未达标仍由 003 原单退修。
+
+1. 研发结果为 verified 先看 verified_scope。行为、成本、登记各自只证明该范围。要发布的业务按原计划补齐 release 整单实测。release 通过后直接按 delivery 给出的场景、对象、版本和目标端继续。多端不能相互代验，范围不一致逐端核实。用 P-Stack 合并并读回，核对合并内容与候选一致。管理工具走[管理入口合并后同步](../skill-creator/SKILL.md#管理入口合并后同步)，用该入口的 004 原件收尾，无需构造业务账单。
+2. 同步前在 Brain 原单记录候选、基线、目标端、回退版和原运行编号。查询实际加载版本和历史交件。确认未执行且获授权才调用该端已有发布渠道。当前已是目标版则仅复核，结果未知先查流水。发布中断按同一编号恢复。主线合并、双机预发和目标端生效分别留证。
+3. 业务场景 17–20 的 data.assessment 用完整评估包。沿用原冻结摘要和核验方的 --original，保留改前基线、修订、反馈、独立反例和整单成本。003 续评的基线取同一恢复目录读回的 baseline。不得把改后包改作只读评估。缺证先补，退修沿原场景。pending_verification 仍欠独立核验。
+
+```bash
+CECELIA_DELIVERY_SHA256="$DELIVERY_SHA" node scripts/factory.mjs run delivery.json --original "$TRUSTED_ASSESSMENT" --delivery "$TRUSTED_DELIVERY"
+```
+
+核验者从三个不同来源提取 [004](../workflow-verification/SKILL.md) 的 order、delivery、readback，单独交付文件和原始字节摘要。order 来自授权原单，id、object_id、max_age_ms 对齐评估计划，phase 为 publish/end，semantic=false。使用本次发布的 run_id，在评估后签发。expected 和两份 output 均含 target、endpoint、from、完整 pin 和 direction=publish。按顺序列出实际副作用，读回 ref 等于 observed.ref。不能凭请求里的批准标志或自行计算摘要获得发布权限。
+
+003 已保存单端 release 复评结果时，用同一恢复点直接核验交付。沿用冻结需求和复评原件的独立摘要，发布请求只填 delivery 指定的 scene、target、direction 及 data 的 from、to、endpoint、observed。入口从独立原件恢复 assessment。缺目标端原件时不带 --delivery，只查待验状态。发布批次和交件引用不得借用研发、挑战或计费记录。
+
+```sh
+node scripts/factory.mjs resume "$ORDER_ID" --state-dir "$STATE" publish.json --original "$TRUSTED_REVISED" --delivery "$PROOF"
+```
+
+4. 只有实际目标全部核对通过才 record_and_close。delivery_verified 是对已发生交付的核验，命令自身不执行发布。差异先核查，按授权回退并复验，不能以回退成功代替目标达成。将主线、实际版本、交付原件和 004 结论按原单回写 Brain，读回 completed 和无待验项才结束。
 
 ## 原主 Agent 跟进
 
@@ -112,14 +172,14 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 
 | owner_action | 原主当轮动作 |
 |---|---|
-| report | 002 只报现状、缺陷或缺证，至此结束，不试改。 |
-| revise_and_retest | 003 改前 ready_for_revision 或 001、003 的 findings，按原授权和缺口交作者隔离修订，接着独立复评。复跑均价未下降（reuse_cost）或质量退步（reuse_quality）必须退修。 |
-| repair_evidence_and_recheck | 001、003 的 invalid 先查原因，证据有缺口就补独立证据、复跑同一阶段。核实为真实不达标时转退修，保留失败记录。结果未知只查原单与流水，禁止重放业务动作、修改评分或用补证掩盖真实失败。 |
-| continue_if_authorized | 001、003 改后 verified，核对可信原单覆盖的对象、版本范围、目标端与操作。已授权就直接接续原交付流程，管理入口变更执行[合并后同步](../skill-creator/SKILL.md#管理入口合并后同步)，验证实际读回，缺权、失权或范围不符即停。behavior 只证明行为对照。 |
+| report | 评估只报现状、缺陷或缺证，至此结束，不试改。 |
+| revise_and_retest | 收到 ready_for_revision 或 findings 后，原主取 factory 返回的 retry 核对原单，沿用场景、对象和指标，交作者隔离修订。用 retry 加新 data 和新独立原件立即复跑，不重放业务动作。复跑均价未下降（reuse_cost）或质量退步（reuse_quality）必须退修。 |
+| repair_evidence_and_recheck | 创建或改版的 invalid 先查原因，证据有缺口就补独立证据、复跑同一阶段。核实为真实不达标时转退修，保留失败记录。结果未知只查原单与流水，禁止重放业务动作、修改评分或用补证掩盖真实失败。 |
+| continue_if_authorized | 收到 verified 后，核对可信原单覆盖的对象、版本范围、目标端与操作。已授权就直接接续原交付流程，管理入口变更执行[合并后同步](../skill-creator/SKILL.md#管理入口合并后同步)，验证实际读回，缺权、失权或范围不符即停。behavior 只证明行为对照。 |
 
-每次修订完成，原主立即召唤独立核验者，从原单与实际候选原件盲测对象及全部受影响整单，另行提供独立 --original。原主拿到新包就复跑同单 001 创建命令或 003 改后命令。仍有 findings 就再修再测，每轮换新候选版本、提交、运行和评分原件，不用失败候选替换最初基线，不复用前轮证据。同计划、同判据、同负载与计价口径不变。旧版 002 或改前 003 回执没有 owner_action 仍可复核。历史裸包须由独立核验者从留存原件重新取证，缺失或过期就重测。
+每次修订完成，原主立即召唤独立核验者，从原单与实际候选原件盲测对象及全部受影响整单，另行提供独立 --original。原主拿到新包就复跑同单的创建或改后命令。仍有 findings 就再修再测，每轮换新候选版本、提交、运行和评分原件，不用失败候选替换最初基线，不复用前轮证据。同计划、同判据、同负载与计价口径不变。旧版评估或改前回执没有 owner_action 仍可复核。历史裸包须由独立核验者从留存原件重新取证，缺失或过期就重测。
 
-只有确实缺授权、独立核验者或可信原件等无法继续的硬阻碍才中止未通过的 001、003。报告原单、当前版本、失败项、已查证据、阻碍和恢复位置，保留原基线。已有授权范围内能继续的步骤由原主直接完成。
+只有确实缺授权、独立核验者或可信原件等无法继续的硬阻碍才中止未通过的创建或改版。报告原单、当前版本、失败项、已查证据、阻碍和恢复位置，保留原基线。已有授权范围内能继续的步骤由原主直接完成。
 
 ## 共享活动引用
 

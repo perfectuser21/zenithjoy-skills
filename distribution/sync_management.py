@@ -9,6 +9,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
 
 RELEASES = Path.home() / ".local/share/zenithjoy-skills/management-releases"
 CURRENT = RELEASES / "current"
@@ -30,8 +32,10 @@ def check_versions(old, new, candidate):
         if not re.fullmatch("[a-f0-9]{40}", sha) or git("cat-file", "-t", sha) != b"commit\n":
             raise ValueError("需要完整提交 SHA")
     git("merge-base", "--is-ancestor", new, "refs/remotes/origin/main")
-    if git("rev-parse", new + "^{tree}") != git("rev-parse", candidate + "^{tree}"):
+    trees = [git("rev-parse", sha + "^{tree}").decode().strip() for sha in (new, candidate)]
+    if trees[0] != trees[1]:
         raise ValueError("合并结果与独验候选不一致")
+    return trees
 
 
 def verify_release(root, sha):
@@ -102,26 +106,57 @@ def attach(base):
 
 
 def readback(target):
+    if CURRENT.readlink() != target:
+        raise ValueError("当前发行目录不符")
+    entries = {}
     for name in LINKS:
-        if (SKILLS / name).resolve(strict=True) != target / name:
+        link = SKILLS / name
+        source = (link / "SKILL.md").resolve(strict=True)
+        if link.readlink() != CURRENT / name or source != target / name / "SKILL.md":
             raise ValueError(f"入口读回失败 {name}")
+        entries[name] = str(source)
     alias = CURRENT / "skill-creator/SKILL.md"
-    if f"]({alias})" not in CREATOR.read_text() or alias.resolve(strict=True) != target / "skill-creator/SKILL.md":
+    text = CREATOR.read_text()
+    if (CREATOR.is_symlink() or CREATOR.parent.is_symlink() or text.count(str(RELEASES)) != 1
+            or f"]({alias})" not in text or alias.resolve(strict=True) != target / "skill-creator/SKILL.md"):
         raise ValueError("创建入口读回失败")
+    entries["zj-skill-creator"] = str(alias.resolve(strict=True))
     script = SKILLS / "workflow-authoring/scripts/factory.mjs"
+    if script.resolve(strict=True) != target / "workflow-authoring/scripts/factory.mjs":
+        raise ValueError("场景入口异常")
     routes = json.loads(subprocess.check_output(["node", script, "list"], timeout=30))
     if not isinstance(routes, list) or not routes or not all(isinstance(r, dict) and isinstance(r.get("scene"), str) for r in routes):
         raise ValueError("场景读回失败")
     ids = {r["scene"] for r in routes}
     if len(ids) != len(routes) or not {f"{i:02d}" for i in range(1, 35)} <= ids:
         raise ValueError("既有场景缺失或重号")
-    return len(routes)
+    return dict(current_path=str(CURRENT.resolve(strict=True)), entries=entries, scenes=sorted(ids))
 
 
-def sync(old, new, candidate):
-    check_versions(old, new, candidate)
-    base = CURRENT.readlink() if CURRENT.is_symlink() else (SKILLS / LINKS[0]).readlink().parent
+def evidence(task_id, old, new, candidate, trees, state):
+    # 一次授权的同版重试沿用同一批次。签发身份与副作用由宿主按原单另核。
+    pin = dict(old=old, merge=new, candidate=candidate)
+    batch = hashlib.sha256(f"{task_id}:{old}:{new}:{candidate}".encode()).hexdigest()
+    output = dict(pin=pin, merge_tree=trees[0], candidate_tree=trees[1], **state)
+    record = dict(id=task_id, run_id=batch, object_id=str(CURRENT), phase="management-sync/end",
+                  at=time.time_ns() // 1_000_000, output=output)
+    thread = os.environ.get("CODEX_THREAD_ID")
+    if thread:
+        record["actor"] = "codex:" + hashlib.sha256(thread.encode()).hexdigest()
+    return record
+
+
+def sync(old, new, candidate, task_id=None, observe=False):
+    if observe and not task_id:
+        raise ValueError("只读核对需要 --task-id")
+    if task_id is not None and str(uuid.UUID(task_id)) != task_id.lower():
+        raise ValueError("需要完整任务 UUID")
+    trees = check_versions(old, new, candidate)
     target = RELEASES / new
+    if observe:
+        verify_release(target, new)
+        return evidence(task_id.lower(), old, new, candidate, trees, readback(target))
+    base = CURRENT.readlink() if CURRENT.is_symlink() else (SKILLS / LINKS[0]).readlink().parent
     if base not in (RELEASES / old, target):
         raise ValueError("当前版本与冻结旧版不符")
     verify_release(base, base.name)
@@ -131,13 +166,16 @@ def sync(old, new, candidate):
     try:
         if base != target:
             point(CURRENT, target)
-        scenes = readback(target)
+        state = readback(target)
+        result = dict(previous=base.name, current=new, scenes=len(state["scenes"]))
+        if task_id:
+            result.update(evidence(task_id.lower(), old, new, candidate, trees, state))
     except BaseException:
         if base != target:
             point(CURRENT, base)
             readback(base)
         raise
-    return dict(previous=base.name, current=new, scenes=scenes)
+    return result
 
 
 if __name__ == "__main__":
@@ -145,9 +183,12 @@ if __name__ == "__main__":
     parser.add_argument("--from", dest="old", required=True)
     parser.add_argument("--to", dest="new", required=True)
     parser.add_argument("--candidate", required=True)
+    parser.add_argument("--task-id", help="附带同批次交件证据")
+    parser.add_argument("--observe", action="store_true", help="只读核对已生效版本，须提供任务 UUID")
+    args = parser.parse_args()
     try:
         fd = os.open(RELEASES, os.O_RDONLY)
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        print(json.dumps(sync(**vars(parser.parse_args()))))
+        fcntl.flock(fd, (fcntl.LOCK_SH if args.observe else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        print(json.dumps(sync(**vars(args))))
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         sys.exit(str(error))

@@ -1,6 +1,10 @@
 import {isDeepStrictEqual as equal} from 'node:util';
-import {digest,object,requireValue as check,text,uuid,version} from '../../activity-authoring/scripts/definition.mjs';
-import {verify} from './local.mjs';
+import {digest,object,requireValue as check,text,uuid} from '../../activity-authoring/scripts/definition.mjs';
+import {verify,verificationVersion} from './local.mjs';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+
+const loaded = createHash('sha256').update(readFileSync(new URL('./local.mjs',import.meta.url))).digest('hex');
 
 export function checkpoints(steps, graph=false) {
   check(Array.isArray(steps) && (graph ? steps.some(s=>s?.end===true) : steps.at(-1)?.end===true),'缺整单终点');
@@ -15,18 +19,20 @@ export function checkpoints(steps, graph=false) {
   return points;
 }
 
-function bound(binding) {
+export function bound(binding) {
   return binding?.key==='verification' && [binding.activity_id,binding.version_id,binding.skill_id].every(uuid)
-    && version(binding.version) && binding.entry==='workflow-verification/scripts/local.mjs#runActivity'
-    && text(binding.sha256) && /^[a-f0-9]{64}$/.test(binding.sha256) && text(binding.contract_sha256) && /^[a-f0-9]{64}$/.test(binding.contract_sha256)
+    && binding.version===verificationVersion && binding.entry==='workflow-verification/scripts/local.mjs#runActivity'
+    && binding.sha256===loaded && text(binding.contract_sha256) && /^[a-f0-9]{64}$/.test(binding.contract_sha256)
     && text(binding.revision) && /^[a-f0-9]{40}$/.test(binding.revision);
 }
 
-export function traceRefs(host,original,now) {
+export function traceRefs(host,original,now,requiredPlan) {
   const {order,delivery,readback:{output}} = host;
   const {workflow_id,pin,plan,verification_trace:trace} = output;
   if (!object(trace) || !bound(trace.binding) || !Array.isArray(trace.calls)) return;
   const {steps,binding,calls} = trace;
+  if (!Array.isArray(steps) || !equal(requiredPlan?.binding,binding) ||
+      !equal(requiredPlan.steps,steps.map(({key,action,end})=>({key,action,end})))) return;
   let points;
   try { points = checkpoints(steps); } catch { return; }
   if (calls.length!==points.length) return;

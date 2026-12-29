@@ -17,7 +17,7 @@ description: |
 
 # Skill Evaluator — 技能验收台
 
-流程研发的四类对象共用[操作 002](../workflow-authoring/cycle.md)，可直接评估 Activity。外部来件仍走原接口。
+流程研发的四类对象共用[评估场景 05–08](../workflow-authoring/cycle.md)，可直接评估 Activity。外部来件仍走原接口。
 
 > **语言规则：所有输出必须使用简体中文。**
 

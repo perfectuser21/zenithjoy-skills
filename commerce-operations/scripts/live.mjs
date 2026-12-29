@@ -10,7 +10,7 @@ const url = new URL('https://qianchuan.jinritemai.com/uni-prom')
 url.searchParams.set('aavid', account)
 url.searchParams.set('dr', [day, day].join(','))
 
-function inspect(expected, day, plan, page, previous, detailed) {
+function inspect(expected, day, plan, page, previous, detailed, revisit, returning) {
   if (new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'}) !== day)
     return {error: '采集跨天'}
   if (location.href === 'about:blank' && !page && !previous) return {waiting: '等待计划页加载'}
@@ -54,14 +54,29 @@ function inspect(expected, day, plan, page, previous, detailed) {
       return {waiting: '计划清单不全、重复或缺指定计划', empty}
     }
     if (detailed) {
-      const setting = pattern => {
-        const matches = [...row.innerText.matchAll(pattern)]
-        const number = matches.length === 1 && Number(matches[0][1].replaceAll(',', ''))
+      const lines = row.innerText.split(/[\n\t]/).map(line => line.trim())
+      const setting = (label, read) => {
+        const index = lines.findIndex(line => label.test(line))
+        if (index < 0 || lines.some((line, i) => i > index && label.test(line))) return null
+        const raw = read(lines[index], index)
+        const number = Number(raw?.replaceAll(',', ''))
         return number > 0 && number < 1e12 ? number : null
       }
       snapshot.settings = [
-        setting(/(?:^|\n)\s*预算\s*[(（]\s*元\s*[)）]\s*[:：]\s*每日\s*[¥￥]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?=\s|元|$)/g),
-        setting(/(?:^|\n)\s*1\s*小时净成交\s*ROI\s*目标\s*[:：]\s*(\d+(?:\.\d{1,4})?)(?=\s|$)/g)
+        setting(/^(?:每日预算|预算\s*[(（]\s*元\s*[)）])/, (line, i) => {
+          const value = line === '每日预算'
+            ? lines[i + 1]?.match(/^([^元]+)元$/)?.[1]
+            : line.match(/^预算\s*[(（]\s*元\s*[)）]\s*[:：]\s*每日\s*(.+)$/)?.[1]
+          return value?.match(/^[¥￥]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*元?$/)?.[1]
+        }),
+        setting(/^(?:1\s*小时)?净成交\s*ROI\s*目标/, (line, i) => {
+          if (/^净成交\s*ROI\s*目标$/.test(line)) {
+            if (lines[i + 2] !== '退款优化周期' || lines[i + 3] !== '1小时净成交' ||
+                lines.filter(text => text === '退款优化周期').length !== 1) return
+            return lines[i + 1].match(/^(\d+(?:\.\d{1,4})?)$/)?.[1]
+          }
+          return line.match(/^1\s*小时净成交\s*ROI\s*目标\s*[:：]\s*(\d+(?:\.\d{1,4})?)$/)?.[1]
+        })
       ]
     }
     if (previous && JSON.stringify(snapshot) === previous) {
@@ -88,8 +103,18 @@ function inspect(expected, day, plan, page, previous, detailed) {
   const [bar] = bars
   const count = total(bar)
   const active = all(bar, '.ovui-page-turner__item--active')
+  const adjacent = page === 1 ? 2 : page - 1
+  const button = n => all(bar, '.ovui-page-turner__item').filter(e => e.innerText.trim() === String(n))
   if (!Number.isSafeInteger(count) || !count || active.length !== 1 ||
-      active[0].innerText.trim() !== String(page)) return {waiting: '总数或页码待核'}
+      active[0].innerText.trim() !== String(returning ? adjacent : page)) return {waiting: '总数或页码待核'}
+
+  if (returning) {
+    if (count !== returning.count) return {error: '视频总数变化'}
+    const back = button(page)
+    if (back.length !== 1) return {waiting: '分页信息不全'}
+    back[0].click()
+    return {returned: true}
+  }
 
   function identifier(value, label) {
     if (value.match(/ID\s*[:：]/g)?.length !== 1) return
@@ -120,8 +145,16 @@ function inspect(expected, day, plan, page, previous, detailed) {
   }
   if (rows.length !== Math.min(10, count - 10 * (page - 1))) return {waiting: '视频页行数不符'}
   const snapshot = {count, rows}
-  if (previous === JSON.stringify(snapshot) && page * 10 < count) {
-    const buttons = all(bar, '.ovui-page-turner__item').filter(e => e.innerText.trim() === String(page + 1))
+  if (previous !== JSON.stringify(snapshot)) return snapshot
+  if (revisit) {
+    const away = button(adjacent)
+    if (away.length === 1) {
+      away[0].click()
+      return {count, ids: rows.map(row => row.id)}
+    }
+  }
+  if (page * 10 < count) {
+    const buttons = button(page + 1)
     if (buttons.length !== 1) return {error: '下一页缺失或重复'}
     buttons[0].click()
   }
@@ -140,18 +173,20 @@ async function collect(call, navigate) {
   let rejectedPaid = 0
   const audits = {}
   const materials = []
-  let extraWait = 20000
+  let retries = 6
   const key = mode && typeof materialKey === 'string' ? Buffer.from(materialKey, 'hex') : null
   async function stable(page) {
     const deadline = Math.min(Date.now() + 180000, runDeadline - 20000)
     let canRecover = page === 0
     let emptySince
-    let observed = false
+    let revisit = false
+    let returning = false
+    let original
     let previous
     let reason = '页面未稳定'
     while (Date.now() < deadline) {
       if (today() !== day) fail('采集跨天')
-      const args = JSON.stringify([url.href, day, plan, page, previous, Boolean(mode)])
+      const args = JSON.stringify([url.href, day, plan, page, previous, Boolean(mode), revisit, returning && original])
       const reply = await call('Runtime.evaluate', {
         expression: `(${inspect})(...${args})`, returnByValue: true
       }, Math.min(15000, deadline - Date.now()))
@@ -159,6 +194,17 @@ async function collect(call, navigate) {
       if (today() !== day) fail('采集跨天')
       if (Date.now() >= deadline) fail(reason)
       if (data.error) fail(data.error)
+      if (data.ids || data.returned) {
+        if (data.ids) {
+          retries--
+          original = data
+        }
+        returning = Boolean(data.ids)
+        revisit = false
+        previous = undefined
+        await sleep(500)
+        continue
+      }
       if (data.plans || data.empty === false) canRecover = false
       if (!data.empty) emptySince = undefined
       if (data.waiting) {
@@ -187,19 +233,18 @@ async function collect(call, navigate) {
           await sleep(1000)
           continue
         }
+        if (original && data.count !== original.count) fail('视频总数变化')
+        if (original && ids.some((id, i) => id !== original.ids[i])) fail('视频字段待核')
         if (data.rows.some(row => row.item && row.item !== product)) fail('商品不符')
       }
       const current = JSON.stringify(data)
       if (current === previous) return data
       previous = current
-      if (!observed && extraWait >= 5000 && data.rows?.length &&
-          data.rows.every(row => row.item === null && row.audit === '-') &&
-          Date.now() + 10000 < Math.min(deadline, runDeadline)) {
-        observed = true
-        extraWait -= 5000
-        previous = undefined
-      }
-      await sleep(data.rows?.some(row => !row.item || row.audit === '-') ? 5000 : 1000)
+      revisit = !original && retries > 0 && !result.pending && data.count > 10 &&
+        data.rows.every(row => row.item === null && row.audit === '-') &&
+        Date.now() + 15000 < deadline
+      const pending = data.rows?.some(row => !row.item || row.audit === '-')
+      await sleep(revisit ? 8000 : pending ? 5000 : 1000)
     }
     fail(reason)
   }

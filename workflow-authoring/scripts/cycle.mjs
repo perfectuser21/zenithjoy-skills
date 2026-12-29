@@ -52,10 +52,10 @@ function installedRoles(roles,bindings,log) {
 
 function coversWindow(window,grant,order,now) {
   if (window===null) return grant===null;
-  return object(window) && time(window.start) && time(window.end)
+  return object(window) && Object.keys(window).length===2 && time(window.start) && time(window.end)
     && window.start<window.end && window.end<=order.at
-    && grant?.start===window.start && grant.end===window.end
-    && time(grant.valid_until) && grant.valid_until>=now;
+    && object(grant) && Object.keys(grant).length===3 && grant.start===window.start && grant.end===window.end
+    && time(grant.valid_until) && grant.valid_until>now;
 }
 
 function checkInstallation({order,delivery,readback},inventory,now,refs,findings) {
@@ -72,20 +72,31 @@ function checkInstallation({order,delivery,readback},inventory,now,refs,findings
   }
   refs.push(actual.ref);
   const {operations,roles,window,consumer,terminal} = required;
+  const only = (value,keys)=>object(value) && Object.keys(value).every(k=>keys.includes(k));
+  const grants = object(actual.operations) ? Object.values(actual.operations) : [];
   if (!Array.isArray(operations) || !operations.length || !unique(operations)
-    || !object(actual.operations) || !operations.every(key=>text(actual.operations[key]))) gap('operations');
+    || !object(actual.operations) || !equal(Object.keys(actual.operations).sort(),[...operations].sort())
+    || !grants.every(g=>only(g,['granted','ref','valid_until']) && g.granted===true
+      && (g.valid_until===undefined || (time(g.valid_until) && g.valid_until>now)))
+    || !unique([actual.ref,...grants.map(g=>g.ref)])) gap('operations');
+  else refs.push(...grants.map(g=>g.ref));
   const log = inventory.execution.find(e=>e.workflow_id===workflow_id);
   if (!installedRoles(roles,actual.bindings,log)) gap('bindings');
   if (!coversWindow(window,actual.window,order,now)) gap('window');
   const close = actual.closeout;
-  if (!text(consumer) || close?.consumer!==consumer || terminal!=='accepted'
-    || !object(close.receipt) || close.receipt.run_id!==order.run_id || Object.keys(close.receipt).length<2
-    || !text(close.readback?.ref) || close.readback.status!==terminal
-    || close.readback.receipt_sha256!==digest(close.receipt)) gap('closeout');
-  else refs.push(close.readback.ref);
+  const {receipt,readback:observed} = close ?? {};
+  const output = receipt?.output;
+  if (!text(consumer) || !only(close,['consumer','receipt','readback']) || close.consumer!==consumer || terminal!=='accepted'
+    || !only(receipt,['ref','run_id','status','goal_met','output','reason']) || receipt.run_id!==order.run_id
+    || receipt.status!=='completed' || receipt.goal_met!==true || !(Array.isArray(output) || object(output))
+    || receipt.reason!==(Object.keys(output).length ? undefined : 'empty')
+    || !only(observed,['ref','receipt_sha256','status','goal_met']) || observed.status!==terminal
+    || observed.goal_met!==true || observed.receipt_sha256!==digest(receipt)
+    || !unique([...refs,receipt.ref,observed.ref])) gap('closeout');
+  else refs.push(receipt.ref,observed.ref);
 }
 
-function evaluate(data,original,now,used,base) {
+function evaluate(data,original,now,used,requirements,base) {
   check(Object.keys(data).every(k=>['plan','pin','packets','inventory'].includes(k)),'评估包含未知字段');
   const {plan,pin,packets} = data;
   check(Object.keys(plan).every(k=>k==='release' ? plan.purpose==='release' : ['id','batch','kind','target','scope','contract','owner','input_sha256',
@@ -119,7 +130,7 @@ function evaluate(data,original,now,used,base) {
       && equal(output.plan,plan) && equal(output.pin,pin) && output.workflow_id===workflow_id,'错单、错版或回归范围不符');
     if (workflow_id!==null) {
       if (plan.purpose==='release') checkInstallation(packet,data.inventory,now,refs,findings);
-      const evidence = traceRefs(packet,original.packets[i].readback.output.verification_trace,now);
+      const evidence = traceRefs(packet,original.packets[i].readback.output.verification_trace,now,requirements.workflows[i-1]);
       if (evidence) refs.push(...evidence);
       else findings.push({workflow_id,key:'verification_trace'});
     }
@@ -159,7 +170,26 @@ function verifierAssessment(path,data) {
   const bytes = readFileSync(path);
   check(createHash('sha256').update(bytes).digest('hex')===process.env.CECELIA_VERIFIER_SHA256,
     '缺核验者独立提供的原件摘要或摘要不符');
-  const source = JSON.parse(bytes.toString('utf8'));
+  const {requirements,usage,previous_usage,challenge,challenge_original,...source} = JSON.parse(bytes.toString('utf8'));
+  check(object(requirements) && digest(requirements)===process.env.CECELIA_REQUIREMENTS_SHA256,
+    '缺原单冻结要求或摘要不符');
+  for (const [part,bills] of [[data,usage],[data.baseline,previous_usage]]) {
+    if (!part) continue;
+    const {plan,pin,inventory} = part;
+    check(requirements.plan_sha256===digest(plan) && requirements.entry===pin.entry &&
+      equal(requirements.workflows.map(w=>w.id),plan.workflows),'计划、入口或使用方偏离原单原件');
+    if (plan.purpose==='behavior') continue;
+    const orders = inventory?.costs?.map(({workflow_id,orders})=>({workflow_id,
+      orders:orders.map(({ref,children,retries,charges})=>({ref,children,retries,charges}))}));
+    check(Array.isArray(bills) && equal(bills,orders),'缺计费端独立流水或主子用量不符');
+    for (const {id,actions} of requirements.workflows) {
+      const row = inventory.costs.find(c=>c.workflow_id===id);
+      if (plan.purpose==='release') check(row?.opportunities.every(s=>!s.scriptable || s.fixed_actions?.length),
+        '发布前须核实完整固定动作');
+      check(row && Array.isArray(actions) && equal(actions,row.opportunities.map(({key,fixed_actions})=>
+        ({key,fixed_actions:fixed_actions??[]}))),'固定动作范围偏离原单');
+    }
+  }
   if (object(source) && Object.hasOwn(source,'verification')) {
     const {verification} = source;
     check(Object.keys(source).length===1 && object(verification),'独立核验原件格式不符');
@@ -170,7 +200,7 @@ function verifierAssessment(path,data) {
       expected = {...verification,change};
     }
     check(equal(data,expected),'独立原件不符');
-    return verification;
+    return {original:verification,requirements,challenge,challenge_original};
   }
   check(object(source) && Object.keys(source).length===2 && object(source.assessment)
     && Array.isArray(source.grades) && source.grades.length,'缺独立评估包或评分原件');
@@ -192,18 +222,46 @@ function verifierAssessment(path,data) {
     const {bundle,grades,readbacks} = assessment.change;
     check(object(bundle) && object(grades) && readbacks===undefined,'缺盲包、评分或复核原件');
   }
-  return assessment;
+  return {original:assessment,requirements,challenge,challenge_original};
 }
 
-function cycle(op,data,original,now) {
+function checkChallenge(packet,original,report,change,used,now) {
+  check(object(packet) && equal(Object.keys(packet).sort(),['delivery','order','readback'])
+    && object(original),'缺独立挑战或读回原件');
+  const {order,delivery,readback} = packet;
+  const {plan,pin} = report;
+  const result = verify(packet,now,original);
+  check(!result.missing.length && result.differences.every(k=>['交件.observation','读回.observation'].includes(k)),
+    '挑战核验失败 '+[...result.missing,...result.differences].join('、'));
+  check(![order.actor,delivery.actor,readback.actor].includes(plan.owner),'作者不能自验挑战');
+  check(order.id===plan.id && order.object_id===plan.target && order.phase===pin.version
+    && order.max_age_ms===plan.max_age_ms && order.at>change.at && !order.side_effects.length,
+    '挑战错单、错版、早于修订或有副作用');
+  const {expected} = order;
+  const {output} = readback;
+  const nonempty = value=>object(value) && Object.keys(value).length>0;
+  check(equal(delivery.output,output) && [expected,output].every(row=>equal(row.pin,pin)
+    && nonempty(row.input) && nonempty(row.observation) && Object.keys(row).length===3)
+    && equal(expected.input,output.input),'挑战版本、输入、观测或交件与读回不符');
+  check(result.refs.every(ref=>ref!==change.ref && !used.has(ref)),'挑战复用修订或运行原件');
+  report.refs.push(...result.refs);
+  report.runs.push(order.run_id);
+  report.challenge_input_sha256 = digest(output.input);
+  check(report.challenge_input_sha256!==plan.input_sha256,'挑战不能复用原单输入');
+  if (!equal(expected.observation,output.observation)) report.findings.push({workflow_id:null,key:'challenge'});
+}
+
+function cycle(op,data,{original,requirements,challenge,challenge_original},now) {
   check(['001','002','003'].includes(op),'操作无效');
   const used = new Set();
   const {change,baseline,...current} = data;
   const author = authors.get(current.plan.kind);
   const before = op==='003' && change===undefined;
   if (op==='001') check(change,'缺创建原件');
+  if (current.plan.feedback?.source==='user') check(current.plan.handoff,'用户纠正缺原交接');
   if (op==='002') check(change===undefined,'只读评估不能提交变更');
   check((op==='003' && !before) === (baseline!==undefined),'阶段或基线缺失');
+  if (!baseline) check(challenge===undefined && challenge_original===undefined,'仅改后复评接受挑战原件');
   if (change!==undefined) {
     check(Object.keys(change).every(k=>['ref','pin','at'].includes(k) ||
       (current.plan.handoff && ['review','bundle','grades'].includes(k))),'修订包含未知字段');
@@ -211,6 +269,9 @@ function cycle(op,data,original,now) {
   }
   if (current.plan.handoff && change) {
     check(object(change.review),'缺盲包、评分或复核原件');
+    const f = current.plan.feedback;
+    if (f) check(original.change.bundle?.request?.findings?.some(row=>
+      ['source','source_id','ref','feedback','target','base'].every(key=>row[key]===f[key])),'纠正与盲评来源或内容不符');
     recheckReview(change,original.change);
     const review = change.review;
     check(baseline && equal(review.handoff,current.plan.handoff) && review.target===current.plan.target &&
@@ -221,18 +282,20 @@ function cycle(op,data,original,now) {
   if (baseline!==undefined) {
     check(object(baseline),'缺基线包');
     const {receipt,...old} = baseline;
-    const {status,at,owner_action,...reported} = receipt;
+    const {status,at,owner_action,retry,...reported} = receipt;
+    if (retry!==undefined) check(status==='ready_for_revision' && retry?.target===old.plan.target,'退修基线对象不符');
     const sourceOp = status==='ready_for_revision' ? '003' : '002';
     check(owner_action===undefined || owner_action===ownerAction(sourceOp,status),'基线回执动作不符');
     check(time(at) && at<change.at &&
       old.packets.every(p=>p.readback.at<=at) && equal(old.plan,current.plan)
       && old.pin.version!==current.pin.version && old.pin.revision!==current.pin.revision,'须先评估同对象原版');
-    const prior = evaluate(old,original.baseline,now,used);
+    const prior = evaluate(old,original.baseline,now,used,requirements);
     check((status==='ready_for_revision' || status===(prior.findings.length?'findings':'evaluated')) &&
       equal(reported,{...prior,author,applied:false,formal_release:false}),'基线回执不符');
   }
-  const report = evaluate(current,original,now,used,baseline?.pin);
+  const report = evaluate(current,original,now,used,requirements,baseline?.pin);
   if (baseline) {
+    checkChallenge(challenge,challenge_original,report,change,used,now);
     if (current.inventory) compareCosts(current,baseline,report);
     check(equal(report.criteria,baseline.receipt.criteria),'两版评分项不一致');
     check(unique([...report.refs,...baseline.receipt.refs]) && unique([...report.runs,...baseline.receipt.runs]),'两版共用原件');

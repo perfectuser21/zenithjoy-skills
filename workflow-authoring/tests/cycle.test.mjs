@@ -1,5 +1,5 @@
 import {release} from './release.mjs';
-import {sample as assessment,verifierExport} from './assessment.mjs';
+import {sample as assessment,verifierExport,anchor,trusted} from './assessment.mjs';
 import {comparison,execution,fixedSegment} from './metering.mjs';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
@@ -23,11 +23,11 @@ function cli(t) {
   for (const name of ['workflow-authoring','workflow-improvement','workflow-verification','activity-authoring']) {
     cpSync(new URL('../../'+name,import.meta.url),join(home,name),{recursive:true});
   }
-  return (op,data,source=data,code=0,bytes=JSON.stringify({verification:source}),pin=sha(bytes))=>{
+  return (op,data,source=data,code=0,bytes=JSON.stringify(trusted(source)),pin=sha(bytes))=>{
     writeFileSync(join(home,'data'),JSON.stringify(data));
     writeFileSync(join(home,'original'),bytes);
     const result = spawnSync(process.execPath,['workflow-authoring/scripts/cycle.mjs',op,'data','--original','original'],
-      {encoding:'utf8',cwd:home,env:{HOME:home,...(pin && {CECELIA_VERIFIER_SHA256:pin})}});
+      {encoding:'utf8',cwd:home,env:{HOME:home,CECELIA_REQUIREMENTS_SHA256:anchor(data),...(pin && {CECELIA_VERIFIER_SHA256:pin})}});
     assert.equal(result.status,code,result.stderr+result.stdout);
     assert.equal(readFileSync(join(home,'data'),'utf8'),JSON.stringify(data));
     const report = JSON.parse(result.stdout);
@@ -302,7 +302,7 @@ test('复用 004 原件须绑定摘要和实际评分，拒绝混用旧包或自
   }
   const failed = structuredClone(data);
   failed.packets[0].readback.output.results.normal = false;
-  const original = JSON.stringify({verification:failed});
+  const original = JSON.stringify(trusted(failed));
   assert.equal(verify(original).status,'invalid');
   assert.equal(run('001',failed,null,1,original).status,'findings');
 });
@@ -414,7 +414,7 @@ test('拒绝模拟、自报、错单错版、过期、错绑、窗口漂移和�
       x=>x.input_sha256='f'.repeat(64)],
     operations:[x=>x.operations.read=true,x=>x.operations.read=''],
     bindings:[x=>x.bindings.workflows['105']={activities:{read:'operator'}},x=>delete x.bindings],
-    window:[x=>x.window.start++,x=>x.window.end--,x=>x.window.valid_until=x.at-1,x=>x.window.valid_until=x.at+1000],
+    window:[x=>x.window.revoked=true,x=>x.window.granted=false,x=>x.window.status='denied',x=>x.window.start++,x=>x.window.end--,x=>x.window.valid_until=x.at-1,x=>x.window.valid_until=x.at+1000],
     closeout:[x=>x.closeout.consumer='other',x=>x.closeout.receipt.output=['other'],
       x=>x.closeout.readback={accepted:true},x=>delete x.closeout]
   })) for (const edit of edits) {
@@ -434,4 +434,38 @@ test('局部角色一致仍需核对实际默认角色，其他流程不影响�
   assert.equal(run('002',data).status,'evaluated');
   bindings.default='operator';
   assert.deepEqual(run('002',data,data,1).findings,[{workflow_id:'104',key:'bindings'}]);
+});
+
+test('003 旧题全绿也要有新反例，缺原件补证、实测不符退修',t=>{
+  const run=cli(t);
+  const base=sample();
+  const receipt=run('003',base);
+  const at=Date.now();
+  const data={...sample('Activity',next,at+1),baseline:{...base,receipt},change:{ref:'候选',pin:next,at}};
+  for(const build of [trusted,verifierExport]){
+    const assess=(edit,code=1)=>{
+      const source=build(data);
+      edit(source);
+      return run('003',data,null,code,JSON.stringify(source));
+    };
+    assert.equal(assess(s=>{delete s.challenge;delete s.challenge_original}).status,'invalid');
+    assert.equal(assess(s=>{},0).status,'verified');
+    for(const edit of [
+      s=>delete s.challenge_original,
+      s=>s.challenge_original.output.observation={accepted:true},
+      s=>s.challenge.delivery.actor=base.plan.owner,
+      s=>s.challenge.order.at=at,
+      s=>s.challenge.delivery.ref=receipt.refs[0],
+      s=>s.challenge.delivery.output.input={age:5},
+      s=>s.challenge.delivery.output.pin=old,
+      s=>s.challenge.order.side_effects=['发送'],
+    ]) assert.equal(assess(edit).status,'invalid');
+    const failed=assess(s=>{
+      for(const r of [s.challenge.delivery,s.challenge.readback,s.challenge_original])
+        r.output.observation={accepted:true};
+    });
+    assert.equal(failed.status,'findings');
+    assert.ok(failed.findings.some(f=>f.key==='challenge'));
+    assert.equal(failed.owner_action,'revise_and_retest');
+  }
 });

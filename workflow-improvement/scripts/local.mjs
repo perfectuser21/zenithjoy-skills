@@ -217,6 +217,7 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
     report = blind ? prepare(input, input.cases.map(() => randomInt(2)), randomUUID())
       : handoff(input, issueGroup(input, input.findings[0]?.category));
   }
+  if (action === 'handoff' && report.status === 'recorded') report.owner_action = 'check_original_goal';
   console.log(JSON.stringify({...report, originals_checked:action !== 'review', applied:false, formal_release:false}));
 } catch (error) {
   console.log(JSON.stringify({status:'invalid', applied:false, formal_release:false,

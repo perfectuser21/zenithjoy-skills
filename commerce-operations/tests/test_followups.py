@@ -48,6 +48,22 @@ class Followups(test_relay.Relay):
         self.assertEqual(data['items'][0], report['items'][0])
         self.assertEqual(len(data['rounds']), 3)
 
+    def test_due_from_partial_round(self):
+        first = self.start_round('first', [line(1)])
+        frozen = first.parent / 'plan.json'
+        data = json.loads(frozen.read_text())
+        data['followup_at'] = '2025-12-27T05:00:00+08:00'
+        frozen.write_text(json.dumps(data))
+        first.unlink()
+        second = self.start_round('second', [line(1).replace('2025', '2099')])
+        report = json.loads(second.read_text())
+        self.assertEqual([a['id'] for a in report['actions']], ['H1'])
+        self.assertEqual(report['actions'][0]['review_at'], '2025-12-27T06:00:00+08:00')
+        self.assertTrue(report['issues'])
+        self.assertEqual(len(report['incomplete']), 2)
+        third = self.start_round('third', [line(1).replace('2025', '2099')])
+        self.assertEqual(json.loads(third.read_text())['actions'], [])
+
     def test_partial(self):
         rows = [line(1, '成立'), line(2, '成立'+PROOF.replace('2025', '2099')),
                 line(3, '成立'+PROOF.replace('整项', '子项')), line(4, '成立'+PROOF.replace('全轮曝光提高两成', '暂无证据')),

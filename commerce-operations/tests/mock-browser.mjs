@@ -16,6 +16,7 @@ let read = 0
 let entered
 let firstPending
 let navigations = 0
+const departed = new Set()
 let href
 function element(innerText, children = {}, props = {}) {
   return {innerText, querySelectorAll: key => children[key] ?? [],
@@ -62,13 +63,22 @@ function dom() {
   read++
   if (scenario === 'drift') href = href.replace(account, '0')
   const late = scenario === 'latePages' && [2, 48].includes(page) && time - entered < 8000
-  const count = {latePages: 498, allPending: 500, pending40: 500, batch1: 21, batch2: 21}[scenario]
+  const retry = scenario.startsWith('retry') && [1, 3, 12, 28, 31, 49].includes(page)
+  const count = {retryPages: 498, retryChanged: 498, latePages: 498, allPending: 500, pending40: 500, batch1: 21, batch2: 21}[scenario]
     ?? (scenario === 'changed' && page === 2 ? 12 : 11)
   const bar = element('共 ' + count + ' 条记录', {
     '.ovui-page-turner__item--active': [element(String(page))],
-    '.ovui-page-turner__item': [element('0'), element(scenario === 'gap' ? '3' : String(page + 1), {}, {
+    '.ovui-page-turner__item': [element(String(page - 1), {}, {
+      click() {
+        console.error('回退', page)
+        departed.add(page)
+        page--
+        entered = time
+      }
+    }), element(scenario === 'gap' ? '3' : String(page + 1), {}, {
       click() {
         console.error('翻页', page, time - entered)
+        departed.add(page)
         page++
         entered = time
       }
@@ -87,7 +97,8 @@ function dom() {
     cells[12] = element(scenario === 'bad' ? '3元' : '1.05')
     cells[14] = element(scenario === 'noGMV' ? '-' : '1,009.99')
     cells[27] = element(scenario === 'noNet' ? '' : '8.01')
-    if (late || scenario === 'allPending') {
+    if (retry && departed.has(page) && scenario === 'retryChanged' && !i) cells[1] = element('素材ID:444444444444')
+    if (late || scenario === 'allPending' || (retry && !departed.has(page))) {
       cells[4] = element('-')
       cells[5] = element('商品已删除')
       cells[8] = element('0')

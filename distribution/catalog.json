@@ -533,7 +533,7 @@
         {
           "path": ".claude/skills/commerce-operations/SKILL.md",
           "source": "commerce-operations/SKILL.md",
-          "sha256": "1f12865bb0c76369c31c3e3b8cc89b3039523fcfce5f6cbfeb7944f13f5050c6",
+          "sha256": "46aa81b287f793f360b41c0f5399777ba956a972f2ac91b40c0cecda8f72f745",
           "mode": "100644"
         },
         {
@@ -1704,7 +1704,7 @@
         {
           "path": "packages/workflows/skills/workflow-authoring/SKILL.md",
           "source": "workflow-authoring/SKILL.md",
-          "sha256": "c6472ea5fab9036df38fd59a9eb0a8a33f82aa4815321f7f2aab9040c44cfa22",
+          "sha256": "2d5a0c1d1770758598dcf42aefbe5f6a8428071daf840bf0f299e8a421b814f2",
           "mode": "100644"
         },
         {

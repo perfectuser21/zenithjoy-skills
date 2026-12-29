@@ -7,7 +7,7 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 
 # 团队技能研发
 
-团队技能创建后、优化前后调用[同版评估入口](../workflow-authoring/cycle.md)。只评现状用操作 002。
+团队技能创建后、优化前后调用[同版评估入口](../workflow-authoring/cycle.md)。只评技能现状用场景 07。
 
 在 Codex 用 `$zj-skill-creator`。以简体中文交付。先核实用户目标、权限、输入、成功判据和已有证据，从缺项继续。仓库改动走团队 `/dev`，沿用原单。只在 perfectuser21/zenithjoy-skills 的独立工作树和任务分支维护源码。业务实现留在业务仓。
 
@@ -54,11 +54,15 @@ python3 -m scripts.run_loop --skill-path . --eval-set "$CASES" --model "$MODEL" 
 
 ### 管理入口合并后同步
 
-原单覆盖本机更新且涉及管理技能时，原主在合并后、结单前自动完成本步。不另派任务。只处理已有五个管理链接和团队 Creator。先解析本次执行的真实版本目录，在途任务沿用该目录。核对安装端空闲、原授权、独立验收候选、CI 和合并主线，冻结当前安装、合并、独验三个完整提交号。在中心仓运行：
+按[从研发到交付](../workflow-authoring/cycle.md#从研发到交付)跟进。原单覆盖本机更新且涉及管理技能时，原主在合并后、结单前自动完成本步。不另派任务。只处理已有五个管理链接和团队 Creator。先解析本次执行的真实版本目录，在途任务沿用该目录。核对安装端空闲、原授权、独立验收候选、CI 和合并主线，冻结当前安装、合并、独验三个完整提交号。在中心仓运行：
 
 ```bash
 git fetch origin main
-python3 distribution/sync_management.py --from "$INSTALLED" --to "$MERGED" --candidate "$VERIFIED_HEAD"
+python3 distribution/sync_management.py --from "$INSTALLED" --to "$MERGED" --candidate "$VERIFIED_HEAD" --task-id "$TASK_ID"
 ```
+
+正式交付先逐项对照 Brain 已登记来源和本次实际改动。已覆盖登记更新的目标沿原工作流升版，内建 001 走[原生登记升级](../workflow-authoring/SKILL.md#001-原生登记升级)。先在合并提交完成组装和独验，本机切换验收后再登记、读回并收尾。仅本机交付单列范围，其他工作流保留独立版本。禁止以本机通过代替正式登记。
+
+切换前冻结预期，包含旧版、合并版、独验候选、两份 Git 树、实际发行路径、六入口路径和场景号。以任务及三版本构成稳定批次。切换后交独立核验者在同一命令追加 `--observe`，仅从目标端读取。按[004](../workflow-verification/SKILL.md)核对原单、交件和独立读回，保留真实角色、来源、原件指针和对应副作用，缺交件先查原记录。恢复时先做只读核对，禁止重放已完成的安装。
 
 从本机入口重跑本次原判据，核对六处真实路径与版本。任一失败时先读回，若新版本仍生效则以新版为 --from、原安装版本为 --to 和 --candidate 恢复并复验。原单记录实际版本、读回结果及回退点。尚未读回就保持待验。没有安装授权时只交付获准范围，禁止改生产和其他机器。

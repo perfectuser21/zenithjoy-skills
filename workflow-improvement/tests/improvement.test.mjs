@@ -36,8 +36,8 @@ function review(bundle, ballot, original=judge(bundle)) {
   return run('review',bundle,ballot,'--original',original);
 }
 
-function blind(input) {
-  return run('blind', input, {finding:input.findings, run:input.cases.flatMap(c => c.runs)});
+function blind(input, handoff) {
+  return run('blind', input, {finding:input.findings, run:input.cases.flatMap(c => c.runs), handoff});
 }
 
 test('请求自报的独立来源不能替代原件', () => {
@@ -335,16 +335,17 @@ function incident() {
 const submit = input => run('handoff',input,{finding:input.findings,context:input.decision?.context});
 
 test('首例分级，严重也只进入复核，不能自报或替代主代理判断', () => {
-  const input = incident();
-  delete input.decision;
-  delete input.route;
+  const input = {...incident(),decision:undefined,route:undefined};
   const finding = input.findings[0];
   assert.equal(submit(input).status,'pending_review');
   delete finding.impact;
   assert.equal(submit(input).status,'invalid');
   delete finding.severity;
-  assert.equal(submit(input).status,'recorded');
-  assert.equal(submit(input).sources[0].ref,finding.ref);
+  const handoff = submit(input);
+  assert.deepEqual([handoff.status,handoff.owner_action],['recorded','check_original_goal']);
+  assert.equal(handoff.sources[0].ref,finding.ref);
+  assert.equal(handoff.request,undefined);
+  assert.equal(blind({...request(),...input,handoff},handoff).reason,'单次事件缺复核交接');
   const issue = incident();
   assert.equal(run('handoff',issue,{finding:input.findings,context:issue.decision.context}).status,'invalid');
   for (const edit of [i=>i.route='002',i=>i.decision.basis='',i=>i.decision.context.base='错版',
@@ -451,7 +452,7 @@ test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费
 });
 
 test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',async t=>{
-  const {sample,verifierExport} = await import('../../workflow-authoring/tests/assessment.mjs');
+  const {sample,verifierExport,anchor,trusted} = await import('../../workflow-authoring/tests/assessment.mjs');
   const trial = iteration(), bundle = replay(trial), grades = judge(bundle);
   const reviewResult = run('review',bundle,'--original',grades);
   const {handoff,base,revision} = reviewResult;
@@ -462,7 +463,7 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
     const bytes = JSON.stringify(source);
     writeFileSync(paths[0],JSON.stringify(data));
     writeFileSync(paths[1],bytes);
-    const env = {...process.env,CECELIA_VERIFIER_SHA256:createHash('sha256').update(bytes).digest('hex')};
+    const env = {...process.env,CECELIA_REQUIREMENTS_SHA256:anchor(data),CECELIA_VERIFIER_SHA256:createHash('sha256').update(bytes).digest('hex')};
     const result = spawnSync(process.execPath,['scripts/cycle.mjs','003',paths[0],'--original',paths[1]],
       {env,cwd:new URL('../../workflow-authoring/',import.meta.url),encoding:'utf8'});
     assert.equal(result.status,code,result.stdout);
@@ -482,9 +483,9 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
   next.change = {at,pin:next.pin,ref:'提案',review:reviewResult};
   next.baseline = {...old,receipt};
   const verification = {...next,change:{...next.change,bundle,grades,readbacks:trial.originals}};
-  assert.equal(assess(next,0,{verification}).status,'verified');
+  assert.equal(assess(next,0,trusted(verification)).status,'verified');
   verification.change.readbacks[0].actor = '冒名';
-  assert.equal(assess(next,1,{verification}).status,'invalid');
+  assert.equal(assess(next,1,trusted(verification)).status,'invalid');
   Object.assign(next.change,{bundle,grades});
   next.change.review.status = 'pending_human_review';
   assert.equal(assess(next).status,'verified');

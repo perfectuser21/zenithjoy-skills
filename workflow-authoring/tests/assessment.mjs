@@ -41,5 +41,41 @@ export function verifierExport(assessment) {
   const packets = [...(assessment.packets ?? []),...(assessment.baseline?.packets ?? [])];
   const grades = packets.map(({delivery:{run_id,actor,output:{grade_ref,results}}})=>
     ({run_id,actor,grade_ref,results}));
-  return {assessment:structuredClone(assessment),grades:structuredClone(grades)};
+  return {...challengeEvidence(assessment),requirements:requirements(assessment),assessment:structuredClone(assessment),grades:structuredClone(grades)};
+}
+
+export function requirements(data) {
+  const {plan,pin,inventory} = data;
+  const steps = [{key:'保存',action:'write',end:true},{key:'查看',action:'read',end:true}];
+  const workflows = plan.workflows.map(id=>{
+    const row = inventory?.costs?.find(c=>c.workflow_id===id);
+    const actions = row?.opportunities?.map(({key,fixed_actions})=>({key,fixed_actions:fixed_actions??[]}));
+    return {id,steps,binding,...(actions && {actions})};
+  });
+  return structuredClone({plan_sha256:digest(plan),entry:pin.entry,workflows});
+}
+
+export const anchor = data=>digest(requirements(data));
+
+export function trusted(verification) {
+  if (!verification?.plan) return {verification};
+  const usage = data=>data?.inventory?.costs?.map(({workflow_id,orders})=>({workflow_id,
+    orders:orders.map(({ref,children,retries,charges})=>({ref,children,retries,charges}))}));
+  return structuredClone({...challengeEvidence(verification),verification,requirements:requirements(verification),
+    usage:usage(verification),previous_usage:usage(verification.baseline)});
+}
+
+// 只供隔离用例构造独立核验者的导出格式。
+function challengeEvidence(data) {
+  if (!data.baseline || !data.change || !data.pin || !data.plan) return {};
+  const {plan,pin,change}=data;
+  const run_id='新例/'+pin.revision;
+  const record=actor=>({id:plan.id,object_id:plan.target,phase:pin.version,run_id,actor,source:actor,
+    at:change.at+1,ref:run_id+'/'+actor,side_effects:[]});
+  const output={pin,input:{age:86400000+parseInt(digest(pin).slice(0,6),16),limit:60000},observation:{accepted:false}};
+  const challenge={
+    order:{...record('出题人'),expected:output,semantic:false,max_age_ms:plan.max_age_ms,via:'观察者'},
+    delivery:{...record('复跑人'),output},readback:{...record('观察者'),output}
+  };
+  return JSON.parse(JSON.stringify({challenge,challenge_original:challenge.readback}));
 }

@@ -31,12 +31,29 @@ function checkRelease(assessment, evidence, missing, evaluate) {
     missing.push('assessment');
     return;
   }
-  const receipt = evaluate?.(assessment);
+  const {change,baseline,inventory} = assessment;
+  const revised = baseline !== undefined || (Array.isArray(inventory?.costs)
+    && inventory.costs.some(row => row?.baseline_pin !== undefined));
+  if ((revised && (!object(baseline) || !object(change))) ||
+    (change !== undefined && !revised && (plan.feedback !== undefined || plan.handoff !== undefined))) {
+    missing.push(!object(baseline) ? 'assessment.baseline' : 'assessment.change');
+    return;
+  }
+  const operation = revised ? '003' : change !== undefined ? '001' : '002';
+  const receipt = evaluate?.(assessment,operation);
   if (!receipt) missing.push('--original');
-  else if (receipt.status !== 'evaluated') missing.push('assessment');
-  else if (receipt.plan.workflows.some(id => receipt.plan.release[id].endpoint !== expected.endpoint))
+  else if (receipt.status !== (operation === '002' ? 'evaluated' : 'verified')) {
+    missing.push('assessment');
+    if (receipt.owner_action === 'revise_and_retest') {
+      const {owner_action,retry,findings} = receipt;
+      return {owner_action,retry,findings};
+    }
+  } else if (receipt.plan.workflows.some(id => receipt.plan.release[id].endpoint !== expected.endpoint))
     differences.push('assessment.endpoint');
-  else evidence.assessment = receipt.evidence;
+  else {
+    evidence.assessment = receipt.evidence;
+    evidence.assessment_operation = operation;
+  }
 }
 
 function delivery({direction, target, data}, kind, missing, evaluate) {
@@ -52,10 +69,13 @@ function delivery({direction, target, data}, kind, missing, evaluate) {
     if (value && key !== 'ref' && value !== expected[key]) differences.push(key);
   }
   const evidence = {kind, direction, from, recovery_version:from, expected, readback, differences, verification:'workflow-verification'};
-  if (direction === 'publish' && !differences.length) checkRelease(data.assessment, evidence, missing, evaluate);
+  if (direction === 'publish' && !differences.length) {
+    const revision = checkRelease(data.assessment, evidence, missing, evaluate);
+    if (revision) return {status:'needs_evidence', evidence, ...revision, next:'按原场景和目标退修复评，禁止重发。'};
+  }
   if (differences.length) return {status:'mismatch', evidence, next:'停止推进，核查目标端差异和受影响对象，禁止重发。'};
   if (direction === 'publish' && missing.length)
-    return {status:'needs_evidence', evidence, next:'补齐目标端读回、同版发布整单评估和独立原件，交 002 复核，禁止重发。'};
+    return {status:'needs_evidence', evidence, next:'补齐目标端读回、同版发布整单评估和独立原件，按原场景复核，禁止重发。'};
   return {status:'pending_verification', evidence, next:missing.length
     ? '核对授权和当前版本，补取目标端独立读回，状态未知时禁止重发。'
     : '交 004 用独立原件核验对象、版本、入口、授权和副作用。'};
