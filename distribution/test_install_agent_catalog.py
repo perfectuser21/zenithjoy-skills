@@ -61,7 +61,7 @@ class AgentCatalogTest(unittest.TestCase):
             self.assertEqual(set(binding.get("activities", {})), keys)
             for key in keys:
                 role = binding["activities"][key]
-                analytical = (number, key) in {(102, "qualification"), (103, "scoring")}
+                analytical = (number, key) == (102, "qualification")
                 self.assertEqual(role, "analyst" if analytical else "operator")
                 self.assertEqual(catalog["agents"][role]["model"],
                                  "gpt-6.2-sol" if analytical else "gpt-6.1-terra")
@@ -74,6 +74,13 @@ class AgentCatalogTest(unittest.TestCase):
         self.assertEqual(set(data), {"agents", "default", "workflows", "schema_version"})
         self.assertEqual(data["schema_version"], 1)
         self.assertEqual(data["workflows"], json.loads(self.bindings.read_text())["workflows"])
+        for workflow, activity, role, model in [
+            ("douyin_comment_scoring", "scoring", "operator", "gpt-6.1-terra"),
+            ("douyin_video_processing", "qualification", "analyst", "gpt-6.2-sol"),
+        ]:
+            published = data["workflows"][workflow]["activities"][activity]
+            self.assertEqual(published, role)
+            self.assertEqual(data["agents"][published]["model"], model)
         for key, agent in data["agents"].items():
             self.assertEqual(set(agent), {"model", "default_subagent_model", "max_threads", "instructions"})
             for file in ["AGENTS.md", "SOUL.md", "IDENTITY.md"]:

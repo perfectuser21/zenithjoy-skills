@@ -22,7 +22,7 @@
     "douyin_comment_scoring": {
       "agent": "general",
       "activities": {
-        "scoring": "analyst",
+        "scoring": "operator",
         "mark_leads": "operator"
       }
     },
