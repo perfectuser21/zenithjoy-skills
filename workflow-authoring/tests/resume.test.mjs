@@ -151,3 +151,27 @@ test('退修后旧候选改分、复用历史原件或倒签修订不能通过�
   reject(reused);
   assert.equal(run(retry,0,fourth,{...fourth,baseline}).status,'verified');
 });
+
+for (const [reuse,versionNumber] of [['最早退修版本改分',2],['新版引用最早评分原件',6]]) {
+  test('四轮退修后拒绝'+reuse+'，独立新版可通过',t=>{
+    const {run} = cli(t);
+    const baseline = {...initial,receipt:run(start,0,initial)};
+    let last = baseline.receipt;
+    let firstRef;
+    for (const n of [2,3,4,5]) {
+      const data = revision(n,last.at+1);
+      const output = data.packets[0].readback.output;
+      firstRef ??= output.grade_ref;
+      output.results.normal = false;
+      last = run(retry,1,data,{...data,baseline});
+      assert.equal(last.status,'findings');
+    }
+    const candidate = revision(versionNumber,last.at+1);
+    if (versionNumber===6) candidate.packets[0].readback.output.grade_ref = firstRef;
+    const rejected = run(retry,1,candidate,{...candidate,baseline});
+    assert.equal(rejected.status,'invalid');
+    assert.match(rejected.reason,/退修/);
+    const next = revision(6,last.at+1);
+    assert.equal(run(retry,0,next,{...next,baseline}).status,'verified');
+  });
+}

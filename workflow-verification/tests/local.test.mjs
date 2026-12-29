@@ -173,3 +173,12 @@ test('002 独立原件绑定读回全文，旧命令、换署名、同文件、�
   p.readback=original;
   assert.equal(check(),'PASS');
 });
+
+for (const [age,expected] of [[60000,'PASS'],[60001,'UNKNOWN'],[86400000,'UNKNOWN'],[7*86400000+500,'UNKNOWN']]) {
+  test('读回有效期为一分钟，经过'+age+'毫秒应为'+expected,()=>{
+    const p = packet();
+    const result = verify(p,p.readback.at+age,load('readback'));
+    assert.equal(result.verdict,expected);
+    if (expected==='UNKNOWN') assert.ok(result.missing.includes('有效时段内的读回'));
+  });
+}
