@@ -1,3 +1,4 @@
+import {isDeepStrictEqual as equal} from 'node:util';
 import {spawnSync} from 'node:child_process';
 import {existsSync,realpathSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -102,13 +103,15 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
   if (scene==='32' || (scene>='13' && scene<='16')) {
     const f = p.feedback;
     check(f?.source===(scene==='32'?'user':'incident') && [f.ref,f.source_id,f.feedback].every(text) &&
-      (f.target===undefined || f.target===target) &&
-      (f.base===undefined || f.base===(data.baseline?.pin ?? data.pin).version) &&
+      f.target===target && text(f.base) && f.base===(data.baseline?.pin ?? data.pin).version &&
       (!p.handoff || p.handoff.sources.some(s=>s.ref===f.ref && s.source_id===f.source_id)),
       '缺对应反馈原件或来源不符');
   }
   if (scene==='34') check(Array.isArray(p.workflows) && p.workflows.length,'缺使用方范围');
   const regression = scene==='33';
+  const retry = {scene,target,...(goal && {goal})};
+  const prior = data.baseline?.receipt?.retry;
+  if (prior!==undefined && !regression) check(equal(prior,retry),'退修须沿用原场景、目标和指标');
   if (regression) check(object(data.baseline) && object(data.change),'跨版本回归须有旧版和新版');
   const op = regression ? '003' : {create:'001',evaluate:'002',improve:'003'}[flow];
   const dir = mkdtempSync(join(tmpdir(),'factory-'));
@@ -124,7 +127,8 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
       receipt.owner_action = 'report';
       if (receipt.status==='verified') receipt.status = 'evaluated';
     }
-    if (flow==='improve' && receipt.status==='verified') {
+    if (receipt.owner_action==='revise_and_retest') receipt.retry = retry;
+    if (receipt.status==='verified') {
       receipt.verified_scope = p.purpose;
       if (goal) receipt.goal = goal;
     }

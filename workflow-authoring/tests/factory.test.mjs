@@ -120,12 +120,15 @@ test('创建、评估、优化沿用真实 001、002、003 和独立评分摘要
 test('故障与用户纠正原件不可互换，共享变更须有使用方',t=>{
   const run = cli(t);
   for (const [scene,source,wrong] of [['14','incident','32'],['32','user','14']]) {
-    const feedback = {ref:'反馈原件',source_id:'来源编号',source,feedback:'输出错误'};
+    const feedback = {target,base:old.version,ref:'反馈原件',source_id:'来源编号',source,feedback:'输出错误'};
     const data = sample('Activity',old,at,{feedback});
     assert.equal(run('run',{scene,target,data},0,data).status,'ready_for_revision');
     assert.equal(run('run',{scene:wrong,target,data},1,data).status,'invalid');
-    delete feedback.ref;
-    assert.equal(run('run',{scene,target,data},1,data).status,'invalid');
+    for (const key of ['ref','target','base']) {
+      const missing = structuredClone(data);
+      delete missing.plan.feedback[key];
+      assert.equal(run('run',{scene,target,data:missing},1,missing).status,'invalid');
+    }
   }
   for (const workflows of [[],['102']]) {
     const data = sample('Activity',old,at,{workflows});
@@ -188,15 +191,23 @@ test('003 普通首例留痕后按原修复单复测，缺 004 退修，修复�
   function revise(pin,time,ref) {
     return {...sample('Workflow',pin,time+1,fields),baseline:{...initial,receipt},change:{pin,at:time,ref}};
   }
-  const incomplete = revise(next,receipt.at+1,'首次修复');
-  delete incomplete.packets[1].readback.output.verification_trace;
-  const failed = run('run',{...request,data:incomplete},1,incomplete);
-  assert.equal(failed.status,'findings');
-  assert.deepEqual(failed.findings,[{workflow_id:request.target,key:'verification_trace'}]);
-  assert.equal(failed.owner_action,'revise_and_retest');
-
-  const fixed = revise({...next,version:'3',revision:'c'.repeat(40)},failed.at+1,'再次修复');
-  const result = run('run',{...request,data:fixed},0,fixed);
+  const swapped = revise(next,receipt.at+1,'改用普通优化');
+  assert.equal(run('run',{...request,scene:'09',data:swapped},1,swapped).status,'invalid');
+  let result = receipt;
+  const tried = [];
+  while (result.owner_action==='revise_and_retest') {
+    assert.ok(tried.length<2,'同一缺口未消除');
+    const retry = result.retry;
+    assert.deepEqual(retry,request);
+    const pin = tried.length ? {...next,version:'3',revision:'c'.repeat(40)} : next;
+    const attempt = revise(pin,result.at+1,'修订'+pin.version);
+    if (!tried.length) delete attempt.packets[1].readback.output.verification_trace;
+    result = run('run',{...retry,data:attempt},tried.length ? 0 : 1,attempt);
+    tried.push(result.status);
+    if (tried.length===1) assert.deepEqual(result.findings,[{workflow_id:request.target,key:'verification_trace'}]);
+  }
+  assert.deepEqual(tried,['findings','verified']);
+  assert.equal(result.retry,undefined);
   assert.equal(result.before,receipt.evidence);
   assert.deepEqual(result.plan.feedback,feedback);
   assert.equal(result.status,'verified');
@@ -228,7 +239,7 @@ test('四类对象逐项运行创建、评估、优化与故障修复',t=>{
   for (const [i,kind] of ['Workflow','Activity','Skill','Script'].entries()) {
     for (const [offset,status] of [[1,'verified'],[5,'evaluated'],[9,'ready_for_revision'],[13,'ready_for_revision']]) {
       const scene = String(i+offset).padStart(2,'0');
-      const fields = offset===13 ? {feedback:{source:'incident',ref:'原件',source_id:'故障单',feedback:'未识别'}} : {};
+      const fields = offset===13 ? {feedback:{target:kind==='Workflow'?'102':target,base:old.version,source:'incident',ref:'原件',source_id:'故障单',feedback:'未识别'}} : {};
       const data = sample(kind,old,at,fields);
       if (offset===1) data.change = {pin:old,ref:'隔离稿',at:at-1};
       assert.equal(run('run',{scene,target:data.plan.target,data},0,data).status,status,scene);
@@ -313,6 +324,7 @@ test('003 整单降本未达标退修复验，恰达 95% 才按授权接续',t=>
     const result = run('run',{...order,data},input-1,data);
     if (input===2) {
       assert.equal(result.status,'findings');
+      assert.deepEqual(result.retry,order);
       assert.deepEqual(result.findings,[{workflow_id:'collect',key:'token_reduction'}]);
       assert.equal(result.owner_action,'revise_and_retest');
     } else {
