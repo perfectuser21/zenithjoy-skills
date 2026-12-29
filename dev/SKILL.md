@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 26.1.0
-updated: 2026-12-27
+version: 27.0.0
+updated: 2026-12-29
 description: "用固定 P-Stack 处理自然语言编程需求、调查、评审和交付。读取 Poteto Mode 和适用剧本，保留原任务执行权与仓库保护。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, 评审, 交付
 changelog:
+  - "27.0.0: 原负责人直接按 P-Stack 隔离、看护和交付，Brain 记录身份、执行权和结果。"
   - "26.1.0: 由原执行者直接使用 P-Stack，按授权记录仅交 PR 的结果。"
   - "26.0.2: 按当前目标判断授权和技术取舍。"
   - "26.0.1: 由原版剧本决定开发和交付方法。"
@@ -24,20 +25,20 @@ changelog:
 - 无 ID 时按仓库、分支和需求查重任务与开放 PR。复用已有任务。新任务在改动前按实际项目、仓库和地图节点登记并认领，单项工作允许 project_id 为空。见下方示例。
 - 仅当用户明确要求只交可合并 PR 时，新建有头任务用 `{"headed_manual":"true","delivery_scope":"pr_only"}` 替换下方示例中的 payload。不可改写已有原单的范围。
 - 本人认领后仍为 queued 时单独 PATCH `{"status":"in_progress"}`，读回 in_progress 和执行权。派发单由调度器管理。
-- 在原单 `result.coding_pathway_selection` 记录并读回 `playbook`、`source_revision`（完整提交）、`intent`、`acceptance`（逐条可验证结果）和 `actor`（owner）。按原版实际选择和用户约定登记。恢复时读回原单记录和已有证据，沿用原单冻结的发行。旧读取器无 --revision 时核对脚本的固定提交。原稿不可用时保留错误，不换版。
-- 原负责人直接执行。派发、受管或已由监督者接手的旧单沿原运行继续，禁止二次启动。自定租期用 DEV_CLAIM_JSON。私有 0600 的 WATCHDOG_CLAIM_RECEIPT 仅供原执行者按租约续租。
+- 恢复时沿用原运行的固定发行和已有证据。原稿不可用时保留错误，不换版。
+- 原负责人直接执行。派发、受管或已有候选的旧单沿原运行和原保护继续，禁止二次启动。自定租期用 DEV_CLAIM_JSON。私有 0600 的 DEV_CLAIM_RECEIPT 仅供原执行者按租约续租。
 
 ## 仓库隔离
 
-核对真实 origin、基线、独立工作树和任务分支。Cecelia 调用同发行 `engine-worktree`，按目标仓要求传 GP_ANCHOR。Workspace 和 Toonflow 复用已有受管隔离工作目录。其他仓遵守本仓隔离和保护规则。
+核对真实 origin、基线和任务分支。按原版剧本用 `git worktree add` 从目标基线创建独立工作树。Workspace 和 Toonflow 复用已有受管隔离工作目录。遵守目标仓隔离和保护规则。
 
 团队技能只在 `perfectuser21/zenithjoy-skills` 独立分支维护，团队管理入口见 `skill-creator`。初始化显式指定中心工作树绝对路径。业务运行实现留在业务仓。消费者按授权单独更新固定版本和加载配置，验证还原，不提交生成正文。
 
 ## 交付接口
 
-开 PR 后用同发行 `engine-ship` 登记事实、证据与已验收项。读回 `result.ship_candidate`，核对原单、运行、执行者、分支、基线和完整 HEAD。
+按原版 `opening-a-pr` 开 PR，向原单记录 `result.pr_url`。原负责人直接按 `babysit` 跟进 CI 和评审，按 `shipping` 核实当前候选的独立验证、仓库保护和合并权。
 
-原版 `babysit` 的 GitHub drive 使用下面的固定版入口。DEV 取实际加载的 dev 物理目录，REPO 和 PR_NUMBER 取原候选。需要 Bun、gh 和固定原稿。租约、受管仓保护及终态回执见同发行 `engine-pr-watchdog`。
+原版 GitHub 看护使用固定入口。DEV 取实际加载的 dev 物理目录，REPO 和 PR_NUMBER 取原候选。需要 Bun、gh 和固定原稿。
 
 ```bash
 "$DEV/scripts/watch-pr" --owner "${REPO%/*}" --repo "${REPO#*/}" --pr "$PR_NUMBER" --timeout 30
@@ -45,13 +46,9 @@ changelog:
 
 check 追加 `--status-only`。排队时按原剧本追加 `--queued-stack --stack-prs "$PR_NUMBER"`（单 PR）。超时先核对身份和候选，查询失败保留现场。
 
-按 `shipping` 核对最新基线、补丁、同 HEAD 原生 CI、评审和合并权。未参与编写的独立验证者须对照基线与候选运行真实入口并在 PR 留下 PASS 或 PASS+NOTES。
+原单 `payload.delivery_scope` 为 `pr_only` 时，读回开放 PR 和候选 HEAD，保留分支，不合并、不发布。已授权合并时遵守目标仓保护，Toonflow 使用产品受保护入口。合并后读回目标分支和约定结果。
 
-原单 `payload.delivery_scope` 为 `pr_only` 时，核实同一候选、全部验收项和独立验证，向原单 PATCH `{"status":"completed"}`，读回 Brain 确认的 OPEN 和完成状态。保留分支，不合并、不发布、不调用合并回写。范围或结果不符时保留现场并核对原单。
-
-仅在用户授权合并时继续。缺证、已有自动合并预约或保护未满足时不合并。Workspace 和其他允许原任务执行者合并的仓按授权运行 `gh pr merge --repo "$REPO" "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"`。Toonflow 经产品受保护入口合并。
-
-合并后读回目标分支和约定结果。用同发行 `engine-pr-watchdog` 写回原单，确认 completed、待验项为空且 handoff 通过后回收任务分支。
+普通有头任务按实际交付范围写回原单。在 `result` 中记录候选 `head_sha`、执行者 `actor`、事实列表 `facts` 和原生证据列表 `evidence`。每份实跑证据保留原件 `path`（可用 PR 验证评论 URL）、实际命令 `command`、`verifier`、`head_sha`、`base_sha` 和 `result`。读回交付结果并交接后，向原单 PATCH `{"status":"completed"}`，确认完成状态。已合并且验收完成才按原版清理本任务分支和工作树。
 
 ## 发行维护
 
@@ -97,14 +94,14 @@ except (ValueError, TypeError, AttributeError):
 ') || exit 12
 CLAIM_BODY=${DEV_CLAIM_JSON:-}
 [[ -n "$CLAIM_BODY" ]] || CLAIM_BODY='{"claimer":"interactive-dev-skill"}'
-WATCHDOG_CLAIM_RECEIPT=$(mktemp "$(cd -- "${TMPDIR:-/tmp}" && pwd -P)/pstack-owner-claim.XXXXXXXX") || exit 12
+DEV_CLAIM_RECEIPT=$(mktemp "$(cd -- "${TMPDIR:-/tmp}" && pwd -P)/pstack-owner-claim.XXXXXXXX") || exit 12
 if ! curl -fsS -X POST "localhost:5221/api/brain/tasks/$TASK_ID/claim" -H "Content-Type: application/json" \
-  -d "$CLAIM_BODY" -o "$WATCHDOG_CLAIM_RECEIPT"; then
-  rm -f -- "$WATCHDOG_CLAIM_RECEIPT"; unset WATCHDOG_CLAIM_RECEIPT; exit 12
+  -d "$CLAIM_BODY" -o "$DEV_CLAIM_RECEIPT"; then
+  rm -f -- "$DEV_CLAIM_RECEIPT"; unset DEV_CLAIM_RECEIPT; exit 12
 fi
-if jq -e '.lease_until and .claim_epoch' "$WATCHDOG_CLAIM_RECEIPT" >/dev/null; then
-  export WATCHDOG_CLAIM_RECEIPT
+if jq -e '.lease_until and .claim_epoch' "$DEV_CLAIM_RECEIPT" >/dev/null; then
+  export DEV_CLAIM_RECEIPT
 else
-  rm -f -- "$WATCHDOG_CLAIM_RECEIPT"; unset WATCHDOG_CLAIM_RECEIPT
+  rm -f -- "$DEV_CLAIM_RECEIPT"; unset DEV_CLAIM_RECEIPT
 fi
 ```

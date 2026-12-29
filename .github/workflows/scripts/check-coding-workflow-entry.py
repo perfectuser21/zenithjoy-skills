@@ -32,9 +32,7 @@ def current_dev():
     text = (ROOT / 'dev/SKILL.md').read_text().split('---', 2)[2]
     blocks = re.findall(r'(?m)^[ \t]*(```|~~~)[ \t]*([\w-]*)[^\n]*\n(.*?)^[ \t]*\1[ \t]*$', text, re.S)
     assert '三条执行路径' not in text
-    for field in ('codex_dev', 'coding_pathway_selection', 'source_revision', 'playbook',
-                  'intent', 'acceptance', 'actor', 'ship_candidate'):
-        assert re.search(rf'\b{field}\b', text, re.ASCII), f'缺少原单字段 {field}'
+    assert 'codex_dev' in text, '缺少派发任务入口'
     assert re.search(r'read-poteto-play\.sh\s+--mode\b', text), '缺少 Poteto Mode 读取命令'
 
     headed = []
