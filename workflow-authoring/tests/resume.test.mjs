@@ -110,3 +110,44 @@ test('故障改写或删除 retry 均不能变普通优化，用户纠正缺交�
   const data = sample('Workflow',version(1),Date.now()-30000,{feedback:{...feedback,source:'user'}});
   assert.match(run(args,1,data,data,{...order,scene:'32'}).reason,/交接/);
 });
+
+test('退修后旧候选改分、复用历史原件或倒签修订不能通过，补证后新版本可过',t=>{
+  const {run} = cli(t);
+  const baseline = {...initial,receipt:run(start,0,initial)};
+  const old = revision(2,baseline.receipt.at+1);
+  old.packets[0].readback.output.results.normal = false;
+  const failed = run(retry,1,old,{...old,baseline});
+  assert.equal(failed.status,'findings');
+  old.packets[0].readback.output.results.normal = true;
+  const reject = data=>assert.match(run(retry,1,data,{...data,baseline}).reason,/退修/);
+  reject(old);
+  reject(revision(3,failed.at));
+  for (const edit of [
+    data=>{
+      data.pin.version=old.pin.version;
+      for (const packet of data.packets) {
+        for (const record of Object.values(packet)) record.phase=old.pin.version;
+        for (const call of packet.readback.output.verification_trace?.calls ?? [])
+          for (const record of Object.values(call.packet)) record.phase=old.pin.version;
+      }
+    },
+    data=>data.pin.revision=old.pin.revision,
+    data=>data.change.ref=old.change.ref,
+    data=>data.packets[0].readback.output.grade_ref=old.packets[0].readback.output.grade_ref,
+    data=>{for (const item of Object.values(data.packets[0])) item.run_id=old.packets[0].order.run_id;}
+  ]) {
+    const candidate = revision(3,failed.at+1);
+    edit(candidate);
+    reject(candidate);
+  }
+  const third = revision(3,failed.at+1);
+  third.packets[0].readback.output.results.normal = false;
+  const again = run(retry,1,third,{...third,baseline});
+  assert.equal(again.status,'findings');
+  const fourth = revision(4,again.at+1);
+  assert.equal(run(retry,1,fourth,fourth).status,'invalid');
+  const reused = structuredClone(fourth);
+  reused.packets[0].readback.output.grade_ref = old.packets[0].readback.output.grade_ref;
+  reject(reused);
+  assert.equal(run(retry,0,fourth,{...fourth,baseline}).status,'verified');
+});
