@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {digest,object,text,requireValue as check} from '../../activity-authoring/scripts/definition.mjs';
 import {originalPath} from '../../workflow-verification/scripts/originals.mjs';
 import {bound,checkpoints} from '../../workflow-verification/scripts/trace.mjs';
+import {audit} from './audit.mjs';
 import {begin,recover,resume} from './resume.mjs';
 
 const kinds = ['Workflow','Activity','Skill','Script'];
@@ -154,7 +155,7 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
 }
 
 // 发布动作仍由原主通过已有发布渠道执行。此处只核对独立取回的实际交付。
-async function verifyDelivery(request,result,path) {
+async function verifyDelivery(request,result,path,receipt,original) {
   if (result.status!=='pending_verification') {
     result.owner_action ??= result.status==='mismatch' ? 'inspect_delivery' : 'repair_evidence_and_recheck';
     return result;
@@ -165,12 +166,24 @@ async function verifyDelivery(request,result,path) {
   const packet=readRequest(path,hash);
   const {order,delivery,readback}=packet;
   const {target,direction,data:{assessment,endpoint,from,observed}}=request;
-  const {pin,plan}=assessment;
+  const {pin,plan,baseline,change}=assessment;
+  const refs=new Set([...receipt.refs,...(baseline?.receipt.refs ?? [])]);
+  // 沿用成本审计收集的引用范围，包括计费流水和脚本调用回执。
+  const ledger=new Set();
+  for (const {inventory} of [baseline,assessment].filter(Boolean)) {
+    check(!audit(inventory,false,inventory.costs,[],inventory.execution,[],ledger,[]).length,'发布审计原件不符');
+  }
+  if (change) refs.add(change.ref);
+  const runs=new Set([...receipt.runs,...(baseline?.receipt.runs ?? [])]);
+  // 复算回执的 at 是本次核验时间。发布须晚于现场读回，包括仅存在于独立原件的挑战。
+  const evaluations=[...assessment.packets];
+  if (baseline) evaluations.push(readRequest(original,process.env.CECELIA_VERIFIER_SHA256).challenge);
   const expected={target,endpoint,from,pin,direction};
   check(equal(Object.keys(packet).sort(),['delivery','order','readback']) && order?.semantic===false &&
     order.id===plan.id && order.object_id===target && order.phase==='publish/end' &&
     order.max_age_ms===plan.max_age_ms && equal(order.expected,expected) && readback?.ref===observed.ref &&
-    assessment.packets.every(p=>p.readback.at<=order.at && p.order.run_id!==order.run_id) &&
+    evaluations.every(p=>p.readback.at<=order.at) && !runs.has(order.run_id) &&
+    Object.values(packet).every(record=>!refs.has(record.ref) && !ledger.has(record.ref)) &&
     order.side_effects?.length>0 && readback.actor!==plan.owner,'交付原件与原单、候选、时序或独立来源不符');
   const verification=await runActivity({order:order.ref,delivery:delivery?.ref,readback:readback.ref,review:''},
     role=>packet[role]);
@@ -197,26 +210,56 @@ async function main([command,...args]) {
     return {requirements,requirements_sha256:digest(requirements)};
   }
   if (command==='list' && !args.length) return routes;
+  let publication;
   if (command==='resume' || (command==='run' && args[1]==='--state-dir')) {
     const [key,flag,dir,...rest] = args;
     check(flag==='--state-dir' && text(dir),'须指定 --state-dir 原单专属目录');
     const state = command==='resume' && recover(dir,key);
     if (state && !rest.length) return state;
-    const files = state ? rest : [key,...rest];
+    const verified = state && state.last.status==='verified';
+    const files = state ? (verified && rest[3]==='--delivery' && rest.length===5 ? rest.slice(0,3) : [...rest]) : [key,...rest];
     check(files.length===3,'须提供请求和 --original 独立原件');
     const original = originalPath(files);
     check(original,'须提供 --original 独立原件');
     const request = readRequest(files[0]);
     const plan = makePlan(request,true);
-    check(plan.flow==='improve','恢复仅用于 003 修订');
-    const assess = data=>runCycle(plan,data,original);
-    return state ? resume(dir,state,request,original,assess) : begin(dir,request,original,assess);
+    if (!verified) {
+      check(plan.flow==='improve','恢复仅用于 003 修订');
+      const assess = data=>runCycle(plan,data,original);
+      return state ? resume(dir,state,request,original,assess) : begin(dir,request,original,assess);
+    }
+    const {last,baseline,history,requirements_sha256} = state;
+    const {delivery} = last;
+    const {data} = request;
+    check(last.verified_scope==='release' && plan.direction==='publish' && delivery?.task_id===key &&
+      plan.scene===delivery.scene && plan.target===delivery.target && equal(delivery.endpoints,[data.endpoint]) &&
+      data.from===baseline.pin.version && data.to===last.pin.version && equal(delivery.pin,last.pin) &&
+      equal(Object.keys(data).sort(),['endpoint','from','observed','to']),'已核验原单仅可按原发布范围补交读回');
+    const {original_sha256} = history.at(-1);
+    check(text(original_sha256) && original_sha256===process.env.CECELIA_VERIFIER_SHA256 &&
+      text(requirements_sha256) && requirements_sha256===process.env.CECELIA_REQUIREMENTS_SHA256,
+      '发布须沿用核验原件与冻结需求摘要');
+    const source = readRequest(original,original_sha256);
+    const assessment = source.verification ?? source.assessment;
+    const {change,baseline:prior,...current} = assessment;
+    check(digest(source.requirements)===requirements_sha256 && current.plan.id===key &&
+      current.plan.purpose==='release' && equal(current.plan,last.plan) && equal(current.pin,last.pin) &&
+      equal(prior,baseline) && last.before===baseline.receipt.evidence && digest(current)===last.evidence,
+      '发布原件与原单、基线或已核验候选不符');
+    if (source.verification && current.plan.handoff) {
+      const {bundle,grades,readbacks,...revision} = change;
+      assessment.change = revision;
+    }
+    data.assessment = assessment;
+    publication = request;
+    command = 'run';
+    args = rest;
   }
   const proof=command==='run' && args.length===5 && args[3]==='--delivery' ? args.splice(3)[1] : undefined;
   const run = command==='run';
   check((command==='plan' && args.length===1) ||
     (run && (args.length===1 || (args.length===3 && args[1]==='--original'))),'用法 list | plan 请求 | run 请求 [--original 原件]');
-  const request = readRequest(args[0]);
+  const request = publication ?? readRequest(args[0]);
   const plan = makePlan(request,run);
   if (!run) return plan;
   if (proof!==undefined) check(text(proof) && plan.direction==='publish','仅发布可附交付原件');
@@ -227,6 +270,7 @@ async function main([command,...args]) {
   }
   check(plan.direction==='publish' || args.length===1,'该场景不接受 --original');
   const {runOperation} = await import('./factory-ops.mjs');
+  let assessedReceipt,assessmentOriginal;
   const result = runOperation(request,plan,(assessment,operation)=>{
     const original = originalPath(args);
     if (!original) return;
@@ -236,10 +280,12 @@ async function main([command,...args]) {
       : feedback?.source==='user' ? 32 : feedback?.source==='incident' ? offset+13 : offset+9;
     const assessmentRequest={scene:String(scene).padStart(2,'0'),target:plan.target};
     if (operation==='003' && token_reduction_pct!==undefined) assessmentRequest.goal={token_reduction_pct};
-    return runCycle(makePlan(assessmentRequest,false),assessment,original);
+    assessmentOriginal=original;
+    assessedReceipt=runCycle(makePlan(assessmentRequest,false),assessment,original);
+    return assessedReceipt;
   });
   if (!['pending_verification','advisory','report'].includes(result.status)) process.exitCode = 1;
-  return plan.direction==='publish' ? verifyDelivery(request,result,proof) : result;
+  return plan.direction==='publish' ? verifyDelivery(request,result,proof,assessedReceipt,assessmentOriginal) : result;
 }
 
 if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) try {
