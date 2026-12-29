@@ -144,6 +144,22 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 - 先复用同目标同版的有效改前评估。没有就用独立原件运行上面的 factory run。对照原目标定位最早失败点，修订后复测原反例、正常路径和受影响整单。按下表继续到原目标有独立通过证据。仅有代码检查、可加载或隔离推演时，不得结业务成功。
 - 缺证先在原范围内查证。无法补齐时保留原单、未达指标、已查来源、阻碍和恢复步骤，继续其他独立项。恢复先读回原动作，未决操作不重放，已用尽的真机轮次不续发。
 
+## 从研发到交付
+
+主 Agent 从原请求保留目标端、完成条件、可执行操作和回退范围。只评估或仅交 PR 按原范围结束。用户要实际生效时，原单覆盖的合并、发布、同步和复验连续完成。不得在建单时自行收窄成“仅本机”，也不能把历史单的一次授权扩到新任务。改版未达标仍由 003 原单退修。
+
+1. 研发结果为 verified 先看 verified_scope。行为、成本、登记各自只证明该范围。要发布的业务按原计划补齐 release 整单实测。release 通过后直接按 delivery 给出的场景、对象、版本和目标端继续。多端不能相互代验，范围不一致逐端核实。用 P-Stack 合并并读回，核对合并内容与候选一致。管理工具走[管理入口合并后同步](../skill-creator/SKILL.md#管理入口合并后同步)，用该入口的 004 原件收尾，无需构造业务账单。
+2. 同步前在 Brain 原单记录候选、基线、目标端、回退版和原运行编号。查询实际加载版本和历史交件。确认未执行且获授权才调用该端已有发布渠道。当前已是目标版则仅复核，结果未知先查流水。发布中断按同一编号恢复。主线合并、双机预发和目标端生效分别留证。
+3. 业务场景 17–20 的 data.assessment 用完整评估包。沿用原冻结摘要和核验方的 --original，保留改前基线、修订、反馈、独立反例和整单成本。003 续评的基线取同一恢复目录读回的 baseline。不得把改后包改作只读评估。缺证先补，退修沿原场景。pending_verification 仍欠独立核验。
+
+```bash
+CECELIA_DELIVERY_SHA256="$DELIVERY_SHA" node scripts/factory.mjs run delivery.json --original "$TRUSTED_ASSESSMENT" --delivery "$TRUSTED_DELIVERY"
+```
+
+核验者从三个不同来源提取 [004](../workflow-verification/SKILL.md) 的 order、delivery、readback，单独交付文件和原始字节摘要。order 来自授权原单，id、object_id、max_age_ms 对齐评估计划，phase 为 publish/end，semantic=false。使用本次发布的 run_id，在评估后签发。expected 和两份 output 均含 target、endpoint、from、完整 pin 和 direction=publish。按顺序列出实际副作用，读回 ref 等于 observed.ref。不能凭请求里的批准标志或自行计算摘要获得发布权限。
+
+4. 只有实际目标全部核对通过才 record_and_close。delivery_verified 是对已发生交付的核验，命令自身不执行发布。差异先核查，按授权回退并复验，不能以回退成功代替目标达成。将主线、实际版本、交付原件和 004 结论按原单回写 Brain，读回 completed 和无待验项才结束。
+
 ## 原主 Agent 跟进
 
 原主 Agent 每次读取 status 和 owner_action，退出码 1 也要读取。CLI 仅给出下一步，原主负责执行，不能等调用者催促或把复评交给作者。

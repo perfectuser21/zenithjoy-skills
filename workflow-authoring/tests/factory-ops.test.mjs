@@ -1,4 +1,6 @@
 import {createHash} from 'node:crypto';
+import {digest} from '../../activity-authoring/scripts/definition.mjs';
+import {comparison,execution,fixedSegment} from './metering.mjs';
 import {release} from './release.mjs';
 import {sample,anchor,trusted} from './assessment.mjs';
 import {test} from 'node:test';
@@ -11,25 +13,32 @@ import {fileURLToPath} from 'node:url';
 
 const entry = fileURLToPath(new URL('../scripts/factory.mjs', import.meta.url));
 
-function run(scene, data, status, direction, target='demo', source) {
+function run(scene, data, status, direction, target='demo', source, goal, exportOriginal=trusted,proof) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-ops-'));
   try {
     const path = join(dir, 'request.json');
-    writeFileSync(path, JSON.stringify({scene,target,direction,data}));
+    writeFileSync(path, JSON.stringify({scene,target,direction,data,goal}));
     const args = [entry,'run',path], env = {};
     if (source) {
       const original = join(dir,'original');
-      const bytes = JSON.stringify(trusted(source));
+      const bytes = JSON.stringify(exportOriginal(source));
       writeFileSync(original,bytes);
       if (source.plan) env.CECELIA_REQUIREMENTS_SHA256 = anchor(source);
       env.CECELIA_VERIFIER_SHA256 = createHash('sha256').update(bytes).digest('hex');
       args.push('--original',original);
     }
+    if (proof) {
+      const file=join(dir,'proof');
+      const raw=JSON.stringify(proof);
+      writeFileSync(file,raw);
+      env.CECELIA_DELIVERY_SHA256=createHash('sha256').update(raw).digest('hex');
+      args.push('--delivery',file);
+    }
     const child = spawnSync(process.execPath, args, {encoding:'utf8',env});
     assert.equal(child.stderr, '');
     const result = JSON.parse(child.stdout);
     assert.equal(result.status, status, child.stdout);
-    assert.equal(child.status, ['report','advisory','pending_verification'].includes(status) ? 0 : 1);
+    assert.equal(child.status, ['report','advisory','pending_verification','ready_for_revision','verified','delivery_verified'].includes(status) ? 0 : 1);
     assert.equal(result.applied, false);
     assert.equal(result.formal_release, false);
     assert.doesNotMatch(child.stdout, /隐私|approved/);
@@ -197,4 +206,113 @@ test('多项授权逐项复核，顺序不限，提交件不能替换原件引�
   run('20',data,'needs_evidence','publish',target,original);
   ops.resolve_short_link.granted=false;
   run('20',data,'needs_evidence','publish',target,assessment);
+});
+
+test('发布复算 001 创建包，退修保留创建场景，不能剥去变更',()=>{
+  const {target,data,assessment} = publication();
+  assessment.change={pin:assessment.pin,ref:'创建',at:assessment.packets[0].order.at-1};
+  run('04',assessment,'verified',undefined,target,assessment);
+  const result=run('20',data,'pending_verification','publish',target,assessment);
+  assert.equal(result.evidence.assessment_operation,'001');
+  const {change,...stripped}=assessment;
+  run('20',{...data,assessment:stripped},'needs_evidence','publish',target,assessment);
+  assessment.packets[0].readback.output.results.normal=false;
+  const failed=run('20',data,'needs_evidence','publish',target,assessment);
+  assert.equal(failed.owner_action,'revise_and_retest');
+  assert.deepEqual(failed.retry,{scene:'04',target});
+});
+
+function revisedRelease() {
+  const endpoint='isolated/runner';
+  const before=release('101',Date.now()-30000,endpoint,'Skill');
+  const {plan,pin}=before;
+  const {target,token_reduction_pct}=plan;
+  const goal={token_reduction_pct};
+  plan.feedback={source:'incident',source_id:'故障单',ref:'故障原件',feedback:'未达到目标',target,base:pin.version};
+  before.inventory.costs[0].orders[1].charges[0].input=10;
+  before.inventory.execution[0].usage[1].charges[0].input=10;
+  const receipt=run('15',before,'ready_for_revision',undefined,target,before,goal);
+  const at=receipt.at+1, to='1.1.0';
+  const next={entry:pin.entry,version:to,revision:'b'.repeat(40)};
+  const after=sample('Skill',next,at+1,plan);
+  const installation=structuredClone(before.packets[1].readback.output.installation);
+  const {order,readback}=after.packets[1];
+  Object.assign(installation,{at:order.at,run_id:order.run_id,pin:next,ref:'新安装'});
+  installation.operations.resolve_short_link.ref='新授权';
+  const close=installation.closeout;
+  Object.assign(close.receipt,{run_id:order.run_id,ref:'新收尾'});
+  Object.assign(close.readback,{ref:'新读回',receipt_sha256:digest(close.receipt)});
+  readback.output.installation=installation;
+  const inventory=structuredClone(before.inventory);
+  const row=inventory.runs[0];
+  row.trigger=inventory.triggers[0].id='新版';
+  row.ref=row.activity_receipt.run='新运行';
+  row.activity_receipt.ref='新活动';
+  row.readback='运行读回';
+  const meter=comparison(row);
+  Object.assign(meter,{kind:plan.kind,target,candidate_pin:next,baseline_pin:pin});
+  const log=execution(meter);
+  meter.opportunities.forEach((slot,i)=>slot.key=log.activities[i].key=inventory.costs[0].opportunities[i].key);
+  fixedSegment(meter,log);
+  after.inventory={...inventory,costs:[meter],execution:[log]};
+  after.change={pin:next,at,ref:'修订'};
+  after.baseline={...before,receipt};
+  const ready=run('15',after,'verified',undefined,target,after,goal);
+  assert.deepEqual(ready.delivery,{scene:'19',direction:'publish',target,task_id:plan.id,
+    pin:next,endpoints:[endpoint],action:'publish_and_verify'});
+  const observed={target,endpoint,version:to,ref:'snapshot'};
+  return {from:pin.version,to,endpoint,observed,assessment:after};
+}
+
+test('发布复算 003 修复包，保留基线、独立挑战、原场景和整单目标',()=>{
+  const data=revisedRelease();
+  const {assessment,observed:{target}}=data;
+  const result=run('19',data,'pending_verification','publish',target,assessment);
+  assert.equal(result.evidence.assessment_operation,'003');
+  for (const field of ['challenge','previous_usage','requirements']) {
+    run('19',data,'needs_evidence','publish',target,assessment,undefined,input=>{
+      const original=trusted(input);
+      delete original[field];
+      return original;
+    });
+  }
+  for (const edit of [
+    input=>input.baseline.receipt.retry.scene='11',
+    input=>input.baseline.receipt.retry.goal.token_reduction_pct=90,
+    input=>input.plan.feedback.base='wrong'
+  ]) {
+    const altered=structuredClone(assessment);
+    edit(altered);
+    const invalid=run('19',{...data,assessment:altered},'invalid','publish',target,altered);
+    assert.equal(invalid.owner_action,'repair_evidence_and_recheck');
+  }
+  const {baseline,change,...stripped}=assessment;
+  for (const input of [stripped,{...stripped,change},{...stripped,baseline}])
+    run('19',{...data,assessment:input},'needs_evidence','publish',target,input);
+  assessment.packets[0].readback.output.results.normal=false;
+  const failed=run('19',data,'needs_evidence','publish',target,assessment);
+  assert.equal(failed.owner_action,'revise_and_retest');
+  assert.deepEqual(failed.retry,baseline.receipt.retry);
+});
+
+test('003 复评到 19 发布再到 004 最终读回，只有相同版本可结单',()=>{
+  const data=revisedRelease();
+  const {assessment,from,endpoint}=data;
+  const {pin,plan}=assessment;
+  const {target,id,max_age_ms}=plan;
+  const expected={target,endpoint,from,pin,direction:'publish'};
+  const at=Date.now();
+  const record=actor=>({actor,id,run_id:'交付批次',phase:'publish/end',object_id:target,
+    at,ref:actor,source:actor,side_effects:['安装']});
+  const proof={
+    order:{...record('原单'),expected,max_age_ms,semantic:false,via:'snapshot'},
+    delivery:{...record('安装方'),output:expected},
+    readback:{...record('snapshot'),output:structuredClone(expected)}
+  };
+  const accept=status=>run('19',data,status,'publish',target,assessment,undefined,trusted,proof);
+  const final=accept('delivery_verified');
+  assert.equal(final.verification.verdict,'PASS');
+  assert.equal(final.owner_action,'record_and_close');
+  proof.readback.output.pin.revision='0'.repeat(40);
+  assert.equal(accept('mismatch').owner_action,'inspect_delivery');
 });
