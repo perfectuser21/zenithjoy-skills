@@ -243,26 +243,12 @@ class DistributionTests(unittest.TestCase):
         self.assertNotIn("coding_workflow", restored.read_text())
         for retired in ("PSTACK_RUNTIME_CLI", "PSTACK_FULL_DELIVERY", "autopilot-full", "autonomous-run"):
             self.assertNotIn(retired, restored.read_text())
-        for marker in ("read-poteto-play.sh --mode", "coding_pathway_selection", "pr_only"):
+        for marker in ("read-poteto-play.sh --mode", "pr_url", "pr_only"):
             self.assertIn(marker, restored.read_text())
         self.assertNotIn("packages/engine/", restored.read_text())
         self.assertFalse((restored.parent / "steps").exists())
         release = restored.parent.parent
-        handoff_files = (
-            "engine-worktree/SKILL.md",
-            "engine-ship/SKILL.md",
-            "engine-ship/scripts/record-candidate.py",
-            "engine-ship/scripts/candidate_retry.py",
-            "engine-pr-watchdog/SKILL.md",
-            "engine-pr-watchdog/scripts/record-terminal.py",
-            "engine-pr-watchdog/scripts/managed_branch.py",
-            "engine-pr-watchdog/scripts/heartbeat.py",
-            "dev/scripts/watch-pr",
-        )
-        for relative in handoff_files:
-            with self.subTest(relative=relative):
-                self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
-        self.assertTrue(os.access(release / "dev/scripts/watch-pr", os.X_OK))
+        self.check_native_dev(release, root)
         read = subprocess.run([sys.executable, str(bootstrap), "cat", "--workspace", str(self.workspace),
                                "--source", str(self.source), "--path", ".claude/skills/dev/SKILL.md"],
                               capture_output=True)
@@ -279,27 +265,19 @@ class DistributionTests(unittest.TestCase):
         release.mkdir(parents=True, exist_ok=True)
         self.workspace = release
         root, _ = self.bootstrap_business_profile("coding")
-        shared = (
-            "dev/SKILL.md",
-            "dev/scripts/read-poteto-play.sh",
-            "dev/pstack.lock.json",
-            "engine-ship/SKILL.md",
-            "engine-ship/scripts/record-candidate.py",
-            "engine-ship/scripts/candidate_retry.py",
-            "engine-pr-watchdog/SKILL.md",
-            "engine-pr-watchdog/scripts/record-terminal.py",
-            "engine-pr-watchdog/scripts/managed_branch.py",
-            "engine-pr-watchdog/scripts/heartbeat.py",
-            "dev/scripts/watch-pr",
-        )
-        for relative in shared:
-            with self.subTest(relative=relative):
-                self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
-        self.assertTrue(os.access(release / "dev/scripts/watch-pr", os.X_OK))
+        self.check_native_dev(release, root)
         self.assertEqual(business_lock.read_bytes(), locked)
         self.assertTrue((business / ".agents/skills/multi-platform-publish/SKILL.md").is_file())
         self.assertFalse((release / "packages/workflows/skills").exists())
-        self.assertFalse((release / "engine-worktree").exists())
+
+    def check_native_dev(self, release, root):
+        for retired in ("engine-worktree", "engine-ship", "engine-pr-watchdog"):
+            self.assertFalse((release / retired).exists(), retired)
+        for relative in ("dev/SKILL.md", "dev/scripts/read-poteto-play.sh",
+                         "dev/pstack.lock.json", "dev/scripts/watch-pr"):
+            with self.subTest(relative=relative):
+                self.assertEqual((release / relative).read_bytes(), (root / relative).read_bytes())
+        self.assertTrue(os.access(release / "dev/scripts/watch-pr", os.X_OK))
 
     def test_readonly_coding_profile_resolves_the_installed_files(self):
         self.bootstrap_business_profile("coding")
@@ -310,7 +288,7 @@ class DistributionTests(unittest.TestCase):
         paths = json.loads(manifest.stdout)["paths"]
         installed = json.loads((self.workspace / ".skills-source-state.json").read_bytes())
         self.assertCountEqual(paths, installed["files"].keys())
-        self.assertIn("engine-pr-watchdog/scripts/heartbeat.py", paths)
+        self.assertIn("dev/scripts/watch-pr", paths)
         actual = {path: hashlib.sha256((self.workspace / path).read_bytes()).hexdigest() for path in paths}
         result = self.run_plan_entry("plan", {**request, "current": actual})
         self.assertEqual(result.returncode, 0, result.stderr)

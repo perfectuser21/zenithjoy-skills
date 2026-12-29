@@ -61,18 +61,8 @@ jobs:
       - name: Regression — lint cannot merge a coding candidate
         run: python3 .github/workflows/scripts/test/test_skill_shipping_boundary.py
 
-      - name: Regression — worktree preserves the selected Poteto play
-        run: python3 engine-worktree/tests/test_play_handoff.py
-
-      - name: Regression — engine-ship candidate Task receipt
-        run: |
-          python3 -m unittest discover -s engine-ship/tests -p 'test_*.py'
-
-      - name: Regression — 原生看护、执行权与终态回执
-        run: |
-          python3 dev/tests/test_native_watch.py
-          python3 scripts/__tests__/test_managed_clone_cleanup.py
-          python3 -m unittest discover -s scripts/__tests__ -p 'test_*watchdog*.py'
+      - name: Regression — 原生看护入口
+        run: python3 dev/tests/test_native_watch.py
 
       - name: 共享只读能力输入与输出回归
         run: python3 -I -S shared-capabilities/test_catalog.py

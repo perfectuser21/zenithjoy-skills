@@ -79,7 +79,7 @@ class TaskRegistrationTest(unittest.TestCase):
                 if mode == 'leased':
                     env['DEV_CLAIM_JSON'] = json.dumps({'claimer': 'headed:test-owner', 'lease_seconds': 14400})
                     env['TMPDIR'] = str(fixture)
-                    block += '\nprintf "%s" "$WATCHDOG_CLAIM_RECEIPT" > lease-path'
+                    block += '\nprintf "%s" "$DEV_CLAIM_RECEIPT" > lease-path'
                 if mode in ('supervised', 'full', 'managed'):
                     env.update(PSTACK_FULL_DELIVERY='1', PSTACK_RUNTIME_CLI=str(SKILL),
                                PSTACK_SUPERVISED='1' if mode == 'supervised' else '0',
@@ -205,24 +205,22 @@ class EntryContractTest(unittest.TestCase):
         self.assertNotIn('Traceback', run.stderr, run.stderr)
         self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
 
-    def test_entry_accepts_renamed_helpers_and_reformatted_instructions(self):
+    def test_entry_accepts_reformatted_instructions(self):
         body = SKILL.read_text()
-        self.check_entry(body.replace('engine-ship', 'candidate').replace('engine-pr-watchdog', 'terminal'), 0)
+        self.check_entry(body, 0)
         reformatted = re.sub(r'(?m)^## .*$', '### 操作示例', body)
         reformatted = reformatted.replace('和 `actor`', '和actor').replace('-d "{', '-d " {')
         self.check_entry(reformatted.replace('```bash', '```sh').replace('-d ', '--data  '), 0)
 
     def test_entry_rejects_missing_contract_even_with_claim_in_prose(self):
-        for token in ('/claim', 'read-poteto-play.sh --mode', 'coding_pathway_selection',
-                      'ship_candidate', 'headed_manual', 'codex_dev'):
+        for token in ('/claim', 'read-poteto-play.sh --mode', 'headed_manual', 'codex_dev'):
             with self.subTest(token=token):
                 self.check_entry(SKILL.read_text().replace(token, 'missing') + '\n/claim\n', 1)
 
 
 class CodingPathwayTest(unittest.TestCase):
     def test_direct_play_needs_no_intermediate_document(self):
-        sources = [SKILL, ROOT / 'engine-worktree/SKILL.md', SKILL.parent / 'evals/evals.json',
-                   SKILL.parent / 'scripts/worktree-manage.sh', SKILL.parent / 'feature.yaml']
+        sources = [SKILL, SKILL.parent / 'evals/evals.json', SKILL.parent / 'feature.yaml']
         for source in sources:
             with self.subTest(source=source):
                 self.assertNotRegex(source.read_text(), r'(?i)prep[-_ ]?prd|sprint_dir|sprints/|判定点登记表|哨兵|第零步|## Phase|路径[ABC]|GAN对抗|step_1_spec|task-card-generation')
@@ -232,12 +230,11 @@ class CodingPathwayTest(unittest.TestCase):
     def test_play_and_authority_survive_resume(self):
         body = SKILL.read_text()
         for required in ('read-poteto-play.sh --mode', 'read-poteto-play.sh --revision',
-                         'dev/pstack.lock.json', 'source_revision', 'playbook', 'intent', 'acceptance',
+                         'dev/pstack.lock.json', '原运行', '固定发行',
                          'actor', '原单', '失权', '只开 PR', '不可逆', '用户原话', '授权范围',
                          '禁止二次启动', '禁止重复认领', '已有受管隔离工作目录'):
             self.assertIn(required, body)
-        self.assertLess(body.index('单独 PATCH'), body.index('result.coding_pathway_selection'))
-        self.assertIn('in_progress', body.split('单独 PATCH')[1].split('result.coding_pathway_selection')[0])
+        self.assertIn('in_progress', body.split('单独 PATCH')[1].splitlines()[0])
 
     def test_selected_play_controls_all_paths_without_shadow_workflow(self):
         body = SKILL.read_text().split('---', 2)[2]
@@ -250,22 +247,17 @@ class CodingPathwayTest(unittest.TestCase):
         self.assertFalse((SKILL.parent / 'references/harness-bridge.md').exists())
         self.assertNotIn('harness-mode', (SKILL.parent / 'feature.yaml').read_text())
         self.assertFalse((SKILL.parent / 'steps/autonomous-research-proxy.md').exists())
-        self.assertNotIn('superpowers', (ROOT / 'engine-worktree/SKILL.md').read_text().lower())
 
     def test_shipping_follows_the_repository_runtime(self):
         delivery = SKILL.read_text()
-        for phrase in ('engine-worktree', 'handoff',
-                       'babysit', 'shipping',
-                       'scripts/watch-pr', '--status-only', '--queued-stack', '独立验证',
-                       'ship_candidate', '目标分支', '原任务执行者', 'gh pr merge',
-                       '--match-head-commit "$EXPECTED_HEAD"', 'Toonflow', 'Workspace'):
+        for phrase in ('git worktree add', 'babysit', 'shipping', 'scripts/watch-pr',
+                       '--status-only', '--queued-stack', '独立验证', 'pr_url', '目标分支',
+                       'Toonflow', 'Workspace', '不合并、不发布'):
             self.assertIn(phrase, delivery)
-
-        for skill in ('dev', 'engine-ship', 'engine-pr-watchdog'):
-            body = (SKILL.parent.parent / skill / 'SKILL.md').read_text().split('---', 2)[2]
-            for old in ('coding_pathway_stage_verification', 'coding_pathway_verification',
-                        '独立验签', '独立签名', 'poteto-merge-gate', 'candidate-ready-v1'):
-                self.assertNotIn(old, body, f'{skill} 仍要求 {old}')
+        for old in ('coding_pathway_stage_verification', 'coding_pathway_verification',
+                    '独立验签', '独立签名', 'poteto-merge-gate', 'candidate-ready-v1',
+                    'ship_candidate', 'coding_pathway_selection'):
+            self.assertNotIn(old, delivery)
 
     def test_refuses_invalid_upstream_play_identifier(self):
         command = ['bash', str(SKILL.parent / 'scripts/read-poteto-play.sh'), '../bug-fix']
