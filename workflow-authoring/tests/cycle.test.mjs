@@ -414,7 +414,7 @@ test('拒绝模拟、自报、错单错版、过期、错绑、窗口漂移和�
       x=>x.input_sha256='f'.repeat(64)],
     operations:[x=>x.operations.read=true,x=>x.operations.read=''],
     bindings:[x=>x.bindings.workflows['105']={activities:{read:'operator'}},x=>delete x.bindings],
-    window:[x=>x.window.start++,x=>x.window.end--,x=>x.window.valid_until=x.at-1,x=>x.window.valid_until=x.at+1000],
+    window:[x=>x.window.revoked=true,x=>x.window.granted=false,x=>x.window.status='denied',x=>x.window.start++,x=>x.window.end--,x=>x.window.valid_until=x.at-1,x=>x.window.valid_until=x.at+1000],
     closeout:[x=>x.closeout.consumer='other',x=>x.closeout.receipt.output=['other'],
       x=>x.closeout.readback={accepted:true},x=>delete x.closeout]
   })) for (const edit of edits) {

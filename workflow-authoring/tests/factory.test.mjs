@@ -337,3 +337,15 @@ test('003 整单降本未达标退修复验，恰达 95% 才按授权接续',t=>
     }
   }
 });
+
+test('003 保留发布范围内的整单目标，不能改低指标或退回行为评估', async t=>{
+  const {release}=await import('./release.mjs');
+  const run=cli(t);
+  const data=release('101',Date.now()-30000,'isolated/runner','Workflow');
+  const request={scene:'09',target:'101',goal,data};
+  const before=run('run',request,0,data);
+  assert.equal(before.status,'ready_for_revision');
+  assert.deepEqual(before.retry.goal,goal);
+  for(const value of [undefined,{token_reduction_pct:90}])
+    assert.equal(run('run',{...request,goal:value},1,data).status,'invalid');
+});
