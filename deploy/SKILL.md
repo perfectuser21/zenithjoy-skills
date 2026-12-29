@@ -1,7 +1,8 @@
 ---
 name: deploy
-version: 2.2.0
+version: 2.2.1
 changelog:
+  - "2.2.1 按现役工作流区分杭州 API、Dashboard 和手机整包的发布、验收与回退。"
   - "2.2.0 修正 Brain 发布入口，按两端实测缺口限定回收与复测。"
 description: 部署或回退 ZenithJoy、Cecelia；先核对仓库与组件的实际发布入口，固定候选版本，预检空间和传输容量，验证 staging 和真实业务证据，再按已有授权晋级并读回生产结果。用于部署代码、promote 上线、候选验收和发布失败恢复。
 ---
@@ -11,7 +12,7 @@ description: 部署或回退 ZenithJoy、Cecelia；先核对仓库与组件的�
 ## 开始前
 
 1. 读取目标仓库 AGENTS.md、当前分支和实际工作流；查关联 Project、Task、上一棒交接及现行发布记录。按 dev / db-update 登记或续接任务，再执行。
-2. 明确仓库、组件、机器、环境、候选完整 SHA 和授权范围。ZenithJoy 业务与 Cecelia 调度基础设施分别发布；ROG Windows 与安卓 RPA 分别验收，不能把一端登录状态当另一端的放行条件。
+2. 明确仓库、组件、机器、环境、候选完整 SHA 和授权范围。ZenithJoy 业务与 Cecelia 调度基础设施分别发布。按原单逐项验收受影响的业务和调用方。
 3. 代码变更走独立 worktree、PR 和完整必需 CI。不直推 main、不管理员合并、不以紧急为由直跑旧部署脚本。凭据按 credentials skill 获取，禁止出现在日志或提交中。
 4. 用户已有的发布授权继续有效；仅在新动作超出授权或 AGENTS.md 明确要求确认时说明具体风险并确认。`confirm=PROMOTE` 是入口参数，不能替代真实验收。
 
@@ -44,20 +45,16 @@ description: 部署或回退 ZenithJoy、Cecelia；先核对仓库与组件的�
 
 | 组件 | 候选/验收入口 | 正式晋级/回退入口 |
 |---|---|---|
-| API（香港） | `deploy-staging-hk.yml` | `promote-prod-hk.yml` / `rollback-prod.yml` |
-| Dashboard | `deploy-dashboard-staging.yml` | `promote-dashboard-prod.yml` / `rollback-dashboard-prod.yml` |
-| Staff Hub | `deploy-staff-hub-staging.yml` | `promote-staff-hub-prod-hk.yml`；按现行脚本核对前驱 |
-| 多组件 | 各组件同 SHA 的 staging 与共同业务验收 | `promote-all-prod.yml`，共享生产锁 |
-| 安卓运行包 | `deploy-phone-adb-controller.yml` 的候选模式与手机发布合同 | 同入口生产模式；整包事务能力须在候选中核实 |
-| Windows 安装包/模块 | `agent-installpack.yml`；先核实是否已改为只产候选 | 只有实际存在且启用的 `promote-installpack.yml` / `rollback-installpack.yml` 才能调用 |
+| API | 香港预发 `deploy-staging-hk.yml`，由 `hz-api-release-verification.yml` 核对运行镜像并实测认证、草稿和重试 | 杭州生产 `hangzhou-api-release.yml`，回退使用已核验的留存镜像 |
+| Dashboard | `deploy-dashboard-staging.yml`，由 `dashboard-release-verification.yml` 在香港预发实测浏览器业务 | `zenithjoy-dashboard-production.yml`，核对两个源站，回退到记录的前驱版本 |
+| 安卓运行包 | `deploy-phone-adb-controller.yml` 的 `mode=candidate` | 同入口 `mode=promote`，恢复或回退用 `recover` 或 `rollback` 并提供原 `transaction_id` |
 
-- 应用晋级需 `release-admission.yml` 核验同 SHA staging 运行、验收 run key、目标组件及合同。读取 Brain 原记录，不能以聊天自述或自填 PASS 代替。
+- API 和 Dashboard 分别从 main 运行对应生产工作流。预发通过不授予生产权限，保留各环境保护。只读检查用 `action=inspect`。晋级与回退分别用 `action=promote`、`action=rollback`，传完整 `sha` 及对应的 `confirm=PROMOTE` 或 `confirm=ROLLBACK`。
+- API 晋级须通过 `hz-api-business-review.mjs` 对受影响业务证据的核验，绑定候选 SHA、预发运行 ID 和尝试编号。Dashboard 验收前后核对前端和 API 各自的实际版本、预发运行 ID 和尝试编号。任一版本或运行变化，重新验收。
+- 手机手动准备候选或晋级时，传已合入 main 的 `candidate_sha` 和同版成功的 Pilot `implementation_run_id`。晋级另传 Brain 原始 `business_run_ids` 和逐项对应的独立验收任务 `business_acceptance_task_ids`。不得用聊天自述或自填 PASS 代替。
 - Pilot Release Verification 只证明它合同内的内容；源码核验通过不等于采集、触达或发布业务成功。
-- 安卓候选先按合同完成六项业务证据。101–103核实视频、评论持久化、评分结果；104只触达获批账号和收件人；发布只用获批账号与素材。队列领取范围大于授权范围时，先修到可限定，再执行，不领取整家公司队列试发。
+- 手机整包晋级前按候选的 `deployment-targets.mjs` 和 `verifyBusinessAdmission` 补齐所有目标的业务证据。101–103 核实视频、评论持久化、评分结果。104 只触达获批账号和收件人。发布只用获批账号与素材。队列领取范围大于授权范围时，先修到可限定，再执行，不领取整家公司队列试发。
 - 手机整包必须把 MMV/M4、Commander、手册、运行文件和配置一起纳入原始快照及恢复合同。生产准入前读候选的 `deployment-protocol.json`；缺少所需事务协议不能声称已有整包回退。
-- 安装包候选不得改生产 manifest 或现役模块要求版本。晋级须同源 core+模块哈希、真实业务验收、不可变前驱和并发版本校验；旧无门禁入口不能继续作为正常路径。
-- 安装包分发指针回退与已安装客户端降级是两个结果；分别实测，不把前者当后者成功。
-- Staff Hub 若用户明确停用，保持该范围决定，不为其他组件验收恢复其生产容器或代理。
 
 ## Cecelia Brain
 
@@ -90,6 +87,6 @@ Mac 清场后，若上述正式日志仍完整绑定本次失败，授权工具�
 
 1. 安装前确认原版本、备份/事务日志、实际恢复入口与所需磁盘空间；恢复材料必须先于覆盖落盘。
 2. 失败后按原事务状态决定继续恢复或回退；提交结果未知时先读回，不能盲目重发、反向恢复或清除锁。跨宿主部分失败保持执行屏障，恢复后逐端核对原始字节和原生发布记录。
-3. API 镜像、前端指针、手机整包和安装包分发各用自己的恢复入口。除上述 Cecelia 缺口回收外，只清理本次拥有的资源；网络变更、生产容器强删等依仓库规则确认。
+3. API 镜像、前端指针和手机整包各用自己的恢复入口。除上述 Cecelia 缺口回收外，只清理本次拥有的资源；网络变更、生产容器强删等依仓库规则确认。
 4. 实际备份验收要读回真实备份、校验哈希，并在隔离库恢复验证。CI fixture 导出只能证明演练脚本；不能声称生产数据已有异地备份。
-5. 向原 Task 写事实、证据、actor，以及已做/未做/下一步交接，保留原 Project 与根目标。Brain 负责 Notion 投影，再读回目标页面正文与项目关系；不直接修投影，不将 Windows 问题混入安卓完成条件。
+5. 向原 Task 写事实、证据、actor，以及已做/未做/下一步交接，保留原 Project 与根目标。Brain 负责 Notion 投影，再读回目标页面正文与项目关系；不直接修投影。
