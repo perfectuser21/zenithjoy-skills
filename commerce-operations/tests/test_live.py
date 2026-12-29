@@ -16,7 +16,7 @@ class Live(unittest.TestCase):
             (browser / "DevToolsActivePort").write_text("9222\n/devtools/browser/abc")
             proc = subprocess.run([
                 "node", "--import", ROOT / "tests/mock-browser.mjs", "--input-type=module", "-",
-                "100000000000", "200000000000", "300000000000", *(["--window"] if scenario in ("latePages", "allPending", "window", "settings", "noGMV", "noNet", "rejected") else [])
+                "100000000000", "200000000000", "300000000000", *(["--window"] if scenario in ("latePages", "allPending", "retryPages", "retryChanged", "window", "settings", "noGMV", "noNet", "rejected") else [])
             ], cwd=directory, input=(ROOT / "scripts/live.mjs").read_text(),
                 env=dict(os.environ, SCENARIO=scenario), text=True, capture_output=True, timeout=10)
         self.assertNotIn("PRIVATE", proc.stdout)
@@ -63,6 +63,14 @@ class Live(unittest.TestCase):
         self.assertEqual([int(page) for page, _ in clicks], list(range(1, 50)))
         for page in (2, 48):
             self.assertGreaterEqual(int(clicks[page - 1][1]), 9000)
+
+    def test_revisit_pending_pages(self):
+        data = self.collect("retryPages", True)
+        self.assertEqual((data["pages"], data["unique"], data["pending"]), (50, 498, 0))
+        self.assertEqual(data["totals"]["曝光"], 996)
+        self.assertEqual(self.trace.count("开抽屉"), 1)
+        self.assertEqual(self.trace.count("Page.navigate"), 1)
+        self.assertNotIn("totals", self.collect("retryChanged"))
 
     def test_all_pending(self):
         data = self.collect("allPending")
