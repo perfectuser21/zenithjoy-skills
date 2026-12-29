@@ -114,7 +114,12 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 工作流作者从实际合同、目标端配置和上下游入口冻结每条受影响流程的要求。独立评估者在隔离环境装载候选包和目标端配置，调用实际入口和收尾消费者。失败路径也要跑，特别是零产出、部分成功和拒收。004 独立取回各次原件。只测编排、用输入直接替代业务输出、由作者填写通过标志，都不能证明可投产。
 
 - 在原评估中用 `purpose=release`。按 `plan.release[workflow_id]` 记录目标端 endpoint、必需操作 operations、业务活动到角色的映射 roles、采样窗口 window（不适用填 null）、收尾消费者 consumer 和期望接收状态 terminal。操作依据来自当前授权，回放本身不增加授权。
-- 每条整单的独立 `readback.output.installation` 对应本次实装运行。核对运行、版本、输入、目标端和时间。operations 必须与冻结的操作集合完全一致。每项由独立取证人从原授权读回，例如 `{"read":{"granted":true,"ref":"broker/grant"}}`。旧字符串需从原件重取，禁止直接补 true。授权有效期如有填 valid_until，过期或矛盾字段不收。每项独立引用，不复用。读取本机实际绑定，默认角色只能补缺，已退役活动不得混入。采样要求只含 start 和 end，窗口回执再含 valid_until。撤销或矛盾声明不通过。收尾 receipt 给出 ref、run_id、status=completed、goal_met=true 和 output。空对象或空数组须附 reason=empty。独立 readback 另给 ref、receipt_sha256、status=accepted 和 goal_met=true，收件和达标分开核实。具体字段见[脱敏样例](tests/release.mjs)，样例不作实跑证据。
+- 按合同逐项冻结读取能力。002 只比对冻结项与授权原件，笼统的 read 会漏检。业务授权与受管入口可用性分别取证，004 独立核对本次入口结果和业务终态。缺入口不能用授权代替，入口可用也不授予业务权限。
+  - 104 示例分别核对记录读取 record_read 与动作预留读取 action_reservation_read。后者仅示范分项读取，不能证明历史已发送、写回成功或全程未执行动作。
+  - 105 示例用 capture_adb_original 表示受管原件采证，不增授设备权限。计量样例的两个位置 sample_capture 和 review 仅用于合成回放。实际业务只委派 review，verify_final 由 004 核验。
+- 每条整单的独立 `readback.output.installation` 对应本次实装运行。核对运行、版本、输入、目标端和时间。operations 必须与冻结的操作集合完全一致。每项由独立取证人从原授权读回，例如 `{"record_read":{"granted":true,"ref":"broker/record_read"}}`。旧字符串需从原件重取，禁止直接补 true。授权有效期如有填 valid_until，过期或矛盾字段不收。每项独立引用，不复用。
+- 从目标端读取实际角色绑定，默认角色只能补缺，已退役活动不得混入。逐项对照活动合同、实际渲染的模型和本次运行记录，模型名不填入 operations。004 核验实例按 verification_trace 单独核对。
+- 采样要求只含 start 和 end，窗口回执再含 valid_until。撤销或矛盾声明不通过。收尾 receipt 给出 ref、run_id、status=completed、goal_met=true 和 output。空对象或空数组须附 reason=empty。独立 readback 另给 ref、receipt_sha256、status=accepted 和 goal_met=true，收件和达标分开核实。具体字段见[脱敏样例](tests/release.mjs)，样例不作实跑证据。
 - 场景 17–20 的 publish 在 data.assessment 提供同对象同版的评估输入，用 `--original` 和独立摘要复核。缺证回原单补齐，错版先核目标端。通过后只交 004 核对目标端实际读回。rollback 沿用已有恢复路径。业务可用仍需同版实单证据，不能从隔离回放推定。
 
 ## 独立交件

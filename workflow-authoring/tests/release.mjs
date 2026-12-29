@@ -14,9 +14,13 @@ export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolate
   const activities = {
     '101':['collect_videos','cleanup'],
     '104':['preflight','cleanup'],
-    '105':['review','verify_final']
+    '105':['sample_capture','review']
   }[workflow_id] ?? ['read','deliver'];
-  const operations = [workflow_id==='101'?'resolve_short_link':'read'];
+  const operations = {
+    '101':['resolve_short_link'],
+    '104':['record_read','action_reservation_read'],
+    '105':['capture_adb_original']
+  }[workflow_id] ?? ['read'];
   const window = workflow_id==='105' ? {start:now-60000,end:now-1000} : null;
   const roles = Object.fromEntries(activities.map(key=>[key,'general']));
   const requirement = {endpoint,operations,roles,window,consumer:'ledger/finish',terminal:'accepted'};
@@ -35,7 +39,8 @@ export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolate
   readback.output.installation = {
     endpoint,ref:'installed/run',at:now,run_id:order.run_id,workflow_id,pin:data.pin,
     input_sha256:data.plan.input_sha256,environment:'isolated',source:'installed',
-    operations:{[operations[0]]:{granted:true,ref:'broker/grant',valid_until:now+600000}},bindings:structuredClone(log.bindings),
+    operations:Object.fromEntries(operations.map(name=>[name,{granted:true,ref:'broker/'+name,valid_until:now+600000}])),
+    bindings:structuredClone(log.bindings),
     window:window && {...window,valid_until:now+600000},
     closeout:{consumer:requirement.consumer,receipt,readback:{ref:'ledger/read',receipt_sha256:digest(receipt),status:'accepted',goal_met:true}}
   };
