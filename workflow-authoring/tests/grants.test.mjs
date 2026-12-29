@@ -37,7 +37,7 @@ test('逐项授权、业务完成与消费者读回分别留证',t=>{
       delete receipt.reason;
     });
     assert.equal(report.status,'evaluated');
-    for (const ref of ['broker/grant','ledger/receipt','ledger/read']) assert.ok(report.refs.includes(ref),ref);
+    for (const ref of ['broker/resolve_short_link','ledger/receipt','ledger/read']) assert.ok(report.refs.includes(ref),ref);
   }
 });
 
