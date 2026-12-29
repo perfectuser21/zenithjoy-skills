@@ -176,23 +176,13 @@ def record(batch, frozen, save):
             issues.append('历史同刻冲突未核')
             continue
         brief = briefs.pop()
-        previous = current
-        current = advance(previous, brief, at, issues if at == now else [])
+        current = advance(current, brief, at, issues if at == now else [])
         entry = dict(at=at.isoformat(), items=[current[k] for k in sorted(current)])
         if REQUIRED <= current.keys():
             complete.append(entry)
         else:
             incomplete.append(entry)
     check(timeline and timeline[-1][0] == now, '缺当前批次')
-    if complete:
-        result = history(dict(rounds=complete), now)
-        actions = result['actions']
-        escalate = result['escalate']
-    else:
-        actions = [dict(id=k, collect=r['gap'], **{f: r[f] for f in ('owner', 'metric', 'source', 'counter', 'review_at')})
-                   for k, r in sorted(current.items()) if r['status'] == '待验证' and instant(r['review_at']) <= now]
-    if incomplete and len(complete) < 2:
-        escalate = sorted(k for k, r in current.items() if k in previous
-                          and previous[k]['status'] == r['status'] == '待验证' and previous[k]['gap'] == r['gap'])
-    save(target, dict(as_of=now.isoformat(), items=entry['items'], actions=actions,
-                      escalate=escalate, issues=issues, rounds=complete, incomplete=incomplete))
+    result = history(dict(rounds=incomplete + complete), now, allow_partial=True)
+    save(target, dict(as_of=now.isoformat(), items=entry['items'], actions=result['actions'],
+                      escalate=result['escalate'], issues=issues, rounds=complete, incomplete=incomplete))

@@ -7,7 +7,7 @@ from supervisor import check, fields, instant, run
 from experiments import pointer, reviews
 
 
-def history(data, now):
+def history(data, now, *, allow_partial=False):
     rounds = {}
     for batch in data['rounds']:
         at = instant(batch['at'])
@@ -29,18 +29,26 @@ def history(data, now):
             items[key] = row
         check(rounds.setdefault(at, items) == items, '同轮记录冲突')
     check(rounds, '缺复查轮次')
-    required = {f'H{i}' for i in range(1, 7)}
+    required = set() if allow_partial else {f'H{i}' for i in range(1, 7)}
     blocked = {}
-    for at in sorted(rounds):
+    ordered = sorted(rounds)
+    for at in ordered:
         items = rounds[at]
         check(required <= items.keys(), '遗漏历史编号 ' + ','.join(sorted(required - items.keys())))
         required = items.keys()
         pending = {k: r['gap'] for k, r in items.items() if r['status'] == '待验证'}
         escalate = sorted(k for k, gap in pending.items() if blocked.get(k) == gap)
         blocked = pending
-    actions = [dict(id=k, owner=r['owner'], collect=r['gap'], metric=r['metric'],
-                    source=r['source'], counter=r['counter'], review_at=r['review_at'])
-               for k, r in sorted(items.items()) if k in pending and instant(r['review_at']) <= now]
+    prior_at = ordered[-2] if len(ordered) > 1 else at
+    actions = []
+    for k in sorted(pending):
+        row = items[k]
+        old = rounds[prior_at].get(k)
+        if old and old['status'] == '待验证' and prior_at < instant(old['review_at']) <= at:
+            row = old
+        if instant(row['review_at']) <= now:
+            actions.append(dict(id=k, owner=row['owner'], collect=row['gap'], metric=row['metric'],
+                                source=row['source'], counter=row['counter'], review_at=row['review_at']))
     return dict(rounds=len(rounds), latest=at.isoformat(), actions=actions, escalate=escalate,
                 items=[items[k] for k in sorted(items)])
 
