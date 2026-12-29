@@ -452,7 +452,7 @@ test('003 逐次调用 004，复盘保留对照，缺证、自验、错版和费
 });
 
 test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',async t=>{
-  const {sample,verifierExport} = await import('../../workflow-authoring/tests/assessment.mjs');
+  const {sample,verifierExport,anchor,trusted} = await import('../../workflow-authoring/tests/assessment.mjs');
   const trial = iteration(), bundle = replay(trial), grades = judge(bundle);
   const reviewResult = run('review',bundle,'--original',grades);
   const {handoff,base,revision} = reviewResult;
@@ -463,7 +463,7 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
     const bytes = JSON.stringify(source);
     writeFileSync(paths[0],JSON.stringify(data));
     writeFileSync(paths[1],bytes);
-    const env = {...process.env,CECELIA_VERIFIER_SHA256:createHash('sha256').update(bytes).digest('hex')};
+    const env = {...process.env,CECELIA_REQUIREMENTS_SHA256:anchor(data),CECELIA_VERIFIER_SHA256:createHash('sha256').update(bytes).digest('hex')};
     const result = spawnSync(process.execPath,['scripts/cycle.mjs','003',paths[0],'--original',paths[1]],
       {env,cwd:new URL('../../workflow-authoring/',import.meta.url),encoding:'utf8'});
     assert.equal(result.status,code,result.stdout);
@@ -483,9 +483,9 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
   next.change = {at,pin:next.pin,ref:'提案',review:reviewResult};
   next.baseline = {...old,receipt};
   const verification = {...next,change:{...next.change,bundle,grades,readbacks:trial.originals}};
-  assert.equal(assess(next,0,{verification}).status,'verified');
+  assert.equal(assess(next,0,trusted(verification)).status,'verified');
   verification.change.readbacks[0].actor = '冒名';
-  assert.equal(assess(next,1,{verification}).status,'invalid');
+  assert.equal(assess(next,1,trusted(verification)).status,'invalid');
   Object.assign(next.change,{bundle,grades});
   next.change.review.status = 'pending_human_review';
   assert.equal(assess(next).status,'verified');

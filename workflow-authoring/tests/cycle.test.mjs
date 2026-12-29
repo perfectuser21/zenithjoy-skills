@@ -1,5 +1,5 @@
 import {release} from './release.mjs';
-import {sample as assessment,verifierExport} from './assessment.mjs';
+import {sample as assessment,verifierExport,anchor,trusted} from './assessment.mjs';
 import {comparison,execution,fixedSegment} from './metering.mjs';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
@@ -23,11 +23,11 @@ function cli(t) {
   for (const name of ['workflow-authoring','workflow-improvement','workflow-verification','activity-authoring']) {
     cpSync(new URL('../../'+name,import.meta.url),join(home,name),{recursive:true});
   }
-  return (op,data,source=data,code=0,bytes=JSON.stringify({verification:source}),pin=sha(bytes))=>{
+  return (op,data,source=data,code=0,bytes=JSON.stringify(trusted(source)),pin=sha(bytes))=>{
     writeFileSync(join(home,'data'),JSON.stringify(data));
     writeFileSync(join(home,'original'),bytes);
     const result = spawnSync(process.execPath,['workflow-authoring/scripts/cycle.mjs',op,'data','--original','original'],
-      {encoding:'utf8',cwd:home,env:{HOME:home,...(pin && {CECELIA_VERIFIER_SHA256:pin})}});
+      {encoding:'utf8',cwd:home,env:{HOME:home,CECELIA_REQUIREMENTS_SHA256:anchor(data),...(pin && {CECELIA_VERIFIER_SHA256:pin})}});
     assert.equal(result.status,code,result.stderr+result.stdout);
     assert.equal(readFileSync(join(home,'data'),'utf8'),JSON.stringify(data));
     const report = JSON.parse(result.stdout);
@@ -302,7 +302,7 @@ test('复用 004 原件须绑定摘要和实际评分，拒绝混用旧包或自
   }
   const failed = structuredClone(data);
   failed.packets[0].readback.output.results.normal = false;
-  const original = JSON.stringify({verification:failed});
+  const original = JSON.stringify(trusted(failed));
   assert.equal(verify(original).status,'invalid');
   assert.equal(run('001',failed,null,1,original).status,'findings');
 });
