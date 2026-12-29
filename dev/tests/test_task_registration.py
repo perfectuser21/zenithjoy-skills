@@ -251,7 +251,7 @@ class CodingPathwayTest(unittest.TestCase):
     def test_shipping_follows_the_repository_runtime(self):
         delivery = SKILL.read_text()
         for phrase in ('git worktree add', 'babysit', 'shipping', 'scripts/watch-pr',
-                       '--status-only', '--queued-stack', '独立验证', 'pr_url', '目标分支',
+                       '--status-only', '--queued-stack', '独立验证', 'result.pr_url', '目标分支',
                        'Toonflow', 'Workspace', '不合并、不发布'):
             self.assertIn(phrase, delivery)
         for old in ('coding_pathway_stage_verification', 'coding_pathway_verification',

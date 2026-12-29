@@ -243,7 +243,7 @@ class DistributionTests(unittest.TestCase):
         self.assertNotIn("coding_workflow", restored.read_text())
         for retired in ("PSTACK_RUNTIME_CLI", "PSTACK_FULL_DELIVERY", "autopilot-full", "autonomous-run"):
             self.assertNotIn(retired, restored.read_text())
-        for marker in ("read-poteto-play.sh --mode", "pr_url", "pr_only"):
+        for marker in ("read-poteto-play.sh --mode", "result.pr_url", "pr_only"):
             self.assertIn(marker, restored.read_text())
         self.assertNotIn("packages/engine/", restored.read_text())
         self.assertFalse((restored.parent / "steps").exists())

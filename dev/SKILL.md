@@ -36,7 +36,7 @@ changelog:
 
 ## 交付接口
 
-按原版 `opening-a-pr` 开 PR，向原单记录 `pr_url`。原负责人直接按 `babysit` 跟进 CI 和评审，按 `shipping` 核实当前候选的独立验证、仓库保护和合并权。
+按原版 `opening-a-pr` 开 PR，向原单记录 `result.pr_url`。原负责人直接按 `babysit` 跟进 CI 和评审，按 `shipping` 核实当前候选的独立验证、仓库保护和合并权。
 
 原版 GitHub 看护使用固定入口。DEV 取实际加载的 dev 物理目录，REPO 和 PR_NUMBER 取原候选。需要 Bun、gh 和固定原稿。
 
@@ -48,7 +48,7 @@ check 追加 `--status-only`。排队时按原剧本追加 `--queued-stack --sta
 
 原单 `payload.delivery_scope` 为 `pr_only` 时，读回开放 PR 和候选 HEAD，保留分支，不合并、不发布。已授权合并时遵守目标仓保护，Toonflow 使用产品受保护入口。合并后读回目标分支和约定结果。
 
-普通有头任务按实际交付范围写回原单。在 `result` 中记录候选 `head_sha`、执行者 `actor`、事实列表 `facts` 和原生证据列表 `evidence`。每份实跑证据保留 `verifier`、`head_sha`、`base_sha`、`result` 和原件引用，可直接引用 PR 验证评论。读回交付结果并交接后，向原单 PATCH `{"status":"completed"}`，确认完成状态。已合并且验收完成才按原版清理本任务分支和工作树。
+普通有头任务按实际交付范围写回原单。在 `result` 中记录候选 `head_sha`、执行者 `actor`、事实列表 `facts` 和原生证据列表 `evidence`。每份实跑证据保留原件 `path`（可用 PR 验证评论 URL）、实际命令 `command`、`verifier`、`head_sha`、`base_sha` 和 `result`。读回交付结果并交接后，向原单 PATCH `{"status":"completed"}`，确认完成状态。已合并且验收完成才按原版清理本任务分支和工作树。
 
 ## 发行维护
 
