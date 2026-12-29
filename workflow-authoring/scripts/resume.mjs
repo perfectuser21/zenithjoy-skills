@@ -62,9 +62,23 @@ export function recover(dir,id) {
       last = row.last;
     }
     history.push({original:row.original,original_sha256:row.original_sha256,status:last.status,
-      evidence:last.evidence,refs:last.refs,change_ref:row.change_ref});
+      at:last.at,pin:last.pin,runs:last.runs,evidence:last.evidence,refs:last.refs,change_ref:row.change_ref});
   }
   return {id,retry,baseline,last,history,previous,requirements_sha256};
+}
+
+// 补证可沿用当前候选。已经独立评出缺陷的每一版都须保留，不能被后续补证遮住。
+function checkRevision(history,result) {
+  if (result.status==='invalid') return;
+  const used = new Set();
+  for (const prior of history) {
+    if (prior.status!=='findings') continue;
+    check(result.change.at>prior.at && result.pin.version!==prior.pin.version &&
+      result.pin.revision!==prior.pin.revision,'退修须在上次评估后提交不同版本和修订');
+    for (const ref of [prior.change_ref,...prior.refs,...prior.runs]) used.add(ref);
+  }
+  check([result.change.ref,...result.refs,...result.runs].every(ref=>!used.has(ref)),
+    '退修不能复用历史修订、原件或运行编号');
 }
 
 export function resume(dir,state,request,original,run) {
@@ -75,6 +89,7 @@ export function resume(dir,state,request,original,run) {
   check(data.change && (data.baseline===undefined || equal(data.baseline,baseline)),'缺修订或替换了原基线');
   check(text(state.requirements_sha256) && process.env.CECELIA_REQUIREMENTS_SHA256===state.requirements_sha256,'原单冻结需求摘要不符');
   const result = run({...data,baseline});
+  checkRevision(history,result);
   append(dir,history.length,{id,previous,last:result,change_ref:data.change.ref,...evidence(original)});
   return result;
 }
