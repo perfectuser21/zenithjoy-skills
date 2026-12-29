@@ -33,7 +33,7 @@ export function release(workflow_id='101',now=Date.now()-30000,endpoint='isolate
   readback.output.installation = {
     endpoint,ref:'installed/run',at:now,run_id:order.run_id,workflow_id,pin:data.pin,
     input_sha256:data.plan.input_sha256,environment:'isolated',source:'installed',
-    operations:{[operations[0]]:'broker/grant'},bindings:structuredClone(log.bindings),
+    operations:{[operations[0]]:{granted:true,ref:'broker/grant'}},bindings:structuredClone(log.bindings),
     window:window && {...window,valid_until:now+600000},
     closeout:{consumer:requirement.consumer,receipt,readback:{ref:'ledger/read',receipt_sha256:digest(receipt),status:'accepted'}}
   };

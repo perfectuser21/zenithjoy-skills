@@ -191,6 +191,8 @@ test('003 普通首例留痕后按原修复单复测，缺 004 退修，修复�
   function revise(pin,time,ref) {
     return {...sample('Workflow',pin,time+1,fields),baseline:{...initial,receipt},change:{pin,at:time,ref}};
   }
+  const swapped = revise(next,receipt.at+1,'改用普通优化');
+  assert.equal(run('run',{...request,scene:'09',data:swapped},1,swapped).status,'invalid');
   let result = receipt;
   const tried = [];
   while (result.owner_action==='revise_and_retest') {

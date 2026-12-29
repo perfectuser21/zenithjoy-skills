@@ -73,7 +73,9 @@ function checkInstallation({order,delivery,readback},inventory,now,refs,findings
   refs.push(actual.ref);
   const {operations,roles,window,consumer,terminal} = required;
   if (!Array.isArray(operations) || !operations.length || !unique(operations)
-    || !object(actual.operations) || !operations.every(key=>text(actual.operations[key]))) gap('operations');
+    || !object(actual.operations) || !equal(Object.keys(actual.operations).sort(),[...operations].sort())
+    || !Object.values(actual.operations).every(grant=>object(grant) && grant.granted===true && text(grant.ref)))
+    gap('operations');
   const log = inventory.execution.find(e=>e.workflow_id===workflow_id);
   if (!installedRoles(roles,actual.bindings,log)) gap('bindings');
   if (!coversWindow(window,actual.window,order,now)) gap('window');
@@ -221,7 +223,8 @@ function cycle(op,data,original,now) {
   if (baseline!==undefined) {
     check(object(baseline),'缺基线包');
     const {receipt,...old} = baseline;
-    const {status,at,owner_action,...reported} = receipt;
+    const {status,at,owner_action,retry,...reported} = receipt;
+    if (retry!==undefined) check(status==='ready_for_revision' && retry?.target===old.plan.target,'退修基线对象不符');
     const sourceOp = status==='ready_for_revision' ? '003' : '002';
     check(owner_action===undefined || owner_action===ownerAction(sourceOp,status),'基线回执动作不符');
     check(time(at) && at<change.at &&
