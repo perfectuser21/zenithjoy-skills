@@ -61,7 +61,7 @@ class AgentCatalogTest(unittest.TestCase):
             self.assertEqual(set(binding.get("activities", {})), keys)
             for key in keys:
                 role = binding["activities"][key]
-                analytical = (number, key) in {(102, "qualification"), (103, "scoring")}
+                analytical = (number, key) == (102, "qualification")
                 self.assertEqual(role, "analyst" if analytical else "operator")
                 self.assertEqual(catalog["agents"][role]["model"],
                                  "gpt-6.2-sol" if analytical else "gpt-6.1-terra")
