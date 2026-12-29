@@ -62,6 +62,7 @@ export function recover(dir,id) {
       last = row.last;
     }
     history.push({original:row.original,original_sha256:row.original_sha256,status:last.status,
+      challenge_input_sha256:last.challenge_input_sha256,
       at:last.at,pin:last.pin,runs:last.runs,evidence:last.evidence,refs:last.refs,change_ref:row.change_ref});
   }
   return {id,retry,baseline,last,history,previous,requirements_sha256};
@@ -75,6 +76,8 @@ function checkRevision(history,result) {
     if (prior.status!=='findings') continue;
     check(result.change.at>prior.at && result.pin.version!==prior.pin.version &&
       result.pin.revision!==prior.pin.revision,'退修须在上次评估后提交不同版本和修订');
+    check(!prior.challenge_input_sha256 || prior.challenge_input_sha256!==result.challenge_input_sha256,
+      '退修须另选独立反例，旧例保留作回归');
     for (const ref of [prior.change_ref,...prior.refs,...prior.runs]) used.add(ref);
   }
   check([result.change.ref,...result.refs,...result.runs].every(ref=>!used.has(ref)),
