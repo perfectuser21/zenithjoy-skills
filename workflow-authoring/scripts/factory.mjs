@@ -99,7 +99,7 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
   const p = data.plan;
   check(p?.target===target && kinds.includes(p.kind) && (!kind || p.kind===kind),'对象或种类不符');
   if (flow==='improve' && (goal || p.token_reduction_pct!==undefined)) {
-    check(goal && p.purpose==='cost' && p.token_reduction_pct===goal.token_reduction_pct,
+    check(goal && ['cost','release'].includes(p.purpose) && p.token_reduction_pct===goal.token_reduction_pct,
       '整单降本须保留原单目标，成本评估计划与目标须一致');
   }
   if (flow==='improve' && p.feedback!==undefined)

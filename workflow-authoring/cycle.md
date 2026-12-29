@@ -37,7 +37,7 @@ node scripts/factory.mjs run request.json
 {"scene":"09","target":"douyin_video_processing","goal":{"token_reduction_pct":95}}
 ```
 
-用同一 factory.mjs plan 和 run。前后评估采用 purpose=cost，data.plan.token_reduction_pct、成本清单和独立用量原件均与 goal 一致。正常复跑至少两次，按[整单计量](audit.md#整段复用)含主子 Agent、缓存与重试。行为修复可以单独回归，但 verified_scope=behavior 只核销该缺陷。任何局部回执都不能覆盖原单降本目标。
+用同一 factory.mjs plan 和 run。单独降本前后评估采用 purpose=cost，修复发布范围内的问题保留 purpose=release 和原整单目标，data.plan.token_reduction_pct、成本清单和独立用量原件均与 goal 一致。正常复跑至少两次，按[整单计量](audit.md#整段复用)含主子 Agent、缓存与重试。行为修复可以单独回归，但 verified_scope=behavior 只核销该缺陷。任何局部回执都不能覆盖原单降本目标。
 
 按 [P-Stack Hillclimb](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/hillclimb.md) 推进。原主每轮只改一个可验证的原因，同一负载复评，记录假设、版本、前后指标、质量与取舍。无改善或质量退步则撤销该尝试，保留有效修复。连败时换方向，别重复收费动作。未达标先排查可复用脚本、无效调用和重复上下文，直接执行下一项有证据支持的改进。只有 verified_scope=cost、目标匹配且质量和费用均通过，才核销降本项。缺账先补证，确实无可行尝试时保留未达标及恢复条件，不降低门槛、不重复询问已批准事项。
 
@@ -104,7 +104,7 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 工作流作者从实际合同、目标端配置和上下游入口冻结每条受影响流程的要求。独立评估者在隔离环境装载候选包和目标端配置，调用实际入口和收尾消费者。失败路径也要跑，特别是零产出、部分成功和拒收。004 独立取回各次原件。只测编排、用输入直接替代业务输出、由作者填写通过标志，都不能证明可投产。
 
 - 在原评估中用 `purpose=release`。按 `plan.release[workflow_id]` 记录目标端 endpoint、必需操作 operations、业务活动到角色的映射 roles、采样窗口 window（不适用填 null）、收尾消费者 consumer 和期望接收状态 terminal。操作依据来自当前授权，回放本身不增加授权。
-- 每条整单的独立 `readback.output.installation` 对应本次实装运行。核对运行、版本、输入、目标端和时间。operations 必须与冻结的操作集合完全一致。每项由独立取证人从原授权读回，例如 `{"read":{"granted":true,"ref":"broker/grant"}}`。旧字符串需从原件重取，禁止直接补 true。授权有效期如有填 valid_until，过期或矛盾字段不收。每项独立引用，不复用。读取本机实际绑定，默认角色只能补缺，已退役活动不得混入。采样覆盖与授权有效期分别核实。收尾 receipt 给出 ref、run_id、status=completed、goal_met=true 和 output。空对象或空数组须附 reason=empty。独立 readback 另给 ref、receipt_sha256、status=accepted 和 goal_met=true，收件和达标分开核实。具体字段见[脱敏样例](tests/release.mjs)，样例不作实跑证据。
+- 每条整单的独立 `readback.output.installation` 对应本次实装运行。核对运行、版本、输入、目标端和时间。operations 必须与冻结的操作集合完全一致。每项由独立取证人从原授权读回，例如 `{"read":{"granted":true,"ref":"broker/grant"}}`。旧字符串需从原件重取，禁止直接补 true。授权有效期如有填 valid_until，过期或矛盾字段不收。每项独立引用，不复用。读取本机实际绑定，默认角色只能补缺，已退役活动不得混入。采样要求只含 start 和 end，窗口回执再含 valid_until。撤销或矛盾声明不通过。收尾 receipt 给出 ref、run_id、status=completed、goal_met=true 和 output。空对象或空数组须附 reason=empty。独立 readback 另给 ref、receipt_sha256、status=accepted 和 goal_met=true，收件和达标分开核实。具体字段见[脱敏样例](tests/release.mjs)，样例不作实跑证据。
 - 场景 17–20 的 publish 在 data.assessment 提供同对象同版的评估输入，用 `--original` 和独立摘要复核。缺证回原单补齐，错版先核目标端。通过后只交 004 核对目标端实际读回。rollback 沿用已有恢复路径。业务可用仍需同版实单证据，不能从隔离回放推定。
 
 ## 独立交件

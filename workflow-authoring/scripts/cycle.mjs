@@ -52,10 +52,10 @@ function installedRoles(roles,bindings,log) {
 
 function coversWindow(window,grant,order,now) {
   if (window===null) return grant===null;
-  return object(window) && time(window.start) && time(window.end)
+  return object(window) && Object.keys(window).length===2 && time(window.start) && time(window.end)
     && window.start<window.end && window.end<=order.at
-    && grant?.start===window.start && grant.end===window.end
-    && time(grant.valid_until) && grant.valid_until>=now;
+    && object(grant) && Object.keys(grant).length===3 && grant.start===window.start && grant.end===window.end
+    && time(grant.valid_until) && grant.valid_until>now;
 }
 
 function checkInstallation({order,delivery,readback},inventory,now,refs,findings) {
