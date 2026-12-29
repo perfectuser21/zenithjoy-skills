@@ -2,32 +2,43 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {createAuthoringClient} from '../scripts/client.mjs';
+import {createAuthoringClient,main} from '../scripts/client.mjs';
 import {selfDefinition} from '../scripts/self-definition.mjs';
 import {digest} from '../../activity-authoring/scripts/definition.mjs';
 
 const stages = ['intake','reuse','compose','build','verify','register'];
-function fixture() {
-  const id = randomUUID(), workflow_id = randomUUID(), capabilityId = randomUUID(), skillId = randomUUID();
-  const old = selfDefinition({capabilityId,skillId,revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
-  const activities = old.activities.map(a => {
+function fixture(previous) {
+  const id = randomUUID(), workflow_id = previous?.workflow_id ?? randomUUID();
+  const capabilityId = previous?.capability_id ?? randomUUID(), skillId = previous?.runtime.skill_id ?? randomUUID();
+  const old = previous ?? selfDefinition({capabilityId,skillId,revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
+  const activities = old.activities.map((a,i) => {
     const contract = {...a,workflow_authoring:{source:old.source,runtime:old.runtime,workflow_key:old.key}};
-    return {id:randomUUID(),workflow_id,name:a.name,activity_key:old.key+'.'+a.key,executor_kind:'agent',
+    return {id:previous?.activity_ids[i] ?? randomUUID(),workflow_id,name:a.name,activity_key:old.key+'.'+a.key,executor_kind:'agent',
       status:'active',contract,contract_sha256:digest(contract)};
   });
   const catalog = {activities,skills:[{id:skillId,status:'active',name:'workflow-authoring',location:'workflow-authoring/SKILL.md'}],
-    workflows:[{id:workflow_id,key:old.key,name:old.name,version:'1.0.0',capability_id:capabilityId,status:'active'}]};
-  const request = {actor:'管理者',goal:'更新入口',operation:'update',request_key:'test',workflow_id,expected_version:'1.0.0'};
+    workflows:[{id:workflow_id,key:old.key,name:old.name,version:old.version,capability_id:capabilityId,status:'active'}]};
+  const request = {actor:'管理者',goal:'更新入口',operation:'update',request_key:id,workflow_id,expected_version:old.version};
   const state = {schema_version:1,request,stage:'intake',revision:0,outputs:{},receipts:[]};
   const task = {id,status:'in_progress',payload:{workflow_authoring:true,source:'workflow-authoring',mode:'headed'},
-    claimed_by:'workflow-authoring:'+createHash('sha256').update('"test"').digest('hex').slice(0,24),result:{workflow_authoring:state}};
+    claimed_by:'workflow-authoring:'+createHash('sha256').update(JSON.stringify(request.request_key)).digest('hex').slice(0,24),result:{workflow_authoring:state}};
   const validation = {id:randomUUID(),status:'completed',result:{workflow_validation:{
     actor:'核验人',activity_keys:[...stages],verdict:'PASS',evidence_refs:['独立运行/1']}}};
-  const writes = [];
-  const client = createAuthoringClient({token:'',fetch:async (url,{method,body}) => {
+  const writes = [], live = {};
+  const fetch = async (url,{method,body}) => {
     const path = new URL(url).pathname.split('/').slice(-2).join('/');
     const reply = data => ({ok:true,json:async () => structuredClone(data)});
     if (method === 'GET') {
+      if (path.endsWith('/workflows')) {
+        assert.equal(new URL(url).searchParams.get('capability_id'),capabilityId);
+        const d=structuredClone(state.outputs.compose.definition);
+        const rows=d.activities.map((a,i)=>{
+          const contract={...a,workflow_authoring:{source:d.source,runtime:d.runtime,workflow_key:d.key}};
+          return {id:activities[i].id,sequence_no:i+1,status:'active',activity_key:d.key+'.'+a.key,contract,contract_sha256:digest(contract)};
+        });
+        live.edit?.(rows);
+        return reply({workflows:[{...catalog.workflows[0],version:d.version,activities:rows}]});
+      }
       if (path === 'tasks/'+id) return reply(task);
       if (path === 'tasks/'+validation.id) return reply(validation);
       assert.equal(path,'runs/'+id);
@@ -52,7 +63,7 @@ function fixture() {
     if (stage === 'verify') output.validation = structuredClone(validation.result.workflow_validation);
     if (stage === 'register') {
       assert.deepEqual(output,{});
-      Object.assign(output,{task_id:id,workflow_id,key:old.key,version:'1.1.0',activity_ids:activities.map(a => a.id),
+      Object.assign(output,{task_id:id,workflow_id,key:old.key,version:state.outputs.compose.definition.version,activity_ids:activities.map(a => a.id),
         runtime:state.outputs.compose.definition.runtime,definition_sha256:state.outputs.compose.definition_sha256,readback_verified:true});
     }
     state.outputs[stage] = output;
@@ -60,16 +71,20 @@ function fixture() {
     state.stage = stages[state.revision] ?? 'completed';
     if (stage === 'register') throw new Error('登记后断线');
     return reply({state});
-  }});
+  };
+  const client = createAuthoringClient({token:'',fetch});
   const submit = (stage,data) => client.submit(id,stage,data);
-  async function prepare() {
+  async function intakeAndReuse() {
     await submit('intake',{goal:request.goal,inputs:['原单'],outputs:['回执'],acceptance:['核对入口'],capability_id:capabilityId});
     const candidate = (kind,id,decision) => ({kind,id,decision,reason:'保留身份'});
     await submit('reuse',{search_terms:[old.key],candidates:[candidate('workflow',workflow_id,'adapt'),
       candidate('skill',skillId,'reuse'),...activities.map(a => candidate('activity',a.id,'adapt'))]});
+  }
+  async function prepare() {
+    await intakeAndReuse();
     return client.selfUpdate(id);
   }
-  return {id,client,state,task,validation,prepare,submit,writes};
+  return {id,client,state,task,validation,prepare,submit,writes,intakeAndReuse,fetch,live};
 }
 
 test('001 六阶段只登记一次，重复提交及断线读回，错序不收尾，恢复后交接',async () => {
@@ -148,7 +163,7 @@ test('001 拒绝隔离包、冒名、改版、插入动作、额外字段和来�
 
 test('001 普通只读仍可提交，外部写入、发送、计费和伪装原生动作均无请求',async () => {
   const state = {stage:'compose',request:{operation:'create'},receipts:[],revision:2};
-  const writes = [];
+  const writes = [], live = {};
   const client = createAuthoringClient({token:'',fetch:async (_,options) => {
     if (options.method !== 'GET') writes.push(options.body);
     return {ok:true,json:async () => state};
@@ -162,4 +177,78 @@ test('001 普通只读仍可提交，外部写入、发送、计费和伪装原�
   assert.equal(writes.length,0);
   await submit({mutation_intent:'none'});
   assert.equal(writes.length,1);
+});
+
+test('001 CLI 连续升级保留身份，每单冻结后换客户端续跑，错版读回不能结单',async t => {
+  let previous;
+  for (const version of ['1.1.0','1.1.1','1.1.2']) {
+    const f = fixture(previous);
+    await f.intakeAndReuse();
+    const mock = t.mock.method(globalThis,'fetch',f.fetch);
+    const output = await main(['self-update','--task-id',f.id]);
+    mock.mock.restore();
+    const d = output.definition;
+    assert.equal(d.version,version);
+    assert.deepEqual(d.activities.map(a => a.key),stages);
+    assert.ok(d.activities.every(a => a.implementation.version === version && a.implementation.revision === d.source.revision));
+    assert.ok(d.activities.at(-1).authorization_ref.endsWith(f.id));
+    if (previous) {
+      assert.deepEqual(d.runtime,previous.runtime);
+      assert.deepEqual(d.activities.map(a => a.acceptance),previous.activities.map(a => a.acceptance));
+      await assert.rejects(f.submit('compose',{definition:{...d,version:previous.version}}),/原生/);
+    }
+    await f.submit('compose',output);
+    const resumed = createAuthoringClient({token:'',fetch:f.fetch});
+    const submit = (stage,data) => resumed.submit(f.id,stage,data);
+    assert.equal((await submit('compose',output)).replayed,true);
+    await submit('build',{implementation_task_ids:[randomUUID()],reuse_only:false,evidence_refs:['开发回执']});
+    await submit('verify',{validation_task_id:f.validation.id});
+    await assert.rejects(submit('register',{}),/登记后断线/);
+    const receipt = f.state.outputs.register;
+    receipt.version = f.state.request.expected_version;
+    await assert.rejects(resumed.finish(f.id),/读回/);
+    assert.deepEqual(f.writes.map(w => w.stage),stages);
+    receipt.version = version;
+    f.live.edit=rows=>{rows[1].contract.implementation.revision='a'.repeat(40);rows[1].contract_sha256=digest(rows[1].contract)};
+    await assert.rejects(resumed.finish(f.id),/目录/);
+    f.live.edit=rows=>rows.pop();
+    await assert.rejects(resumed.finish(f.id),/目录/);
+    delete f.live.edit;
+    const finished = await resumed.finish(f.id);
+    assert.ok(finished.result.summary.includes(version));
+    if (previous) {
+      assert.equal(receipt.workflow_id,previous.workflow_id);
+      assert.deepEqual(receipt.activity_ids,previous.activity_ids);
+    }
+    previous = {...d,workflow_id:receipt.workflow_id,activity_ids:receipt.activity_ids};
+  }
+});
+
+test('001 已升级目录即使重算合同摘要，合同、来源、授权和版本漂移仍拒绝',async () => {
+  const first = fixture();
+  const {definition} = await first.prepare();
+  const previous = {...definition,workflow_id:first.state.request.workflow_id,
+    activity_ids:first.state.catalog.activities.map(a => a.id)};
+  for (const [index,change] of [
+    [0,c => c.boundary='允许写入'],
+    [1,c => c.workflow_authoring.source.revision='b'.repeat(40)],
+    [2,c => c.implementation.version='1.0.0'],
+    [3,c => c.implementation.revision='c'.repeat(40)],
+    [4,c => c.input_schema.required.pop()],
+    [5,c => c.authorization_ref='自签'],
+    [5,c => c.action='send'],
+  ]) {
+    const f = fixture(structuredClone(previous));
+    await f.intakeAndReuse();
+    const row = f.state.catalog.activities[index];
+    change(row.contract);
+    row.contract_sha256 = digest(row.contract);
+    await assert.rejects(f.client.selfUpdate(f.id),/合同|来源|授权|版本/);
+    assert.deepEqual(f.writes.map(w => w.stage),['intake','reuse']);
+  }
+  const f = fixture(previous);
+  await f.intakeAndReuse();
+  f.state.request.expected_version='1.1.1';
+  await assert.rejects(f.client.selfUpdate(f.id),/目录|版本/);
+  assert.equal(f.writes.length,2);
 });

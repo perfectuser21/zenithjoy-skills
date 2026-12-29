@@ -2,11 +2,12 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {selfDefinition} from './self-definition.mjs';
-import {digest, requireValue as check, uuid, text} from '../../activity-authoring/scripts/definition.mjs';
+import {digest, requireValue as check, uuid, text, version as validVersion} from '../../activity-authoring/scripts/definition.mjs';
 
 const skill = 'workflow-authoring';
 const repo = 'perfectuser21/zenithjoy-skills';
 const ref = skill+'/SKILL.md';
+const authorizationPrefix = '仅原单授权及独立验收回执，本次升版依据 ';
 const stages = {
   intake:['request boundary','intake','只确认目标和权限，缺条件停在原单'],
   reuse:['intake registry triggers runs','catalog conflicts','只盘点目录、触发和运行，版本冲突停止'],
@@ -30,13 +31,43 @@ function sourceRevision() {
   return revision;
 }
 
+function previousDefinition(base,rows,version,id) {
+  const registration = rows.find(r => r.activity_key === base.key+'.register')?.contract;
+  const revision = registration?.workflow_authoring?.source?.revision;
+  const previousId = registration?.authorization_ref?.slice(authorizationPrefix.length);
+  check(text(revision) && /^[a-f0-9]{40}$/.test(revision) && uuid(previousId)
+    && previousId.toLowerCase() !== id.toLowerCase(), '上代来源或登记授权不符');
+  return nativeDefinition(base,version,revision,previousId);
+}
+
+function nativeDefinition(base,version,revision,id) {
+  const source = {repo,ref,revision};
+  const links = {};
+  const activities = base.activities.map(a => {
+    const [inputs,outputs,boundary] = stages[a.key];
+    const input_mapping = Object.fromEntries(fields(inputs).map(k => [k,links[k] ?? '$input.'+k]));
+    for (const k of fields(outputs)) links[k] = '$activity.'+a.key+'.'+k;
+    return {...a,implementation:{...a.implementation,repo,path:ref,ref:ref+'#'+a.key,revision:source.revision,version},
+      acceptance:[...a.acceptance,'核实同单原件、执行标签、固定版本及独立读回'],
+      execution_label:{mode:'orchestration',script:'package'},input_mapping,
+      input_schema:schema(fields(inputs)),output_schema:schema(fields(outputs)),boundary,
+      idempotency:'按管理原单、阶段及 submission_id 查重',failure:'异常或缺证停止，保留已核交件',
+      readback:'按原单查阶段回执和'+outputs,retry_if:'仅确认未执行、条件恢复且授权仍有效时重试',
+      ...(a.key === 'register' ? {mutation_intent:'write',side_effects:'write',action:'brain.workflow-authoring.register',
+        authorization_ref:authorizationPrefix+id,
+        compensation:'保留旧版，回退须另行升版验收'} : {mutation_intent:'none',side_effects:'none'})};
+  });
+  return {...base,source,version,runtime:{skill_id:base.runtime.skill_id,entrypoint:'Codex:workflow-authoring'},activities};
+}
+
 export function selfUpdate(state, task, id, claimer) {
   const {request,outputs,catalog,receipts,stage,revision} = state;
   const {workflow_id,expected_version,actor,request_key} = request;
   check(uuid(id) && task.id === id && task.status === 'in_progress' && task.claimed_by === claimer
     && task.payload?.workflow_authoring === true && task.payload.source === skill && task.payload.mode === 'headed'
     && equal(task.result?.workflow_authoring,state), '管理任务来源、执行权或原单状态不符');
-  check(request.operation === 'update' && uuid(workflow_id) && expected_version === '1.0.0'
+  check(request.operation === 'update' && uuid(workflow_id) && validVersion(expected_version)
+    && (expected_version === '1.0.0' || expected_version.startsWith('1.1.'))
     && text(actor) && text(request_key) && /^[A-Za-z0-9_.:-]{1,128}$/.test(request_key)
     && equal(request,{operation:'update',actor,request_key,goal:outputs.intake.goal,workflow_id,expected_version})
     && (outputs.intake.workflow_id ?? workflow_id) === workflow_id, '仅支持原管理流程的同单更新');
@@ -52,39 +83,27 @@ export function selfUpdate(state, task, id, claimer) {
     && w.capability_id === outputs.intake.capability_id && w.version === expected_version
     && skills.length === 1 && skills[0].status === 'active' && text(skills[0].location) && skills[0].location !== 'unverified'
     && catalog.skills.filter(s => s.id === skillId).length === 1, '原流程、能力或技能目录不符');
-  const old = selfDefinition({skillId,capabilityId:w.capability_id,revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
+  const base = selfDefinition({skillId,capabilityId:w.capability_id,revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
   const rows = catalog.activities.filter(a => a.workflow_id === w.id || a.activity_key?.startsWith(w.key+'.'));
-  check(w.name === old.name && rows.length === keys.length && new Set(rows.map(a => a.id)).size === keys.length, '原活动目录不完整');
+  check(w.name === base.name && rows.length === keys.length && new Set(rows.map(a => a.id)).size === keys.length, '原活动目录不完整');
   const reuse = (kind,id,decision) => {
     const found = outputs.reuse.candidates.filter(c => c.kind === kind && c.id === id);
     check(found.length === 1 && found[0].decision === decision,'复用决定不符');
   };
   reuse('workflow',w.id,'adapt');
   reuse('skill',skillId,'reuse');
-  const source = {repo,ref,revision:sourceRevision()};
-  const version = '1.1.0';
-  const links = {};
-  const activities = old.activities.map(a => {
+  const legacy = expected_version === base.version;
+  const old = legacy ? base : previousDefinition(base,rows,expected_version,id);
+  for (const a of old.activities) {
     const row = rows.find(r => r.activity_key === w.key+'.'+a.key);
     const contract = {...a,workflow_authoring:{workflow_key:w.key,source:old.source,runtime:old.runtime}};
     check(uuid(row?.id) && row.workflow_id === w.id && row.status === 'active' && row.name === a.name
       && row.executor_kind === a.executor_kind && equal(row.contract,contract)
       && row.contract_sha256 === digest(contract), '原合同或来源不符 '+a.key);
     reuse('activity',row.id,'adapt');
-    const [inputs,outputs,boundary] = stages[a.key];
-    const input_mapping = Object.fromEntries(fields(inputs).map(k => [k,links[k] ?? '$input.'+k]));
-    for (const k of fields(outputs)) links[k] = '$activity.'+a.key+'.'+k;
-    return {...a,implementation:{...a.implementation,repo,path:ref,ref:ref+'#'+a.key,revision:source.revision,version},
-      acceptance:[...a.acceptance,'核实同单原件、执行标签、固定版本及独立读回'],
-      execution_label:{mode:'orchestration',script:'package'},input_mapping,
-      input_schema:schema(fields(inputs)),output_schema:schema(fields(outputs)),boundary,
-      idempotency:'按管理原单、阶段及 submission_id 查重',failure:'异常或缺证停止，保留已核交件',
-      readback:'按原单查阶段回执和'+outputs,retry_if:'仅确认未执行、条件恢复且授权仍有效时重试',
-      ...(a.key === 'register' ? {mutation_intent:'write',side_effects:'write',action:'brain.workflow-authoring.register',
-        authorization_ref:'仅原单授权及独立验收回执，本次升版依据 '+id,
-        compensation:'保留旧版，回退须另行升版验收'} : {mutation_intent:'none',side_effects:'none'})};
-  });
-  const definition = {...old,source,version,runtime:{skill_id:skillId,entrypoint:'Codex:workflow-authoring'},activities};
+  }
+  const version = legacy ? '1.1.0' : '1.1.'+(BigInt(expected_version.split('.')[2])+1n);
+  const definition = nativeDefinition(base,version,sourceRevision(),id);
   if (revision >= 3) check(equal(outputs.compose,{definition,definition_sha256:digest(definition)}),'冻结定义或指纹不符');
   if (stage === 'completed') {
     const r = outputs.register;
