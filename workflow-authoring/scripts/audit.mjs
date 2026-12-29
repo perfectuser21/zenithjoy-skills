@@ -18,17 +18,19 @@ const meters = ['input','cache_write','cache_read','output'];
 const terms = ['workflow_id','workload','quality','environment'];
 const unique = values => values.every(text) && new Set(values).size === values.length;
 const counts = row => meters.every(key => Number.isSafeInteger(row?.[key]) && row[key] >= 0);
+const validRates = row => counts(row) && Object.keys(row).length === meters.length;
+const chargeFields = new Set(['ref','order','agent','model','attempt',...meters]);
 const pinned = row => fields(row,pin) && /^[a-f0-9]{40}$/.test(row.revision);
 
 function validPricing({model,pricing,rates}) {
-  if (text(model)) return text(pricing) && counts(rates);
+  if (text(model)) return text(pricing) && validRates(rates);
   if (!model || typeof model !== 'object' || Array.isArray(model) || !Object.hasOwn(model,'main')
     || !fields(pricing,['version','currency']) || pricing.precision !== 6
     || !rates || typeof rates !== 'object' || Array.isArray(rates)) return false;
   const models = new Set(Object.values(model));
   return Object.keys(model).every(text) && models.size === Object.keys(rates).length
     && [...models].every(id => text(id) && Object.hasOwn(rates,id)
-      && counts(rates[id]) && Object.keys(rates[id]).length === meters.length);
+      && validRates(rates[id]));
 }
 
 function auditCost(plan, run, used, gap, findings) {
@@ -80,7 +82,8 @@ function auditCost(plan, run, used, gap, findings) {
     const attempts = new Set();
     for (const charge of order.charges) {
       const model = single ? plan.model : plan.model[charge?.agent];
-      if (!text(model) || !counts(charge) || !text(charge.agent) || charge.order !== order.ref
+      if (!text(model) || !counts(charge) || Object.keys(charge).some(k => !chargeFields.has(k))
+        || !text(charge.agent) || charge.order !== order.ref
         || charge.model !== model || !Number.isSafeInteger(charge.attempt)
         || charge.attempt < 1 || charge.attempt > order.charges.length) return gap('计费明细不完整');
       record(charge.ref);
@@ -97,7 +100,7 @@ function auditCost(plan, run, used, gap, findings) {
       || !Array.isArray(order.children) || !unique(order.children)
       || (!single && children.size + 1 !== Object.keys(plan.model).length)
       || order.children.length !== children.size || order.children.some(id => !children.has(id))) gap('缺主子或重试明细');
-    if (plan.token_reduction_pct !== undefined && !order.charges.some(c => c.agent === 'main'
+    if (!order.charges.some(c => c.agent === 'main'
       && meters.some(k => c[k] > 0))) gap('缺主 Agent 实际用量');
     totals[phase] += cost;
   }
@@ -203,6 +206,9 @@ function auditExecution(plan,run,log,used,gap) {
     const normal = order.phase === 'reuse';
     if (!event || !matches(event,order,['ref','actor','reader','readback','environment'])
       || !Array.isArray(event.steps) || event.steps.length !== frozen.length) return gap('整单交付未核实');
+    if (event.children !== undefined && (!Array.isArray(order.children) || !Array.isArray(event.children) || !unique(event.children)
+      || !isDeepStrictEqual(new Set(event.children),new Set(order.children)))) gap('执行与账单子 Agent 不符');
+    if (event.retries !== undefined && event.retries !== order.retries) gap('执行与账单重试次数不符');
     if (strict && event.task_id !== order.task_id) gap('整单任务不符');
     if (rewrites && !matches(event,order,['task_id','started_at'])) gap('任务或时间与账单不符');
     if (event.delivery !== 'passed') gap('交付待核或失败');

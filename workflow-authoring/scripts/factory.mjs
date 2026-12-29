@@ -4,8 +4,10 @@ import {existsSync,realpathSync,mkdtempSync,readFileSync,rmSync,writeFileSync} f
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {object,text,requireValue as check} from '../../activity-authoring/scripts/definition.mjs';
+import {digest,object,text,requireValue as check} from '../../activity-authoring/scripts/definition.mjs';
 import {originalPath} from '../../workflow-verification/scripts/originals.mjs';
+import {bound,checkpoints} from '../../workflow-verification/scripts/trace.mjs';
+import {begin,recover,resume} from './resume.mjs';
 
 const kinds = ['Workflow','Activity','Skill','Script'];
 const names = ['工作流','活动','技能','脚本'];
@@ -100,6 +102,9 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
     check(goal && p.purpose==='cost' && p.token_reduction_pct===goal.token_reduction_pct,
       '整单降本须保留原单目标，成本评估计划与目标须一致');
   }
+  if (flow==='improve' && p.feedback!==undefined)
+    check(scene==='32' || (scene>='13' && scene<='16'),'反馈修订须沿用故障或用户纠正场景');
+  if (scene==='32') check(object(p.handoff),'用户纠正须有原交接和修订盲评');
   if (scene==='32' || (scene>='13' && scene<='16')) {
     const f = p.feedback;
     check(f?.source===(scene==='32'?'user':'incident') && [f.ref,f.source_id,f.feedback].every(text) &&
@@ -120,7 +125,8 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
     writeFileSync(file,JSON.stringify(data),{mode:0o600});
     const script = fileURLToPath(new URL('./cycle.mjs',import.meta.url));
     const child = spawnSync(process.execPath,[script,op,file,'--original',original],
-      {encoding:'utf8',maxBuffer:16*1024*1024,env:{CECELIA_VERIFIER_SHA256:process.env.CECELIA_VERIFIER_SHA256}});
+      {encoding:'utf8',maxBuffer:16*1024*1024,env:{CECELIA_VERIFIER_SHA256:process.env.CECELIA_VERIFIER_SHA256,
+        CECELIA_REQUIREMENTS_SHA256:process.env.CECELIA_REQUIREMENTS_SHA256}});
     check([0,1].includes(child.status) && child.stdout,'评估入口未返回回执');
     const receipt = JSON.parse(child.stdout);
     if (regression) {
@@ -140,7 +146,35 @@ function runCycle({scene,flow,target,kind,goal},data,original) {
 }
 
 async function main([command,...args]) {
+  if (command==='freeze' && args.length===1) {
+    const input = readRequest(args[0]);
+    const {plan,entry,workflows} = input;
+    check(Object.keys(input).length===3 && text(plan?.id) && text(plan.target) && text(entry)
+      && Array.isArray(workflows) && equal(plan.workflows,workflows.map(w=>w.id)),'缺原单、入口或使用方');
+    for (const {steps,binding} of workflows) {
+      check(bound(binding) && Array.isArray(steps) && steps.every(s=>Object.keys(s).length===3),
+        '004 绑定或步骤不符');
+      checkpoints(steps);
+    }
+    const requirements = {plan_sha256:digest(plan),entry,workflows};
+    return {requirements,requirements_sha256:digest(requirements)};
+  }
   if (command==='list' && !args.length) return routes;
+  if (command==='resume' || (command==='run' && args[1]==='--state-dir')) {
+    const [key,flag,dir,...rest] = args;
+    check(flag==='--state-dir' && text(dir),'须指定 --state-dir 原单专属目录');
+    const state = command==='resume' && recover(dir,key);
+    if (state && !rest.length) return state;
+    const files = state ? rest : [key,...rest];
+    check(files.length===3,'须提供请求和 --original 独立原件');
+    const original = originalPath(files);
+    check(original,'须提供 --original 独立原件');
+    const request = readRequest(files[0]);
+    const plan = makePlan(request,true);
+    check(plan.flow==='improve','恢复仅用于 003 修订');
+    const assess = data=>runCycle(plan,data,original);
+    return state ? resume(dir,state,request,original,assess) : begin(dir,request,original,assess);
+  }
   const run = command==='run';
   check((command==='plan' && args.length===1) ||
     (run && (args.length===1 || (args.length===3 && args[1]==='--original'))),'用法 list | plan 请求 | run 请求 [--original 原件]');
@@ -166,7 +200,7 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
   console.log(JSON.stringify(await main(process.argv.slice(2))));
 } catch (error) {
   console.log(JSON.stringify({status:'invalid',
-    ...(process.argv[2]==='run' && {owner_action:'repair_evidence_and_recheck'}),
+    ...(['run','resume'].includes(process.argv[2]) && {owner_action:'repair_evidence_and_recheck'}),
     reason:error.constructor===Error && !error.code
     ? error.message : '请检查输入文件、字段和本地入口',applied:false,formal_release:false}));
   process.exitCode = 1;
