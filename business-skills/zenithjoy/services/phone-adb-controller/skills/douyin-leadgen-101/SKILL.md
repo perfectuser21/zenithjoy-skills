@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.11 核验动态分享面板与取链中断"
-  version: 0.15.11
+  change_summary: "0.15.12 领设备前核独立取链授权并交接"
+  version: 0.15.12
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -18,7 +18,7 @@ metadata:
 
 ## 通用底座 1.0
 
-单词补池从本单 `business.search_filters.pool` 读取 `target_new` 和 `max_screens`，另核冻结的 `max_attempts`。`target_new` 只限去重新增，`max_attempts` 限新检查槽位，`max_screens` 限屏数。三项不设默认，须为合同范围内的正整数，新增上限不得超过尝试上限。缺失或冲突在派发前退回。按新槽位扣尝试，重叠槽位不重扣。按公司、业务线和 VID 去重，只计本轮提交且独立读回的有效新增。分别交上限、实际尝试、屏数、`actual_new` 和停止原因。
+单个关键词补池从本单 `business.search_filters.pool` 读取 `target_new` 和 `max_screens`，另核冻结的 `max_attempts`。`target_new` 只限去重新增，`max_attempts` 限新检查槽位，`max_screens` 限屏数。三项不设默认，须为合同范围内的正整数，新增上限不得超过尝试上限。缺失或冲突在派发前退回。按新槽位扣尝试，重叠槽位不重扣。按公司、业务线和 VID 去重，只计本轮提交且独立读回的有效新增。分别交上限、实际尝试、屏数、`actual_new` 和停止原因。
 
 <!-- shared-capabilities -->
 ```json
@@ -31,7 +31,20 @@ metadata:
 
 主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，按现场证据执行。主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。历史复用清单不证明本轮可用。
 
-主 Agent 在委派采集前核本轮冻结授权和宿主能力，将获准路径和依据交采集者。复制前优先核同一作品原生分享原件中已获准直接读取的规范链接。走复制路径须确认复制与原生粘贴均可用；可能返回短链时另核原生 HTTPS HEAD。缺相应依据不复制，不把设备可用当成授权。无可行路径时停采，保留断点与缺口，按原授权收尾并核双锁，不报空结果。
+**领设备前核对取链授权**
+
+主 Agent 在委派 `preflight` 前、申请中央租约或本地锁前，先只读核本轮冻结输入、独立受管来源和宿主能力。参数、标题、任务描述、设备可用或工具存在都不能授权。不得先开分享页试探。
+
+- 保留旧合同已独立获准的路径。直接读取须有同一作品原生分享原件可直接提供规范链接和 VID 的依据，不推定打开分享面板就能读到。直接读不要求复制授权，不得顺带复制或联网。无 `business.link_check` 时不补默认权限，旧合同的复制路径仍须有本单独立授权和完整能力。
+- 新增的可选 `business.link_check` 只限单个关键词补池，正整数 `target_new=1`、`max_attempts≤20`、`max_screens≤3`。逐项核 `native_copy=true`、`native_paste=true`、`method=HEAD`、`entry_hosts=["v.douyin.com"]`、`redirect_hosts=["v.douyin.com","www.douyin.com","www.iesdouyin.com"]`、`max_hops=2`，`decision_ref` 为完整 UUID。字段仅限定范围，缺项、越界或冲突不得回落旧规则放行。
+- 悦升仅从系统登记的执行用户主目录下按 UUID 只读定位 `运营监察/悦升获客/101取链授权/<decision_ref>.json`。禁止枚举目录或决策列表，不接受任务提供的路径或附件，不得自行补写。按受管配置逐级核属主、权限与真实路径，拒绝软链、可替换路径、非普通文件、非授权方可写或他人可读的原件，只读打开后核同一文件。
+- 核实原件独立签发、来源可信、决策引用一致，并核对本 Task/run 或受信原派单可验证的单次派发绑定。对照本单租户、公司、业务线、设备账号、关键词、配额和全部取链范围，核签发时间、有效期及未撤销状态。错单、复用、失效或不可核实均拒绝。不得用任务自述补齐原件。其他公司不得套用悦升授权。
+
+复制前优先核已获准直接读的规范链接。否则须分别获准且能执行本机复制、原生粘贴及可能遇到短链时的原生 HTTPS HEAD，缺项不复制。新范围须核全三项。无独立依据或无可行路径时不委派预检、不申请锁、不触机，交 `needs_review` 和脱敏缺项，不得报空结果。已持锁只按原授权收尾核双锁，不虚报未领资源的归还。
+
+核实后将获准路径、授权原件引用、绑定、范围、有效期和宿主能力依据交给 `preflight`，领锁前复核。将同一依据随预检交件传给 `collect_videos`，恢复、换手或依据变化时重新只读核实。不得传凭据或新增交件字段。
+
+**取链与采集交接**
 
 取链交接时核同片、原槽位和路径。自复制须核面板重排后两次独立稳定观察、最新唯一自复制目标、单次动作与复制成功原件、空框粘贴前后及链接读回。退出核系统返回后的原页面。发现误选、草稿或状态不明即停采，不派新动作纠正，交原授权收尾核双锁。动作账与送达分开记录，缺独立依据保留送达未知，交 `needs_review`，不得据面板消失或无发送动作判定未送达。
 
@@ -94,14 +107,14 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.9` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.10` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 
 **选词、配额与续跑**
 
-按冻结公司、租户、业务线、政策、授权词序和筛选交接。单词补池不套用旧批次估算。仅合同支持自动批次时由采集活动选词，逐词核目标与剩余配额。合同只收单词时，交运营分单，列明剩余词和已用配额，不自行追加任务。续跑核对原批次交件，跳过已完成的词，保留失败词的已耗尝试、已入库 VID 和首个待核槽位。
+按冻结公司、租户、业务线、政策、授权词序和筛选交接。单个关键词补池不套用旧批次估算。仅合同支持自动批次时由采集活动选词，逐词核目标与剩余配额。合同只收单词时，交运营分单，列明剩余词和已用配额，不自行追加任务。续跑核对原批次交件，跳过已完成的词，保留失败词的已耗尝试、已入库 VID 和首个待核槽位。
 
 ## 输入与交接
 

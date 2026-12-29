@@ -2,10 +2,10 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.9
+  version: 0.16.10
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
-  activity_version: 5.7.3
+  activity_version: 5.7.4
   validation: awaiting-real-run
   support_files: []
 
@@ -16,7 +16,13 @@ metadata:
 
 # 按关键词交出已确认有评论的视频链接
 
-仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.7.3`。方法版本变化不修改Activity身份或公司业务政策。按本轮冻结输入确认模式与配额。
+仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.7.4`。方法版本变化不修改Activity身份或公司业务政策。按本轮冻结输入确认模式与配额。
+
+**接手先核取链范围**
+
+首次设备操作前和恢复时，按主 Agent 交接的授权原件引用与受信派单复核独立签发来源、本 Task/run 或可核实的单次派发绑定、租户公司、业务线、设备账号、关键词、配额、有效期、路径与宿主能力。参数、标题或口头交接不能授权。依据缺失、失效、冲突或路径不可用即不触机，交缺项和断点，按原授权收尾，不报空结果。只准直接读取时仅核同片原生原件已显示的规范链接与 VID，不准复制、粘贴或联网。旧合同未列新字段时沿用原独立授权，不推定扩权。
+
+若有 `business.link_check`，只限单个关键词补池正整数 `target_new=1`、`max_attempts≤20`、`max_screens≤3`。逐项比对 `decision_ref` 的 UUID 与受管原件及 `native_copy=true`、`native_paste=true`、`method=HEAD`、`entry_hosts=["v.douyin.com"]`、`redirect_hosts=["v.douyin.com","www.douyin.com","www.iesdouyin.com"]`、`max_hops=2`。全项一致且三项原生能力均已核实才可走复制路径。每次动作前复核授权仍有效。取链不授权对外分享、发送或触碰联系人。
 
 ## 合同、执行提案与独立验收
 
@@ -116,7 +122,7 @@ metadata:
 每次搜索只处理分给自己的一个关键词。按授权范围，未启用补池时默认选「视频」、近半年、最多点赞、地区不限、时长不限，逐项核对实际选中值，不把同城当不限。按本单冻结的每词卡数执行。明确单词、单卡或冻结的尝试上限优先，不能把批次余量挪给本词。达到本词目标即停。
 
 旧单按原首屏顺序记录槽位。筛选丢失时重新打开同一关键词，恢复原筛选后逐一比对原首屏槽位与作品，不重置尝试，不用新卡顶替原卡，不向下翻搜索结果。先核已成功入库和未知动作的结果，再从可确认的原槽位继续。无法恢复对应关系，保留部分结果和断点。
-单词补池从本单 `business.search_filters.pool` 读取 `target_new` 和 `max_screens`，另核冻结的 `max_attempts`。`target_new` 只限去重新增，`max_attempts` 限新检查槽位，`max_screens` 限屏数。三项不设默认，须为合同范围内的正整数，新增上限不得超过尝试上限。缺失或冲突在派发前退回。按新槽位扣尝试，重叠槽位不重扣。按公司、业务线和 VID 去重，只计本轮提交且独立读回的有效新增。分别交上限、实际尝试、屏数、`actual_new` 和停止原因。执行前复核，发现错派立即退回。
+单个关键词补池从本单 `business.search_filters.pool` 读取 `target_new` 和 `max_screens`，另核冻结的 `max_attempts`。`target_new` 只限去重新增，`max_attempts` 限新检查槽位，`max_screens` 限屏数。三项不设默认，须为合同范围内的正整数，新增上限不得超过尝试上限。缺失或冲突在派发前退回。按新槽位扣尝试，重叠槽位不重扣。按公司、业务线和 VID 去重，只计本轮提交且独立读回的有效新增。分别交上限、实际尝试、屏数、`actual_new` 和停止原因。执行前复核，发现错派立即退回。
 
 本单核算示例，数值仅用于演示。
 

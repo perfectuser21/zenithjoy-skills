@@ -22,6 +22,36 @@ LINK = '<node content-desc="分享链接" clickable="true" bounds="[595,1031][70
 RECIPIENT = '<node clickable="true" bounds="[595,836][702,986]"/>'
 
 
+class LinkAuthority(unittest.TestCase):
+    def test_missing_independent_authority_stops_before_device(self):
+        # 1478209c 只有补池参数，进分享页后才发现无完整授权。
+        before, sep, rest = WORKFLOW.partition("**领设备前核对取链授权**")
+        self.assertTrue(sep, "缺少领设备前的独立授权核对")
+        self.assertNotIn("启动子 Agent", before)
+        gate = rest.split("**取链与采集交接**", 1)[0]
+        for term in ("委派 `preflight` 前", "独立受管来源", "参数、标题", "不能授权",
+                     "不申请锁", "不触机", "needs_review", "不得报空结果",
+                     "直接读取", "规范链接", "不推定", "旧合同", "双锁",
+                     "运营监察/悦升获客/101取链授权/<decision_ref>.json", "独立签发",
+                     "单次派发绑定", "禁止枚举", "软链", "不得自行补写"):
+            with self.subTest(term=term):
+                self.assertIn(term, gate)
+        self.assertLess(gate.index("不申请锁"), gate.index("交给 `preflight`"))
+
+    def test_scope_and_handoff_are_checked_at_both_ends(self):
+        for body in (WORKFLOW, METHOD):
+            for term in ("business.link_check", "native_copy=true", "native_paste=true",
+                         "method=HEAD", "entry_hosts", "redirect_hosts", "max_hops=2",
+                         "v.douyin.com", "www.douyin.com", "www.iesdouyin.com",
+                         "decision_ref", "UUID", "target_new=1", "max_attempts≤20",
+                         "max_screens≤3", "授权原件引用", "有效期", "Task/run"):
+                with self.subTest(term=term, workflow=body is WORKFLOW):
+                    self.assertIn(term, body, term)
+        self.assertIn("business.link_check", METHOD.partition("**原生分享面板取链**")[0], "首次设备操作前缺范围核对")
+        self.assertIn("首次设备操作前", METHOD)
+        self.assertIn("未确认的动作不得重发", METHOD)
+
+
 class SharePanel(unittest.TestCase):
     def observe(self, nodes):
         query = re.search(r'\{"xml":"…","labels":\[.*?\],"screen":\[.*?\],"include_nodes":true\}', PANEL)
