@@ -2,8 +2,9 @@
 name: commerce-operations
 description: 电商主管或 Brain 要原生单主 Agent 核验 audit_change、只读复盘小时快照、分析罗盘关键词、只读核对千川全域计划、乘方首批 500 条素材和当日视频库存、核对脱敏计划页覆盖、跨浏览器盘点多账户、逐计划判断下一步、核对千川补片缺口、分派研究或原片与混剪建议、检查六流程活动交件时使用。支持离线建议、Brain 内部核验接力和受限沙箱试剪，不执行投放或生产。
 metadata:
-  version: "1.13.1"
+  version: "1.13.2"
   changelog:
+    - "1.13.2 按上轮期限核对到期事项，随现有巡检与复核子单交回只读补证。"
     - "1.13.1 千川整页缺字段时重新加载并核对素材，同范围巡检按阻断原因汇总。"
     - "1.13.0 小时复盘逐条核对同范围两批待核与审核分类差异。"
     - "1.12.0 独立窗口提供当日完整指标，复盘分开核对采集和角色回执。"
@@ -131,6 +132,10 @@ python3 -I -B commerce-operations/scripts/readback.py coverage --latest /private
 ## 主管内部接力
 
 主管原任务每三小时通过 manager 把本轮简报从 stdin 交给 [relay.py](scripts/relay.py)。同一轮沿用同一批号。只在已授权的 Brain 项目和同一台计算机上运行，使用本机 localhost:5221/api/brain。只登记内部 script_run，等 Brain 自然调度。此入口不安装定时器，不调用 workflow_dispatch、广告、浏览器、付费生成或外发。
+
+先核上轮到期项，再安排下次复查。同轮已有有效整项结论时不再补证。原责任人、原指标和期限见同批 `followups.json` 的 actions。按编号和原期限在 `start.json`、`scan.json`、`review.json` 和 `inbox.json` 的 due 逐项核对。沿用现有两张子单，不新增定时任务。相同范围、编号、期限已有一致的复核与收件回执时跳过重复交接。
+
+scan 和 review 分别回读各批可用指标，采样时刻见 scan_sample_at 和 review_sample_at。空项表示缺证。只把这些读数当批次参照，回到原问题核对具体计划、分组、时段和口径。没有原题的完整证据就保留待验证。补证不授权制作、上传或投放。
 
 部署时固定中心发行目录，保留同级 [渲染器](../qianchuan-remix/scripts/render.py)。工作机 PATH 须有 python3、codex，试制还需 ffmpeg、ffprobe。仅由部署者提供受信配置和不可变的安装路径，所有目录和配置文件使用无符号链接的绝对路径。state 独占、权限 0700，不能随批次清空或切换。host 填 Brain 登记的本机标识。parent_task_id 填实际主管任务或项目根。默认只给 scan，另获试制授权才加入 sandbox 并指定专用素材根。
 
