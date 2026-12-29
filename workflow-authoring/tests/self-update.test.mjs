@@ -31,7 +31,7 @@ function fixture(previous) {
     if (method === 'GET') {
       if (path.endsWith('/workflows')) {
         assert.equal(new URL(url).searchParams.get('capability_id'),capabilityId);
-        const d=state.outputs.compose.definition;
+        const d=structuredClone(state.outputs.compose.definition);
         const rows=d.activities.map((a,i)=>{
           const contract={...a,workflow_authoring:{source:d.source,runtime:d.runtime,workflow_key:d.key}};
           return {id:activities[i].id,sequence_no:i+1,status:'active',activity_key:d.key+'.'+a.key,contract,contract_sha256:digest(contract)};
