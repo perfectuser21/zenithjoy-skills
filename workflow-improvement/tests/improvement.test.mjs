@@ -36,8 +36,8 @@ function review(bundle, ballot, original=judge(bundle)) {
   return run('review',bundle,ballot,'--original',original);
 }
 
-function blind(input) {
-  return run('blind', input, {finding:input.findings, run:input.cases.flatMap(c => c.runs)});
+function blind(input, handoff) {
+  return run('blind', input, {finding:input.findings, run:input.cases.flatMap(c => c.runs), handoff});
 }
 
 test('请求自报的独立来源不能替代原件', () => {
@@ -335,16 +335,17 @@ function incident() {
 const submit = input => run('handoff',input,{finding:input.findings,context:input.decision?.context});
 
 test('首例分级，严重也只进入复核，不能自报或替代主代理判断', () => {
-  const input = incident();
-  delete input.decision;
-  delete input.route;
+  const input = {...incident(),decision:undefined,route:undefined};
   const finding = input.findings[0];
   assert.equal(submit(input).status,'pending_review');
   delete finding.impact;
   assert.equal(submit(input).status,'invalid');
   delete finding.severity;
-  assert.equal(submit(input).status,'recorded');
-  assert.equal(submit(input).sources[0].ref,finding.ref);
+  const handoff = submit(input);
+  assert.deepEqual([handoff.status,handoff.owner_action],['recorded','check_original_goal']);
+  assert.equal(handoff.sources[0].ref,finding.ref);
+  assert.equal(handoff.request,undefined);
+  assert.equal(blind({...request(),...input,handoff},handoff).reason,'单次事件缺复核交接');
   const issue = incident();
   assert.equal(run('handoff',issue,{finding:input.findings,context:issue.decision.context}).status,'invalid');
   for (const edit of [i=>i.route='002',i=>i.decision.basis='',i=>i.decision.context.base='错版',
