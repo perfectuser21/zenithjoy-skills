@@ -1,4 +1,5 @@
 import json
+import sys
 import os
 from datetime import datetime, timezone
 from unittest.mock import patch
@@ -39,7 +40,6 @@ class DueRelay(test_relay.Relay):
         data = dict(ok=True, at=datetime.now(timezone.utc).isoformat(), coverage='registration_only',
                     accounts=1, plans=1, records={'test': 1}, pending=[], changed=[], missing=[])
         (folder/'latest.json').write_text(json.dumps(data))
-        import sys
         sys.path.insert(0, str(test_relay.ENTRY.parent))
         self.addCleanup(sys.path.pop, 0)
         with patch.dict(os.environ, HOME=str(self.root)), patch('relay_coverage.observe', return_value=observed):
@@ -49,6 +49,7 @@ class DueRelay(test_relay.Relay):
         item = json.loads((self.batch/'inbox.json').read_text())['due'][0]
         self.assertEqual(item['scan'], {'A3413': {'views': 20}})
         self.assertEqual(item['review'], item['scan'])
+        self.assertEqual(item['review_sample_at'], {'A3413': 't1'})
         self.assertEqual(item['status'], '待验证')
 
     def test_due_without_delivery_must_retry(self):
