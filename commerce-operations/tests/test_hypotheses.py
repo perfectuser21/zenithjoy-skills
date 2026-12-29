@@ -36,6 +36,26 @@ class Hypotheses(unittest.TestCase):
         self.rounds[-1]['items'] = self.rounds[-1]['items'][1:]
         self.invoke(1)
 
+    def test_due_before_reschedule(self):
+        first = self.rounds[0]['items']
+        first[1]['review_at'] = '2026-12-26T11:00:00+08:00'
+        first[2]['review_at'] = '2026-12-26T11:00:01+08:00'
+        later = [dict(row, review_at='2026-12-26T14:00:00+08:00') for row in first]
+        later[0].update(owner='新负责人', metric='净单', gap='新缺口', counter='净单下降', source='journal#9')
+        later[3].update(status='成立', evidence=dict(source='proof#1', observation='净单3单',
+                                                     at='2026-12-26T10:55:00+08:00'))
+        later[4]['review_at'] = '2026-12-26T11:30:00+08:00'
+        self.rounds.append(dict(at='2026-12-26T11:00:00+08:00', items=later))
+        self.rounds.reverse()
+        report = self.invoke()
+        self.assertEqual([a['id'] for a in report['actions']], ['H1', 'H2', 'H5', 'H6'])
+        self.assertEqual(report['actions'][0], dict(id='H1', owner='主管', metric='分钟曝光',
+                         collect='缺同窗对照', counter='分钟曝光无改善', source='journal#1',
+                         review_at='2026-12-26T10:30:00+08:00'))
+        self.assertEqual(report['items'], later)
+        self.rounds.append(dict(at=self.data['as_of'], items=later))
+        self.assertEqual([a['id'] for a in self.invoke()['actions']], ['H5'])
+
     def test_fields(self):
         row = self.rounds[0]['items'][0]
         for field in ['id', 'owner', 'metric', 'gap', 'review_at', 'source', 'counter']:
