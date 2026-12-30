@@ -14,34 +14,147 @@ CLI = "distribution/release_method.py"
 
 
 class ReleasedReceiptTest(unittest.TestCase):
-    def test_102_terminal_projection(self):
+    def setUp(self):
         skill = ROOT / BASE / 'skills/douyin-leadgen-102/SKILL.md'
         code = re.search(r'^\x60{3}python workflow-receipt\n(.*?)^\x60{3}', skill.read_text(), re.M | re.S)
         self.assertIsNotNone(code, "102 缺少可执行的终态组装方法")
-        keys = ['preflight', 'dedup', 'qualification', 'collection', 'cleanup']
-        with tempfile.TemporaryDirectory() as home:
-            root = Path(home)
-            (root / 'evidence').mkdir()
-            files = {k: f'evidence/{k}-delivery.json' for k in keys}
-            request = dict(task_id='8619766c-e14e-495c-b2a7-c0f0e71fa213',
-                           run_id='405911e1-f9bb-47fb-a277-8cfa8fafc3d1',
-                           status='completed', summary='核对完成',
-                           evidence=[{'ref': name} for name in files.values()])
-            def assemble():
-                return subprocess.run([sys.executable, '-I', '-c', code[1]], cwd=root,
-                                      input=json.dumps(dict(request, files=files)),
-                                      capture_output=True, text=True, timeout=5)
-            for k, name in files.items():
-                (root / name).write_text(json.dumps(dict(outputs={'Run': k},
-                                                          evidence={'Run': {'id': [name]}})))
-            ok = assemble()
-            self.assertEqual(ok.returncode, 0, ok.stderr)
-            self.assertEqual(json.loads(ok.stdout), dict(request, deliveries=[
-                {'activity_key': k, 'outputs': {'Run': k}} for k in keys]))
-            (root / files['cleanup']).write_text('{"outputs":{"Run":"ok"},"evidence":{}}')
-            self.assertNotEqual(assemble().returncode, 0)
-            del files['cleanup']
-            self.assertNotEqual(assemble().returncode, 0)
+        self.code = code[1]
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.root = Path(home.name) / 'workspace'
+        (self.root / 'evidence').mkdir(parents=True)
+        (self.root.parent / 'frozen').mkdir()
+        self.input = self.root.parent / 'frozen/workflow-run-input.json'
+        task = '8619766c-e14e-495c-b2a7-c0f0e71fa213'
+        run = '405911e1-f9bb-47fb-a277-8cfa8fafc3d1'
+        vid = '1234567890123456789'
+        self.frozen = dict(task_id=task, run_id=run, input={'business': {'scope': {'video_ids': [vid]}}})
+        self.input.write_text(json.dumps(self.frozen))
+        self.comment = dict(id='c1', video_id=vid, harvest_batch=run,
+                            recipient_evidence=dict(task_id=task, run_id=run, video_id=vid))
+        self.outputs = {
+            'preflight': dict(Device=dict(online=True, call_state='idle', lock_holder=task),
+                              Account=dict(logged_in=True), Run=dict(run_tag=run, profile='p', serial='s')),
+            'dedup': dict(Video=[dict(video_id=vid, harvest_batch=run, author='甲', comment_count=0,
+                                      keyword='', judgment_status='pending')]),
+            'qualification': dict(Video=[dict(video_id=vid, harvest_batch=run, judgment_status='matched',
+                                              judgment_reason='符合', transcript='原文')]),
+            'collection': dict(Video=[dict(video_id=vid, judgment_status='matched')], Comment=[self.comment]),
+            'cleanup': dict(Device=dict(lock_holder=None), Run=dict(run_tag=run, status='success')),
+        }
+        self.files = {k: f'evidence/{i}.json' for i, k in enumerate(self.outputs)}
+        self.request = dict(task_id=task, run_id=run, status='completed', summary='核对完成',
+                            evidence=[{'ref': name} for name in self.files.values()])
+        self.evidence = {k: {'run': {'readback': name + '.readback'}} for k, name in self.files.items()}
+
+    def assemble(self):
+        originals = {}
+        for key, name in self.files.items():
+            path = self.root / name
+            originals[path] = json.dumps(dict(outputs=self.outputs[key], evidence=self.evidence[key]))
+            path.write_text(originals[path])
+        result = subprocess.run([sys.executable, '-I', '-c', self.code], cwd=self.root,
+                                input=json.dumps(dict(self.request, files=self.files)),
+                                capture_output=True, text=True, timeout=5)
+        for path, original in originals.items():
+            self.assertEqual(path.read_text(), original)
+        return result
+
+    def assertRejected(self):
+        result = self.assemble()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+
+    def assertProjected(self):
+        ok = self.assemble()
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertEqual(json.loads(ok.stdout), dict(self.request, deliveries=[
+            {'activity_key': k, 'outputs': v} for k, v in self.outputs.items()]))
+
+    def test_102_terminal_projection(self):
+        self.outputs['qualification']['Video'][0]['judgment_config'] = dict(run_id='原判断')
+        self.outputs['dedup']['Video'][0]['judgment_status'] = 'matched'
+        self.assertProjected()
+        self.evidence['cleanup'] = {}
+        self.assertRejected()
+        del self.files['cleanup']
+        self.assertRejected()
+
+    def test_102_swapped_files_even_with_unchanged_names(self):
+        for a, b in [('preflight', 'collection'), ('dedup', 'qualification'), ('preflight', 'cleanup')]:
+            for data in (self.outputs, self.evidence):
+                data[a], data[b] = data[b], data[a]
+            with self.subTest(first=a, second=b):
+                self.assertRejected()
+            for data in (self.outputs, self.evidence):
+                data[a], data[b] = data[b], data[a]
+
+    def test_102_same_file(self):
+        self.files['qualification'] = self.files['dedup']
+        self.assertRejected()
+
+    def test_102_no_new_comments(self):
+        self.outputs['collection']['Comment'] = []
+        self.assertProjected()
+
+    def test_102_identity_and_evidence(self):
+        for row, field, wrong in [
+            (self.request, 'task_id', '别单'),
+            (self.request, 'run_id', '别次'),
+            (self.outputs['preflight']['Run'], 'run_tag', '别次'),
+            (self.outputs['dedup']['Video'][0], 'harvest_batch', '别次'),
+            (self.outputs['qualification']['Video'][0], 'video_id', '9876543210987654321'),
+            (self.outputs['qualification']['Video'][0], 'judgment_status', 'rejected'),
+            (self.outputs['collection']['Video'][0], 'video_id', '9876543210987654321'),
+            (self.comment, 'video_id', '9876543210987654321'),
+            (self.comment, 'harvest_batch', '别次'),
+            (self.comment, 'recipient_evidence', {}),
+            (self.comment, 'recipient_evidence', {'scope': {'run': '别次'}}),
+            (self.comment['recipient_evidence'], 'task_id', '别单'),
+            (self.outputs['collection'], 'Comment', [self.comment, self.comment]),
+            (self.evidence['cleanup']['run'], 'readback', '  '),
+            (self.outputs, 'cleanup', {}),
+        ]:
+            value, row[field] = row[field], wrong
+            with self.subTest(field=field, wrong=wrong):
+                self.assertRejected()
+            row[field] = value
+        self.frozen['input']['business']['scope']['video_ids'] = ['9876543210987654321']
+        self.input.write_text(json.dumps(self.frozen))
+        self.assertRejected()
+
+    def test_102_mixed_batch(self):
+        other = '9876543210987654321'
+        self.frozen['input']['business']['scope']['video_ids'].append(other)
+        self.input.write_text(json.dumps(self.frozen))
+        for key in ('dedup', 'qualification'):
+            rows = self.outputs[key]['Video']
+            rows.append(dict(rows[0], video_id=other))
+        self.outputs['qualification']['Video'][1]['judgment_status'] = 'rejected'
+        self.assertProjected()
+        self.comment['video_id'] = other
+        self.assertRejected()
+
+    def test_102_rejected_video(self):
+        self.outputs['qualification']['Video'][0]['judgment_status'] = 'rejected'
+        self.outputs['collection']['Video'][0]['judgment_status'] = 'rejected'
+        self.outputs['collection']['Comment'] = []
+        self.evidence['collection']['run'].update(scope='范围', qualification='判定')
+        self.assertProjected()
+        self.outputs['collection']['Video'][0]['process_status'] = '评论已采'
+        self.assertRejected()
+
+    def test_102_exclusions_require_independent_receipts(self):
+        for key in ('dedup', 'qualification', 'collection'):
+            self.outputs[key] = dict(Video=[], Run=dict(metrics=dict(excluded_count=1, eligible_count=0)))
+            self.evidence[key]['run'].update(scope='范围', exclusions='原件')
+        self.outputs['collection']['Comment'] = []
+        self.assertProjected()
+        self.outputs['dedup']['Comment'] = [self.comment]
+        self.assertRejected()
+        del self.outputs['dedup']['Comment']
+        self.evidence['qualification'] = self.evidence['dedup']
+        self.assertRejected()
 
 
 class ReleaseTest(unittest.TestCase):
