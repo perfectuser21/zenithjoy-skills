@@ -159,9 +159,13 @@ try:
                        review="待人工或 Agent 复核原图", action_authorized=False)
         finish()
         sys.exit(0)
-    if dump.stderr.strip() or b"dumped to: /sdcard/window.xml" not in dump.stdout:
+    valid = {f"UI {label} dumped to: {path}".encode() for label in ("hierchary", "hierarchy")}
+    if dump.stderr.strip() or dump.stdout.strip() not in valid:
         raise ValueError
-    xml = adb("cat", path).stdout
+    current = adb("cat", path)
+    if current.stderr.strip():
+        raise ValueError
+    xml = current.stdout
     save("tree.xml", xml)
     if mode == "png":
         step = "取图"
