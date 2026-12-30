@@ -65,6 +65,10 @@ test('盲评逐条核对反馈归属，即使原件与请求一致也拒绝跨�
   const originals = {finding:input.findings,run:input.cases.flatMap(c => c.runs)};
   for (const f of input.findings) Object.assign(f,{target:input.target,base:input.base});
   assert.ok(run('blind',input,originals).packet);
+  const mixed = structuredClone(input);
+  delete mixed.findings[0].target;
+  delete mixed.findings[0].base;
+  assert.equal(run('blind',mixed,{...originals,finding:mixed.findings}).status,'invalid');
   for (const f of input.findings) {
     for (const key of ['target','base']) {
       for (const value of ['其他来源',undefined]) {

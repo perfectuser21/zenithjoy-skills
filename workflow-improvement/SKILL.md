@@ -53,7 +53,7 @@ metadata:
 ## 复盘与提案
 
 <a id="reflect"></a>
-复盘交出原件清单 findings_ref 和去重来源清单 source_ids_ref。逐条核对 target、base，错配退回。旧盲评包同时缺两项时只作历史回放，不能据此证明归属。
+复盘交出原件清单 findings_ref 和去重来源清单 source_ids_ref。逐条核对 target、base，错配退回。仅整批均缺两项的旧盲评包只作历史回放，不能据此证明归属。
 
 <a id="correct"></a>
 修订交出 proposal_ref 和可执行的 rollback_ref，保留原目标、基线和授权。
