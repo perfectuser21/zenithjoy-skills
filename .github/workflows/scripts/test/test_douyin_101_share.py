@@ -338,6 +338,19 @@ class SharePanel(unittest.TestCase):
         self.assertIn("采集和收尾合计", WORKFLOW)
         self.assertIn("不重放", WORKFLOW.partition("采集和收尾合计")[2].splitlines()[0])
 
+    def test_return_review_keeps_the_pre_action_proof_and_single_back(self):
+        rule = PANEL.partition("4. ")[2].partition("5. ")[0]
+        before, _, after = rule.partition("系统返回一次")
+        self.assertIn("连续两次独立获取当前树和原始截图", before)
+        self.assertNotIn("image_only", before)
+        for text in (after, WORKFLOW.partition("采集和收尾合计")[2].split("\n由启动指令")[0]):
+            for term in ("image_only", "返回回执", "原槽位", "两张", "作者", "文案",
+                         "原图", "冲突", "不重放"):
+                with self.subTest(term=term):
+                    self.assertIn(term, text)
+        self.assertIn("收尾不得恢复采集或粘贴", WORKFLOW)
+        self.assertIn("已证实为空且聚焦", PANEL)
+
     def test_missing_duplicate_and_competing_targets(self):
         # 从原件派生的反例，不计作实机回执。
         self.assertEqual(self.lookup(CANCEL)["分享链接"]["count"], 0)
