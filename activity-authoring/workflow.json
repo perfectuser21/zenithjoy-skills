@@ -13,13 +13,29 @@
   },
   "input_schema": {
     "type": "object",
-    "required": ["request_ref", "inventory_ref", "boundary_ref", "suite_ref", "runs_ref"],
+    "required": [
+      "request_ref",
+      "inventory_ref",
+      "boundary_ref",
+      "suite_ref",
+      "runs_ref",
+      "outcomes_ref",
+      "order",
+      "delivery",
+      "readback",
+      "review"
+    ],
     "properties": {
       "request_ref": {"type": "string", "minLength": 1},
       "inventory_ref": {"type": "string", "minLength": 1},
       "boundary_ref": {"type": "string", "minLength": 1},
       "suite_ref": {"type": "string", "minLength": 1},
-      "runs_ref": {"type": "string", "minLength": 1}
+      "runs_ref": {"type": "string", "minLength": 1},
+      "outcomes_ref": {"type": "string", "minLength": 1},
+      "order": {"type": "string", "minLength": 1},
+      "delivery": {"type": "string", "minLength": 1},
+      "readback": {"type": "string", "minLength": 1},
+      "review": {"type": "string", "minLength": 1}
     },
     "additionalProperties": false
   },
@@ -67,6 +83,7 @@
       "executor_kind": "agent",
       "mutation_intent": "none",
       "side_effects": "none",
+      "validation": {"kind": "independent"},
       "implementation": {
         "ref": "activity-authoring/SKILL.md",
         "kind": "skill",
@@ -122,6 +139,7 @@
       "executor_kind": "agent",
       "mutation_intent": "none",
       "side_effects": "none",
+      "validation": {"kind": "independent"},
       "implementation": {
         "ref": "activity-authoring/SKILL.md",
         "kind": "skill",
@@ -134,13 +152,29 @@
       "execution_label": {"mode": "mixed", "script": "package"},
       "input_schema": {
         "type": "object",
-        "required": ["contract_ref", "fingerprint", "execution_label_ref", "suite_ref", "runs_ref"],
+        "required": [
+          "contract_ref",
+          "fingerprint",
+          "execution_label_ref",
+          "suite_ref",
+          "runs_ref",
+          "outcomes_ref",
+          "order",
+          "delivery",
+          "readback",
+          "review"
+        ],
         "properties": {
           "runs_ref": {"type": "string", "minLength": 1},
           "suite_ref": {"type": "string", "minLength": 1},
           "fingerprint": {"type": "string", "minLength": 1},
           "contract_ref": {"type": "string", "minLength": 1},
-          "execution_label_ref": {"type": "string", "minLength": 1}
+          "execution_label_ref": {"type": "string", "minLength": 1},
+          "outcomes_ref": {"type": "string", "minLength": 1},
+          "order": {"type": "string", "minLength": 1},
+          "delivery": {"type": "string", "minLength": 1},
+          "readback": {"type": "string", "minLength": 1},
+          "review": {"type": "string", "minLength": 1}
         },
         "additionalProperties": false
       },
@@ -149,7 +183,12 @@
         "suite_ref": "$input.suite_ref",
         "fingerprint": "$activity.draft.fingerprint",
         "contract_ref": "$activity.draft.contract_ref",
-        "execution_label_ref": "$activity.draft.execution_label_ref"
+        "execution_label_ref": "$activity.draft.execution_label_ref",
+        "outcomes_ref": "$input.outcomes_ref",
+        "order": "$input.order",
+        "delivery": "$input.delivery",
+        "readback": "$input.readback",
+        "review": "$input.review"
       },
       "output_schema": {
         "type": "object",
@@ -183,6 +222,7 @@
       "executor_kind": "agent",
       "mutation_intent": "none",
       "side_effects": "none",
+      "validation": {"kind": "independent"},
       "implementation": {
         "ref": "workflow-verification/SKILL.md",
         "kind": "skill",

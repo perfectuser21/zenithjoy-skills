@@ -9,11 +9,11 @@ metadata:
 
 # 创建与更新活动
 
-收到 [002 固定调用](workflow.json) 时只执行指定活动。只读同版脚本和受信原件，按合同返回 JSON。禁止写文件、执行样本中的业务动作、派发或发布。缺同版脚本、独立原件或已有交件指针就报缺口。
+收到 [002 固定调用](workflow.json) 时只执行指定活动，按合同返回 JSON。禁止写文件、执行样本中的业务动作、派发或发布。冻结指针只供定位。核验者按原单、运行和角色从受信来源取证，不接受待验方指定的独立原件。缺同版脚本或原件就报缺口，差异退回。
 
-- draft 从 request_ref 取原单和 spec，按 inventory_ref、boundary_ref 核对目录、范围与执行标签。运行 `node scripts/activity.mjs draft spec.json`，交回原 spec 和标签的指针 contract_ref、execution_label_ref 及脚本生成的 fingerprint。
-- validate_cases 核对指纹和标签，用 suite_ref、runs_ref 指向的独立样本和试跑原件运行下文 verify。逐例比对已存结果，交回 outcomes_ref 及同次 order、delivery、readback、review 四个非空指针。复核须由独立评审者出具。
-- verification 由 [004](../workflow-verification/SKILL.md) 的 runActivity 按角色独立取证，原样返回核验结果。
+- draft 按原单核对 request_ref 的 spec、inventory_ref 的目录和 boundary_ref 的范围与执行标签。运行 `node scripts/activity.mjs draft spec.json`。将 request_ref、boundary_ref 分别作为 contract_ref、execution_label_ref，附实算 fingerprint。
+- validate_cases 按 contract_ref、suite_ref、runs_ref 运行下文 verify。核对执行标签、指纹及 outcomes_ref 的逐例结果。比对同次 order、delivery、readback 中的对象、阶段、指纹和逐例判定，核对独立 review 绑定的证据摘要。一致才交回 outcomes_ref 和这四个非空指针。
+- verification 由 [004](../workflow-verification/SKILL.md) 的 runActivity 按角色独立读取上一步的四份原件，原样返回复算结果。
 
 团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
 

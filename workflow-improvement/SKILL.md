@@ -27,11 +27,11 @@ metadata:
 
 # 工作流持续改进
 
-收到 [003 固定调用](workflow.json) 时只执行指定活动。只读同版脚本和受信原件，按合同返回 JSON。禁止写文件、变更规则、派发或发布。缺同版脚本、独立原件或已有交件指针就报缺口。
+收到 [003 固定调用](workflow.json) 时只执行指定活动，按合同返回 JSON。禁止写文件、变更规则、派发或发布。冻结指针只供定位。核验者按原单、运行和角色从受信来源取证，不接受待验方指定的独立原件。缺同版脚本或原件就报缺口，差异退回。
 
-- reflect 按 feedback_ref、history_ref、inventory_ref 查证反馈、历史和执行清单，用下文 handoff 核对事件和独立原件，交回 findings_ref 和去重后的 source_ids_ref。
-- correct 对照上述两份清单和 previous_rule_ref，由 Agent 判断首次偏离，核对已留存的修订提案和回退方案，交回 proposal_ref、rollback_ref。脚本只核对交接。
-- eval 按 trials_ref 取同次 blind 私有包，按 originals_ref 核对独立清单、回放原件及必要的 004 读回，确认提案和回退方案一致。保留原盲序和编号，用 `node scripts/local.mjs review private.json grades.json --original original-grades.json` 比对 grades_ref 与独立取得的 grades_original_ref。核对已存报告并交回 review_ref。verified 时 decision_status 仅返回 pending_human_review，revise 时返回 revise。invalid 报缺口。
+- reflect 核对 inventory_ref 的执行清单，按 feedback_ref 和独立的 history_ref 运行下文 handoff。与 handoff_ref 的交接全文比对。将含 finding 的 history_ref 和含去重来源 sources 的 handoff_ref 分别作为 findings_ref、source_ids_ref。
+- correct 对照上述两份原件和 previous_rule_ref，由 Agent 判断首次偏离。核对 proposal_ref 和 rollback_ref 的责任人、基线、修订依据和回退方案，确认符合本次交接才交回这两个指针。脚本只核对交接。
+- eval 从受信归档取 trials_ref 的同次 blind 私有包。按 originals_ref 的独立清单逐项核对事件、回放和交接，核对上一步的提案和回退方案。保留原盲序和编号，按下文 review 比对 grades_ref 与独立取得的 grades_original_ref。用 [recheckReview](scripts/local.mjs) 的 `recheckReview({review},{bundle,grades,readbacks})` 复算，依次取 review_ref 的已存报告、原盲包、独立评分和 readbacks_ref 的逐次 004 独立读回。review 结果与报告一致且复算无误才交回 review_ref。verified 时 decision_status 仅返回 pending_human_review，revise 时返回 revise。invalid 报缺口。
 
 团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
 

@@ -21,7 +21,12 @@
       "originals_ref",
       "trials_ref",
       "grades_ref",
-      "grades_original_ref"
+      "grades_original_ref",
+      "handoff_ref",
+      "proposal_ref",
+      "rollback_ref",
+      "readbacks_ref",
+      "review_ref"
     ],
     "properties": {
       "feedback_ref": {"type": "string", "minLength": 1},
@@ -31,7 +36,12 @@
       "originals_ref": {"type": "string", "minLength": 1},
       "trials_ref": {"type": "string", "minLength": 1},
       "grades_ref": {"type": "string", "minLength": 1},
-      "grades_original_ref": {"type": "string", "minLength": 1}
+      "grades_original_ref": {"type": "string", "minLength": 1},
+      "handoff_ref": {"type": "string", "minLength": 1},
+      "proposal_ref": {"type": "string", "minLength": 1},
+      "rollback_ref": {"type": "string", "minLength": 1},
+      "readbacks_ref": {"type": "string", "minLength": 1},
+      "review_ref": {"type": "string", "minLength": 1}
     },
     "additionalProperties": false
   },
@@ -53,6 +63,7 @@
       "executor_kind": "agent",
       "mutation_intent": "none",
       "side_effects": "none",
+      "validation": {"kind": "independent"},
       "implementation": {
         "ref": "workflow-improvement/SKILL.md",
         "kind": "skill",
@@ -65,18 +76,20 @@
       "execution_label": {"mode": "mixed", "script": "package"},
       "input_schema": {
         "type": "object",
-        "required": ["feedback_ref", "history_ref", "inventory_ref"],
+        "required": ["feedback_ref", "history_ref", "inventory_ref", "handoff_ref"],
         "properties": {
           "history_ref": {"type": "string", "minLength": 1},
           "feedback_ref": {"type": "string", "minLength": 1},
-          "inventory_ref": {"type": "string", "minLength": 1}
+          "inventory_ref": {"type": "string", "minLength": 1},
+          "handoff_ref": {"type": "string", "minLength": 1}
         },
         "additionalProperties": false
       },
       "input_mapping": {
         "history_ref": "$input.history_ref",
         "feedback_ref": "$input.feedback_ref",
-        "inventory_ref": "$input.inventory_ref"
+        "inventory_ref": "$input.inventory_ref",
+        "handoff_ref": "$input.handoff_ref"
       },
       "output_schema": {
         "type": "object",
@@ -107,6 +120,7 @@
       "executor_kind": "agent",
       "mutation_intent": "none",
       "side_effects": "none",
+      "validation": {"kind": "independent"},
       "implementation": {
         "ref": "workflow-improvement/SKILL.md",
         "kind": "skill",
@@ -119,18 +133,22 @@
       "execution_label": {"mode": "mixed", "script": "package"},
       "input_schema": {
         "type": "object",
-        "required": ["findings_ref", "source_ids_ref", "previous_rule_ref"],
+        "required": ["findings_ref", "source_ids_ref", "previous_rule_ref", "proposal_ref", "rollback_ref"],
         "properties": {
           "findings_ref": {"type": "string", "minLength": 1},
           "source_ids_ref": {"type": "string", "minLength": 1},
-          "previous_rule_ref": {"type": "string", "minLength": 1}
+          "previous_rule_ref": {"type": "string", "minLength": 1},
+          "proposal_ref": {"type": "string", "minLength": 1},
+          "rollback_ref": {"type": "string", "minLength": 1}
         },
         "additionalProperties": false
       },
       "input_mapping": {
         "findings_ref": "$activity.reflect.findings_ref",
         "source_ids_ref": "$activity.reflect.source_ids_ref",
-        "previous_rule_ref": "$input.previous_rule_ref"
+        "previous_rule_ref": "$input.previous_rule_ref",
+        "proposal_ref": "$input.proposal_ref",
+        "rollback_ref": "$input.rollback_ref"
       },
       "output_schema": {
         "type": "object",
@@ -161,6 +179,7 @@
       "executor_kind": "agent",
       "mutation_intent": "none",
       "side_effects": "none",
+      "validation": {"kind": "independent"},
       "implementation": {
         "ref": "workflow-improvement/SKILL.md",
         "kind": "skill",
@@ -179,7 +198,9 @@
           "originals_ref",
           "trials_ref",
           "grades_ref",
-          "grades_original_ref"
+          "grades_original_ref",
+          "readbacks_ref",
+          "review_ref"
         ],
         "properties": {
           "grades_ref": {"type": "string", "minLength": 1},
@@ -187,7 +208,9 @@
           "proposal_ref": {"type": "string", "minLength": 1},
           "rollback_ref": {"type": "string", "minLength": 1},
           "originals_ref": {"type": "string", "minLength": 1},
-          "grades_original_ref": {"type": "string", "minLength": 1}
+          "grades_original_ref": {"type": "string", "minLength": 1},
+          "readbacks_ref": {"type": "string", "minLength": 1},
+          "review_ref": {"type": "string", "minLength": 1}
         },
         "additionalProperties": false
       },
@@ -197,7 +220,9 @@
         "proposal_ref": "$activity.correct.proposal_ref",
         "rollback_ref": "$activity.correct.rollback_ref",
         "originals_ref": "$input.originals_ref",
-        "grades_original_ref": "$input.grades_original_ref"
+        "grades_original_ref": "$input.grades_original_ref",
+        "readbacks_ref": "$input.readbacks_ref",
+        "review_ref": "$input.review_ref"
       },
       "output_schema": {
         "type": "object",
