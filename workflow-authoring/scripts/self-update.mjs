@@ -7,6 +7,8 @@ import {digest, requireValue as check, uuid, text, version as validVersion} from
 const skill = 'workflow-authoring';
 const repo = 'perfectuser21/zenithjoy-skills';
 const ref = skill+'/SKILL.md';
+const workflowFile = skill+'/workflow.json';
+const freezeProtocol = 'definition-freeze-v1';
 const authorizationPrefix = '仅原单授权及独立验收回执，本次升版依据 ';
 const stages = {
   intake:['request boundary','intake','只确认目标和权限，缺条件停在原单'],
@@ -21,21 +23,51 @@ const fields = list => list.split(' ').map(k => k === 'definition_sha256' ? k : 
 const schema = required => ({type:'object',required,additionalProperties:false,
   properties:Object.fromEntries(required.map(k => [k,{type:'string',minLength:1}]))});
 
-function sourceRevision() {
-  const git = (...args) => execFileSync('git',args,{encoding:'utf8'});
+const git = (...args) => execFileSync('git',args,{encoding:'utf8'});
+function sourceRevision(frozen) {
   const revision = git('rev-parse','HEAD').trim();
   check(['https://github.com/'+repo,'git@github.com:'+repo].includes(git('remote','get-url','origin').trim().replace(/\.git$/,'')), '须在技能中心仓根目录核对来源');
-  for (const path of [ref,'activity-authoring/scripts/definition.mjs','activity-authoring/scripts/activity.mjs',...['client','audit','self-definition','self-update'].map(n => skill+'/scripts/'+n+'.mjs')]) {
+  const files = [ref,'activity-authoring/scripts/definition.mjs','activity-authoring/scripts/activity.mjs',
+    ...['client','audit','self-definition','self-update'].map(n => skill+'/scripts/'+n+'.mjs')];
+  if (frozen) files.push(workflowFile);
+  for (const path of files) {
     check(git('show',revision+':'+path) === readFileSync(new URL('../../'+path,import.meta.url),'utf8'), '运行入口与固定提交不符');
   }
   return revision;
 }
 
-function previousDefinition(base,rows,version,id) {
+function frozenDefinition(base,rows,version,revision) {
+  const doc = JSON.parse(git('show',revision+':'+workflowFile));
+  const metadata = git('show',revision+':'+ref).split('\n---\n',1)[0];
+  check(!Object.hasOwn(doc,'source') && doc.workflow_id === rows[0].workflow_id
+    && ['key','name','capability_id','channel','form'].every(k => doc[k] === base[k])
+    && doc.version === version && metadata.includes('\n  version: "'+version+'"\n')
+    && equal(doc.runtime,{skill_id:base.runtime.skill_id,entrypoint:'Codex:workflow-authoring'})
+    && equal(doc.activities.map(a => a.key),keys), '冻结定义身份、版本或顺序不符');
+  for (const a of doc.activities) {
+    const row = rows.find(r => r.activity_key === base.key+'.'+a.key);
+    const register = a.key === 'register';
+    const effect = register ? 'write' : 'none';
+    check(row?.id === a.activity_id && row.name === a.name && a.executor_kind === 'agent'
+      && equal(a.implementation,{kind:'skill',repo,path:ref,ref:ref+'#'+a.key,skill_id:base.runtime.skill_id,version,revision:'contract'})
+      && a.side_effects === effect && a.mutation_intent === effect
+      && a.action === (register ? 'brain.workflow-authoring.register' : undefined)
+      && a.authorization_ref === (register ? '仅原生管理任务的原单授权及同指纹独立验收回执' : undefined),
+    '冻结活动身份、来源或授权不符 '+a.key);
+  }
+  return {...doc,source:{repo,ref:workflowFile,revision}};
+}
+
+function previousDefinition(base,rows,version,id,frozen) {
   const registration = rows.find(r => r.activity_key === base.key+'.register')?.contract;
   const revision = registration?.workflow_authoring?.source?.revision;
+  check(text(revision) && /^[a-f0-9]{40}$/.test(revision), '上代来源不符');
+  if (registration.workflow_authoring.source.ref === workflowFile) {
+    check(frozen,'已冻结的原生流程须沿用冻结协议');
+    return frozenDefinition(base,rows,version,revision);
+  }
   const previousId = registration?.authorization_ref?.slice(authorizationPrefix.length);
-  check(text(revision) && /^[a-f0-9]{40}$/.test(revision) && uuid(previousId)
+  check(uuid(previousId)
     && previousId.toLowerCase() !== id.toLowerCase(), '上代来源或登记授权不符');
   return nativeDefinition(base,version,revision,previousId);
 }
@@ -63,13 +95,15 @@ function nativeDefinition(base,version,revision,id) {
 export function selfUpdate(state, task, id, claimer) {
   const {request,outputs,catalog,receipts,stage,revision} = state;
   const {workflow_id,expected_version,actor,request_key} = request;
+  const frozen = request.registration_protocol === freezeProtocol;
   check(uuid(id) && task.id === id && task.status === 'in_progress' && task.claimed_by === claimer
     && task.payload?.workflow_authoring === true && task.payload.source === skill && task.payload.mode === 'headed'
     && equal(task.result?.workflow_authoring,state), '管理任务来源、执行权或原单状态不符');
   check(request.operation === 'update' && uuid(workflow_id) && validVersion(expected_version)
     && (expected_version === '1.0.0' || expected_version.startsWith('1.1.'))
     && text(actor) && text(request_key) && /^[A-Za-z0-9_.:-]{1,128}$/.test(request_key)
-    && equal(request,{operation:'update',actor,request_key,goal:outputs.intake.goal,workflow_id,expected_version})
+    && equal(request,{operation:'update',actor,request_key,goal:outputs.intake.goal,workflow_id,expected_version,
+      ...(frozen ? {registration_protocol:freezeProtocol} : {})})
     && (outputs.intake.workflow_id ?? workflow_id) === workflow_id, '仅支持原管理流程的同单更新');
   check(state.schema_version === 1 && Number.isInteger(revision) && revision >= 2 && [...keys,'completed'][revision] === stage
     && receipts.length === revision && receipts.every((r,i) => r.stage === keys[i] && r.revision === i+1
@@ -93,7 +127,7 @@ export function selfUpdate(state, task, id, claimer) {
   reuse('workflow',w.id,'adapt');
   reuse('skill',skillId,'reuse');
   const legacy = expected_version === base.version;
-  const old = legacy ? base : previousDefinition(base,rows,expected_version,id);
+  const old = legacy ? base : previousDefinition(base,rows,expected_version,id,frozen);
   for (const a of old.activities) {
     const row = rows.find(r => r.activity_key === w.key+'.'+a.key);
     const contract = {...a,workflow_authoring:{workflow_key:w.key,source:old.source,runtime:old.runtime}};
@@ -103,11 +137,13 @@ export function selfUpdate(state, task, id, claimer) {
     reuse('activity',row.id,'adapt');
   }
   const version = legacy ? '1.1.0' : '1.1.'+(BigInt(expected_version.split('.')[2])+1n);
-  const definition = nativeDefinition(base,version,sourceRevision(),id);
+  const sha = sourceRevision(frozen);
+  const definition = frozen ? frozenDefinition(base,rows,version,sha) : nativeDefinition(base,version,sha,id);
   if (revision >= 3) check(equal(outputs.compose,{definition,definition_sha256:digest(definition)}),'冻结定义或指纹不符');
   if (stage === 'completed') {
     const r = outputs.register;
     check(r.readback_verified === true && r.task_id === id && r.workflow_id === w.id && r.key === w.key
+      && (!frozen || (r.registration_protocol === freezeProtocol && uuid(r.current_definition_version_id)))
       && r.version === version && r.definition_sha256 === digest(definition) && equal(r.runtime,definition.runtime)
       && equal(r.activity_ids,keys.map(k => rows.find(a => a.contract.key === k).id)), '正式登记读回不符');
   }

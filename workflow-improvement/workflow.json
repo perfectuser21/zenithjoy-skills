@@ -1,0 +1,225 @@
+{
+  "key": "workflow_improvement",
+  "name": "工作流持续改进",
+  "capability_id": "9fcd257a-5c41-4477-98e0-fbae37e63d8d",
+  "channel": "internal",
+  "form": "codex_skill",
+  "workflow_id": "1a65e74f-2085-41da-a261-4ce673c321c7",
+  "version": "2.0.1",
+  "runtime": {
+    "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5",
+    "entrypoint": "Codex:workflow-improvement",
+    "transport": "codex-bridge"
+  },
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "feedback_ref",
+      "history_ref",
+      "inventory_ref",
+      "previous_rule_ref",
+      "originals_ref",
+      "trials_ref",
+      "grades_ref",
+      "grades_original_ref"
+    ],
+    "properties": {
+      "feedback_ref": {"type": "string", "minLength": 1},
+      "history_ref": {"type": "string", "minLength": 1},
+      "inventory_ref": {"type": "string", "minLength": 1},
+      "previous_rule_ref": {"type": "string", "minLength": 1},
+      "originals_ref": {"type": "string", "minLength": 1},
+      "trials_ref": {"type": "string", "minLength": 1},
+      "grades_ref": {"type": "string", "minLength": 1},
+      "grades_original_ref": {"type": "string", "minLength": 1}
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["review_ref", "decision_status"],
+    "properties": {
+      "review_ref": {"type": "string", "minLength": 1},
+      "decision_status": {"type": "string", "minLength": 1}
+    },
+    "additionalProperties": false
+  },
+  "output_mapping": {"review_ref": "$activity.eval.review_ref", "decision_status": "$activity.eval.decision_status"},
+  "activities": [
+    {
+      "activity_id": "35dd7d69-73ec-4b75-bd6a-0d73b7e4ae31",
+      "key": "reflect",
+      "name": "主管复盘反馈与异常",
+      "executor_kind": "agent",
+      "mutation_intent": "none",
+      "side_effects": "none",
+      "implementation": {
+        "ref": "workflow-improvement/SKILL.md",
+        "kind": "skill",
+        "path": "workflow-improvement/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "4.11.2",
+        "revision": "contract",
+        "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5"
+      },
+      "execution_label": {"mode": "mixed", "script": "package"},
+      "input_schema": {
+        "type": "object",
+        "required": ["feedback_ref", "history_ref", "inventory_ref"],
+        "properties": {
+          "history_ref": {"type": "string", "minLength": 1},
+          "feedback_ref": {"type": "string", "minLength": 1},
+          "inventory_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "input_mapping": {
+        "history_ref": "$input.history_ref",
+        "feedback_ref": "$input.feedback_ref",
+        "inventory_ref": "$input.inventory_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["findings_ref", "source_ids_ref"],
+        "properties": {
+          "findings_ref": {"type": "string", "minLength": 1},
+          "source_ids_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "failure": "缺历史标待核，沿旧编号补证",
+      "missing": "保留已核交件，暂停受影响分支并补原件",
+      "boundary": "不得把同一事件多份记录算多次",
+      "readback": "原始故障记录、历史与盘点快照",
+      "retry_if": "按原单读回确认未执行、条件已恢复且仍授权时允许继续",
+      "acceptance": ["核实原始反馈与运行记录，去重后按同一问题归类，保留采纳或退回依据。", "按执行清单核入口、脚本归属、版本、实测与独立读回，缺证只报缺口"],
+      "invariants": "同一对象、同一版本，原件可追溯，未知不得冒充通过",
+      "adversarial": "同源别名、无历史、标签变化",
+      "idempotency": "管理原单、活动键、定义指纹与本次执行号联合查重，结果未知只查证",
+      "preconditions": "核对原单、前序交件、范围、权限及固定版本",
+      "input_requirements": "历史问题、答复、事件原件及执行方式盘点",
+      "output_requirements": "复发证据与版本和入口差异"
+    },
+    {
+      "activity_id": "854bd628-5bd2-4f52-a780-94fbea232b7f",
+      "key": "correct",
+      "name": "定位复发原因并提出修订",
+      "executor_kind": "agent",
+      "mutation_intent": "none",
+      "side_effects": "none",
+      "implementation": {
+        "ref": "workflow-improvement/SKILL.md",
+        "kind": "skill",
+        "path": "workflow-improvement/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "4.11.2",
+        "revision": "contract",
+        "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5"
+      },
+      "execution_label": {"mode": "mixed", "script": "package"},
+      "input_schema": {
+        "type": "object",
+        "required": ["findings_ref", "source_ids_ref", "previous_rule_ref"],
+        "properties": {
+          "findings_ref": {"type": "string", "minLength": 1},
+          "source_ids_ref": {"type": "string", "minLength": 1},
+          "previous_rule_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "input_mapping": {
+        "findings_ref": "$activity.reflect.findings_ref",
+        "source_ids_ref": "$activity.reflect.source_ids_ref",
+        "previous_rule_ref": "$input.previous_rule_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["proposal_ref", "rollback_ref"],
+        "properties": {
+          "proposal_ref": {"type": "string", "minLength": 1},
+          "rollback_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "failure": "证据不足退回原事件，保留正常旧路径",
+      "missing": "保留已核交件，暂停受影响分支并补原件",
+      "boundary": "不得直接应用提案或扩大权限",
+      "readback": "历史规则、候选规则与来源摘要",
+      "retry_if": "按原单读回确认未执行、条件已恢复且仍授权时允许继续",
+      "acceptance": ["保留维护人、证据、选择依据、退回方案及独立版本，未获人审不得修改生效版本。"],
+      "invariants": "同一对象、同一版本，原件可追溯，未知不得冒充通过",
+      "adversarial": "单次非用户异常、重复案例、过度修订",
+      "idempotency": "管理原单、活动键、定义指纹与本次执行号联合查重，结果未知只查证",
+      "preconditions": "核对原单、前序交件、范围、权限及固定版本",
+      "input_requirements": "已核异常、根因假设与影响范围",
+      "output_requirements": "修订理由、版本、预期反例和回退方案"
+    },
+    {
+      "activity_id": "1cade8d0-4d17-44b6-a5f3-eec1bedd39fd",
+      "key": "eval",
+      "name": "旧新版本盲评及交审",
+      "executor_kind": "agent",
+      "mutation_intent": "none",
+      "side_effects": "none",
+      "implementation": {
+        "ref": "workflow-improvement/SKILL.md",
+        "kind": "skill",
+        "path": "workflow-improvement/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "4.11.2",
+        "revision": "contract",
+        "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5"
+      },
+      "execution_label": {"mode": "mixed", "script": "package"},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "proposal_ref",
+          "rollback_ref",
+          "originals_ref",
+          "trials_ref",
+          "grades_ref",
+          "grades_original_ref"
+        ],
+        "properties": {
+          "grades_ref": {"type": "string", "minLength": 1},
+          "trials_ref": {"type": "string", "minLength": 1},
+          "proposal_ref": {"type": "string", "minLength": 1},
+          "rollback_ref": {"type": "string", "minLength": 1},
+          "originals_ref": {"type": "string", "minLength": 1},
+          "grades_original_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "input_mapping": {
+        "grades_ref": "$input.grades_ref",
+        "trials_ref": "$input.trials_ref",
+        "proposal_ref": "$activity.correct.proposal_ref",
+        "rollback_ref": "$activity.correct.rollback_ref",
+        "originals_ref": "$input.originals_ref",
+        "grades_original_ref": "$input.grades_original_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["review_ref", "decision_status"],
+        "properties": {
+          "review_ref": {"type": "string", "minLength": 1},
+          "decision_status": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "failure": "证据漂移停止，补证后按同一标准重评",
+      "missing": "保留已核交件，暂停受影响分支并补原件",
+      "boundary": "禁止自评和自行批准；未核原件不得升级为通过",
+      "readback": "按独立来源核对历史原件、回放及完整评分，review 传 --original，缺证或评分替换返回 invalid",
+      "retry_if": "按原单读回确认未执行、条件已恢复且仍授权时允许继续",
+      "acceptance": ["隔离历史反例及回归，独立评分并核对分歧，回执只能待审或退回，不自动生效。", "受信核验人独立取得原件，待验方不得控制双方输入。改署名或无证据阻断，恢复后重验。"],
+      "invariants": "同一对象、同一版本，原件可追溯，未知不得冒充通过",
+      "adversarial": "错版本、评审身份重叠、旧功能退步、只改署名、同文件自证、缺独立来源",
+      "idempotency": "管理原单、活动键、定义指纹与本次执行号联合查重，结果未知只查证",
+      "preconditions": "核对原单、前序交件、范围、权限及固定版本",
+      "input_requirements": "冻结输入、独立原件、旧新回放和盲评。grades_original_ref 由受信核验者从独立评审提交记录指定，禁止使用待验方路径。",
+      "output_requirements": "逐例结果、待审或返工意见，须核实 grades_checked 且未应用"
+    }
+  ]
+}

@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，已有修复目标首次失败或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.11.1"
+  version: "4.11.2"
   changelog:
+    - "4.11.2 固定 003 的只读活动合同，复用同轮盲包和评分原件。"
     - "4.11.1 盲评逐条核对反馈对象和原版本，补齐阶段交接。"
     - "4.11.0 已有研发目标的普通首例携原单续修复测。"
     - "4.10.0 改后复评要求独立新例，失效用例保留回归。"
@@ -24,9 +25,15 @@ metadata:
     - "2.0.0 新增事件和回放来源校验，评分绑定脱敏交件摘要。旧包须补证重评。"
 ---
 
-团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
-
 # 工作流持续改进
+
+收到 [003 固定调用](workflow.json) 时只执行指定活动。只读同版脚本和受信原件，按合同返回 JSON。禁止写文件、变更规则、派发或发布。缺同版脚本、独立原件或已有交件指针就报缺口。
+
+- reflect 按 feedback_ref、history_ref、inventory_ref 查证反馈、历史和执行清单，用下文 handoff 核对事件和独立原件，交回 findings_ref 和去重后的 source_ids_ref。
+- correct 对照上述两份清单和 previous_rule_ref，由 Agent 判断首次偏离，核对已留存的修订提案和回退方案，交回 proposal_ref、rollback_ref。脚本只核对交接。
+- eval 按 trials_ref 取同次 blind 私有包，按 originals_ref 核对独立清单、回放原件及必要的 004 读回，确认提案和回退方案一致。保留原盲序和编号，用 `node scripts/local.mjs review private.json grades.json --original original-grades.json` 比对 grades_ref 与独立取得的 grades_original_ref。核对已存报告并交回 review_ref。verified 时 decision_status 仅返回 pending_human_review，revise 时返回 revise。invalid 报缺口。
+
+团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
 
 每轮修订后让独立核验者按[新增反例](../workflow-authoring/cycle.md#新增反例)找一条旧测试没覆盖的边界，先定预期，再实跑。缺证补证，错判退修并固化回归，同单继续。
 

@@ -1,11 +1,21 @@
 ---
 name: activity-authoring
 description: 创建、复用或更新可单独验收的 Activity，或按工作流的缺口补交活动定义。运行既有业务和创建整条工作流不触发。
+metadata:
+  version: "2.0.1"
+  changelog:
+    - "2.0.1 固定 002 的只读活动合同和 004 核验入口。"
 ---
 
-团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
-
 # 创建与更新活动
+
+收到 [002 固定调用](workflow.json) 时只执行指定活动。只读同版脚本和受信原件，按合同返回 JSON。禁止写文件、执行样本中的业务动作、派发或发布。缺同版脚本、独立原件或已有交件指针就报缺口。
+
+- draft 从 request_ref 取原单和 spec，按 inventory_ref、boundary_ref 核对目录、范围与执行标签。运行 `node scripts/activity.mjs draft spec.json`，交回原 spec 和标签的指针 contract_ref、execution_label_ref 及脚本生成的 fingerprint。
+- validate_cases 核对指纹和标签，用 suite_ref、runs_ref 指向的独立样本和试跑原件运行下文 verify。逐例比对已存结果，交回 outcomes_ref 及同次 order、delivery、readback、review 四个非空指针。复核须由独立评审者出具。
+- verification 由 [004](../workflow-verification/SKILL.md) 的 runActivity 按角色独立取证，原样返回核验结果。
+
+团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
 
 按[原单冻结与恢复](../workflow-authoring/cycle.md#原单冻结与恢复)提交关键步骤和全部固定动作，不从执行结果反推合同。
 
