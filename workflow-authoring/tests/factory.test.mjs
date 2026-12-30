@@ -255,6 +255,33 @@ test('四类对象逐项运行创建、评估、优化与故障修复',t=>{
   }
 });
 
+test('11 在原计划复评 Skill，行为通过不派发登记或发布',t=>{
+  const run = cli(t);
+  const fields = {target:'订单整理',workflows:['订单归档'],scope:'澄清触发说明'};
+  const request = {scene:'11',target:fields.target};
+  const initial = sample('Skill',old,at,fields);
+  const receipt = run('run',{...request,data:initial},0,initial);
+  assert.equal(receipt.status,'ready_for_revision');
+  assert.deepEqual(receipt.retry,request);
+  const changed = receipt.at+1;
+  const data = {...sample('Skill',next,changed+1,fields),baseline:{...initial,receipt},
+    change:{pin:next,at:changed,ref:'说明修订'}};
+  const result = run('run',{...receipt.retry,data},0,data);
+  assert.equal(result.status,'verified');
+  assert.equal(result.verified_scope,'behavior');
+  assert.equal(result.before,receipt.evidence);
+  assert.equal(result.delivery,undefined);
+  assert.equal(result.formal_release,false);
+  assert.equal(result.applied,false);
+  const endpoint = '隔离端';
+  const observed = {target:fields.target,endpoint,version:next.version,ref:'目标端读回'};
+  const publish = run('run',{scene:'19',target:fields.target,direction:'publish',
+    data:{from:old.version,to:next.version,endpoint,observed,assessment:data}},1,data);
+  assert.deepEqual(publish.missing,['assessment']);
+  assert.equal(publish.owner_action,'repair_evidence_and_recheck');
+  assert.equal(publish.formal_release,false);
+});
+
 const goal = {token_reduction_pct:95};
 const order = {scene:'10',target:'read',goal};
 
