@@ -1,0 +1,295 @@
+{
+  "key": "activity_authoring",
+  "name": "创建与更新活动",
+  "capability_id": "e6f803f2-8c48-4cce-a7a1-5b1bda5e9c29",
+  "channel": "internal",
+  "form": "codex_skill",
+  "workflow_id": "b7c57cef-3588-4c68-8c1a-4d4e4bcc0c81",
+  "version": "2.0.1",
+  "runtime": {
+    "skill_id": "ed197d85-d741-4534-9d96-f7c408e90dd7",
+    "entrypoint": "Codex:activity-authoring",
+    "transport": "codex-bridge"
+  },
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "request_ref",
+      "inventory_ref",
+      "boundary_ref",
+      "suite_ref",
+      "runs_ref",
+      "outcomes_ref",
+      "order",
+      "delivery",
+      "readback",
+      "review"
+    ],
+    "properties": {
+      "request_ref": {"type": "string", "minLength": 1},
+      "inventory_ref": {"type": "string", "minLength": 1},
+      "boundary_ref": {"type": "string", "minLength": 1},
+      "suite_ref": {"type": "string", "minLength": 1},
+      "runs_ref": {"type": "string", "minLength": 1},
+      "outcomes_ref": {"type": "string", "minLength": 1},
+      "order": {"type": "string", "minLength": 1},
+      "delivery": {"type": "string", "minLength": 1},
+      "readback": {"type": "string", "minLength": 1},
+      "review": {"type": "string", "minLength": 1}
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["verdict", "differences", "missing", "refs", "evidence_sha256", "formal_release"],
+    "properties": {
+      "refs": {
+        "type": "array",
+        "items": {"type": "string"}
+      },
+      "missing": {
+        "type": "array",
+        "items": {"type": "string"}
+      },
+      "verdict": {
+        "enum": ["PASS", "FAIL", "UNKNOWN"],
+        "type": "string"
+      },
+      "differences": {
+        "type": "array",
+        "items": {"type": "string"}
+      },
+      "formal_release": {
+        "enum": [false],
+        "type": "boolean"
+      },
+      "evidence_sha256": {"type": "string"}
+    },
+    "additionalProperties": false
+  },
+  "output_mapping": {
+    "verdict": "$activity.verification.verdict",
+    "differences": "$activity.verification.differences",
+    "missing": "$activity.verification.missing",
+    "refs": "$activity.verification.refs",
+    "evidence_sha256": "$activity.verification.evidence_sha256",
+    "formal_release": "$activity.verification.formal_release"
+  },
+  "activities": [
+    {
+      "activity_id": "509cb7e8-29b7-45ae-bca5-f84af4b77e5f",
+      "key": "draft",
+      "name": "核对目录并起草活动契约",
+      "executor_kind": "agent",
+      "mutation_intent": "none",
+      "side_effects": "none",
+      "validation": {"kind": "independent"},
+      "implementation": {
+        "ref": "activity-authoring/SKILL.md",
+        "kind": "skill",
+        "path": "activity-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "2.0.1",
+        "revision": "contract",
+        "skill_id": "ed197d85-d741-4534-9d96-f7c408e90dd7"
+      },
+      "execution_label": {"mode": "mixed", "script": "package"},
+      "input_schema": {
+        "type": "object",
+        "required": ["request_ref", "inventory_ref", "boundary_ref"],
+        "properties": {
+          "request_ref": {"type": "string", "minLength": 1},
+          "boundary_ref": {"type": "string", "minLength": 1},
+          "inventory_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "input_mapping": {
+        "request_ref": "$input.request_ref",
+        "boundary_ref": "$input.boundary_ref",
+        "inventory_ref": "$input.inventory_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["contract_ref", "execution_label_ref", "fingerprint"],
+        "properties": {
+          "fingerprint": {"type": "string", "minLength": 1},
+          "contract_ref": {"type": "string", "minLength": 1},
+          "execution_label_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "failure": "缺实现或范围不清保留缺口，查版本后恢复",
+      "missing": "保留已核交件，暂停受影响分支并补原件",
+      "boundary": "先核脚本复用，纯判断不强制编写，无证不得填实跑",
+      "readback": "原单、技能目录和固定文件摘要",
+      "retry_if": "按原单读回确认未执行、条件已恢复且仍授权时允许继续",
+      "acceptance": ["从原单与目录确定复用或更新，核实来源、输出、范围及读回条件，生成定义指纹。"],
+      "invariants": "同一对象、同一版本，原件可追溯，未知不得冒充通过",
+      "adversarial": "有脚本未实跑、视觉辅助、共享脚本、纯判断",
+      "idempotency": "管理原单、活动键、定义指纹与本次执行号联合查重，结果未知只查证",
+      "preconditions": "核对原单、前序交件、范围、权限及固定版本",
+      "input_requirements": "目标、禁止事项、目录、执行方式和脚本依据",
+      "output_requirements": "活动契约、实施版本、可复用判断与指纹"
+    },
+    {
+      "activity_id": "d1d65eaf-0a13-4f2a-8c3c-fca1665cb20a",
+      "key": "validate_cases",
+      "name": "验证活动样本与交付规则",
+      "executor_kind": "agent",
+      "mutation_intent": "none",
+      "side_effects": "none",
+      "validation": {"kind": "independent"},
+      "implementation": {
+        "ref": "activity-authoring/SKILL.md",
+        "kind": "skill",
+        "path": "activity-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "2.0.1",
+        "revision": "contract",
+        "skill_id": "ed197d85-d741-4534-9d96-f7c408e90dd7"
+      },
+      "execution_label": {"mode": "mixed", "script": "package"},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "contract_ref",
+          "fingerprint",
+          "execution_label_ref",
+          "suite_ref",
+          "runs_ref",
+          "outcomes_ref",
+          "order",
+          "delivery",
+          "readback",
+          "review"
+        ],
+        "properties": {
+          "runs_ref": {"type": "string", "minLength": 1},
+          "suite_ref": {"type": "string", "minLength": 1},
+          "fingerprint": {"type": "string", "minLength": 1},
+          "contract_ref": {"type": "string", "minLength": 1},
+          "execution_label_ref": {"type": "string", "minLength": 1},
+          "outcomes_ref": {"type": "string", "minLength": 1},
+          "order": {"type": "string", "minLength": 1},
+          "delivery": {"type": "string", "minLength": 1},
+          "readback": {"type": "string", "minLength": 1},
+          "review": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "input_mapping": {
+        "runs_ref": "$input.runs_ref",
+        "suite_ref": "$input.suite_ref",
+        "fingerprint": "$activity.draft.fingerprint",
+        "contract_ref": "$activity.draft.contract_ref",
+        "execution_label_ref": "$activity.draft.execution_label_ref",
+        "outcomes_ref": "$input.outcomes_ref",
+        "order": "$input.order",
+        "delivery": "$input.delivery",
+        "readback": "$input.readback",
+        "review": "$input.review"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["outcomes_ref", "order", "delivery", "readback", "review"],
+        "properties": {
+          "order": {"type": "string", "minLength": 1},
+          "review": {"type": "string", "minLength": 1},
+          "delivery": {"type": "string", "minLength": 1},
+          "readback": {"type": "string", "minLength": 1},
+          "outcomes_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "failure": "未知先查原件，版本变化重验，不重发副作用",
+      "missing": "保留已核交件，暂停受影响分支并补原件",
+      "boundary": "不得从预期反造实际交件",
+      "readback": "独立样本、原件及逐项检查结果",
+      "retry_if": "按原单读回确认未执行、条件已恢复且仍授权时允许继续",
+      "acceptance": ["核对原始目标，真实执行样本，正常、错误与缺证可区分，结果关联同版指纹。", "按执行清单核入口、脚本归属、版本、实测与独立读回，缺证只报缺口"],
+      "invariants": "同一对象、同一版本，原件可追溯，未知不得冒充通过",
+      "adversarial": "边界、异常、恢复、错误对象和缺证",
+      "idempotency": "管理原单、活动键、定义指纹与本次执行号联合查重，结果未知只查证",
+      "preconditions": "核对原单、前序交件、范围、权限及固定版本",
+      "input_requirements": "固定契约、独立样本、交付与读回原件",
+      "output_requirements": "正常、错误、缺证及适用边界结果"
+    },
+    {
+      "activity_id": "ef9b066c-36e4-4157-926f-f399a9d2d509",
+      "key": "verification",
+      "name": "独立核验",
+      "executor_kind": "agent",
+      "mutation_intent": "none",
+      "side_effects": "none",
+      "validation": {"kind": "independent"},
+      "implementation": {
+        "ref": "workflow-verification/SKILL.md",
+        "kind": "skill",
+        "path": "workflow-verification/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "2.6.0",
+        "revision": "contract",
+        "skill_id": "e59948d1-2c22-4780-afab-5afaa559cd4b"
+      },
+      "execution_label": {"mode": "mixed", "script": "shared"},
+      "input_schema": {
+        "type": "object",
+        "required": ["order", "delivery", "readback", "review"],
+        "properties": {
+          "order": {"type": "string"},
+          "review": {"type": "string"},
+          "delivery": {"type": "string"},
+          "readback": {"type": "string"}
+        },
+        "additionalProperties": false
+      },
+      "input_mapping": {
+        "order": "$activity.validate_cases.order",
+        "review": "$activity.validate_cases.review",
+        "delivery": "$activity.validate_cases.delivery",
+        "readback": "$activity.validate_cases.readback"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["verdict", "differences", "missing", "refs", "evidence_sha256", "formal_release"],
+        "properties": {
+          "refs": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "missing": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "verdict": {
+            "enum": ["PASS", "FAIL", "UNKNOWN"],
+            "type": "string"
+          },
+          "differences": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "formal_release": {
+            "enum": [false],
+            "type": "boolean"
+          },
+          "evidence_sha256": {"type": "string"}
+        },
+        "additionalProperties": false
+      },
+      "failure": "缺证暂停取证，差异按原单重验",
+      "missing": "保留已核交件，暂停受影响分支并补原件",
+      "boundary": "禁止自签、同源替代、执行实际业务动作",
+      "readback": "运行时按角色从受信来源读回，命令行核对独立读回全文，缺证 UNKNOWN、差异或异常禁止放行",
+      "retry_if": "按原单读回确认未执行、条件已恢复且仍授权时允许继续",
+      "acceptance": ["只在同单同次同对象、独立且新鲜、结果与副作用一致、所需语义复核通过时给出 PASS", "受信核验人独立取得原件，待验方不得控制双方输入。改署名或无证据阻断，恢复后重验。"],
+      "invariants": "同一对象、同一版本，原件可追溯，未知不得冒充通过",
+      "adversarial": "串单、额外操作、伪造成功与过期、只改署名、同文件自证、缺独立来源",
+      "idempotency": "管理原单、活动键、定义指纹与本次执行号联合查重，结果未知只查证",
+      "preconditions": "核对原单、前序交件、范围、权限及固定版本",
+      "input_requirements": "原单、交件、独立读回及必要语义判断。由受信调用方按角色和指针独立取证，命令行核验另传 --original。",
+      "output_requirements": "结论、差异、缺证、原件指针与摘要"
+    }
+  ]
+}

@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，已有修复目标首次失败或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.11.1"
+  version: "4.11.2"
   changelog:
+    - "4.11.2 固定 003 的只读活动合同，复用同轮盲包和评分原件。"
     - "4.11.1 盲评逐条核对反馈对象和原版本，补齐阶段交接。"
     - "4.11.0 已有研发目标的普通首例携原单续修复测。"
     - "4.10.0 改后复评要求独立新例，失效用例保留回归。"
@@ -24,9 +25,15 @@ metadata:
     - "2.0.0 新增事件和回放来源校验，评分绑定脱敏交件摘要。旧包须补证重评。"
 ---
 
-团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
-
 # 工作流持续改进
+
+收到 [003 固定调用](workflow.json) 时只执行指定活动，按合同返回 JSON。禁止写文件、变更规则、派发或发布。冻结指针只供定位。核验者按原单、运行和角色从受信来源取证，不接受待验方指定的独立原件。缺同版脚本或原件就报缺口，差异退回。
+
+- reflect 核对 inventory_ref 的执行清单，按 feedback_ref 和独立的 history_ref 运行下文 handoff。与 handoff_ref 的交接全文比对。将含 finding 的 history_ref 和含去重来源 sources 的 handoff_ref 分别作为 findings_ref、source_ids_ref。
+- correct 对照上述两份原件和 previous_rule_ref，由 Agent 判断首次偏离。核对 proposal_ref 和 rollback_ref 的责任人、基线、修订依据和回退方案，确认符合本次交接才交回这两个指针。脚本只核对交接。
+- eval 从受信归档取 trials_ref 的同次 blind 私有包。按 originals_ref 的独立清单逐项核对事件、回放和交接，核对上一步的提案和回退方案。保留原盲序和编号，按下文 review 比对 grades_ref 与独立取得的 grades_original_ref。用 [recheckReview](scripts/local.mjs) 的 `recheckReview({review},{bundle,grades,readbacks})` 复算，依次取 review_ref 的已存报告、原盲包、独立评分和 readbacks_ref 的逐次 004 独立读回。review 结果与报告一致且复算无误才交回 review_ref。verified 时 decision_status 仅返回 pending_human_review，revise 时返回 revise。invalid 报缺口。
+
+团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
 
 每轮修订后让独立核验者按[新增反例](../workflow-authoring/cycle.md#新增反例)找一条旧测试没覆盖的边界，先定预期，再实跑。缺证补证，错判退修并固化回归，同单继续。
 

@@ -1,5 +1,7 @@
 ---
 name: workflow-authoring
+metadata:
+  version: "1.1.2"
 description: 创建、评估或优化某个活动（Activity）、工作流（Workflow）、技能（Skill）或脚本（Script）本身时先用此入口，即使点名具体业务活动。支持只读评估、改前改后对比、创建后必评，以及创建、注册或更新工作流和固化已跑通的做法。也处理研发版本发布和回退核对、退役影响、质量巡检、案例沉淀与复用成本分析。仅执行业务、核验一次交件或概念问答不触发。
 ---
 
@@ -135,6 +137,8 @@ compose返回`definition_sha256`。所有后续产出必须针对这个精确指
 
 ### 001 原生登记升级
 
+冻结升版时，在原生更新请求上加 `registration_protocol:"definition-freeze-v1"`，不启用自动装配或试跑协议。客户端从固定提交读取[六阶段定义](workflow.json)，核对原流程、六项活动及当前执行文件。授权和验收沿用本次管理任务及独立回执。已冻结的版本继续用同一协议，登记后核对冻结版本 ID 和目录来源。原有未冻结请求仍按原合同恢复。
+
 内建 001 首次从 1.0.0 升至 1.1.0，后续按目录中的 1.1.x 递增补丁号，不覆盖旧版。先查原请求、权限和使用方。沿用原单、原能力、渠道和历史形态，更新入口为 Codex。reuse 选原工作流及六项活动 adapt、原技能 reuse。在与实际安装一致的固定中心仓 Git 根目录执行[四项本地评测](eval.md)。保持该提交直到收尾。
 
 ```bash
@@ -145,11 +149,14 @@ node workflow-authoring/scripts/client.mjs self-update --task-id "$TASK_ID" > ne
 
 ## 验证回执
 
-验证者通过现有任务API写入独立验证任务的`result.workflow_validation`：
+使用中央仓固定定义冻结登记时，独立验证者须在 `workflow_validation.authoring_task_id` 记录本次管理任务 UUID。相同提交的不同任务各自核对授权和回执。
+
+独立验证任务沿用现有任务 API，填写 `result.workflow_validation`。下例适用于中央仓冻结登记。
 
 ```json
 {
   "verdict": "PASS",
+  "authoring_task_id": "本次登记的管理任务 UUID",
   "definition_sha256": "compose返回的精确指纹",
   "actor": "实际验证者",
   "activity_keys": ["所有实际验证过的活动key"],

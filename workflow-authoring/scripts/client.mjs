@@ -87,7 +87,7 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
     if (id === taskId(validationId) || state.outputs.build.implementation_task_ids.includes(validationId))
       throw new Error('禁止自签');
     const {independent} = await import('./self-update.mjs');
-    independent(state,validationId,await task(validationId),owner(state.request));
+    independent(state,validationId,await task(validationId),owner(state.request),id);
   }
   async function submit(id, stage, output) {
     output = JSON.parse(JSON.stringify(output));
@@ -128,6 +128,8 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
       const [live] = rows;
       const {digest} = await import('../../activity-authoring/scripts/definition.mjs');
       if (rows.length!==1 || live.key!==d.key || live.version!==d.version || live.status!=='active'
+        || (state.request.registration_protocol && (live.current_definition_version_id!==receipt.current_definition_version_id
+          || live.source_repo!==d.source.repo || live.source_path!==d.source.ref))
         || live.capability_id!==d.capability_id || live.activities?.length!==d.activities.length
         || !d.activities.every((a,i)=>{
           const row=live.activities[i];

@@ -1,0 +1,344 @@
+{
+  "key": "workflow_authoring",
+  "name": "创建与更新工作流",
+  "capability_id": "e6f803f2-8c48-4cce-a7a1-5b1bda5e9c29",
+  "channel": "internal",
+  "form": "openclaw_skill",
+  "workflow_id": "64eaa1f6-0d66-4778-95b9-75730710f82b",
+  "version": "1.1.2",
+  "runtime": {"skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810", "entrypoint": "Codex:workflow-authoring"},
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "request_ref",
+      "boundary_ref",
+      "registry_ref",
+      "triggers_ref",
+      "runs_ref",
+      "contracts_ref",
+      "execution_labels_ref",
+      "implementation_tasks_ref",
+      "independent_runs_ref",
+      "baseline_ref"
+    ],
+    "properties": {
+      "request_ref": {"type": "string", "minLength": 1},
+      "boundary_ref": {"type": "string", "minLength": 1},
+      "registry_ref": {"type": "string", "minLength": 1},
+      "triggers_ref": {"type": "string", "minLength": 1},
+      "runs_ref": {"type": "string", "minLength": 1},
+      "contracts_ref": {"type": "string", "minLength": 1},
+      "execution_labels_ref": {"type": "string", "minLength": 1},
+      "implementation_tasks_ref": {"type": "string", "minLength": 1},
+      "independent_runs_ref": {"type": "string", "minLength": 1},
+      "baseline_ref": {"type": "string", "minLength": 1}
+    },
+    "additionalProperties": false
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["registration_ref", "readback_ref"],
+    "properties": {
+      "readback_ref": {"type": "string", "minLength": 1},
+      "registration_ref": {"type": "string", "minLength": 1}
+    },
+    "additionalProperties": false
+  },
+  "output_mapping": {
+    "registration_ref": "$activity.register.registration_ref",
+    "readback_ref": "$activity.register.readback_ref"
+  },
+  "activities": [
+    {
+      "activity_id": "668ad098-b33e-4c61-94c1-abbe15517ba2",
+      "key": "intake",
+      "name": "理解需求",
+      "failure": "异常或缺证停止，保留已核交件",
+      "boundary": "只确认目标和权限，缺条件停在原单",
+      "readback": "按原单查阶段回执和intake",
+      "retry_if": "仅确认未执行、条件恢复且授权仍有效时重试",
+      "acceptance": ["目标、输入输出、验收和所属能力明确", "核实同单原件、执行标签、固定版本及独立读回"],
+      "idempotency": "按管理原单、阶段及 submission_id 查重",
+      "input_schema": {
+        "type": "object",
+        "required": ["request_ref", "boundary_ref"],
+        "properties": {
+          "request_ref": {"type": "string", "minLength": 1},
+          "boundary_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "side_effects": "none",
+      "executor_kind": "agent",
+      "input_mapping": {"request_ref": "$input.request_ref", "boundary_ref": "$input.boundary_ref"},
+      "output_schema": {
+        "type": "object",
+        "required": ["intake_ref"],
+        "properties": {"intake_ref": {"type": "string", "minLength": 1}},
+        "additionalProperties": false
+      },
+      "implementation": {
+        "ref": "workflow-authoring/SKILL.md#intake",
+        "kind": "skill",
+        "path": "workflow-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "1.1.2",
+        "revision": "contract",
+        "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
+      },
+      "execution_label": {"mode": "orchestration", "script": "package"},
+      "mutation_intent": "none"
+    },
+    {
+      "activity_id": "9f510166-10ae-4bad-9a84-7ae49479577a",
+      "key": "reuse",
+      "name": "查目录复用",
+      "failure": "异常或缺证停止，保留已核交件",
+      "boundary": "只盘点目录、触发和运行，版本冲突停止",
+      "readback": "按原单查阶段回执和catalog conflicts",
+      "retry_if": "仅确认未执行、条件恢复且授权仍有效时重试",
+      "acceptance": ["真实目录快照和每个候选的采用理由已留痕", "核实同单原件、执行标签、固定版本及独立读回"],
+      "idempotency": "按管理原单、阶段及 submission_id 查重",
+      "input_schema": {
+        "type": "object",
+        "required": ["intake_ref", "registry_ref", "triggers_ref", "runs_ref"],
+        "properties": {
+          "runs_ref": {"type": "string", "minLength": 1},
+          "intake_ref": {"type": "string", "minLength": 1},
+          "registry_ref": {"type": "string", "minLength": 1},
+          "triggers_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "side_effects": "none",
+      "executor_kind": "agent",
+      "input_mapping": {
+        "runs_ref": "$input.runs_ref",
+        "intake_ref": "$activity.intake.intake_ref",
+        "registry_ref": "$input.registry_ref",
+        "triggers_ref": "$input.triggers_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["catalog_ref", "conflicts_ref"],
+        "properties": {
+          "catalog_ref": {"type": "string", "minLength": 1},
+          "conflicts_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "implementation": {
+        "ref": "workflow-authoring/SKILL.md#reuse",
+        "kind": "skill",
+        "path": "workflow-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "1.1.2",
+        "revision": "contract",
+        "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
+      },
+      "execution_label": {"mode": "orchestration", "script": "package"},
+      "mutation_intent": "none"
+    },
+    {
+      "activity_id": "0e5cdf6c-0055-4a89-acd6-1ef27161bef3",
+      "key": "compose",
+      "name": "确定组装方案",
+      "failure": "异常或缺证停止，保留已核交件",
+      "boundary": "只冻结有序定义，禁止夹带执行或发布",
+      "readback": "按原单查阶段回执和definition definition_sha256",
+      "retry_if": "仅确认未执行、条件恢复且授权仍有效时重试",
+      "acceptance": ["有序活动、实现和版本固定为定义指纹", "核实同单原件、执行标签、固定版本及独立读回"],
+      "idempotency": "按管理原单、阶段及 submission_id 查重",
+      "input_schema": {
+        "type": "object",
+        "required": ["catalog_ref", "conflicts_ref", "contracts_ref", "execution_labels_ref"],
+        "properties": {
+          "catalog_ref": {"type": "string", "minLength": 1},
+          "conflicts_ref": {"type": "string", "minLength": 1},
+          "contracts_ref": {"type": "string", "minLength": 1},
+          "execution_labels_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "side_effects": "none",
+      "executor_kind": "agent",
+      "input_mapping": {
+        "catalog_ref": "$activity.reuse.catalog_ref",
+        "conflicts_ref": "$activity.reuse.conflicts_ref",
+        "contracts_ref": "$input.contracts_ref",
+        "execution_labels_ref": "$input.execution_labels_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["definition_ref", "definition_sha256"],
+        "properties": {
+          "definition_ref": {"type": "string", "minLength": 1},
+          "definition_sha256": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "implementation": {
+        "ref": "workflow-authoring/SKILL.md#compose",
+        "kind": "skill",
+        "path": "workflow-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "1.1.2",
+        "revision": "contract",
+        "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
+      },
+      "execution_label": {"mode": "orchestration", "script": "package"},
+      "mutation_intent": "none"
+    },
+    {
+      "activity_id": "1c4e911d-c571-4bbc-b18e-35b11932844b",
+      "key": "build",
+      "name": "补齐能力",
+      "failure": "异常或缺证停止，保留已核交件",
+      "boundary": "只查入口和已完成开发任务，缺实现走 /dev",
+      "readback": "按原单查阶段回执和implementation tests",
+      "retry_if": "仅确认未执行、条件恢复且授权仍有效时重试",
+      "acceptance": ["具体入口可调用，开发任务完成且实现已就绪", "核实同单原件、执行标签、固定版本及独立读回"],
+      "idempotency": "按管理原单、阶段及 submission_id 查重",
+      "input_schema": {
+        "type": "object",
+        "required": ["definition_ref", "definition_sha256", "implementation_tasks_ref"],
+        "properties": {
+          "definition_ref": {"type": "string", "minLength": 1},
+          "definition_sha256": {"type": "string", "minLength": 1},
+          "implementation_tasks_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "side_effects": "none",
+      "executor_kind": "agent",
+      "input_mapping": {
+        "definition_ref": "$activity.compose.definition_ref",
+        "definition_sha256": "$activity.compose.definition_sha256",
+        "implementation_tasks_ref": "$input.implementation_tasks_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["implementation_ref", "tests_ref"],
+        "properties": {
+          "tests_ref": {"type": "string", "minLength": 1},
+          "implementation_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "implementation": {
+        "ref": "workflow-authoring/SKILL.md#build",
+        "kind": "skill",
+        "path": "workflow-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "1.1.2",
+        "revision": "contract",
+        "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
+      },
+      "execution_label": {"mode": "orchestration", "script": "package"},
+      "mutation_intent": "none"
+    },
+    {
+      "activity_id": "2bc3eaea-518a-48f4-b46b-b99a08a1544c",
+      "key": "verify",
+      "name": "整链验证",
+      "failure": "异常或缺证停止，保留已核交件",
+      "boundary": "只采信独立整链验收，缺证或自签停止",
+      "readback": "按原单查阶段回执和validation audit",
+      "retry_if": "仅确认未执行、条件恢复且授权仍有效时重试",
+      "acceptance": ["独立验证任务记录匹配指纹的全活动真实产出证据", "核实同单原件、执行标签、固定版本及独立读回"],
+      "idempotency": "按管理原单、阶段及 submission_id 查重",
+      "input_schema": {
+        "type": "object",
+        "required": ["implementation_ref", "tests_ref", "definition_sha256", "independent_runs_ref"],
+        "properties": {
+          "tests_ref": {"type": "string", "minLength": 1},
+          "definition_sha256": {"type": "string", "minLength": 1},
+          "implementation_ref": {"type": "string", "minLength": 1},
+          "independent_runs_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "side_effects": "none",
+      "executor_kind": "agent",
+      "input_mapping": {
+        "tests_ref": "$activity.build.tests_ref",
+        "definition_sha256": "$activity.compose.definition_sha256",
+        "implementation_ref": "$activity.build.implementation_ref",
+        "independent_runs_ref": "$input.independent_runs_ref"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["validation_ref", "audit_ref"],
+        "properties": {
+          "audit_ref": {"type": "string", "minLength": 1},
+          "validation_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "implementation": {
+        "ref": "workflow-authoring/SKILL.md#verify",
+        "kind": "skill",
+        "path": "workflow-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "1.1.2",
+        "revision": "contract",
+        "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
+      },
+      "execution_label": {"mode": "orchestration", "script": "package"},
+      "mutation_intent": "none"
+    },
+    {
+      "activity_id": "b8f4af5e-1b46-47a3-aa08-5e7595224e68",
+      "key": "register",
+      "name": "正式登记",
+      "action": "brain.workflow-authoring.register",
+      "failure": "异常或缺证停止，保留已核交件",
+      "boundary": "仅由 Brain 按原授权事务登记，版本冲突停止",
+      "readback": "按原单查阶段回执和registration readback",
+      "retry_if": "仅确认未执行、条件恢复且授权仍有效时重试",
+      "acceptance": ["事务登记成功、版本一致、活动顺序及身份回读一致", "核实同单原件、执行标签、固定版本及独立读回"],
+      "idempotency": "按管理原单、阶段及 submission_id 查重",
+      "compensation": "保留旧版，回退须另行升版验收",
+      "input_schema": {
+        "type": "object",
+        "required": ["validation_ref", "audit_ref", "definition_sha256", "baseline_ref"],
+        "properties": {
+          "audit_ref": {"type": "string", "minLength": 1},
+          "baseline_ref": {"type": "string", "minLength": 1},
+          "validation_ref": {"type": "string", "minLength": 1},
+          "definition_sha256": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "side_effects": "write",
+      "executor_kind": "agent",
+      "input_mapping": {
+        "audit_ref": "$activity.verify.audit_ref",
+        "baseline_ref": "$input.baseline_ref",
+        "validation_ref": "$activity.verify.validation_ref",
+        "definition_sha256": "$activity.compose.definition_sha256"
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["registration_ref", "readback_ref"],
+        "properties": {
+          "readback_ref": {"type": "string", "minLength": 1},
+          "registration_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      },
+      "implementation": {
+        "ref": "workflow-authoring/SKILL.md#register",
+        "kind": "skill",
+        "path": "workflow-authoring/SKILL.md",
+        "repo": "perfectuser21/zenithjoy-skills",
+        "version": "1.1.2",
+        "revision": "contract",
+        "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
+      },
+      "execution_label": {"mode": "orchestration", "script": "package"},
+      "mutation_intent": "write",
+      "authorization_ref": "仅原生管理任务的原单授权及同指纹独立验收回执"
+    }
+  ]
+}

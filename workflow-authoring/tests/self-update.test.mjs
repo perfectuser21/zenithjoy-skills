@@ -37,7 +37,7 @@ function fixture(previous) {
           return {id:activities[i].id,sequence_no:i+1,status:'active',activity_key:d.key+'.'+a.key,contract,contract_sha256:digest(contract)};
         });
         live.edit?.(rows);
-        return reply({workflows:[{...catalog.workflows[0],version:d.version,activities:rows}]});
+        return reply({workflows:[{...catalog.workflows[0],version:d.version,activities:rows,...live.frozen}]});
       }
       if (path === 'tasks/'+id) return reply(task);
       if (path === 'tasks/'+validation.id) return reply(validation);
@@ -65,6 +65,11 @@ function fixture(previous) {
       assert.deepEqual(output,{});
       Object.assign(output,{task_id:id,workflow_id,key:old.key,version:state.outputs.compose.definition.version,activity_ids:activities.map(a => a.id),
         runtime:state.outputs.compose.definition.runtime,definition_sha256:state.outputs.compose.definition_sha256,readback_verified:true});
+      if (request.registration_protocol) {
+        const {source} = state.outputs.compose.definition;
+        live.frozen = {source_repo:source.repo,source_path:source.ref,current_definition_version_id:randomUUID()};
+        Object.assign(output,{registration_protocol:request.registration_protocol,current_definition_version_id:live.frozen.current_definition_version_id});
+      }
     }
     state.outputs[stage] = output;
     state.receipts.push({stage,revision:++state.revision,output,submission_id,actor:request.actor});
@@ -251,4 +256,79 @@ test('001 已升级目录即使重算合同摘要，合同、来源、授权和�
   f.state.request.expected_version='1.1.1';
   await assert.rejects(f.client.selfUpdate(f.id),/目录|版本/);
   assert.equal(f.writes.length,2);
+});
+
+async function freezeFixture() {
+  const workflow_id = '64eaa1f6-0d66-4778-95b9-75730710f82b';
+  const activity_ids = [
+    '668ad098-b33e-4c61-94c1-abbe15517ba2','9f510166-10ae-4bad-9a84-7ae49479577a',
+    '0e5cdf6c-0055-4a89-acd6-1ef27161bef3','1c4e911d-c571-4bbc-b18e-35b11932844b',
+    '2bc3eaea-518a-48f4-b46b-b99a08a1544c','b8f4af5e-1b46-47a3-aa08-5e7595224e68',
+  ];
+  let previous = selfDefinition({capabilityId:'e6f803f2-8c48-4cce-a7a1-5b1bda5e9c29',
+    skillId:'aeeeea3b-826a-4947-9d00-ca5396fdd810',revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
+  for (const version of ['1.1.0','1.1.1']) {
+    previous = (await fixture({...previous,workflow_id,activity_ids}).prepare()).definition;
+    assert.equal(previous.version,version);
+  }
+  const f = fixture({...previous,workflow_id,activity_ids});
+  f.state.request.registration_protocol = 'definition-freeze-v1';
+  f.validation.result.workflow_validation.authoring_task_id = f.id;
+  return f;
+}
+
+test('001 同一提交的两张冻结单不能共用另一单的验收签名',async () => {
+  const first = await freezeFixture(), second = await freezeFixture();
+  for (const f of [first,second]) {
+    await f.submit('compose',await f.prepare());
+    await f.submit('build',{implementation_task_ids:[],reuse_only:true,evidence_refs:['原生实现']});
+  }
+  assert.notEqual(first.id,second.id);
+  assert.equal(first.state.outputs.compose.definition_sha256,second.state.outputs.compose.definition_sha256);
+  const verify = {validation_task_id:first.validation.id};
+  await first.submit('verify',verify);
+  Object.assign(second.validation,structuredClone(first.validation));
+  await assert.rejects(second.submit('verify',verify),/独立/);
+  delete second.validation.result.workflow_validation.authoring_task_id;
+  await assert.rejects(second.submit('verify',verify),/独立/);
+  assert.equal(second.writes.length,4);
+});
+
+test('001 原生冻结从原六活动升到 1.1.2，登记断线恢复须读回同一冻结版本',async () => {
+  const f = await freezeFixture();
+  const {definition:d} = await f.prepare();
+  const revision = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+  const {source,...doc} = d;
+  assert.deepEqual(source,{repo:'perfectuser21/zenithjoy-skills',ref:'workflow-authoring/workflow.json',revision});
+  assert.deepEqual(doc,JSON.parse(execFileSync('git',['show',revision+':'+source.ref])));
+  assert.equal(d.version,'1.1.2');
+  assert.equal(d.workflow_id,f.state.request.workflow_id);
+  assert.deepEqual(d.activities.map(a=>a.activity_id),f.state.catalog.activities.map(a=>a.id));
+  assert.deepEqual(d.activities.map(a=>a.key),stages);
+  assert.deepEqual(d.activities.map(a=>a.mutation_intent),['none','none','none','none','none','write']);
+  assert.equal(d.activities.at(-1).action,'brain.workflow-authoring.register');
+  assert.ok(!JSON.stringify(d).includes(f.id));
+  for (const {implementation:i} of d.activities) {
+    assert.equal(i.path,'workflow-authoring/SKILL.md');
+    assert.equal(i.revision,'contract');
+    assert.equal(i.version,d.version);
+  }
+  const changed = structuredClone(d);
+  changed.activities.at(-1).mutation_intent = 'none';
+  await assert.rejects(f.submit('compose',{definition:changed}),/原生/);
+  await f.submit('compose',{definition:d});
+  await f.submit('build',{implementation_task_ids:[],reuse_only:true,evidence_refs:['原生实现']});
+  await assert.rejects(f.submit('verify',{validation_task_id:f.id}),/自签/);
+  await f.submit('verify',{validation_task_id:f.validation.id});
+  await assert.rejects(f.submit('register',{}),/登记后断线/);
+  assert.equal((await f.submit('register',{})).replayed,true);
+  const receipt = f.state.outputs.register;
+  const frozen = structuredClone(receipt);
+  for (const bad of [{registration_protocol:null},{current_definition_version_id:null},{current_definition_version_id:randomUUID()}]) {
+    Object.assign(receipt,bad);
+    await assert.rejects(f.client.finish(f.id),/读回|目录/);
+    Object.assign(receipt,frozen);
+  }
+  assert.deepEqual(f.writes.map(w=>w.stage),stages);
+  assert.equal((await f.client.finish(f.id)).result.handoff.verdict,'PASS');
 });
