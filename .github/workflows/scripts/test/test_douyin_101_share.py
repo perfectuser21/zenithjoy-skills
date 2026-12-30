@@ -2,11 +2,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[4]
 SKILLS = ROOT / "business-skills/zenithjoy/services/phone-adb-controller/skills"
@@ -22,6 +24,17 @@ LINK = '<node content-desc="分享链接" clickable="true" bounds="[595,1031][70
 
 
 RECIPIENT = '<node clickable="true" bounds="[595,836][702,986]"/>'
+IDLE = "ERROR: could not get idle state.\n"
+DUMP = "uiautomator dump /sdcard/window.xml"
+
+
+def screenshot(width=720, rows=1280):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    header = struct.pack(">IIBBBBB", width, 1280, 8, 2, 0, 0, 0)
+    pixels = zlib.compress(bytes((1 + width * 3) * rows))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
 
 
 class ScreenObservation(unittest.TestCase):
@@ -33,6 +46,7 @@ class ScreenObservation(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / "observe101.py").write_text(block[1])
         (self.root / "evidence").mkdir()
+        (self.root / "current.png").write_bytes(screenshot())
         self.parser = ROOT / "shared-capabilities/android.ui-tree/main.py"
         self.version = hashlib.sha256(self.parser.read_bytes()).hexdigest()
         self.deadline = str(int(time.time() * 1000) + 30000)
@@ -44,11 +58,15 @@ op = ' '.join(sys.argv[7:])
 with open('calls', 'a') as log:
     print(op, file=log)
 if op == 'uiautomator dump /sdcard/window.xml':
-    print(os.getenv('DUMP', 'UI hierchary dumped to: /sdcard/window.xml'))
+    sys.stdout.write(os.getenv('DUMP', 'UI hierchary dumped to: /sdcard/window.xml'))
+    sys.stderr.write(os.getenv('DUMP_ERROR', ''))
+    sys.exit(int(os.getenv('DUMP_CODE', '0')))
 elif op == 'cat /sdcard/window.xml':
     sys.stdout.buffer.write(Path('current.xml').read_bytes())
 elif op == 'screencap -p':
-    sys.stdout.buffer.write(b'\\x89PNG\\r\\n\\x1a\\n')
+    sys.stdout.buffer.write(Path('current.png').read_bytes())
+    sys.stderr.write(os.getenv('CAPTURE_ERROR', ''))
+    sys.exit(int(os.getenv('CAPTURE_CODE', '0')))
 else:
     sys.exit(1)
 """)
@@ -92,6 +110,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
             observation = self.observe(frame, nodes, "png" if index == 2 else "tree")
             self.assertEqual(observation.returncode, 0, observation.stderr)
             summary = json.loads(observation.stdout)
+            self.assertNotIn("image_only", summary)
             self.assertEqual(summary["dir"], "evidence/" + frame)
             dest = self.root / summary["dir"]
             xml = (dest / "tree.xml").read_bytes()
@@ -108,6 +127,69 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertEqual(calls.count("android.ui-tree"), 3)
         self.assertEqual(calls.count("uiautomator dump /sdcard/window.xml"), 3)
         self.assertEqual(calls.count("screencap -p"), 1)
+
+    def test_idle_png_returns_only_a_fresh_frame_for_review(self):
+        result = self.observe("return", LINK, "png", DUMP="", DUMP_ERROR=IDLE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"])
+        dest = self.root / "evidence/return"
+        self.assertEqual({p.name for p in dest.iterdir()}, {"frame.png", "summary.json"})
+        frame = (dest / "frame.png").read_bytes()
+        self.assertEqual(frame, (self.root / "current.png").read_bytes())
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary, json.loads((dest / "summary.json").read_text()))
+        self.assertEqual(summary["dir"], "evidence/return")
+        self.assertEqual(summary["sha256"], {"frame.png": hashlib.sha256(frame).hexdigest()})
+        self.assertIs(summary["image_only"], True)
+        self.assertEqual(summary["tree_error"], "idle")
+        self.assertIs(summary["review_required"], True)
+        self.assertEqual(summary["review"], "待人工或 Agent 复核原图")
+        self.assertIs(summary["action_authorized"], False)
+        self.assertNotIn("matches", summary)
+        self.assertNotIn("nodes", summary)
+
+    def test_only_unambiguous_idle_in_png_mode_permits_a_capture(self):
+        for name, mode, out, err, code in (
+            ("tree", "tree", "", IDLE, "0"),
+            ("failed", "png", "", IDLE, "1"),
+            ("stdout", "png", IDLE, "", "0"),
+            ("unauthorized", "png", "", "error: device unauthorized", "0"),
+            ("mixed", "png", "", IDLE + "error: device unauthorized", "0"),
+            ("conflict", "png", "UI hierarchy dumped to: /sdcard/window.xml", IDLE, "0"),
+        ):
+            with self.subTest(name=name):
+                result = self.observe(name, LINK, mode, DUMP=out, DUMP_ERROR=err, DUMP_CODE=code)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(list((self.root / "evidence" / name).iterdir()), [])
+        self.assertEqual(set((self.root / "calls").read_text().splitlines()), {DUMP})
+
+    def test_idle_rejects_incomplete_or_untrusted_captures(self):
+        frame = screenshot()
+        cases = (
+            ("truncated", frame[:-12], {}),
+            ("crc", frame[:-1] + b"\0", {}),
+            ("missing_rows", screenshot(rows=1), {}),
+            ("wrong_size", screenshot(width=360), {}),
+            ("denied", frame, {"CAPTURE_CODE": "1"}),
+            ("conflict", frame, {"CAPTURE_ERROR": "error: device unauthorized"}),
+        )
+        for name, data, env in cases:
+            with self.subTest(name=name):
+                (self.root / "current.png").write_bytes(data)
+                result = self.observe(name, LINK, "png", DUMP="", DUMP_ERROR=IDLE, **env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(list((self.root / "evidence" / name).iterdir()), [])
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * len(cases))
+
+    def test_idle_cannot_reuse_an_old_directory_or_exceed_the_deadline(self):
+        stale = self.root / "evidence/stale"
+        stale.mkdir()
+        (stale / "tree.xml").write_text(LINK)
+        self.assertNotEqual(self.observe("stale", LINK, "png", DUMP="", DUMP_ERROR=IDLE).returncode, 0)
+        self.assertEqual((stale / "tree.xml").read_text(), LINK)
+        self.deadline = "0"
+        self.assertNotEqual(self.observe("expired", LINK, "png", DUMP="", DUMP_ERROR=IDLE).returncode, 0)
+        self.assertFalse((self.root / "calls").exists())
 
     def test_no_hit_is_not_an_empty_tree(self):
         absent = self.observe("absent", RECIPIENT)
