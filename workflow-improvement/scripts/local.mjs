@@ -1,6 +1,7 @@
 import {createHash, randomInt, randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {draft, digest as stableDigest, uuid, version} from '../../activity-authoring/scripts/definition.mjs';
+import {makePlan} from '../../workflow-authoring/scripts/factory.mjs';
 import {verify} from '../../workflow-verification/scripts/local.mjs';
 import {existsSync,realpathSync,readFileSync} from 'node:fs';
 
@@ -47,6 +48,15 @@ function develop(ticket, decision) {
   return {...result,request,draft:draft(request)};
 }
 
+function resumeOriginalPlan(ticket, original_goal, finding) {
+  const {target,base,owner} = ticket;
+  const {task_id,scene} = original_goal;
+  check(uuid(task_id) && equal(original_goal,{task_id,scene,target,base,owner}), '原目标缺任务号、字段或归属版本不符');
+  const plan = makePlan({scene,target},false);
+  check(['create','improve'].includes(plan.flow) && plan.kind, '原计划须是创建、优化或故障修复');
+  return {...ticket,status:'resume_original_plan',owner_action:'revise_and_retest',original_goal,feedback:finding};
+}
+
 function handoff(request, group, {route, scope, retest, decision} = request) {
   const {supervisor, owner, target, base, findings} = request;
   const category = group[0].category;
@@ -55,6 +65,11 @@ function handoff(request, group, {route, scope, retest, decision} = request) {
 
   const sources = group.map(({ref, source_id}) => ({ref, source_id}));
   const ticket = {supervisor,owner,target,base,category,sources,originals_checked:true,applied:false,formal_release:false};
+  if (request.original_goal !== undefined) {
+    check(!eligible(group) && group[0].severity !== 'serious' && route === undefined && decision === undefined,
+      '原目标续修只接受无新派发的普通首例');
+    return resumeOriginalPlan(ticket,request.original_goal,group[0]);
+  }
   if (!eligible(group)) {
     const serious = group[0].severity === 'serious';
     if (decision === undefined && (serious || route === undefined)) return {...ticket,status:serious ? 'pending_review' : 'recorded'};
@@ -202,7 +217,8 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
     check(evidence === undefined || equal(evidence, grades), '评分与独立原件不符');
     report = {...review(input, grades), grades_checked:true};
   } else {
-    const {handoff:archive, context, ...originals} = evidence;
+    const {handoff:archive, context, original_goal, ...originals} = evidence;
+    check(equal(original_goal,input.original_goal) && (!blind || original_goal === undefined), '原目标与独立原件不符');
     check(equal(context, blind ? undefined : input.decision?.context), '独立目录与目标基线不符');
     const claims = {finding:input.findings};
     if (blind) claims.run = input.cases.flatMap(c => c.runs);
