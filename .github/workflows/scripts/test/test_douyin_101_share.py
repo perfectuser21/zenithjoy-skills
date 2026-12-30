@@ -156,6 +156,9 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
             ("unauthorized", "png", "", "error: device unauthorized", "0"),
             ("mixed", "png", "", IDLE + "error: device unauthorized", "0"),
             ("conflict", "png", "UI hierarchy dumped to: /sdcard/window.xml", IDLE, "0"),
+            ("prefix", "png", IDLE + "UI hierchary dumped to: /sdcard/window.xml", "", "0"),
+            ("suffix", "tree", "UI hierarchy dumped to: /sdcard/window.xml\n" + IDLE, "", "0"),
+            ("wrongfile", "tree", "UI hierarchy dumped to: /sdcard/window.xml.old", "", "0"),
         ):
             with self.subTest(name=name):
                 result = self.observe(name, LINK, mode, DUMP=out, DUMP_ERROR=err, DUMP_CODE=code)
