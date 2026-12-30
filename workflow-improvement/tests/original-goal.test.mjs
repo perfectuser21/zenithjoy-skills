@@ -1,0 +1,57 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const target = '订单核对', base = '订单核对@1.0.0', owner = '流程维护人';
+const event = {source:'incident',source_id:'订单系统/事件/31',ref:'反馈一',feedback:'同名订单误合并',target,base};
+const finding = [{...event,category:'错单',severity:'normal'}];
+const goal = {task_id:'662a3820-72d9-4141-ac6c-dce67dfc7864',scene:'13',owner,target,base};
+
+function resume(original_goal,archive,extra={}) {
+  const dir = mkdtempSync(join(tmpdir(),'original-goal-'));
+  try {
+    const input = {supervisor:'主管一',owner,target,base,findings:finding,original_goal,...extra};
+    const files = [input,{finding,original_goal:archive}].map((value,i) => {
+      const path = join(dir,String(i));
+      writeFileSync(path,JSON.stringify(value));
+      return path;
+    });
+    const result = spawnSync(process.execPath,['scripts/local.mjs','handoff',...files],
+      {cwd:new URL('../',import.meta.url),encoding:'utf8'});
+    const report = JSON.parse(result.stdout);
+    assert.equal(result.status,report.status === 'invalid' ? 1 : 0);
+    return report;
+  } finally {
+    rmSync(dir,{recursive:true});
+  }
+}
+
+test('普通首例凭同单原目标续修，保留场景和反馈，不新派或授权', () => {
+  for (const scene of ['01','02','03','04','09','10','11','12','13','14','15','16']) {
+    const original_goal = {...goal,scene};
+    assert.deepEqual(resume(original_goal,original_goal),{
+      supervisor:'主管一',owner,target,base,category:'错单',original_goal,feedback:finding[0],
+      sources:[{ref:event.ref,source_id:event.source_id}],originals_checked:true,
+      status:'resume_original_plan',owner_action:'revise_and_retest',applied:false,formal_release:false
+    });
+  }
+});
+
+test('原目标缺证、换单或换场景不能回落至普通留痕', () => {
+  for (const changed of [undefined,null,{...goal,scene:'14'},{...goal,task_id:'c8ac6c4f-0b07-4e65-9d7e-c9ff2c64e806'}]) {
+    assert.equal(resume(changed,goal).status,'invalid');
+    assert.equal(resume(goal,changed).status,'invalid');
+  }
+});
+
+test('拒绝错误归属、额外字段、非研发场景或新派发', () => {
+  for (const patch of [{scene:'05'},{scene:'25'},{scene:'32'},{scene:'99'},{scene:13},{task_id:'伪造'},
+    {owner:'他人'},{target:'他单'},{base:'错版'},{approved:true},{base:undefined}]) {
+    const invalid = {...goal,...patch};
+    assert.equal(resume(invalid,invalid).status,'invalid');
+  }
+  assert.equal(resume(goal,goal,{route:'001'}).status,'invalid');
+});

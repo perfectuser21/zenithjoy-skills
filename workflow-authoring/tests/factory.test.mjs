@@ -162,11 +162,11 @@ test('跨版本复核只读，保留缺陷和失效状态',t=>{
   assert.equal(run('run',request,1,data).status,'invalid');
 });
 
-function handoff(t,request,context) {
+function handoff(t,request,context,original_goal) {
   const dir = mkdtempSync(join(tmpdir(),'交接'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   writeFileSync(join(dir,'order'),JSON.stringify(request));
-  writeFileSync(join(dir,'archive'),JSON.stringify({finding:request.findings,context}));
+  writeFileSync(join(dir,'archive'),JSON.stringify({finding:request.findings,context,original_goal}));
   const ticket = spawnSync(process.execPath,[join(import.meta.dirname,'../../workflow-improvement/scripts/local.mjs'),
     'handoff','order','archive'],{cwd:dir,encoding:'utf8'});
   assert.equal(ticket.status,0,ticket.stdout+ticket.stderr);
@@ -178,15 +178,22 @@ test('003 普通首例留痕后按原修复单复测，缺 004 退修，修复�
   const request = {scene:'13',target:'102'};
   const feedback = {target:request.target,base:old.version,category:'取链缺证',source:'incident',
     ref:'核验原件',source_id:'事件一',feedback:'进入分享面板后才发现缺少取链依据'};
-  const fields = {feedback,scope:'在领设备前核对取链依据'};
+
   const ticket = handoff(t,{target:request.target,base:old.version,owner:'维护人',supervisor:'监督者',findings:[feedback]});
   assert.equal(ticket.status,'recorded');
   assert.equal(ticket.owner_action,'check_original_goal');
   assert.deepEqual(ticket.sources,[{ref:feedback.ref,source_id:feedback.source_id}]);
 
+  const goal = {...request,task_id:'62de1710-58d4-40d6-8130-c44ae9ad32ec',owner:'维护人',base:old.version};
+  const bound = handoff(t,{target:request.target,base:old.version,owner:goal.owner,supervisor:'监督者',
+    findings:[feedback],original_goal:goal},undefined,structuredClone(goal));
+  assert.equal(bound.status,'resume_original_plan');
+  assert.equal(bound.owner_action,'revise_and_retest');
+  const {scene,target,task_id,owner} = bound.original_goal;
+  const fields = {id:task_id,owner,feedback:bound.feedback,scope:'在领设备前核对取链依据'};
   const initial = sample('Workflow',old,at,fields);
   initial.packets[1].readback.output.results.wrong = false;
-  const receipt = run('run',{...request,data:initial},0,initial);
+  const receipt = run('run',{scene,target,data:initial},0,initial);
   assert.equal(receipt.status,'ready_for_revision');
   assert.deepEqual(receipt.findings,[{workflow_id:request.target,key:'wrong'}]);
   function revise(pin,time,ref) {

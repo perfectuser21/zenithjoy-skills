@@ -142,6 +142,8 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 
 ## 核对原目标
 
+原单已有创建、优化或修复目标时，普通首例按 [003](../workflow-improvement/SKILL.md) 携带 original_goal。收到 resume_original_plan 后，主 Agent 用 task_id 核对执行权和最新进度，保留原场景、目标、预算与检查点，执行 revise_and_retest。仅 13–16 将返回的 feedback 绑定到故障计划，其他场景沿用原计划。缺证先补证，不新建任务、不重放未决动作。交接成功不能代替复测结果。
+
 收到 handoff 的 `recorded` 和 `owner_action=check_original_goal`，回到 Brain 原单核对任务目的。旧版 recorded 没有动作字段时同样处理。记录成功只证明核过事件原件。
 
 - 仅巡检或留档时记下来源，不新派研发。只评估时沿原计划交评估报告。

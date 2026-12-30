@@ -72,7 +72,7 @@ function readRequest(path,hash) {
   return request;
 }
 
-function makePlan(request,run) {
+export function makePlan(request,run) {
   check(object(request) && text(request.target),'缺目标或请求格式不符');
   const row = routes.find(r=>r.scene===request.scene);
   check(row,'须唯一指定两位场景号 01–34');
