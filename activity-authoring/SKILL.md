@@ -27,6 +27,8 @@ description: 创建、复用或更新可单独验收的 Activity，或按工作�
 
 ## 交件
 
+按已登记活动交接时，由 Agent 将 draft 的原始规格、执行标签保存为 contract_ref、execution_label_ref，附同版 fingerprint。把 verify 的逐例结果保存为 outcomes_ref。另交同次原单 order、交件 delivery、独立读回 readback 和复核 review 的原件引用给 004，不能拿脚本输出自证。若上游合同要求 review 非空，须由独立评审者实际核对原目标和结果并绑定该次证据摘要。允许省略且无需语义判断时才传空串。缺证保留未知。
+
 收到 003 退修时核对原活动、base、owner 和授权。按 scope 修改合同或实现，把 sources 的反馈引用带入回归。按 retest 交回候选版本、调用原件和结果，交 001 复验使用方、003 复评。单项通过后仍由原主按[从研发到交付](../workflow-authoring/cycle.md#从研发到交付)跟进已授权发布、004 独立读回和结单。
 
 在本技能源目录用 Node.js 22+ 运行下列命令。输入均为独立保存的 JSON 文件。可在同发行的[本地样例](../workflow-authoring/tests/example.mjs)查看字段，运行方式见[工作流入口](../workflow-authoring/SKILL.md)。只有活动入口时按下面的字段准备文件。

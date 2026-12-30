@@ -51,14 +51,16 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 
 ## 六个骨干活动
 
+活动交接时按合同把对应步骤的真实产物保存为引用。定义摘要取自该次组装结果，登记后另读回核对。下表末列只用于提交给服务器，勿把提交参数当成产物。
+
 | 阶段 | 执行工作 | 提交的输出 |
 |---|---|---|
-| intake · 理解需求 | 明确目标、输入输出、验收、所属现有能力。已有成功任务可作证据；更新时读取现状 | `goal`、`inputs`字符串数组、`outputs`字符串数组、`acceptance`非空字符串数组、`capability_id`；更新加`workflow_id` |
-| reuse · 查目录复用 | 阅读服务器在 intake 后保存的完整`state.catalog`。比较输入输出、环境、权限、合同和版本；名字相似只算候选 | `search_terms`非空字符串数组；`candidates:[{kind:skill/activity/workflow,id,decision:reuse/adapt/reject,reason}]`；无候选时加`no_match_reason` |
-| compose · 确定组装方案 | 形成有序活动、具体实现、调用入口和每活动验收。采用skill可复用实现；共享activity用原UUID及合同摘要 | `definition`，格式见下一节 |
-| build · 补齐能力 | 纯复用则核对实际入口。缺skill或代码时登记子开发任务并走`/dev`、PR、CI与实际部署验收；禁止直接改生产或绕过门禁 | `implementation_task_ids`数组、`reuse_only`布尔值、`evidence_refs`非空数组；实施任务必须真实completed |
-| verify · 整链验证 | 调用实际入口验证组合和全部活动，保存真实产出。独立验证任务写结构化回执；不得以目录active、脚本exit 0或自己说成功代替 | `validation_task_id`（已完成且与管理任务不同） |
-| register · 正式登记 | 提交空对象，由服务器检查证据、版本、引用，事务登记并回读 | `{}`；使用服务器返回的真实workflow_id和activity_ids |
+| <a id="intake"></a>intake · 理解需求 | 明确目标、输入输出、验收、所属现有能力。已有成功任务可作证据；更新时读取现状 | `goal`、`inputs`字符串数组、`outputs`字符串数组、`acceptance`非空字符串数组、`capability_id`；更新加`workflow_id` |
+| <a id="reuse"></a>reuse · 查目录复用 | 阅读服务器在 intake 后保存的完整`state.catalog`。比较输入输出、环境、权限、合同和版本；名字相似只算候选 | `search_terms`非空字符串数组；`candidates:[{kind:skill/activity/workflow,id,decision:reuse/adapt/reject,reason}]`；无候选时加`no_match_reason` |
+| <a id="compose"></a>compose · 确定组装方案 | 形成有序活动、具体实现、调用入口和每活动验收。采用skill可复用实现；共享activity用原UUID及合同摘要 | `definition`，格式见下一节 |
+| <a id="build"></a>build · 补齐能力 | 纯复用则核对实际入口。缺skill或代码时登记子开发任务并走`/dev`、PR、CI与实际部署验收；禁止直接改生产或绕过门禁 | `implementation_task_ids`数组、`reuse_only`布尔值、`evidence_refs`非空数组；实施任务必须真实completed |
+| <a id="verify"></a>verify · 整链验证 | 调用实际入口验证组合和全部活动，保存真实产出。独立验证任务写结构化回执；不得以目录active、脚本exit 0或自己说成功代替 | `validation_task_id`（已完成且与管理任务不同） |
+| <a id="register"></a>register · 正式登记 | 提交空对象，由服务器检查证据、版本、引用，事务登记并回读 | `{}`；使用服务器返回的真实workflow_id和activity_ids |
 
 每次提交成功后，读取`state.stage`，直接执行下一活动。阶段失败不推进；修复缺失证据后重交同阶段。登记网络中断先查状态再重试，不重做前五阶段。修订已冻结定义时新建管理请求，引用上一任务；原验证回执不能用于变更后的定义。
 
