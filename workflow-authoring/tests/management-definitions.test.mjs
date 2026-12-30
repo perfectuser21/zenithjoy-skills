@@ -61,3 +61,10 @@ test('002 保留非空复核指针并按 004 的实际合同交件', () => {
   assert.deepEqual(check.output_schema,spec.outputs);
   assert.deepEqual(d.output_schema.properties.formal_release.enum,[false]);
 });
+
+test('003 仅能提请复核或退修，不能以评估回执批准发布', () => {
+  const workflow = JSON.parse(read('workflow-improvement/workflow.json'));
+  for (const output of [workflow.output_schema, workflow.activities.at(-1).output_schema]) {
+    assert.deepEqual(output.properties.decision_status.enum,['pending_human_review','revise']);
+  }
+});
