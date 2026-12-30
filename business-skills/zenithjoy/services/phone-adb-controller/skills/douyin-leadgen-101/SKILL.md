@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.14 核实复制成功面板唯一隐私勾选与单次退出"
-  version: 0.15.14
+  change_summary: "0.15.15 复用单屏观察和本轮补池参数"
+  version: 0.15.15
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -18,6 +18,15 @@ metadata:
 
 ## 通用底座 1.0
 
+主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。按原词和筛选项交采集。采集子 Agent 复用本版观察脚本，逐屏更新新槽位、去重结果、剩余量和证据引用，按原合同交件。
+
+```sh
+jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_screens, target_new: .search_filters.pool.target_new}
+| map_values(if type=="number" or type=="boolean" then . else null end)' ../frozen/workflow-run-input.json
+```
+
+摘要只用于分工。授权、租约、变化的现场与独立核验仍读原件。委派后等交件事件或异常通知，最迟在下次续期或收尾前介入，不按固定周期轮询。
+
 单个关键词补池从本单 `business.search_filters.pool` 读取 `target_new` 和 `max_screens`，另核冻结的 `max_attempts`。`target_new` 只限去重新增，`max_attempts` 限新检查槽位，`max_screens` 限屏数。三项不设默认，须为合同范围内的正整数，新增上限不得超过尝试上限。缺失或冲突在派发前退回。按新槽位扣尝试，重叠槽位不重扣。按公司、业务线和 VID 去重，只计本轮提交且独立读回的有效新增。分别交上限、实际尝试、屏数、`actual_new` 和停止原因。
 
 <!-- shared-capabilities -->
@@ -25,7 +34,7 @@ metadata:
 {"shared_capabilities":["android.ui-tree","records.dedup"]}
 ```
 
-只传已授权的原生工具、只读能力、原件引用及必要摘要，不传密钥。同一原件、参数与版本只解析一次。主 Agent 等待交件事件，异常、续期或临近截止时介入，按原件和同租户正本独立核验。
+只传已授权的原生工具、只读能力、原件引用及必要摘要，不传密钥。交件后按原件和同租户正本独立核验。
 
 模型流中断时先核最后设备回执、已提交 VID、待查写入与首个未核实槽位。原执行在途时不重开同一视频。区分尝试、重复和实际新增。
 
@@ -111,7 +120,7 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.12` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.13` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。

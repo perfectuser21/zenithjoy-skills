@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.8 异常交付保留已核非空输出和独立证据"
-  version: 0.27.8
+  change_summary: "0.27.9 批次上限和评论数量按冻结模式分别读取"
+  version: 0.27.9
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -18,6 +18,15 @@ metadata:
 
 ## 通用底座 1.0
 
+主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。精确模式核 ID、来源与原单，队列模式核检查上限。按同一批 ID 对齐评分和标记，只补查缺项，语义评分仍逐条按公司政策判断。
+
+```sh
+jq -ce '.input.business.scope | {check_limit, comments: (.comment_ids | if type=="array" then length else null end)}
+| map_values(if type=="number" or type=="boolean" then . else null end)' ../frozen/workflow-run-input.json
+```
+
+摘要只用于分工。授权、租约、变化的现场与独立核验仍读原件。委派后等交件事件或异常通知，最迟在下次续期或收尾前介入，不按固定周期轮询。
+
 受管 `committed_partial_ids` 只核本单指定的单个评论及对应来源，缺证不换人。受管精确模式不接受批量 ID。仅 `company_queue` 读取本单 `check_limit`，限 1–50 的整数，不设默认。缺失、越界或混用模式在派发前退回。每个已检查的唯一评论占一名额，排除和未决也计入，不补位。分报检查上限、实际检查、评分、排除、未决、未查和停止原因。评分数以独立读回为准。
 
 <!-- shared-capabilities -->
@@ -25,7 +34,7 @@ metadata:
 {"shared_capabilities":["records.dedup"]}
 ```
 
-只传已授权的原生工具、只读能力、原件引用及必要摘要，不传密钥。同一原件、参数与版本只解析一次。主 Agent 等待交件事件，异常、续期或临近截止时介入，按原件和同租户正本独立核验。
+只传已授权的原生工具、只读能力、原件引用及必要摘要，不传密钥。交件后按原件和同租户正本独立核验。
 
 向标记步骤交接公司、评论、评分版本、原件引用和配送授权范围。表内交付独立核实线索及获准的待配送记录。外部配送须另有授权和对应工作台回执，待配送不能记为已送达。
 

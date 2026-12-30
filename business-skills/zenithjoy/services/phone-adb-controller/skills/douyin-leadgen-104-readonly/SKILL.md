@@ -2,8 +2,8 @@
 name: douyin-leadgen-104-readonly
 description: 仅按冻结的两项合同只读核验 104 企业队列，不触达、不写回。
 metadata:
-  change_summary: "0.15.5 交接绑定与同批原件，保留独立核查结果"
-  version: 0.15.5
+  change_summary: "0.15.6 保留只读限制，按原批次汇总查询范围"
+  version: 0.15.6
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -11,6 +11,15 @@ metadata:
 ---
 
 # 104 只读核验
+
+主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。队列和历史按同批订单编号一次对齐。只补查缺项，已查明和未决分开交接。无论摘要值为何都不得发信。
+
+```sh
+jq -ce '.input.business.scope | {check_limit, handoff_limit, read_only}
+| map_values(if type=="number" or type=="boolean" then . else null end)' ../frozen/workflow-run-input.json
+```
+
+摘要只用于分工。授权、租约、变化的现场与独立核验仍读原件。等交件事件或异常通知，在收尾期限前介入，不轮询订单。
 
 仅当独立授权和受信宿主冻结的 douyin_lead_outreach 合同均为只读，且活动仅为 `preflight → cleanup` 时运行。对照 workflow-run-input.json 核对 Task/run、租户、公司、业务线、查询范围、检查上限和截止时间。按 references/activity-methods.json 逐项核实方法路径、版本与实载摘要。冲突停交，不裁剪四项合同，不启动 send_dm 或 write_back，不触机、不领锁、不写回。
 
