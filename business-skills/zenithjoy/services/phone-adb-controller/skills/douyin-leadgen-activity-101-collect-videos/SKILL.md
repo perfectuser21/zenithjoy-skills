@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.13
+  version: 0.16.14
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.4
@@ -63,7 +63,7 @@ metadata:
 
 手机步骤使用 `resources` 中的 `managed-device-assignment/v1`，核本单 Task/run、公司、机器、账号和设备。沿预检取得并读回的同一中央租约和本地锁交接，仅让收尾归还本轮资源。区分手机物理标识和冻结的 ADB locator，各项使用各自字段。
 
-子 Agent 用 `adb -P <adb_port> -s <adb_serial>` 操作本次设备。每次页面变化先用 `shell -T uiautomator dump /sdcard/window.xml` 及随后 `shell -T cat /sdcard/window.xml` 读取实时树。树读不到所需信息时，调用 `shell -T screencap -p` 保存并看当前原图。按当场结果决定一个动作，操作后重新观察。
+子 Agent 用 `adb -P <adb_port> -s <adb_serial>` 操作本次设备。每次页面变化先用 `shell -T uiautomator dump /sdcard/window.xml`。只有本次明确写入成功且无报错才用 `shell -T cat /sdcard/window.xml` 读取新树，失败不读旧文件。有效树缺少所需信息时，调用 `shell -T screencap -p` 保存并看当前原图。按当场结果决定一个动作，操作后重新观察。
 
 **每次只观察一屏。** 已核授权、双锁、截止与稳定版后，在本单私有工作目录从冻结的本 Activity 文件 `$activity_skill` 原样提取一次。恢复时核对同版再复用，不逐帧写脚本。
 
@@ -100,24 +100,76 @@ try:
             raise TimeoutError
         return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=remaining)
 
-    def read(*args):
+    def adb(*args):
         result = run("adb", "-P", port, "-s", serial, "shell", "-T", *args)
         result.check_returncode()
-        return result.stdout
+        return result
 
     def save(name, data):
         (dest / name).write_bytes(data)
         summary["sha256"][name] = hashlib.sha256(data).hexdigest()
 
+    def finish():
+        line = json.dumps(summary, separators=(",", ":"))
+        (dest / "summary.json").write_text(line)
+        print(line)
+
+    def check_idle_frame(png, screen):
+        import struct, zlib
+        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError
+        pos, data = 8, bytearray()
+        while pos < len(png):
+            size, tag = struct.unpack_from(">I4s", png, pos)
+            end = pos + 8 + size
+            if zlib.crc32(png[pos+4:end]) != struct.unpack_from(">I", png, end)[0]:
+                raise ValueError
+            if pos == 8:
+                x, y, depth, color, comp, filt, interlace = struct.unpack(">IIBBBBB", png[pos+8:end])
+                if (tag != b"IHDR" or [x, y] != screen or color not in (2, 6)
+                        or (depth, comp, filt, interlace) != (8, 0, 0, 0)):
+                    raise ValueError
+                stride = 1 + x * (4 if color == 6 else 3)
+            elif tag == b"IDAT":
+                data.extend(png[pos+8:end])
+            elif tag == b"IEND" and size == 0 and end + 4 == len(png):
+                stream = zlib.decompressobj()
+                raw = stream.decompress(data, stride * y + 1)
+                if (stream.eof and not stream.unused_data and len(raw) == stride * y
+                        and max(raw[::stride]) <= 4):
+                    return
+                raise ValueError
+            elif not tag[:1].islower():
+                raise ValueError
+            pos = end + 4
+        raise ValueError
+
     step = "取树"
     path = "/sdcard/window.xml"
-    if b"dumped to: /sdcard/window.xml" not in read("uiautomator", "dump", path):
+    dump = adb("uiautomator", "dump", path)
+    if (mode == "png" and not dump.stdout
+            and dump.stderr.strip() == b"ERROR: could not get idle state."):
+        step = "取图"
+        capture = adb("screencap", "-p")
+        if capture.stderr.strip():
+            raise ValueError
+        check_idle_frame(capture.stdout, screen)
+        save("frame.png", capture.stdout)
+        summary.update(image_only=True, tree_error="idle", review_required=True,
+                       review="待人工或 Agent 复核原图", action_authorized=False)
+        finish()
+        sys.exit(0)
+    valid = {f"UI {label} dumped to: {path}".encode() for label in ("hierchary", "hierarchy")}
+    if dump.stderr.strip() or dump.stdout.strip() not in valid:
         raise ValueError
-    xml = read("cat", path)
+    current = adb("cat", path)
+    if current.stderr.strip():
+        raise ValueError
+    xml = current.stdout
     save("tree.xml", xml)
     if mode == "png":
         step = "取图"
-        png = read("screencap", "-p")
+        png = adb("screencap", "-p").stdout
         save("frame.png", png)
         if not png.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError
@@ -137,14 +189,12 @@ try:
         raise ValueError
     hits = receipt["result"].get("matches", {})
     summary["matches"] = [hits[label] for label in labels]
-    line = json.dumps(summary, separators=(",", ":"))
-    (dest / "summary.json").write_text(line)
-    print(line)
+    finish()
 except Exception as error:
     sys.exit(f"{step}失败，{type(error).__name__}")
 ```
 
-`matches` 与输入同序，只供定位。按 `dir` 定向读 `receipt.json` 的对应节点和 `tree.xml` 核本屏身份、行与控件归属。保留 `input.json`、回执和 `summary.json`，不回传整树。零命中只表示树中未找到该标签。目标缺失、同名、中心为空或过期时选 0，按下文视觉规则补核。证据冲突不点。空树、取树或批查失败时，Agent 在原授权内看当下原图，缺图就独立调用 `shell -T screencap -p`，不复用旧坐标。脚本不执行点击或决定下一步。
+`matches` 与输入同序，只供定位。按 `dir` 定向读 `receipt.json` 的对应节点和 `tree.xml` 核本屏身份、行与控件归属。保留 `input.json`、回执和 `summary.json`，不回传整树。零命中只表示树中未找到该标签。目标缺失、同名、中心为空或过期时选 0，按下文视觉规则补核。证据冲突不点。空树、有效树缺目标时在原授权内看当前原图，缺图再独立调用 `shell -T screencap -p`。仅 `png` 模式下取树退出码为 0、标准输出为空、标准错误仅为 `ERROR: could not get idle state.` 时，脚本只留本次原图和摘要（`image_only=true`），不读树、不批查。该图只供复核已执行的返回。设备或授权异常、输出冲突、超时及其他错误不得走此路径，不复用旧坐标。脚本不执行点击或决定下一步。
 
 原生搜索：从冻结输入读取关键词。确认唯一编辑框、实际焦点和已批准的输入法能力后，由 Agent 用当前连接逐项确认实际输入与原输入法恢复，再决定是否提交。未知、编辑器变化或能力缺失时保留现场。
 
@@ -186,8 +236,9 @@ except Exception as error:
 4. 退出前核本次动作账、授权和双锁。普通分享面板仍须确认同片、无选择、无草稿、无未知动作。复制成功面板另按以下条件核实，不能当普通面板退出。
    - 必须有本片本次唯一自复制的成功原件。连续两次独立获取当前树和原始截图，保留时间与原件。两帧均须确认面板边界、控件和位置稳定，标题完整为「链接已复制成功，去粘贴分享：」，通道仅微信、微信朋友圈、微博，唯一勾选紧邻且只属于下方全局隐私选项「可以通过分享的链接找到我」。批查不含勾选归属，须核原图和原树，不能凭发送标签零命中放行。
    - 两帧均无联系人行、已选联系人、通道选中、草稿、发送控件或其它弹层。仅能确证随同片播放变化且位于面板外的视频背景文字（如「助力成功」）不作操作回执。任一帧遮挡、树图冲突、归属不明或前序动作未知即按第 1 步停止。
-   - 仅对应面板条件全部满足、获准退出且本次尚未返回时，才可系统返回一次。不点面板、不改选项，不点关闭、通道或背景。立即取新树和原图核面板消失、回到同片原槽位才继续。保留回执，未确认只读留证，不连退、不重放。
-5. 已确认复制成功才回到唯一、已证实为空且聚焦的搜索编辑框，在授权通道用同一 `adb` 连接提交一次 `input keyevent 279`，立即重新观察，不提交搜索。仅当同框内容完整匹配本次粘贴且归属明确时清理自己的草稿并核空。结果不明只读留证，不重复复制或粘贴。
+   - 仅对应面板条件全部满足、获准退出且本次尚未返回时，才可系统返回一次。不点面板、不改选项，不点关闭、通道或背景。立即用 `png` 取新树和原图核面板消失、回到同片原槽位。不连退、不重放。
+   - 返回回执成功且期间无其他动作，若遇 `image_only`，按原身份、双锁和截止用新路径再取一次。由 Agent 对照本槽详情和两张连续独立原图，逐张核同一作者、发布文案、可辨计数及页面布局，确认已回原槽位且无面板、联系人、草稿、键盘、发送控件或遮挡。有新树也须一致。留存回执、前后原件路径、摘要、时间与复核结论交收尾。冲突、缺证或动作未知只读留证。确认后仅采集可按第 5 步重新观察，不用复核图定位点击。
+5. 已确认复制成功并核实返回后才回到唯一、已证实为空且聚焦的搜索编辑框，在授权通道用同一 `adb` 连接提交一次 `input keyevent 279`，立即重新观察，不提交搜索。仅当同框内容完整匹配本次粘贴且归属明确时清理自己的草稿并核空。结果不明只读留证，不重复复制或粘贴。
 
 原件保留详情、打开分享、复制成功的原始截图、粘贴前空输入框、粘贴后实际链接和解析回执；在同一未提交的聚焦输入框读出真实 URL。解析核同一 VID，原作品可由 `https://www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 确认；只有证据明确时在同一 VID 重新打开取真实字段。再次操作仍从当前页面观察开始。
 
