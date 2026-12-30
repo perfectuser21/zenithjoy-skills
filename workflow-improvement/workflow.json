@@ -40,7 +40,7 @@
     "required": ["review_ref", "decision_status"],
     "properties": {
       "review_ref": {"type": "string", "minLength": 1},
-      "decision_status": {"type": "string", "minLength": 1}
+      "decision_status": {"type": "string", "enum": ["pending_human_review", "revise"]}
     },
     "additionalProperties": false
   },
@@ -204,7 +204,7 @@
         "required": ["review_ref", "decision_status"],
         "properties": {
           "review_ref": {"type": "string", "minLength": 1},
-          "decision_status": {"type": "string", "minLength": 1}
+          "decision_status": {"type": "string", "enum": ["pending_human_review", "revise"]}
         },
         "additionalProperties": false
       },

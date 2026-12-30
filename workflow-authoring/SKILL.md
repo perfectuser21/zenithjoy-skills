@@ -149,13 +149,14 @@ node workflow-authoring/scripts/client.mjs self-update --task-id "$TASK_ID" > ne
 
 ## 验证回执
 
-001 自身冻结升版时，独立验证者还须在 `workflow_validation.authoring_task_id` 记录本次管理任务 UUID。相同提交的不同任务各自核对授权和回执。
+使用中央仓固定定义冻结登记时，独立验证者须在 `workflow_validation.authoring_task_id` 记录本次管理任务 UUID。相同提交的不同任务各自核对授权和回执。
 
-验证者通过现有任务API写入独立验证任务的`result.workflow_validation`：
+独立验证任务沿用现有任务 API，填写 `result.workflow_validation`。下例适用于中央仓冻结登记。
 
 ```json
 {
   "verdict": "PASS",
+  "authoring_task_id": "本次登记的管理任务 UUID",
   "definition_sha256": "compose返回的精确指纹",
   "actor": "实际验证者",
   "activity_keys": ["所有实际验证过的活动key"],
