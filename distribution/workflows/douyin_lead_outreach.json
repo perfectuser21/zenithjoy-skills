@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "runtime": {
+    "kind": "commander-foundation-v1",
+    "timeout_ms": 2400000,
+    "cleanup_timeout_ms": 600000,
+    "commander_timeout_ms": 60000,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binding_key","business"],
+      "properties": {"binding_key":{"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$"},"business":{"type":"object","additionalProperties":false,"required":["scope"],"properties":{"scope":{"type":"object","additionalProperties":false,"required":["input_mode","company_scope","check_limit","order","handoff_limit","read_only"],"properties":{"input_mode":{"const":"company_queue"},"company_scope":{"const":"binding_key","description":"仅限本单 binding_key 已绑定且获授权的公司，无法确认绑定时停止。"},"check_limit":{"const":3},"order":{"const":"oldest_first","description":"按入队时间升序，同一时间按候选唯一标识升序。"},"handoff_limit":{"const":1,"description":"最多交接一张候选单。"},"read_only":{"const":true,"description":"仅只读筛选，不可实发私信或写回发送状态。"}}}}}}
+    }
+  },
+  "implementation": {
+    "foundation_registration": {
+      "workflow_agent": {"workflow_skill":"services/phone-adb-controller/skills/douyin-leadgen-104-readonly/SKILL.md","support_files":["services/phone-adb-controller/skills/douyin-leadgen-104-readonly/references/activity-methods.json"]},
+      "protocol": "commander-foundation-v1",
+      "profile": "services/phone-adb-controller/registered-activity/profiles/douyin_lead_outreach.json",
+      "model": "gpt-6.1-terra",
+      "goal": "仅读绑定公司最早三单。历史不明保留未决，不触机、不认领、不发送、不写回。",
+      "on_status": {"done":"next","empty":"stop","needs_review":"pause","failed":"stop","partial":"stop","retry":"pause"}
+    }
+  },
+  "capability": "keyword_acquisition",
+  "contract_key": "douyin_lead_outreach",
+  "name": "抖音线索只读选单",
+  "workflow": "douyin-lead-outreach",
+  "brain_workflow_key": "douyin_lead_outreach",
+  "dod_promotion": {"min_consecutive_pass":20},
+  "on_status": {"done":"next","empty":"stop","needs_review":"pause","failed":"stop","partial":"stop","retry":"pause"},
+  "always_run": ["cleanup"],
+  "trigger_inputs": ["Run"],
+  "activities": [
+    {
+      "key": "preflight",
+      "name": "只读筛选候选",
+      "promise": "仅核对绑定公司最早三单，未决与排除均占名额，不补位。历史只读订单编号、尝试时间、状态和回执有无，不读正文。历史未知不作未发送，最多交一张候选。",
+      "order": 1,
+      "version": "5.3.12",
+      "delivery": {
+        "schema": {"type":"object","additionalProperties":false,"required":["outputs","evidence"],"properties":{"outputs":{"type":"object","additionalProperties":false,"required":["Run"],"properties":{"Run":{"type":"object","additionalProperties":false,"required":["metrics"],"properties":{"metrics":{"type":"object","additionalProperties":false,"required":["checked","excluded","unresolved","unchecked","candidate_count","stop_reason"],"properties":{"checked":{"type":"integer","minimum":0,"maximum":3},"excluded":{"type":"integer","minimum":0,"maximum":3},"unresolved":{"const":0},"unchecked":{"type":"integer","minimum":0,"maximum":3},"candidate_count":{"type":"integer","minimum":0,"maximum":1},"stop_reason":{"type":"string","minLength":1}}}}}}},"evidence":{"type":"object","minProperties":1,"additionalProperties":{"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}}}}}
+      },
+      "agent_recovery": {"max_additional_turns":1},
+      "compatibility": "breaking",
+      "owner": {"department":"line02 智能获客","agent":"获客采收员"},
+      "inputs": [{"type":"Run","source":"本单冻结输入和同一运行的受控审计原件","cardinality":"one","fields":["run_tag"]}],
+      "outputs": [{"type":"Run","destination":"仅本轮脱敏回执，不写业务记录","cardinality":"one","effect":"update","fields":["metrics"]}],
+      "preconditions": ["仅在原始授权内查同一绑定企业和业务线的只读队列，按入队时间和唯一键升序核最早三单。只读编号、入队时间、队列与资格状态。历史先复用原件，另获授权才从只读视图核同批编号、尝试时间、状态和回执有无。禁止读底表、正文或配置。缺证、查无尝试或状态未知保留未决，不补位。","绑定企业、租户、账号与本轮 Task/run 有权只读核查。禁止触机、领取、占额、发送、写回或解除他人持有的资源。"],
+      "postconditions": [{"asserts":"按唯一原单从旧到新，排除和未决计入上限。第一张合格即停，最多一张候选。独立读回覆盖、排除依据和停止原因，未决不放行。"},{"asserts":"已查与未查总数须等于当批唯一订单数，已查等于排除、未决与候选之和。历史未决只交 needs_review，不宣称未发或可发。"}],
+      "execution": {"primary_kind":"agent","location":"mmv","via":"Foundation独立执行Agent按固定Activity Skill services/phone-adb-controller/skills/douyin-leadgen-activity-104-preflight/SKILL.md 执行；主 Agent 接收子 Agent 的实际业务结果并核对交件。"},
+      "budget": {"max_duration_s":2400,"heartbeat_s":60},
+      "resources": {"locks":[],"limits":[]},
+      "idempotency": {"dedupe_key":"Run.run_tag","on_duplicate":"skip"},
+      "failure": {"empty_ok":[],"retryable":[],"needs_human":{"cases":["原件缺失、归属冲突或副作用未决"],"alert":{"channel":"brain_alert","object":"主 Agent 收到脱敏待核范围"}},"fatal":["授权不符或额外操作"]},
+      "side_effects": [],
+      "invokers": ["agent"],
+      "runtime": {"phase":"source","entry":"host.mjs","executor_kind":"agent","protocol":"json-stdio-v1"},
+      "steps": [{"key":"screen_queue","name":"只读筛选候选","order":1,"reads":["Run.run_tag"],"writes":["Run.metrics"],"check":"按唯一原单从旧到新，排除和未决计入上限。第一张合格即停，最多一张候选。独立读回覆盖、排除依据和停止原因，未决不放行。","implementation":{"status":"implemented","ref":"services/phone-adb-controller/skills/douyin-leadgen-activity-104-preflight/SKILL.md"},"uses_llm":false,"dod":{"mode":"checkpoint","reason":"按 /postconditions/0 对照本轮原件。","readback":{"type":"none"}}}]
+    },
+    {
+      "key": "cleanup",
+      "name": "核销只读操作",
+      "promise": "仅按本轮独立回执核实无持锁、无发送、无写回。缺证保留未决，不虚构结果。",
+      "order": 2,
+      "version": "3.5.11",
+      "delivery": {"schema":{"type":"object","additionalProperties":false,"required":["outputs","evidence"],"properties":{"outputs":{"type":"object","additionalProperties":false,"required":["Run"],"properties":{"Run":{"type":"object","additionalProperties":false,"required":["metrics"],"properties":{"metrics":{"type":"object","additionalProperties":false,"required":["held","sent","written"],"properties":{"held":{"const":false},"sent":{"const":false},"written":{"const":false}}}}}}},"evidence":{"type":"object","minProperties":1,"additionalProperties":{"type":"object","minProperties":1,"additionalProperties":{"type":"string","minLength":1}}}}}},
+      "agent_recovery": {"max_additional_turns":1},
+      "compatibility": "breaking",
+      "owner": {"department":"line02 智能获客","agent":"获客采收员"},
+      "inputs": [{"type":"Run","source":"本单冻结输入和同一运行的受控审计原件","cardinality":"one","fields":["run_tag"]}],
+      "outputs": [{"type":"Run","destination":"仅本轮脱敏回执，不写业务记录","cardinality":"one","effect":"update","fields":["metrics"]}],
+      "preconditions": ["绑定企业、租户、账号与本轮 Task/run 有权只读核查。禁止触机、领取、占额、发送、写回或解除他人持有的资源。"],
+      "postconditions": [{"asserts":"独立读回原审计确认无占用、无外发、无写入。无预检交件也须核查，缺证或未决保留保护并报待核。"}],
+      "execution": {"primary_kind":"agent","location":"mmv","via":"Foundation独立执行Agent按固定Activity Skill services/phone-adb-controller/skills/douyin-leadgen-activity-104-cleanup/SKILL.md 执行；主 Agent 接收子 Agent 的实际业务结果并核对交件。"},
+      "budget": {"max_duration_s":480,"heartbeat_s":30},
+      "resources": {"locks":[],"limits":[]},
+      "idempotency": {"dedupe_key":"Run.run_tag","on_duplicate":"skip"},
+      "failure": {"empty_ok":[],"retryable":[],"needs_human":{"cases":["原件缺失、归属冲突或副作用未决"],"alert":{"channel":"brain_alert","object":"主 Agent 收到脱敏待核范围"}},"fatal":["授权不符或额外操作"]},
+      "side_effects": [],
+      "invokers": ["agent"],
+      "runtime": {"phase":"finalize","entry":"host.mjs","executor_kind":"agent","protocol":"json-stdio-v1"},
+      "steps": [{"key":"audit_read_only","name":"核销只读操作","order":1,"reads":["Run.run_tag"],"writes":["Run.metrics"],"check":"独立读回原审计确认无占用、无外发、无写入。无预检交件也须核查，缺证或未决保留保护并报待核。","implementation":{"status":"implemented","ref":"services/phone-adb-controller/skills/douyin-leadgen-activity-104-cleanup/SKILL.md"},"uses_llm":false,"dod":{"mode":"checkpoint","reason":"按 /postconditions/0 对照本轮原件。","readback":{"type":"none"}}}]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "revision": "688680da76e36059977866a05d049b3cfa3479c7",
+  "files": {
+    "activity-authoring/scripts/activity.mjs": "88edd41d59ef684fa8c54272c12373f7ff934c46709c3d55129b535393a395ad",
+    "workflow-verification/scripts/local.mjs": "ced807f09347b72828e4d33ba830dbda94a37231957d680b746e210a07cd8f6f",
+    "activity-authoring/scripts/definition.mjs": "afa054d78b597118a9ef80d04ab9e4eed73959d5a54d0bc32df9ef931d59b81d",
+    "workflow-verification/scripts/originals.mjs": "185e945303b011552d61173eb67165aff93be1b856b0cc402778f1b653627589"
+  }
+}

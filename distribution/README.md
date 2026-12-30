@@ -1,5 +1,21 @@
 # 技能维护源与业务仓引用
 
+## 中央工作流候选包
+
+在本仓根目录按 Workflow 选择已核对的完整提交。构建只读本仓的 Git 对象，目标目录必须尚未创建。浅克隆还须取回 `distribution/verification-source.json` 指定的 004 提交。
+
+```bash
+revision=$(git rev-parse HEAD)
+out=$(mktemp -d)
+python3 distribution/workflow_bundle.py douyin_video_discovery "$revision" "$out/101"
+```
+
+`distribution/workflows/<key>.json` 保存候选合同，输入结构取自 `runtime.input_schema`。方法版本来自 Skill 和活动索引，构建时解析共享活动、脚本和独立 004。主线检查通过后，Actions 保存按工作流分目录的候选包。包内 `bundle.json` 的 `built_not_registered` 只表示构建完成。
+
+回退时选择原工作流已验收的包，按原摘要核对。历史包不随最新版重新绑定。正式来源登记、目标机观测和业务结果分别验收。已有 Workspace 固定版继续按原协议读取。
+
+## 已有 Workspace 消费者
+
 技能正文与纯参考资料只在此仓维护。`catalog.json` 按来源仓库记录原路径、中心路径、SHA-256 与来源版本；同名但不同内容的业务版本保留来源路径，不覆盖现有技能。
 
 业务仓提交 `.skills-source.json`，固定本仓完整 commit 和 profile。业务原路径是被 Git 忽略的生成文件；加载器校验全部源文件后再还原，发现本地修改就拒绝覆盖。Windows 与部署使用普通文件，不依赖符号链接。

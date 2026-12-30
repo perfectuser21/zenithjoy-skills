@@ -40,6 +40,12 @@ jobs:
       - name: Codex 技能创建、触发评测与管理技能隔离安装
         run: python3 -m unittest discover -s skill-creator/scripts/tests
 
+      - name: 回读独立核验版本并实测中央工作流包
+        run: |
+          revision=$(jq -er '.revision | select(test("^[0-9a-f]{40}$"))' distribution/verification-source.json)
+          git cat-file -e "$revision^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$revision"
+          python3 distribution/test_workflow_bundle.py
+
       - name: 工作流组装与活动独立验收
         run: node --test workflow-authoring/tests/*.test.mjs workflow-verification/tests/*.test.mjs workflow-improvement/tests/*.test.mjs
 
@@ -124,3 +130,20 @@ jobs:
 
       # janitor 回归守卫已随脚本迁往 cecelia 仓（决策 c14a3e6f，cecelia#4769/#4774），
       # 现由 cecelia CI 的 ops-tests-shell job 执行。
+
+      - name: 仅从中央主线构建独立候选包
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir "$RUNNER_TEMP/workflows"
+          for contract in distribution/workflows/*.json; do
+            key=$(basename "$contract" .json)
+            python3 distribution/workflow_bundle.py "$key" "$GITHUB_SHA" "$RUNNER_TEMP/workflows/$key"
+          done
+
+      - name: 保存待验收的工作流包
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: workflow-bundles-${{ github.sha }}
+          path: ${{ runner.temp }}/workflows/
+          if-no-files-found: error
