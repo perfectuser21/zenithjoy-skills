@@ -273,8 +273,26 @@ async function freezeFixture() {
   }
   const f = fixture({...previous,workflow_id,activity_ids});
   f.state.request.registration_protocol = 'definition-freeze-v1';
+  f.validation.result.workflow_validation.authoring_task_id = f.id;
   return f;
 }
+
+test('001 同一提交的两张冻结单不能共用另一单的验收签名',async () => {
+  const first = await freezeFixture(), second = await freezeFixture();
+  for (const f of [first,second]) {
+    await f.submit('compose',await f.prepare());
+    await f.submit('build',{implementation_task_ids:[],reuse_only:true,evidence_refs:['原生实现']});
+  }
+  assert.notEqual(first.id,second.id);
+  assert.equal(first.state.outputs.compose.definition_sha256,second.state.outputs.compose.definition_sha256);
+  const verify = {validation_task_id:first.validation.id};
+  await first.submit('verify',verify);
+  Object.assign(second.validation,structuredClone(first.validation));
+  await assert.rejects(second.submit('verify',verify),/独立/);
+  delete second.validation.result.workflow_validation.authoring_task_id;
+  await assert.rejects(second.submit('verify',verify),/独立/);
+  assert.equal(second.writes.length,4);
+});
 
 test('001 原生冻结从原六活动升到 1.1.2，登记断线恢复须读回同一冻结版本',async () => {
   const f = await freezeFixture();
