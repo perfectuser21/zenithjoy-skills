@@ -190,21 +190,69 @@ class QualificationGuard(unittest.TestCase):
     def setUp(self):
         body = registered.RegisteredActivityMethods().method("102-qualification")
         self.guard = {}
-        exec(embedded_python(body, "qualification-guard-v1"), self.guard)
+        self.code = embedded_python(body, "qualification-guard-v1")
+        exec(self.code, self.guard)
+
+    def wav(self, tmp, name, pcm):
+        path = str(Path(tmp) / name)
+        with wave.open(path, "wb") as stream:
+            stream.setparams((1, 2, 16000, 0, "NONE", ""))
+            stream.writeframes(pcm)
+        return path
+
+    def test_offline_audio_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "guard.py").write_text(self.code)
+            (root / "take.mka").write_bytes(b"private")
+            pcm = b"\xfd\xff\x04\x00" * 8000
+            self.wav(tmp, "all.wav", bytes(8000) + pcm + bytes(8000))
+            clip = Path(self.wav(tmp, "cut.wav", pcm))
+            probe = dict(format=dict(size="7", format_name="matroska,webm"),
+                         streams=[dict(codec_type="audio", codec_name="flac", sample_rate="48000", time_base="1/1000")],
+                         frames=[dict(pts=t, nb_samples=24000) for t in (15, 515, 1015)])
+            facts = dict(recording_path="take.mka", probe="probe.json", source="all.wav", audio_path="cut.wav",
+                         vid="private", recorded_vid="private", start=4000, end=20000, speed=1.5, continuous=True,
+                         duration_ms=None, display_seconds=1, left=4000, right=20000, start_us=250000, end_us=1250000,
+                         anchors=[("private", 0, 4000), ("private", 600, 10400), ("private", ("ended", 1), 20000)],
+                         capture_max_seconds=2, asr_max_request_seconds=1)
+
+            def review(rc=0, **changes):
+                (root / "probe.json").write_text(json.dumps(probe))
+                run = subprocess.run([sys.executable, "-I", "-S", "guard.py"], cwd=root, capture_output=True,
+                                     text=True, input=json.dumps({**facts, **changes}), timeout=5)
+                self.assertEqual((run.returncode, run.stderr), (rc, ""))
+                self.assertTrue(run.stdout, "缺少音轨核验摘要")
+                self.assertNotIn("private", run.stdout)
+                return json.loads(run.stdout)
+
+            result = review()
+            self.assertEqual(result, review())
+            self.assertEqual((result["source_samples"], result["duration_seconds"], result["peak"]), (24000, 1, 4))
+            self.assertEqual(result["audio_sha256"], hashlib.sha256(clip.read_bytes()).hexdigest())
+            self.assertEqual(result["recording_sha256"], hashlib.sha256(b"private").hexdigest())
+            for field, value, issue in (("anchors", [], "bounds"), ("recorded_vid", "other", "vid"),
+                                        ("capture_max_seconds", 1, "limits"), ("asr_max_request_seconds", 0.9, "limits"),
+                                        ("source", "missing.wav", "source"), ("probe", "../probe.json", "probe")):
+                self.assertEqual(review(1, **{field: value})["review"], issue)
+            (root / "take.mka").write_bytes(b"changed file")
+            self.assertEqual(review(1), {"review": "probe"})
+            (root / "take.mka").write_bytes(b"private")
+            (root / "all.wav").write_bytes((root / "all.wav").read_bytes()[:-2])
+            self.assertEqual(review(1)["review"], "slice")
+            self.wav(tmp, "all.wav", bytes(8000) + pcm + bytes(8000))
+            probe["frames"][1]["pts"] += 8
+            measured = review()
+            self.assertEqual((measured["gap_frame"], measured["gap_ms"]), (1, 8))
+            probe["frames"][1]["pts"] = 15
+            self.assertEqual(review(1), {"review": "pts", "frame": 1})
 
     def test_slice_matches_one_verified_cycle_or_long_prefix(self):
         check = self.guard["check_slice"]
         with tempfile.TemporaryDirectory() as tmp:
-            def wav(name, pcm):
-                path = str(Path(tmp) / name)
-                with wave.open(path, "wb") as stream:
-                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
-                    stream.writeframes(pcm)
-                return path
-
             cycle = b"\x10\x02" * 8000 + b"\x80\x03" * 8000
-            raw = wav("raw.wav", cycle * 3)
-            clip = wav("clip.wav", cycle)
+            raw = self.wav(tmp, "raw.wav", cycle * 3)
+            clip = self.wav(tmp, "clip.wav", cycle)
             bounds = dict(duration_ms=1500, left=16000, right=32000, speed=1.5)
             self.assertTrue(check(raw, clip, start=16000, end=32000, **bounds))
             extract = self.guard["verified_pcm"]
@@ -213,14 +261,14 @@ class QualificationGuard(unittest.TestCase):
             self.assertEqual(extract(raw, "v", "v", 16000, 32000, **evidence), cycle)
             self.assertIsNone(extract(raw, "v", "other", 16000, 32000, **evidence))
             self.assertIsNone(extract(clip, "v", "v", 16000, 32000, **evidence))
-            shifted = wav("shift.wav", cycle[8000:] + cycle[:8000])
+            shifted = self.wav(tmp, "shift.wav", cycle[8000:] + cycle[:8000])
             self.assertFalse(check(raw, shifted, start=20000, end=36000, **bounds))
             self.assertFalse(check(raw, shifted, start=16000, end=32000, **bounds))
             for change in (dict(speed=1), dict(left=None), dict(duration_ms=3000)):
                 self.assertFalse(check(raw, clip, start=16000, end=32000, **{**bounds, **change}))
-            silence = wav("silent.wav", bytes(96000))
-            self.assertFalse(check(silence, wav("empty.wav", bytes(32000)), start=16000, end=32000, **bounds))
-            self.assertTrue(check(wav("long.wav", cycle * 125), wav("prefix.wav", cycle * 120),
+            silence = self.wav(tmp, "silent.wav", bytes(96000))
+            self.assertFalse(check(silence, self.wav(tmp, "empty.wav", bytes(32000)), start=16000, end=32000, **bounds))
+            self.assertTrue(check(self.wav(tmp, "long.wav", cycle * 125), self.wav(tmp, "prefix.wav", cycle * 120),
                                   start=0, end=1920000, left=0, right=1920000, duration_ms=190000, speed=1.5,
                                   vid="vid", continuous=True, start_us=0, end_us=120000000,
                                   anchors=(("vid", 0, 0), ("vid", 90000, 960000), ("vid", 180000, 1920000))))
@@ -228,12 +276,9 @@ class QualificationGuard(unittest.TestCase):
     def test_native_seconds_are_not_exact_loop_durations(self):
         check = self.guard["check_slice"]
         with tempfile.TemporaryDirectory() as tmp:
-            raw, clip = (str(Path(tmp) / name) for name in ("source.wav", "cycle.wav"))
             cycle = b"\x07\x01" * 32000 + b"\x19\x02" * 1033920 + b"\x34\x03" * 32000
-            for path, data in ((raw, cycle * 2), (clip, cycle)):
-                with wave.open(path, "wb") as w:
-                    w.setparams((1, 2, 16000, 0, "NONE", ""))
-                    w.writeframes(data)
+            raw = self.wav(tmp, "source.wav", cycle * 2)
+            clip = self.wav(tmp, "cycle.wav", cycle)
             bounds = dict(speed=1.5, left=0, right=1097920, start=0, end=1097920)
             self.assertTrue(check(raw, clip, duration_ms=102930, **bounds))
             self.assertFalse(check(raw, clip, duration_ms=102000, **bounds))
@@ -251,17 +296,10 @@ class QualificationGuard(unittest.TestCase):
     def test_native_progress_over_nominal_speed(self):
         check = self.guard["check_slice"]
         with tempfile.TemporaryDirectory() as tmp:
-            source, clip = (str(Path(tmp) / name) for name in ("raw.wav", "cut.wav"))
-
-            def write(path, count):
-                with wave.open(path, "wb") as stream:
-                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
-                    stream.writeframes(b"\x07\x01" * count)
-
-            write(source, 2100000)
+            source = self.wav(tmp, "raw.wav", b"\x07\x01" * 2100000)
             for duration, display, frames in ((190000, None, 2057143), (None, 102, 1170000)):
                 with self.subTest(duration=duration):
-                    write(clip, frames)
+                    clip = self.wav(tmp, "cut.wav", b"\x07\x01" * frames)
                     args = dict(duration_ms=duration, display_seconds=display, start=0, end=frames,
                                 left=0, right=frames, speed=1.5)
                     self.assertFalse(check(source, clip, **args))
@@ -288,12 +326,9 @@ class QualificationGuard(unittest.TestCase):
 
     def test_nonzero_pts_round_each_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
-            source, clip = (str(Path(tmp) / name) for name in ("raw.wav", "cut.wav"))
             pcm = b"\x80\x01" * 2073144
-            for path, data in ((source, pcm), (clip, pcm[32000:])):
-                with wave.open(path, "wb") as stream:
-                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
-                    stream.writeframes(data)
+            source = self.wav(tmp, "raw.wav", pcm)
+            clip = self.wav(tmp, "cut.wav", pcm[32000:])
             args = dict(duration_ms=190000, start=16000, left=16000, end=2073144, right=2073144,
                         speed=1.5, continuous=True, vid="vid", start_us=1000021, end_us=129571479,
                         anchors=(("vid", 0, 16000), ("vid", 70000, 816000), ("vid", 180000, 2073144)))
@@ -304,16 +339,9 @@ class QualificationGuard(unittest.TestCase):
     def test_whole_second_prefix(self):
         check = self.guard["check_slice"]
         with tempfile.TemporaryDirectory() as tmp:
-            def wav(name, data):
-                path = str(Path(tmp) / name)
-                with wave.open(path, "wb") as stream:
-                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
-                    stream.writeframes(data)
-                return path
-
             pcm = b"\x17\x01" * 1000000 + b"\x23\x02" * 1100000
-            source = wav("source.wav", pcm)
-            clip = wav("clip.wav", pcm[32000:4140000])
+            source = self.wav(tmp, "source.wav", pcm)
+            clip = self.wav(tmp, "clip.wav", pcm[32000:4140000])
             args = dict(duration_ms=None, display_seconds=612, speed=1.5, vid="v", continuous=True,
                         left=16000, right=2070000, start=16000, end=2070000)
             self.assertFalse(check(source, clip, **args))
@@ -322,8 +350,8 @@ class QualificationGuard(unittest.TestCase):
                       ("v", 180, 2069500, 2070000)]
             args.update(seconds=points, authorized=(16000, 2070000))
             self.assertTrue(check(source, clip, **args))
-            self.assertFalse(check(wav("partial.wav", pcm[:1794048]), clip, **args))
-            self.assertFalse(check(source, wav("wrong.wav", pcm[:4108000]), **args))
+            self.assertFalse(check(self.wav(tmp, "partial.wav", pcm[:1794048]), clip, **args))
+            self.assertFalse(check(source, self.wav(tmp, "wrong.wav", pcm[:4108000]), **args))
             for change in (dict(seconds=points[:-1]), dict(seconds=points[1:]),
                            dict(seconds=points[:1] + points[-2:]), dict(vid="other"),
                            dict(seconds=points[:2] + [("v", 90, 64000, 65000)] + points[3:]),
@@ -345,18 +373,11 @@ class QualificationGuard(unittest.TestCase):
         args = dict(duration_ms=None, display_seconds=183, speed=1.5, vid="v", continuous=True,
                     left=8000, start=8000, seconds=points, authorized=(8000, 1930000))
         with tempfile.TemporaryDirectory() as tmp:
-            def wav(name, data):
-                path = Path(tmp) / name
-                with wave.open(str(path), "wb") as stream:
-                    stream.setparams((1, 2, 16000, 0, "NONE", ""))
-                    stream.writeframes(data)
-                return path
-
             pcm = bytes(16200) + b"\x17\x01" * 1930000
-            source = wav("source.wav", pcm)
+            source = self.wav(tmp, "source.wav", pcm)
 
             def accepts(end=1896600, **changes):
-                clip = wav("clip.wav", pcm[16000:2 * end])
+                clip = self.wav(tmp, "clip.wav", pcm[16000:2 * end])
                 return check(source, clip, right=end, end=end, **{**args, **changes})
 
             self.assertFalse(accepts())
@@ -379,10 +400,10 @@ class QualificationGuard(unittest.TestCase):
                 with self.subTest(second=second, end=end):
                     observations = points[:-1] + [("v", second, low, high)]
                     self.assertEqual(accepts(end, seconds=observations, **policy), valid)
-            source = wav("missing.wav", pcm[:32000])
+            source = self.wav(tmp, "missing.wav", pcm[:32000])
             self.assertFalse(accepts(**policy))
             pcm = bytes(len(pcm))
-            source = wav("silent.wav", pcm)
+            source = self.wav(tmp, "silent.wav", pcm)
             self.assertFalse(accepts(**policy))
 
     def test_whole_second_probe(self):

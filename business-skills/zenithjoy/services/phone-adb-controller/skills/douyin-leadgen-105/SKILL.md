@@ -2,8 +2,8 @@
 name: douyin-leadgen-105
 description: 组织抖音私信回访，核对触达后回复、拒收与有效留资。
 metadata:
-  change_summary: "0.4.3 领锁前核实本轮 105 授权绑定与受管导航入口"
-  version: 0.4.3
+  change_summary: "0.4.4 只读回访定向核实窗口与缺口"
+  version: 0.4.4
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -15,6 +15,16 @@ metadata:
 部门负责人每半小时发起一次。主 Agent 核对本单企业、账号、设备、授权会话范围与上次确认水位。任务缺失来源时报告未接入，不报零。禁止主动发信、加好友或修改客户状态。
 
 **主 Agent 核验与交接**
+
+主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。窗口字段齐全也须核对授权原件、会话绑定与起止水位。只补读范围内缺口，不推进正式水位。
+
+```sh
+jq -ce '.input.business.scope | {read_only, draft_only,
+  has_window: ([.confirmed_watermark,.sample_until] | all(type=="string" and length>0))}
+| map_values(if type=="number" or type=="boolean" then . else null end)' ../frozen/workflow-run-input.json
+```
+
+摘要只用于分工。授权、租约、变化的现场与独立核验仍读原件。委派后等交件事件或异常通知，最迟在下次续期或收尾前介入，不按固定周期轮询。
 
 主 Agent 从本单冻结输入取参数。按原订单、账号、授权窗口与起始水位交只读回访结果和覆盖缺口。业务活动仅委派 review。派发前按索引逐项核对活动身份、路径、方法版本与实载摘要，缺失或不符停对应链。
 

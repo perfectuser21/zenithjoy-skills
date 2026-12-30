@@ -1,7 +1,50 @@
 """使用现有分发测试装载器核对只读分支。"""
 
+import json
+import re
+import subprocess
+
 
 class LeadgenReadonlyCases:
+    def test_run_brief_keeps_frozen_limits_and_omits_raw_records(self):
+        scope = {
+            "video_ids": ["private-1", "private-2"], "comment_ids": ["private-3"],
+            "check_limit": 3, "handoff_limit": 1, "read_only": False, "draft_only": True,
+            "conversation_id": "private-4", "source_order_id": "private-5",
+            "collection_scope": {"target": 5},
+            "qualification_input": {"coverage": {"prefix_seconds": 180, "max_asr_calls": 1}},
+        }
+        business = {
+            "keyword": "private-6", "max_attempts": 20, "comment_limit": 5, "scope": scope,
+            "search_filters": {"pool": {"max_screens": 3, "target_new": 2}},
+        }
+        for name, expected in {
+            "101": {"max_attempts": 20, "max_screens": 3, "target_new": 2},
+            "102": {"comment_limit": 5, "target": 5, "videos": 2, "prefix_seconds": 180, "max_asr_calls": 1},
+            "103": {"check_limit": 3, "comments": 1},
+            "104-readonly": {"check_limit": 3, "handoff_limit": 1, "read_only": False},
+            "105": {"read_only": False, "draft_only": True, "has_window": False},
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.brief(name, business), expected)
+                missing = self.brief(name, {})
+                self.assertFalse(any(v is not None for k, v in missing.items() if k != "has_window"))
+        scope.update(confirmed_watermark="2026-12-01", sample_until="2026-12-02")
+        self.assertTrue(self.brief("105", business)["has_window"])
+        self.assertEqual(self.brief("103", {"scope": {"check_limit": 20}}), {"check_limit": 20, "comments": None})
+        self.assertEqual(self.brief("103", {"scope": {"comment_ids": []}}), {"check_limit": None, "comments": 0})
+        scope.update(check_limit="private", comment_ids="private")
+        self.assertEqual(self.brief("103", business), {"check_limit": None, "comments": None})
+
+    def brief(self, name, business):
+        text = self.source(f"services/phone-adb-controller/skills/douyin-leadgen-{name}/SKILL.md")
+        match = re.search(r"jq -ce '([^']+)' \.\./frozen/workflow-run-input\.json", text, re.S)
+        self.assertIsNotNone(match)
+        raw = {"input": {"business": business}, "resources": {"host": "private"}}
+        data = subprocess.check_output(["jq", "-ce", match[1]], input=json.dumps(raw), text=True)
+        return json.loads(data)
+
+
     def test_discovery_pool_history_is_readonly_before_write(self):
         method = self.method("101-collect-videos")
         gate = method.split("从获授权的数据库核实", 1)[1].split("发现业务字段", 1)[0]

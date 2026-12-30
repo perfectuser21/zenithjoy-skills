@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.18.3 异常交付保留已核非空输出和独立证据"
-  version: 0.18.3
+  change_summary: "0.18.4 批核录音并按原单对齐五项交件"
+  version: 0.18.4
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -17,6 +17,16 @@ metadata:
 `douyin_video_processing` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。消费可验证101来源，原子领取、按原政策判资格，合格才采评论。
 
 ## 通用底座 1.0
+
+主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。按片核对采样目标、剩余额度和认领时效。委派资格时让子 Agent 用冻结方法批核音轨，进度只报覆盖范围、异常位置和原件引用，正式交件保持完整。
+
+```sh
+jq -ce '.input.business | .scope as $s | $s.qualification_input.coverage as $c
+| {comment_limit, target: $s.collection_scope.target, videos: ($s.video_ids | if type=="array" then length else null end), prefix_seconds: $c.prefix_seconds, max_asr_calls: $c.max_asr_calls}
+| map_values(if type=="number" or type=="boolean" then . else null end)' ../frozen/workflow-run-input.json
+```
+
+摘要只用于分工。授权、租约、变化的现场与独立核验仍读原件。
 
 从本单冻结输入读取 `comment_limit`，不设默认。显式采样的 `task_sample.target` 必须与它同源、同值，均为合同允许的正整数。按模式核必填项，缺失、越界、不同源或不相等均在首次派发前退回，不取较小值消解冲突，不触机、不认领、不计费。合同只给上限时不补造采样目标。核对通过后才按授权、分档和剩余额度取最小可采量。大视频分档不得提高小任务上限。已提交待核也占额度，写入未知先对账，不补采凑数。按原目标分报已提交、已核、未决和停止原因。未达标保留已核 ID 和断点，不能报采样完成。
 
@@ -73,7 +83,7 @@ metadata:
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
 | `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.11.1` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.7` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.8` |
 | `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.14.0` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
@@ -125,7 +135,9 @@ metadata:
 
 每个已完成且有非空输出的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。收尾合同允许的空对象仅留在活动原件，独立核实后引用归还或未决证据，禁止填造。按受信宿主的冻结范围逐项独立复核，禁止自行删减。活动 evidence 按对象和字段嵌套非空原件引用，终态只留 evidence[].ref。缺证或与宿主全量要求冲突时交 needs_review。交齐冻结合同的全部活动，且业务和收尾验收通过，才写 `completed`。空 `outputs` 不进入 `deliveries`，缺项不得报成功。失败或待核时只保留已核实的非空交件，每项仅含 `activity_key` 和 `outputs`，活动证据另存并引用。没有可交项则交 `deliveries: []`。在 `summary` 写明缺项。预检和收尾分别填 `preflight`、`cleanup`。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
 
-**成功回执组装。** 五项独立验收通过后，主 Agent 在本轮工作目录调用一次冻结的 `workflow-receipt`。标准输入为上述终态字段，将 `deliveries` 换成 `files`（五个活动短名各映射一个 `evidence/` 下的本单已核交件 JSON 相对路径）。标准输出成功后原样保存为 `workflow-result.json`，复用已核结果，不重抄或重跑。每项只交 `activity_key` 和 `outputs`，原件里的 `evidence` 留在原件，顶层引用沿用已核清单。组装不代替验收。失败或待核按上文逐项如实交付。
+**成功回执组装。** 五项独立验收通过且 004 的阶段、最终核验均为 PASS 后，主 Agent 在本轮工作目录调用一次冻结的 `workflow-receipt`。标准输入为上述终态字段，将 `deliveries` 换成 `files`，五个活动短名各映射一个 `evidence/` 下的本单已核交件 JSON 相对路径。脚本从 `../frozen/workflow-run-input.json` 核 Task、run 和 VID 范围，按活动核交件和批次。收尾只采纳已独验的成功状态（`success`、`completed`、`done` 或 `cleanup_completed`）。每条评论的身份原件在顶层或 `scope` 内须同时对应本单、运行和视频。历史排除和全拒绝沿用各自的只读交件。
+
+成功时将标准输出原样保存为 `workflow-result.json`。每项只交 `activity_key` 和 `outputs`，完整 `evidence` 留在活动原件，顶层引用沿用已核清单。组装不代替验收。组装失败只核对本单原件和映射，不改写状态、不重做采集。缺证、收尾空对象或业务未完成时按上文交失败或待核回执。
 
 ```python workflow-receipt
 import json
@@ -141,19 +153,75 @@ def require(ok):
 def nonblank(value):
     return isinstance(value, str) and value.strip()
 
+def by_id(rows, field="video_id"):
+    require(isinstance(rows, list))
+    indexed = {row[field]: row for row in rows}
+    require(len(indexed) == len(rows) and all(map(nonblank, indexed)))
+    return indexed
+
+def check_deliveries(records, frozen):
+    run = frozen["run_id"]
+    tag = frozen["input"].get("run_tag", run)
+    ids = frozen["input"]["business"]["scope"]["video_ids"]
+    require(isinstance(ids, list) and ids and all(map(nonblank, ids)) and len(set(ids)) == len(ids))
+    pre, dedup, qualification, collection, cleanup = (records[k]["outputs"] for k in keys)
+    require(set(pre) == {"Device", "Account", "Run"} and set(cleanup) == {"Device", "Run"})
+    require(all(isinstance(obj, dict) and obj for obj in (*pre.values(), *cleanup.values())))
+    require(pre["Run"]["run_tag"] == tag and cleanup["Run"].get("run_tag", tag) == tag)
+    require(cleanup["Run"]["status"] in ("success", "completed", "done", "cleanup_completed"))
+
+    claimed, judged, collected = (by_id(out["Video"]) for out in (dedup, qualification, collection))
+    comments = by_id(collection["Comment"], "id")
+    require(claimed.keys() == judged.keys() <= set(ids))
+    require(records["dedup"] != records["qualification"])
+    if not claimed:
+        require(not collected and not comments)
+        for key in ("dedup", "qualification", "collection"):
+            out = records[key]["outputs"]
+            require(set(out) <= {"Video", "Comment", "Run"} and out.get("Comment", []) == [])
+            require(out["Run"] == {"metrics": {"excluded_count": len(ids), "eligible_count": 0}})
+            require({"scope", "exclusions", "readback"} <= records[key]["evidence"]["run"].keys())
+        return
+    require(set(dedup) == set(qualification) == {"Video"} and set(collection) == {"Video", "Comment"})
+    for row in claimed.values():
+        require({"author", "comment_count", "keyword"} <= row.keys())
+    for row in judged.values():
+        require(row["judgment_status"] in ("matched", "rejected") and {"judgment_reason", "transcript"} <= row.keys())
+    for row in (*claimed.values(), *judged.values(), *collected.values()):
+        if "harvest_batch" in row:
+            require(row["harvest_batch"] == run)
+    matched = {vid for vid, row in judged.items() if row["judgment_status"] == "matched"}
+    require(collected.keys() == (matched or judged.keys()))
+    for vid, row in collected.items():
+        require(row["judgment_status"] == judged[vid]["judgment_status"])
+    if not matched:
+        require(all(set(row) == {"video_id", "judgment_status"} for row in collected.values()))
+        require({"scope", "qualification", "readback"} <= records["collection"]["evidence"]["run"].keys())
+    for row in comments.values():
+        require(row["video_id"] in matched and row["harvest_batch"] == run)
+        identity = row["recipient_evidence"]
+        require(isinstance(identity, dict) and identity)
+        binding = dict(video_id=row["video_id"], task_id=frozen["task_id"], run=run, run_id=run)
+        sources = (identity, identity.get("scope", {}))
+        for source in sources:
+            require(all(source[k] == binding[k] for k in source.keys() & binding.keys()))
+        require(any({"task_id", "video_id"} <= s.keys() and ("run_id" in s or "run" in s) for s in sources))
+
 try:
     result = json.load(sys.stdin)
     files = result.pop("files")
     require(set(result) == {"task_id", "run_id", "status", "summary", "evidence"})
     require(result["status"] == "completed" and isinstance(files, dict) and set(files) == set(keys))
     require(all(nonblank(result[k]) for k in ("task_id", "run_id", "summary")) and len(result["summary"]) <= 2000)
+    frozen = json.loads(Path("../frozen/workflow-run-input.json").read_text(encoding="utf-8"))
+    require(all(result[k] == frozen[k] for k in ("task_id", "run_id")))
     refs = result["evidence"]
     require(isinstance(refs, list) and 1 <= len(refs) <= 24)
     for item in refs:
         require(isinstance(item, dict) and set(item) == {"ref"} and nonblank(item["ref"]) and len(item["ref"]) <= 500)
     root = Path.cwd() / "evidence"
     seen = set()
-    result["deliveries"] = []
+    records = {}
     for key in keys:
         path = Path(files[key])
         require(not path.is_absolute() and path.parts[0] == "evidence" and ".." not in path.parts)
@@ -161,8 +229,12 @@ try:
         require(root in path.parents and path.is_file() and path not in seen)
         seen.add(path)
         data = json.loads(path.read_text(encoding="utf-8"))
-        require(all(isinstance(data[k], dict) and data[k] for k in ("outputs", "evidence")))
-        result["deliveries"].append({"activity_key": key, "outputs": data["outputs"]})
+        require(set(data) == {"outputs", "evidence"} and all(isinstance(v, dict) and v for v in data.values()))
+        for group in data["evidence"].values():
+            require(isinstance(group, dict) and group and all(map(nonblank, group.values())))
+        records[key] = data
+    check_deliveries(records, frozen)
+    result["deliveries"] = [{"activity_key": key, "outputs": records[key]["outputs"]} for key in keys]
     print(json.dumps(result, ensure_ascii=False, allow_nan=False))
 except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RuntimeError):
     sys.exit("终态摘要或活动交件不完整，请核对本单原件")

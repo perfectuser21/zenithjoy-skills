@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.12
+  version: 0.16.13
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.4
@@ -39,9 +39,11 @@ metadata:
 {"shared_capabilities":["android.ui-tree","records.dedup"]}
 ```
 
-子 Agent 按冻结声明和本单授权选受信宿主的稳定版只读脚本。先核能力 ID、冻结版本与实载摘要，一致才调用。旧执行器禁用，历史脚本和 reuse-map 只供溯源。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。手机当前树用 `android.ui-tree` 批查完整标签，如 `{"xml":"…","labels":["我","分享"],"screen":[720,1280]}`，按实屏填宽高。只在 count 为 1 且 center 非空时核对候选与控件归属，换页即失效。旧版不支持或标签不明时用 `{"xml":"…"}` 本地筛选，信息不足看截图，禁止盲点。本批稳定键用 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`）按从零起的下标筛重，不能替代正本查验。若现场复制短链，用上述筛重比对本轮不同目标的链接摘要，重复须排查剪贴板残留，未重复也须核实目标。
+子 Agent 按冻结声明和本单授权选受信宿主的稳定版只读脚本。先核能力 ID、冻结版本与实载摘要，一致才调用。旧执行器禁用，历史脚本和 reuse-map 只供溯源。仅处理本租户、本公司、本轮已授权的最少脱敏数据，不传凭据、原始身份或跨单缓存。
 
-同屏既要列卡片又要查多个控件时，先合并标签。在上面的批查输入加 `"include_nodes":true`，只调用一次 `android.ui-tree`，同时核 `nodes` 和逐标签 `matches`。节点只供定位，不能用节点中心绕过同名或缺失。保存本屏树摘要和回执，同一未变化页面直接复用。滚动、返回、弹层或身份变化后重新取树。版本不支持时沿用原有分查。
+合并同屏完整标签，按实屏宽高用 `android.ui-tree` 一次批查 `nodes` 和 `matches`。仅 count 为 1 且 center 非空才核对候选归属，禁止用节点中心代替。旧版不支持时分查，标签不明用 `{"xml":"…"}` 本地筛选。静态页面未变就复用原件，滚动、返回、弹层或身份变化即失效。
+
+稳定键按原槽位一次交 `records.dedup`（`{"keys":["甲","乙"],"known":["甲"]}`），核 fresh、duplicates 零基下标无重叠且覆盖全批。现场复制短链时同样比对本轮不同目标的链接摘要。重复须排查剪贴板残留，未重复也须核实目标。筛重不能替代正本查验。
 
 在工作目录用 `node "$CECELIA_CAPABILITY_CLI" run <id> <相对输入.json>` 批查。留参数、版本、停止原因和原回执，按输入逐项对照输出与原件。同版同参同原件复用已核结果。缺入口、版本不符、漏项或报错时弃用可疑输出，Agent 按下文原生方法接管，无法核实就交缺口。
 
@@ -63,6 +65,87 @@ metadata:
 
 子 Agent 用 `adb -P <adb_port> -s <adb_serial>` 操作本次设备。每次页面变化先用 `shell -T uiautomator dump /sdcard/window.xml` 及随后 `shell -T cat /sdcard/window.xml` 读取实时树。树读不到所需信息时，调用 `shell -T screencap -p` 保存并看当前原图。按当场结果决定一个动作，操作后重新观察。
 
+**每次只观察一屏。** 已核授权、双锁、截止与稳定版后，在本单私有工作目录从冻结的本 Activity 文件 `$activity_skill` 原样提取一次。恢复时核对同版再复用，不逐帧写脚本。
+
+~~~sh
+(umask 077; set -C; awk '/^# observe-101$/{p=1} p&&/^```$/{exit} p' "$activity_skill" > observe101.py)
+~~~
+
+由 Agent 显式调用 `python3 -I observe101.py <adb_port> <adb_serial> <实宽> <实高> <最早绝对截止毫秒> <已核树能力版本摘要> <证据目录下新帧相对路径> <tree或png>`。标准输入传完整标签 JSON 数组，未知用 `[]`。一次取树、批查并存原件，常规用 `tree`，不传图。原图取证、搜索历史恢复或分享面板复核用 `png`，实际看图。两次独立观察须分两次调用，逐次换新路径。复制后须立即原生截图，不等取树。
+
+```python
+# observe-101
+import hashlib, json, os, subprocess, sys, time
+from pathlib import Path
+
+step = "观察参数"
+try:
+    port, serial, w, h, end, version, folder, mode = sys.argv[1:]
+    screen = [int(w), int(h)]
+    deadline = int(end) / 1000
+    labels = json.load(sys.stdin)
+    cli = os.environ["CECELIA_CAPABILITY_CLI"]
+    dest = Path(folder)
+    if (not isinstance(labels, list) or mode not in ("tree", "png") or not serial
+            or not 0 < int(port) <= 65535 or min(screen) <= 0 or dest.is_absolute()
+            or dest.resolve() != Path.cwd() / dest):
+        raise ValueError
+    os.umask(0o077)
+    dest.mkdir(mode=0o700)
+    summary = {"dir": folder, "observed_ms": time.time_ns() // 1000000, "sha256": {}}
+
+    def run(*args):
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            raise TimeoutError
+        return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=remaining)
+
+    def read(*args):
+        result = run("adb", "-P", port, "-s", serial, "shell", "-T", *args)
+        result.check_returncode()
+        return result.stdout
+
+    def save(name, data):
+        (dest / name).write_bytes(data)
+        summary["sha256"][name] = hashlib.sha256(data).hexdigest()
+
+    step = "取树"
+    path = "/sdcard/window.xml"
+    if b"dumped to: /sdcard/window.xml" not in read("uiautomator", "dump", path):
+        raise ValueError
+    xml = read("cat", path)
+    save("tree.xml", xml)
+    if mode == "png":
+        step = "取图"
+        png = read("screencap", "-p")
+        save("frame.png", png)
+        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError
+    step = "批查"
+    query = {"xml": xml.decode()}
+    if labels:
+        query.update(labels=labels, screen=screen, include_nodes=True)
+    source = dest / "input.json"
+    source.write_text(json.dumps(query, ensure_ascii=False), encoding="utf-8")
+    reply = run("node", cli, "run", "android.ui-tree", str(source))
+    (dest / "receipt.json").write_bytes(reply.stdout)
+    reply.check_returncode()
+    receipt = json.loads(reply.stdout)
+    if (receipt["ok"] is not True or receipt["pending"] is not False
+            or receipt["id"] != "android.ui-tree" or receipt["version"] != version
+            or not receipt["result"]["nodes"]):
+        raise ValueError
+    hits = receipt["result"].get("matches", {})
+    summary["matches"] = [hits[label] for label in labels]
+    line = json.dumps(summary, separators=(",", ":"))
+    (dest / "summary.json").write_text(line)
+    print(line)
+except Exception as error:
+    sys.exit(f"{step}失败，{type(error).__name__}")
+```
+
+`matches` 与输入同序，只供定位。按 `dir` 定向读 `receipt.json` 的对应节点和 `tree.xml` 核本屏身份、行与控件归属。保留 `input.json`、回执和 `summary.json`，不回传整树。零命中只表示树中未找到该标签。目标缺失、同名、中心为空或过期时选 0，按下文视觉规则补核。证据冲突不点。空树、取树或批查失败时，Agent 在原授权内看当下原图，缺图就独立调用 `shell -T screencap -p`，不复用旧坐标。脚本不执行点击或决定下一步。
+
 原生搜索：从冻结输入读取关键词。确认唯一编辑框、实际焦点和已批准的输入法能力后，由 Agent 用当前连接逐项确认实际输入与原输入法恢复，再决定是否提交。未知、编辑器变化或能力缺失时保留现场。
 
 仅当本单已授权按冻结关键词做只读搜索、尚未提交且唯一搜索框为空且聚焦时，才可从搜索历史恢复。原树与原图须共同确认框内无输入，仅显示占位提示也算空框，无法区分则停止。仅限历史行标为按钮，关键词节点及祖先均无可点击标记，批查 `count=1`、`center=null`。连续两次独立获取当前树和原始截图，不复用旧帧。两次均须确认历史区内文字与冻结关键词完整匹配、同屏唯一、位置稳定，目标可见且启用。原树中节点及祖先均须已启用，任一明确不可见即停止。可见性字段可缺，文字边界须完整在屏内且与原图无遮挡的文字位置一致。
@@ -72,8 +155,6 @@ metadata:
 复制前复核本轮授权和宿主能力。优先从同一作品已获准读取的原生分享原件直接核规范链接和 VID，保留原件，不复制。否则须确认复制已授权且支持原生粘贴，粘贴也须在授权内，可能返回短链时还须有原生 HTTPS HEAD 依据，缺项不复制，报告缺口和原槽位。不得拼接网址。
 
 原生自复制只按下文「原生分享面板取链」执行。动态面板即使未换页也须重新观察，不能复用旧帧作为稳定证据。
-
-同一屏把目标标签一次交 android.ui-tree，按原槽位将稳定键一次交 records.dedup，核 fresh、duplicates 下标无重叠且覆盖全部槽位。未换屏且输入相同直接复用回执，漏项按原树或截图补核。
 
 规范链接直接核 VID。仅在本 Task/run 明确冻结原生 HTTPS HEAD 权限且宿主支持时，从本轮实际复制的 v.douyin.com 短链出发。不带凭据，不自动跟跳。逐跳先核 HTTPS 和完整主机名，仅限 v.douyin.com、www.douyin.com、www.iesdouyin.com 与冻结范围的交集，拒绝用户信息、端口、空白和环路。仅沿 301、302、303、307、308 的唯一 Location 最多两跳，遵守原截止。核最终作品路径的唯一 VID，保留实际响应和同作品原件。缺证不写入。由 Agent 现场选择详情、作者、指标和原槽位的取证。
 
@@ -95,9 +176,7 @@ metadata:
 
 ## 现场执行
 
-默认按 `tree_first` 一步一看：先对当前设备读控件树，出现过期、空树或缺项时用当下截图。截图路径和摘要不能代替实际画面。操作后观察新页面。
-
-沿本轮设备分配及预检锁，现场发起单次原生 ADB 观察并依据该结果决定一个动作。页面变化后先读当前控件树，树不足时看当前截图，再对操作后的实际界面取证。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
+按 `tree_first` 一步一看。树过期、为空或缺项时看当下截图，截图路径和摘要不能代替实际画面。断线重连、归属变化或现场冲突时重新核对本轮设备与锁。
 
 **原生分享面板取链**
 

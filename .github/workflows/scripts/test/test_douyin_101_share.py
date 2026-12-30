@@ -1,9 +1,11 @@
-"""101 原生分享面板。只回放脱敏几何和标签，不连接设备。"""
+import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -20,6 +22,114 @@ LINK = '<node content-desc="分享链接" clickable="true" bounds="[595,1031][70
 
 
 RECIPIENT = '<node clickable="true" bounds="[595,836][702,986]"/>'
+
+
+class ScreenObservation(unittest.TestCase):
+    def setUp(self):
+        block = re.search(r"```python\n# observe-101\n(.+?)\n```", METHOD, re.S)
+        self.assertIsNotNone(block, "101 缺少可跨帧复用的单次观察入口")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "observe101.py").write_text(block[1])
+        (self.root / "evidence").mkdir()
+        self.parser = ROOT / "shared-capabilities/android.ui-tree/main.py"
+        self.version = hashlib.sha256(self.parser.read_bytes()).hexdigest()
+        self.deadline = str(int(time.time() * 1000) + 30000)
+        self.install_tool("adb", """
+import os, sys
+from pathlib import Path
+assert sys.argv[1:7] == ['-P', '5550', '-s', 'phone:1234', 'shell', '-T']
+op = ' '.join(sys.argv[7:])
+with open('calls', 'a') as log:
+    print(op, file=log)
+if op == 'uiautomator dump /sdcard/window.xml':
+    print(os.getenv('DUMP', 'UI hierchary dumped to: /sdcard/window.xml'))
+elif op == 'cat /sdcard/window.xml':
+    sys.stdout.buffer.write(Path('current.xml').read_bytes())
+elif op == 'screencap -p':
+    sys.stdout.buffer.write(b'\\x89PNG\\r\\n\\x1a\\n')
+else:
+    sys.exit(1)
+""")
+        self.install_tool("node", """
+import hashlib, json, os, subprocess, sys
+from pathlib import Path
+cli, op, name, path = sys.argv[1:]
+assert cli == 'managed-cli.mjs' and op == 'run' and name == 'android.ui-tree'
+assert not Path(path).is_absolute()
+with open('calls', 'a') as log:
+    print(name, file=log)
+parser = Path(os.environ['PARSER'])
+result = subprocess.check_output([sys.executable, str(parser)], input=Path(path).read_bytes())
+print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes()).hexdigest(),
+                      pending='PENDING' in os.environ, result=json.loads(result))))
+""")
+
+    def install_tool(self, name, code):
+        tool = self.root / name
+        tool.write_text(f"#!{sys.executable}\n" + code)
+        tool.chmod(0o700)
+
+    def observe(self, frame, nodes, mode="tree", **env):
+        tree = f'<hierarchy>{nodes}<node text="隐私" bounds="[1,2][5,9]"/></hierarchy>' if nodes else '<hierarchy/>'
+        (self.root / "current.xml").write_text(tree)
+        result = subprocess.run(
+            [sys.executable, "-I", "observe101.py", "5550", "phone:1234", "720", "1280",
+             self.deadline, self.version, "evidence/" + frame, mode],
+            cwd=self.root, input='["分享链接","取消"]', text=True, capture_output=True, timeout=5,
+            env=dict(PATH=str(self.root), CECELIA_CAPABILITY_CLI="managed-cli.mjs",
+                     PARSER=str(self.parser), **env))
+        for value in ("隐私", "分享链接", "phone:1234", "Traceback"):
+            self.assertNotIn(value, result.stdout + result.stderr)
+        if result.returncode:
+            self.assertEqual(result.stdout, "")
+        return result
+
+    def test_one_script_fresh_trees_and_explicit_visual_observation(self):
+        for index, nodes in enumerate((LINK, LINK + LINK, CANCEL)):
+            frame = str(index)
+            observation = self.observe(frame, nodes, "png" if index == 2 else "tree")
+            self.assertEqual(observation.returncode, 0, observation.stderr)
+            summary = json.loads(observation.stdout)
+            self.assertEqual(summary["dir"], "evidence/" + frame)
+            dest = self.root / summary["dir"]
+            xml = (dest / "tree.xml").read_bytes()
+            self.assertIn(nodes, xml.decode())
+            self.assertEqual(summary["sha256"]["tree.xml"], hashlib.sha256(xml).hexdigest())
+            self.assertEqual(summary["matches"][0], {
+                "count": (1, 2, 0)[index], "center": [648, 1095] if index == 0 else None})
+            self.assertEqual(summary["matches"][1]["center"], [675, 783] if index == 2 else None)
+            self.assertEqual((dest / "frame.png").exists(), index == 2)
+            receipt = json.loads((dest / "receipt.json").read_text())
+            self.assertEqual(receipt["result"]["nodes"][-1]["text"], "隐私")
+            self.assertEqual(json.loads((dest / "input.json").read_text())["xml"], xml.decode())
+        calls = (self.root / "calls").read_text().splitlines()
+        self.assertEqual(calls.count("android.ui-tree"), 3)
+        self.assertEqual(calls.count("uiautomator dump /sdcard/window.xml"), 3)
+        self.assertEqual(calls.count("screencap -p"), 1)
+
+    def test_no_hit_is_not_an_empty_tree(self):
+        absent = self.observe("absent", RECIPIENT)
+        self.assertEqual(absent.returncode, 0, absent.stderr)
+        self.assertEqual(json.loads(absent.stdout)["matches"], [{"count": 0, "center": None}] * 2)
+        empty = self.observe("empty", "", "png")
+        self.assertNotEqual(empty.returncode, 0)
+        self.assertTrue((self.root / "evidence/empty/frame.png").exists())
+        self.assertIn("空树", METHOD)
+        self.assertIn("独立调用", METHOD)
+
+    def test_stale_tree_unverified_result_or_expired_budget_cannot_locate(self):
+        self.assertNotEqual(self.observe("stale", LINK, DUMP="ERROR: 隐私").returncode, 0)
+        self.assertNotIn("cat", (self.root / "calls").read_text())
+        self.assertNotEqual(self.observe("pending", LINK, PENDING="1").returncode, 0)
+        self.version = "0" * 64
+        self.assertNotEqual(self.observe("changed", LINK).returncode, 0)
+        calls = (self.root / "calls").read_text()
+        self.assertNotEqual(self.observe("changed", CANCEL).returncode, 0)
+        self.deadline = "0"
+        self.assertNotEqual(self.observe("late", LINK).returncode, 0)
+        self.assertEqual((self.root / "calls").read_text(), calls)
 
 
 class LinkAuthority(unittest.TestCase):
