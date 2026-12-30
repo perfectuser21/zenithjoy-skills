@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -11,15 +11,19 @@ const finding = [{...event,category:'错单',severity:'normal'}];
 const goal = {task_id:'662a3820-72d9-4141-ac6c-dce67dfc7864',scene:'13',owner,target,base};
 
 function resume(original_goal,archive,extra={}) {
+  const input = {supervisor:'主管一',owner,target,base,findings:finding,original_goal,...extra};
+  return run('handoff',input,{finding,original_goal:archive});
+}
+
+function run(action,input,originals) {
   const dir = mkdtempSync(join(tmpdir(),'original-goal-'));
   try {
-    const input = {supervisor:'主管一',owner,target,base,findings:finding,original_goal,...extra};
-    const files = [input,{finding,original_goal:archive}].map((value,i) => {
+    const files = [input,originals].map((value,i) => {
       const path = join(dir,String(i));
       writeFileSync(path,JSON.stringify(value));
       return path;
     });
-    const result = spawnSync(process.execPath,['scripts/local.mjs','handoff',...files],
+    const result = spawnSync(process.execPath,['scripts/local.mjs',action,...files],
       {cwd:new URL('../',import.meta.url),encoding:'utf8'});
     const report = JSON.parse(result.stdout);
     assert.equal(result.status,report.status === 'invalid' ? 1 : 0);
@@ -54,4 +58,22 @@ test('拒绝错误归属、额外字段、非研发场景或新派发', () => {
     assert.equal(resume(invalid,invalid).status,'invalid');
   }
   assert.equal(resume(goal,goal,{route:'001'}).status,'invalid');
+});
+
+test('盲评逐条核对反馈归属，即使原件与请求一致也拒绝跨对象、跨版和单边缺失', () => {
+  const input = JSON.parse(readFileSync(new URL('../examples/request.json',import.meta.url)));
+  const originals = {finding:input.findings,run:input.cases.flatMap(c => c.runs)};
+  for (const f of input.findings) Object.assign(f,{target:input.target,base:input.base});
+  assert.ok(run('blind',input,originals).packet);
+  for (const f of input.findings) {
+    for (const key of ['target','base']) {
+      for (const value of ['其他来源',undefined]) {
+        f[key] = value;
+        const result = run('blind',input,originals);
+        assert.equal(result.status,'invalid');
+        assert.equal(result.packet,undefined);
+      }
+      f[key] = input[key];
+    }
+  }
 });

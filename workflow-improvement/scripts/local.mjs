@@ -15,6 +15,8 @@ function issueGroup({supervisor, owner, target, base, findings}, category) {
   check([supervisor, owner, target, base, category].every(text), '缺归属、版本或类别');
   check(Array.isArray(findings) && findings.length && findings.every(f =>
     text(f.category) && text(f.feedback) && ['user','incident'].includes(f.source)), '缺反馈或事件');
+  check(findings.every(f => (!Object.hasOwn(f,'target') && !Object.hasOwn(f,'base')) ||
+    (f.target === target && f.base === base)), '反馈对象或基线不符');
   check(unique(findings.map(f => f.ref)) && unique(findings.map(f => f.source_id)), '原件或来源缺失或重复');
   const group = findings.filter(f => f.category === category);
   check(group.length, '缺同类反馈');
