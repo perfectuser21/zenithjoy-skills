@@ -38,10 +38,10 @@ function sourceRevision(frozen) {
 
 function frozenDefinition(base,rows,version,revision) {
   const doc = JSON.parse(git('show',revision+':'+workflowFile));
-  const metadata = git('show',revision+':'+ref).split('\n---\n',1)[0];
+  const metadata = git('show',revision+':'+ref).split('\n---\n',1)[0].split('\n');
   check(!Object.hasOwn(doc,'source') && doc.workflow_id === rows[0].workflow_id
     && ['key','name','capability_id','channel','form'].every(k => doc[k] === base[k])
-    && doc.version === version && metadata.includes('\n  version: "'+version+'"\n')
+    && doc.version === version && metadata.includes('name: '+skill) && metadata.includes('  version: "'+version+'"')
     && equal(doc.runtime,{skill_id:base.runtime.skill_id,entrypoint:'Codex:workflow-authoring'})
     && equal(doc.activities.map(a => a.key),keys), '冻结定义身份、版本或顺序不符');
   for (const a of doc.activities) {
@@ -150,9 +150,10 @@ export function selfUpdate(state, task, id, claimer) {
   return {definition};
 }
 
-export function independent(state,id,row,stateOwner) {
+export function independent(state,id,row,stateOwner,authoringTaskId) {
   const v = row.result?.workflow_validation;
   check(row.id === id && row.status === 'completed' && v?.verdict === 'PASS'
+    && (state.request.registration_protocol !== freezeProtocol || (uuid(authoringTaskId) && v.authoring_task_id === authoringTaskId))
     && text(v.actor) && v.actor !== state.request.actor && row.claimed_by !== stateOwner && v.definition_sha256 === state.outputs.compose.definition_sha256
     && Array.isArray(v.activity_keys) && v.activity_keys.length === keys.length && keys.every(k => v.activity_keys.includes(k))
     && Array.isArray(v.evidence_refs) && v.evidence_refs.length && v.evidence_refs.every(text)

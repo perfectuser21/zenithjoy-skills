@@ -87,7 +87,7 @@ export function createAuthoringClient({ fetch = globalThis.fetch,
     if (id === taskId(validationId) || state.outputs.build.implementation_task_ids.includes(validationId))
       throw new Error('禁止自签');
     const {independent} = await import('./self-update.mjs');
-    independent(state,validationId,await task(validationId),owner(state.request));
+    independent(state,validationId,await task(validationId),owner(state.request),id);
   }
   async function submit(id, stage, output) {
     output = JSON.parse(JSON.stringify(output));
