@@ -273,7 +273,13 @@ test('11 在原计划复评 Skill，行为通过不派发登记或发布',t=>{
   assert.equal(result.delivery,undefined);
   assert.equal(result.formal_release,false);
   assert.equal(result.applied,false);
-  assert.equal(run('run',{...request,scene:'19',data},1,data).status,'invalid');
+  const endpoint = '隔离端';
+  const observed = {target:fields.target,endpoint,version:next.version,ref:'目标端读回'};
+  const publish = run('run',{scene:'19',target:fields.target,direction:'publish',
+    data:{from:old.version,to:next.version,endpoint,observed,assessment:data}},1,data);
+  assert.deepEqual(publish.missing,['assessment']);
+  assert.equal(publish.owner_action,'repair_evidence_and_recheck');
+  assert.equal(publish.formal_release,false);
 });
 
 const goal = {token_reduction_pct:95};
