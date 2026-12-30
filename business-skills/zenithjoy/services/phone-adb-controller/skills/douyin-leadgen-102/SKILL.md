@@ -135,9 +135,9 @@ jq -ce '.input.business | .scope as $s | $s.qualification_input.coverage as $c
 
 每个已完成且有非空输出的 Activity 在 `deliveries` 中交一项。`deliveries[].activity_key` 逐字取冻结合同 `activities[].key` 的短名，不带工作流前缀，不得用 `activity_ref`。`outputs` 为该 Activity Skill 实际交回、主 Agent 已核实的对象。收尾合同允许的空对象仅留在活动原件，独立核实后引用归还或未决证据，禁止填造。按受信宿主的冻结范围逐项独立复核，禁止自行删减。活动 evidence 按对象和字段嵌套非空原件引用，终态只留 evidence[].ref。缺证或与宿主全量要求冲突时交 needs_review。交齐冻结合同的全部活动，且业务和收尾验收通过，才写 `completed`。空 `outputs` 不进入 `deliveries`，缺项不得报成功。失败或待核时只保留已核实的非空交件，每项仅含 `activity_key` 和 `outputs`，活动证据另存并引用。没有可交项则交 `deliveries: []`。在 `summary` 写明缺项。预检和收尾分别填 `preflight`、`cleanup`。提交前核 `summary` 为 1–2000 字，`evidence` 最多 24 条，每项仅含非空 `ref`，每个引用最多 500 字。
 
-**成功回执组装。** 五项独立验收通过且 004 的阶段、最终核验均为 PASS 后，主 Agent 在本轮工作目录调用一次冻结的 `workflow-receipt`。标准输入为上述终态字段，将 `deliveries` 换成 `files`，五个活动短名各映射一个 `evidence/` 下的本单已核交件 JSON 相对路径。脚本从 `../frozen/workflow-run-input.json` 核 Task、run 和 VID 范围，按活动核交件、批次和评论归属。历史排除和全拒绝沿用各自的只读交件。
+**成功回执组装。** 五项独立验收通过且 004 的阶段、最终核验均为 PASS 后，主 Agent 在本轮工作目录调用一次冻结的 `workflow-receipt`。标准输入为上述终态字段，将 `deliveries` 换成 `files`，五个活动短名各映射一个 `evidence/` 下的本单已核交件 JSON 相对路径。脚本从 `../frozen/workflow-run-input.json` 核 Task、run 和 VID 范围，按活动核交件和批次。收尾只采纳已独验的成功状态（`success`、`completed`、`done` 或 `cleanup_completed`）。每条评论的身份原件在顶层或 `scope` 内须同时对应本单、运行和视频。历史排除和全拒绝沿用各自的只读交件。
 
-成功时将标准输出原样保存为 `workflow-result.json`。每项只交 `activity_key` 和 `outputs`，完整 `evidence` 留在活动原件，顶层引用沿用已核清单。组装不代替验收。组装失败只核对本单原件和映射，不重做采集。缺证、收尾空对象或业务未完成时按上文交失败或待核回执。
+成功时将标准输出原样保存为 `workflow-result.json`。每项只交 `activity_key` 和 `outputs`，完整 `evidence` 留在活动原件，顶层引用沿用已核清单。组装不代替验收。组装失败只核对本单原件和映射，不改写状态、不重做采集。缺证、收尾空对象或业务未完成时按上文交失败或待核回执。
 
 ```python workflow-receipt
 import json
@@ -168,6 +168,7 @@ def check_deliveries(records, frozen):
     require(set(pre) == {"Device", "Account", "Run"} and set(cleanup) == {"Device", "Run"})
     require(all(isinstance(obj, dict) and obj for obj in (*pre.values(), *cleanup.values())))
     require(pre["Run"]["run_tag"] == tag and cleanup["Run"].get("run_tag", tag) == tag)
+    require(cleanup["Run"]["status"] in ("success", "completed", "done", "cleanup_completed"))
 
     claimed, judged, collected = (by_id(out["Video"]) for out in (dedup, qualification, collection))
     comments = by_id(collection["Comment"], "id")
@@ -201,8 +202,10 @@ def check_deliveries(records, frozen):
         identity = row["recipient_evidence"]
         require(isinstance(identity, dict) and identity)
         binding = dict(video_id=row["video_id"], task_id=frozen["task_id"], run=run, run_id=run)
-        for source in (identity, identity.get("scope", {})):
+        sources = (identity, identity.get("scope", {}))
+        for source in sources:
             require(all(source[k] == binding[k] for k in source.keys() & binding.keys()))
+        require(any({"task_id", "video_id"} <= s.keys() and ("run_id" in s or "run" in s) for s in sources))
 
 try:
     result = json.load(sys.stdin)

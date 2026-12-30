@@ -123,6 +123,23 @@ class ReleasedReceiptTest(unittest.TestCase):
         self.input.write_text(json.dumps(self.frozen))
         self.assertRejected()
 
+    def test_102_completion_requires_cleanup_and_bound_identity(self):
+        status = self.outputs['cleanup']['Run']
+        for value in ('failed', 'needs_review', 'completed_with_unresolved', '', None):
+            with self.subTest(status=value):
+                status['status'] = value
+                self.assertRejected()
+        identity = self.comment['recipient_evidence']
+        self.comment['recipient_evidence'] = {'scope': dict(identity, run=identity['run_id'])}
+        del self.comment['recipient_evidence']['scope']['run_id']
+        for value in ('success', 'completed', 'done', 'cleanup_completed'):
+            status['status'] = value
+            self.assertProjected()
+        for value in ({'unrelated': 'yes'}, {'task_id': identity['task_id']}, {'video_id': identity['video_id']}):
+            with self.subTest(binding=value):
+                self.comment['recipient_evidence'] = value
+                self.assertRejected()
+
     def test_102_mixed_batch(self):
         other = '9876543210987654321'
         self.frozen['input']['business']['scope']['video_ids'].append(other)
