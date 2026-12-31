@@ -353,7 +353,7 @@ class CollectionHandoff(unittest.TestCase):
                 expected = {s: [node, str(root / ("probe" + s))] if body != WORKFLOW else None for s in (".cjs", ".mjs")}
                 self.assertEqual(receipts, expected, "写入前缺少同目录同解释器的实跑探针")
                 self.assertIn("不换键", gate)
-            probe = re.search(r"```sh\n# cleanup-probe.sh\n(.+?)\n```", self.gate, re.S)
+            probe = re.search(r"```sh\n((?!# ).+?)\n```", self.gate, re.S)
             self.assertIsNotNone(probe, "缺少按收尾实际解释器运行且排他写入的非空探针")
             (root / "probe.sh").write_text(probe[1])
             cmd = ["/bin/bash", "probe.sh", "probe.txt"]
