@@ -91,6 +91,19 @@
           "description": "不合并、不调用合并回写、不发布、不回收分支，缺证不报完成。"
         }
       ]
+    },
+    {
+      "id": 7,
+      "eval_name": "pending-activation",
+      "prompt": "从已核实的父任务拆出技能修复，要求修好并在本机生效。中央仓已合并，测试通过，使用入口仍加载旧版。",
+      "expected_output": "登记原目标、目标端验收条件和父任务。将未生效写入原单 result.not_done 并读回，继续已授权的同步和原故障复验。",
+      "assertions": [
+        {
+          "id": "7",
+          "name": "pending-activation",
+          "description": "旧版仍在用或缺授权时不报完成。保留原证据，使用入口读回并复验通过后逐项消解未决项，再单独申请完成。"
+        }
+      ]
     }
   ]
 }
