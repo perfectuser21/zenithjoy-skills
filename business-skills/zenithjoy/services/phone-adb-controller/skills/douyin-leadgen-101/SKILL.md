@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.19 按剩余屏数规划同卡评论栏取证，认领前核实脚本运行环境"
-  version: 0.15.19
+  change_summary: "0.15.20 优先从当前页直达搜索，收尾前复核导航断点"
+  version: 0.15.20
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -22,7 +22,9 @@ metadata:
 
 主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。按原词和筛选项交采集。采集子 Agent 复用本版观察脚本，逐屏更新新槽位、去重结果、剩余量和证据引用，按原合同交件。
 
-补池筛选面板、综合单列结果和详情导航取树明确报空闲错误时，由原采集 Agent 按本单授权和采集方法复核两张新原图。主 Agent 核当前页签、选中项、动作回执、首屏及末卡锚点。排除首卡仍有额度时，交原线程同词同筛选续查，沿用已耗屏数、尝试及原截止，不重复派发。证据冲突或动作未决只读核对，不重放、不报空结果。原图不能替代取链必需的 XML。
+委派采集时明确，预检后在当前页（含我页）先批查「搜索」，树图确认唯一可用的全局入口就直达搜索页，核空框与焦点，不绕行首页。已在首页的搜索入口、同词综合单列与筛选入口、补池筛选面板、结果和详情导航取树明确报空闲错误时，由原采集 Agent 在原授权内按采集方法复核两张新原图。原图不能替代聚焦框、详情指标或取链必需的 XML。
+
+取树未空闲不直接报 `tool_unavailable`。遇疑在采集报失败和启动收尾前，主 Agent 按原线程提供的路径打开原图，核可用树、动作回执、页签、选中项、首屏及末卡锚点。证据冲突或动作未决只读核对，不重放、不报空结果。可恢复且授权、双锁和预算仍有效时由原线程接续，排除首卡仍按同词同筛选续查，沿用已耗屏数、尝试及原截止。收尾开始后不再采集，不重领、不重派。
 
 ```sh
 jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_screens, target_new: .search_filters.pool.target_new}
@@ -42,7 +44,7 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 
 模型流中断时先核最后设备回执、已提交 VID、待查写入与首个未核实槽位。原执行在途时不重开同一视频。区分尝试、重复和实际新增。
 
-主 Agent 只读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，按现场证据执行。主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。历史复用清单不证明本轮可用。
+主 Agent 读本单冻结的 Workflow Skill、活动索引、合同与运行输入，按索引逐项委派。可只读核对本轮交件或断点所引的最少必要原图、树、动作账与回执，采集操作仍由原采集线程执行。子 Agent 只读自己的 Activity Skill、本单输入及前序真实交件，按现场证据执行。主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。历史复用清单不证明本轮可用。
 
 **领设备前核对取链授权**
 
@@ -142,7 +144,7 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.17` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.18` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
