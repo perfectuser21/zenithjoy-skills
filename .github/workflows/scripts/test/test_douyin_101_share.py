@@ -284,6 +284,16 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
 
 
 class CollectionHandoff(unittest.TestCase):
+    def test_three_deliveries_are_verified_before_phase_facts(self):
+        gate = WORKFLOW.partition("**主 Agent 核验与交接**")[2].partition("## 活动组织")[0]
+        requirements, marker, _ = gate.partition("PHASE_FACTS")
+        self.assertTrue(marker, "主线程缺少提交阶段事实前的三份交件核对")
+        self.assertIn("delivery.schema", requirements)
+        self.assertIn("Device.lock_holder", requirements)
+        self.assertIn("Run.status", requirements)
+        self.assertRegex(requirements, r"三份[^。]*非空")
+        self.assertRegex(requirements, r"原线程[^。]*补交")
+
     def test_final_readback_example_binds_raw_digests_in_scope_order(self):
         gate = WORKFLOW.partition("**主 Agent 核验与交接**")[2].partition("## 活动组织")[0]
         example = re.search(r"```json\n(.*?\"checks\".*?)\n```", gate, re.S)
@@ -292,7 +302,7 @@ class CollectionHandoff(unittest.TestCase):
         index = SKILLS / "douyin-leadgen-101/references/activity-methods.json"
         phase, = json.loads(index.read_text())["verification"]["instances"]
         self.assertEqual(proof["phase"], phase["key"])
-        originals = [f'{{"activity_key":"{key}","outputs":{{}}}}'.encode() for key in phase["scope"]]
+        originals = [f'{{"outputs":{{"sample":"{key}"}}}}'.encode() for key in phase["scope"]]
         self.assertEqual(proof["checks"], [hashlib.sha256(data).hexdigest() for data in originals])
         self.assertEqual(proof["query_sha256"], hashlib.sha256(b" 1\n".strip()).hexdigest())
         self.assertIsInstance(proof["assessment"], str)
