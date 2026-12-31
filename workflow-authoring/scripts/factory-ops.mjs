@@ -144,6 +144,25 @@ function groupSamples(rows, indices, key, missing) {
   return [...groups.values()].sort((a,b) => b.length - a.length);
 }
 
+function incidentGroups(runs, failures, missing) {
+  const keys = ['target','base','source_id'];
+  if (!failures.some(i => keys.some(key => Object.hasOwn(runs[i],key)))) return;
+  const sources = new Map(), groups = new Map();
+  for (const i of failures) {
+    const [target,base,source] = keys.map(key => field(runs[i][key], 'runs[' + i + '].' + key, missing));
+    if (!target || !base || !source || !runs[i].code) continue;
+    const group = JSON.stringify([target,base,runs[i].code]);
+    if (sources.has(source)) {
+      check(sources.get(source) === group, '同一事件来源的对象、版本或分类冲突');
+      continue;
+    }
+    sources.set(source, group);
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(i);
+  }
+  if (!missing.length) return [...groups.values()].sort((a,b) => b.length - a.length);
+}
+
 function results(runs, missing) {
   return runs.map((row,i) => field(row.outcome, 'runs[' + i + '].outcome', missing,
     x => ['success','failure'].includes(x)));
@@ -199,6 +218,11 @@ function monitoring({scene, data}, missing) {
       const samples = scene === '26' ? failures : successes;
       metrics = {samples, groups:groupSamples(runs, samples, 'code', missing)};
       next = scene === '26' ? '按频次复查失败原件和复现条件。' : '优先复查高频成功案例的可复用条件。';
+      const incidents = scene === '26' && incidentGroups(runs, failures, missing);
+      if (incidents) {
+        metrics.incident_groups = incidents;
+        next = '按候选组比对事件原件、原单和首次偏离，再按 003 规则复核。';
+      }
     }
   }
   return {status:'report', evidence:{samples_count:runs.length,...metrics}, next:missing.length ? '补齐样本缺项后按同一口径重算。' : next};
