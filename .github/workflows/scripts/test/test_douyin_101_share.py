@@ -120,6 +120,8 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
                 "count": (1, 2, 0)[index], "center": [648, 1095] if index == 0 else None})
             self.assertEqual(summary["matches"][1]["center"], [675, 783] if index == 2 else None)
             self.assertEqual((dest / "frame.png").exists(), index == 2)
+            if index == 2:
+                self.assertEqual((dest / "frame.png").read_bytes(), (self.root / "current.png").read_bytes())
             receipt = json.loads((dest / "receipt.json").read_text())
             self.assertEqual(receipt["result"]["nodes"][-1]["text"], "隐私")
             self.assertEqual(json.loads((dest / "input.json").read_text())["xml"], xml.decode())
@@ -250,21 +252,19 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
                 self.assertEqual(list((self.root / "evidence" / name).iterdir()), [])
         self.assertEqual(set((self.root / "calls").read_text().splitlines()), {DUMP})
 
-    def test_idle_rejects_incomplete_or_untrusted_captures(self):
+    def test_png_rejects_incomplete_or_untrusted_captures(self):
         frame = screenshot()
-        cases = (
-            ("truncated", frame[:-12], {}), ("crc", frame[:-1] + b"\0", {}),
-            ("missing_rows", screenshot(rows=1), {}), ("wrong_size", screenshot(width=360), {}),
-            ("denied", frame, {"CAPTURE_CODE": "1"}),
-            ("conflict", frame, {"CAPTURE_ERROR": "error: device unauthorized"}),
-        )
+        cases = (("header", frame[:8], {}), ("truncated", frame[:-12], {}), ("crc", frame[:-1] + b"\0", {}),
+                 ("missing_rows", screenshot(rows=1), {}), ("wrong_size", screenshot(width=360), {}),
+                 ("denied", frame, {"CAPTURE_CODE": "1"}), ("conflict", frame, {"CAPTURE_ERROR": "error: device unauthorized"}))
         for name, data, env in cases:
-            with self.subTest(name=name):
-                (self.root / "current.png").write_bytes(data)
-                result = self.observe(name, LINK, "png", DUMP="", DUMP_ERROR=IDLE, **env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(list((self.root / "evidence" / name).iterdir()), [])
-        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * len(cases))
+            (self.root / "current.png").write_bytes(data)
+            for key, flags, expected in [(name, dict(DUMP="", DUMP_ERROR=IDLE), set()), (name+"-tree", {}, {"tree.xml"})]:
+                with self.subTest(name=key):
+                    self.assertNotEqual(self.observe(key, LINK, "png", **flags, **env).returncode, 0)
+                    self.assertEqual({p.name for p in (self.root / "evidence" / key).iterdir()}, expected)
+        calls = [DUMP, "screencap -p", DUMP, "cat /sdcard/window.xml", "screencap -p"]
+        self.assertEqual((self.root / "calls").read_text().splitlines(), calls * len(cases))
 
     def test_idle_cannot_reuse_an_old_directory_or_exceed_the_deadline(self):
         stale = self.root / "evidence/stale"
