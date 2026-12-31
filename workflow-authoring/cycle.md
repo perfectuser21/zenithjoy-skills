@@ -117,7 +117,7 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 
 ## 发布前整单回放
 
-复盘按工作流和最早偏离环节聚合不同运行，分别列出受阻、缺证和明确失败。25–27 只统计有明确成败结论的样本，另报未纳入的数量。换运行号后，仍用同一失败条件核对是否复发。
+复盘按工作流和最早偏离环节聚合不同运行，分别列出受阻、缺证和明确失败。25–27 只统计有明确成败结论的样本，另报未纳入的数量。整单结论未知但有明确活动失败时，用 26 单列每单首次失败的活动，回查原件，不计入整单失败率。换运行号后，仍用同一失败条件核对是否复发。
 
 遇到线上失败，先按原单查最早偏离的环节。003 在原故障或纠正记录下同时回答两件事。业务为什么失败？之前的评估为什么没有发现？保留脱敏输入、故障配置、实际拒绝原因和已有副作用。把旧例与修正例交给同一评估入口，旧例应在预期位置被识别，修正例需通过同一标准。不能复现就保留未证实项，不重做真实发送、扣费或入库。
 
@@ -153,7 +153,7 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 
 ## 核对原目标
 
-原单已有创建、优化或修复目标时，普通首例按 [003](../workflow-improvement/SKILL.md) 携带 original_goal。收到 resume_original_plan 后，主 Agent 用 task_id 核对执行权和最新进度，保留原场景、目标、预算与检查点，执行 revise_and_retest。仅 13–16 将返回的 feedback 绑定到故障计划，其他场景沿用原计划。缺证先补证，不新建任务、不重放未决动作。交接成功不能代替复测结果。
+原单已有创建、优化或修复目标时，普通首例和同类复发均按 [003](../workflow-improvement/SKILL.md) 携带 original_goal。收到 resume_original_plan 后，主 Agent 用 task_id 核对执行权和最新进度，保留原场景、目标、预算与检查点，执行 revise_and_retest。仅 13–16 绑定首例 feedback。已有绑定须一致，复发时保持原计划。缺证先补证，不新建任务、不重放未决动作。交接成功不能代替复测结果。
 
 收到 handoff 的 `recorded` 和 `owner_action=check_original_goal`，回到 Brain 原单核对任务目的。旧版 recorded 没有动作字段时同样处理。记录成功只证明核过事件原件。
 

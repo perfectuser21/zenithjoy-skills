@@ -8,6 +8,7 @@ import {join} from 'node:path';
 const target = '订单核对', base = '订单核对@1.0.0', owner = '流程维护人';
 const event = {source:'incident',source_id:'订单系统/事件/31',ref:'反馈一',feedback:'同名订单误合并',target,base};
 const finding = [{...event,category:'错单',severity:'normal'}];
+const repeat = {...finding[0],ref:'复发二',source_id:'事件二',feedback:'第二批同名订单仍误合并'};
 const goal = {task_id:'662a3820-72d9-4141-ac6c-dce67dfc7864',scene:'13',owner,target,base};
 
 function resume(original_goal,archive,extra={}) {
@@ -42,6 +43,52 @@ test('普通首例凭同单原目标续修，保留场景和反馈，不新派�
       status:'resume_original_plan',owner_action:'revise_and_retest',applied:false,formal_release:false
     });
   }
+});
+
+for (const count of [2,3]) test('同类普通故障累计 '+count+' 条，按独立原件顺序沿首例原单续修', () => {
+  const records=[finding[0],repeat,
+    {...finding[0],ref:'复发三',source_id:'事件三',feedback:'第三批同名订单仍误合并'}
+  ].slice(0,count);
+  const other=[{target:'其他对象'},{base:'其他版本'},{category:'其他类型'}].map((patch,i)=>
+    ({...finding[0],ref:'其他归档'+i,source_id:'另一事件'+i,...patch}));
+  const input={supervisor:'主管一',owner,target,base,findings:[...records].reverse(),original_goal:goal};
+  const report=run('handoff',input,{finding:[...other,...records],original_goal:goal});
+  assert.equal(report.status,'resume_original_plan');
+  assert.deepEqual(report.original_goal,goal);
+  assert.deepEqual(report.feedback,finding[0]);
+  assert.deepEqual(report.sources,records.map(({ref,source_id})=>({ref,source_id})));
+  assert.equal(report.owner_action,'revise_and_retest');
+  assert.equal(report.request,undefined);
+  assert.equal(report.applied,false);
+  assert.equal(report.formal_release,false);
+});
+
+const batch = ['A','B','C','D','E'].map(id=>({...finding[0],ref:'归档'+id,source_id:'事件'+id}));
+for (const [label,findings,archive] of [
+  ['漏报首例',batch.slice(1),batch],
+  ['漏报末次复发',batch.slice(0,-1),batch],
+  ['只报首例掩盖严重复发',finding,[...finding,{...repeat,severity:'serious',impact:'错单已生效'}]]
+]) test('同对象同版同类归档拒绝'+label, () => {
+  const input={supervisor:'主管一',owner,target,base,findings,original_goal:goal};
+  assert.equal(run('handoff',input,{finding:archive,original_goal:goal}).status,'invalid');
+});
+
+test('续修逐项拒绝用户纠正、严重事件、错版、重复、缺证及另派', () => {
+  const submit = (findings,archive=findings,extra={}) => run('handoff',
+    {supervisor:'主管一',owner,target,base,findings,original_goal:goal,...extra},
+    {finding:archive,original_goal:goal});
+  for (const mismatch of [
+    {source:'user'},{severity:'serious',impact:'错单已生效'},{base:'其他版本'},
+    {target:'其他对象'},{category:'其他类型'},{ref:event.ref},{source_id:event.source_id}
+  ]) {
+    const records = [finding[0],{...repeat,...mismatch}];
+    assert.equal(submit(records).status,'invalid',JSON.stringify(mismatch));
+  }
+  const records = [finding[0],repeat];
+  assert.equal(submit(records,finding).status,'invalid');
+  assert.equal(submit(records,[finding[0],{...repeat,feedback:'已修复'}]).status,'invalid');
+  for (const extra of [{route:'001'},{decision:{actor:'其他人'}}])
+    assert.equal(submit(records,records,extra).status,'invalid');
 });
 
 test('原目标缺证、换单或换场景不能回落至普通留痕', () => {
