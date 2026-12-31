@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.25 复核无三角时同片暂停状态，收尾按实际解释器核非空时间原件"
-  version: 0.15.25
+  change_summary: "0.15.26 移除收尾探针中会被大纲解析为标题的注释"
+  version: 0.15.26
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -116,7 +116,6 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 委派收尾时明确，`native-action` 用 `/bin/bash` 执行 `.sh`。认领前在同目录用 `/bin/bash cleanup-probe.sh <私有新路径>` 实跑下列独立探针，退出码为零且读回非空的 `ok` 才继续。用 `printf`，不用 zsh 的 `print`。
 
 ```sh
-# cleanup-probe.sh
 set -eCu
 printf '%s\n' ok > "$1"
 IFS= read -r value < "$1"

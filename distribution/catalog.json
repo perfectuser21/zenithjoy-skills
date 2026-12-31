@@ -725,7 +725,7 @@
         {
           "path": "services/phone-adb-controller/commander/skills/wf-douyin_video_discovery/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/commander/skills/wf-douyin_video_discovery/SKILL.md",
-          "sha256": "69f859ab92d6888d1989d3720005a0e7472d7a2c6527e01c1403198352740e4f",
+          "sha256": "22716b2bfc5b112bca9551db83990428e482853aa5016a4aff9631529f9b5efb",
           "mode": "100644"
         },
         {
@@ -749,7 +749,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-101/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-101/SKILL.md",
-          "sha256": "9eecb3991cefd5700643971f58c8aaf5a2fabb8a296e0b869bdb53e187e09bc3",
+          "sha256": "0b0153dc307d2f809b2e55bf6ec28cc4aad1a70a9f6cabb6201969159f5b4ef1",
           "mode": "100644"
         },
         {
