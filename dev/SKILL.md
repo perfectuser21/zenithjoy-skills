@@ -1,10 +1,11 @@
 ---
 name: dev
-version: 27.0.0
-updated: 2026-12-29
+version: 27.0.1
+updated: 2026-12-31
 description: "用固定 P-Stack 处理自然语言编程需求、调查、评审和交付。读取 Poteto Mode 和适用剧本，保留原任务执行权与仓库保护。"
 trigger: /dev, --task-id <id>, 我想做, 有个 bug, 改一下, 出问题了, 评审, 交付
 changelog:
+  - "27.0.1: 建单继承用户交付目标，未完成项留在原单续修。"
   - "27.0.0: 原负责人直接按 P-Stack 隔离、看护和交付，Brain 记录身份、执行权和结果。"
   - "26.1.0: 由原执行者直接使用 P-Stack，按授权记录仅交 PR 的结果。"
   - "26.0.2: 按当前目标判断授权和技术取舍。"
@@ -22,7 +23,7 @@ changelog:
 ## Brain 任务与执行权
 
 - 已知 ID 先 GET `/api/brain/tasks/<id>` 核实原单、执行者、运行身份、租约、分支、候选和证据。派发的 `codex_dev` 沿用 dispatcher 和原 BRAIN_API_URL。已有执行者禁止重复认领。仅未认领的有头任务使用下方示例从 `CLAIM_BODY=` 开始的部分，TASK_ID 取原单。409 或响应不明先读回，失权或用户叫停立即停止写入。
-- 无 ID 时按仓库、分支和需求查重任务与开放 PR。复用已有任务。新任务在改动前按实际项目、仓库和地图节点登记并认领，单项工作允许 project_id 为空。见下方示例。
+- 无 ID 时按仓库、分支和需求查重任务与开放 PR。复用已有任务。拆单时先读父任务，核对用户原目标、当前授权和验收条件。父任务未核实时先查明，不改作独立任务。新任务在改动前按实际项目、仓库和地图节点登记并认领，单项工作允许 project_id 为空。见下方示例。
 - 仅当用户明确要求只交可合并 PR 时，新建有头任务用 `{"headed_manual":"true","delivery_scope":"pr_only"}` 替换下方示例中的 payload。不可改写已有原单的范围。
 - 本人认领后仍为 queued 时单独 PATCH `{"status":"in_progress"}`，读回 in_progress 和执行权。派发单由调度器管理。
 - 恢复时沿用原运行的固定发行和已有证据。原稿不可用时保留错误，不换版。
@@ -48,7 +49,13 @@ check 追加 `--status-only`。排队时按原剧本追加 `--queued-stack --sta
 
 原单 `payload.delivery_scope` 为 `pr_only` 时，读回开放 PR 和候选 HEAD，保留分支，不合并、不发布。已授权合并时遵守目标仓保护，Toonflow 使用产品受保护入口。合并后读回目标分支和约定结果。
 
-普通有头任务按实际交付范围写回原单。在 `result` 中记录候选 `head_sha`、执行者 `actor`、事实列表 `facts` 和原生证据列表 `evidence`。每份实跑证据保留原件 `path`（可用 PR 验证评论 URL）、实际命令 `command`、`verifier`、`head_sha`、`base_sha` 和 `result`。读回交付结果并交接后，向原单 PATCH `{"status":"completed"}`，确认完成状态。已合并且验收完成才按原版清理本任务分支和工作树。
+普通有头任务逐项对照用户原要求和父单约定。用户要求“改好并生效”时，不得自行缩为只改源码或通过测试。按授权完成同步或部署，从实际使用入口读回加载版本并复验原故障。用户明确只要 PR 时按上面的 PR 范围验收。
+
+按实际结果写回原单。在 `result` 中记录候选 `head_sha`、执行者 `actor`、事实列表 `facts` 和原生证据列表 `evidence`。每份实跑证据保留原件 `path`（可用 PR 验证评论 URL）、实际命令 `command`、`verifier`、`head_sha`、`base_sha` 和 `result`。
+
+有目标未达、结果待验或仍需授权时，先 PATCH 原单并读回 `result.not_done`。用非空字符串数组列全缺项，例如 `{"result":{"not_done":["目标端尚未加载新版，待同步后复验原故障"]}}`。保留已有结果和证据，不能只写文字说明或 `production=false`。不请求完成，在原单续修。缺授权只停受限操作，不扩大权限。
+
+实跑读回后逐项更新 `result.not_done` 和已有的 `result.handoff.not_done`，全部解决才置为 `[]`。按实更新两处的 `verdict` 和当前证据，保留失败原件。Brain 只合并 `result` 的第一层字段，改 `handoff` 时保留其余内容。读回原单确认目标已达、无未决项且交接通过后，单独 PATCH `{"status":"completed"}`，确认完成状态。已合并且验收完成才按原版清理本任务分支和工作树。
 
 ## 发行维护
 
@@ -56,7 +63,9 @@ check 追加 `--status-only`。排队时按原剧本追加 `--queued-stack --sta
 
 ## 有头任务登记示例
 
-有头建单前，核对真实目标仓绝对路径、origin、cp-* 分支名和基准完整 SHA。repo_hint / map_scope_hint 必须取目标仓实际的权威登记，change_kind 按事实选择。响应内部路由字段由 Brain 填写。下面是有头建单示例，按实际项目填写 project_id，独立任务保留 null。示例使用 ZenithJoy Workspace，执行时按已核实的仓库调整 origin 和 repo_hint。提交实际描述时用 JSON 序列化原话和上下文。创建成功即 claim：
+有头建单前，核对真实目标仓绝对路径、origin、cp-* 分支名和基准完整 SHA。repo_hint / map_scope_hint 必须取目标仓实际的权威登记，change_kind 按事实选择。响应内部路由字段由 Brain 填写。下面是有头建单示例，按实际项目填写 project_id，独立任务保留 null。示例使用 ZenithJoy Workspace，执行时按已核实的仓库调整 origin 和 repo_hint。
+
+本次执行前将标题和完整交付要求作为数据分别传入 `TASK_TITLE`、`TASK_DESCRIPTION`。后者写明用户原目标、约束、本单交件及可读回的验收条件。有已核实的父任务时，将顶层 `parent_task_id` 的 null 换成 `\"父任务 UUID\"`，不能用 `project_id` 代替。独立任务保留 null。创建成功即 claim，读回核对描述和父任务。
 
 ```bash
 [[ "${PSTACK_SUPERVISED:-}" != 1 && -z "${CODEX_MANAGED_ARGS_FILE:-}" ]] || exit 12
@@ -75,8 +84,14 @@ case "$REMOTE" in
 esac
 BASE_SHA=$(git -C "$TASK_REPO" rev-parse --verify --end-of-options "$TASK_BASE^{commit}") || exit 12
 [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 12
+json_text() {
+  jq -ner --arg value "$1" '$value | select(test("\\S")) | @json | .[1:-1]'
+}
+TITLE_JSON=$(json_text "${TASK_TITLE:-}") || exit 12
+DESCRIPTION_JSON=$(json_text "${TASK_DESCRIPTION:-}") || exit 12
 TASK_CREATED=$(curl -fsS -X POST localhost:5221/api/brain/tasks -H "Content-Type: application/json" \
-  -d "{\"title\": \"<PR 标题>\", \"task_type\": \"dev\", \"mutation_intent\": \"write\", \"priority\": \"P1\", \"change_kind\": \"capability_change\", \"project_id\": null,
+  -d "{\"title\": \"$TITLE_JSON\", \"description\": \"$DESCRIPTION_JSON\", \"parent_task_id\": null,
+       \"task_type\": \"dev\", \"mutation_intent\": \"write\", \"priority\": \"P1\", \"change_kind\": \"capability_change\", \"project_id\": null,
        \"repo_hint\": \"https://github.com/perfectuser21/zenithjoy-workspace\", \"map_scope_hint\": [\"<格子>\"],
        \"branch\": \"$TASK_BRANCH\", \"base_sha\": \"$BASE_SHA\",
        \"trigger_source\": \"manual\", \"payload\": {\"headed_manual\": \"true\"}}") || exit 12
