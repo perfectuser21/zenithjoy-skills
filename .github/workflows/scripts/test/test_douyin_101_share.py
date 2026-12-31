@@ -13,6 +13,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[4]
 SKILLS = ROOT / "business-skills/zenithjoy/services/phone-adb-controller/skills"
 METHOD = (SKILLS / "douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
+REVIEW = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
 PANEL = METHOD.split("**原生分享面板取链**")[1].split("## 输入与交付")[0]
 WORKFLOW = (SKILLS / "douyin-leadgen-101/SKILL.md").read_text()
 
@@ -21,7 +22,6 @@ WORKFLOW = (SKILLS / "douyin-leadgen-101/SKILL.md").read_text()
 # 这是取消选择后仍在面板的树，不能拿它替代先前已勾选的截图。
 CANCEL = '<node content-desc="取消" clickable="true" bounds="[654,762][696,804]"/>'
 LINK = '<node content-desc="分享链接" clickable="true" bounds="[595,1031][702,1159]"/>'
-
 
 RECIPIENT = '<node clickable="true" bounds="[595,836][702,986]"/>'
 IDLE = "ERROR: could not get idle state.\n"
@@ -129,16 +129,19 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertEqual(calls.count("screencap -p"), 1)
 
     def test_idle_png_returns_only_a_fresh_frame_for_review(self):
-        result = self.observe("return", LINK, "png", DUMP="", DUMP_ERROR=IDLE)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_idle_frame("return", ["分享链接", "取消"])
         self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"])
-        dest = self.root / "evidence/return"
+
+    def assert_idle_frame(self, name, labels):
+        result = self.observe(name, LINK, "png", labels, DUMP="", DUMP_ERROR=IDLE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = self.root / "evidence" / name
         self.assertEqual({p.name for p in dest.iterdir()}, {"frame.png", "summary.json"})
         frame = (dest / "frame.png").read_bytes()
         self.assertEqual(frame, (self.root / "current.png").read_bytes())
         summary = json.loads(result.stdout)
         self.assertEqual(summary, json.loads((dest / "summary.json").read_text()))
-        self.assertEqual(summary["dir"], "evidence/return")
+        self.assertEqual(summary["dir"], f"evidence/{name}")
         self.assertEqual(summary["sha256"], {"frame.png": hashlib.sha256(frame).hexdigest()})
         self.assertIs(summary["image_only"], True)
         self.assertEqual(summary["tree_error"], "idle")
@@ -150,26 +153,30 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
 
     def assert_idle_pair(self, screen, labels):
         for name, level in ((screen + "-a", 1), (screen + "-b", 9)):
-            frame = screenshot(level=level)
-            (self.root / "current.png").write_bytes(frame)
-            result = self.observe(name, LINK, "png", labels, DUMP="", DUMP_ERROR=IDLE)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            dest = self.root / "evidence" / name
-            self.assertEqual((dest / "frame.png").read_bytes(), frame)
-            summary = json.loads(result.stdout)
-            self.assertEqual(summary["sha256"], {"frame.png": hashlib.sha256(frame).hexdigest()})
-            self.assertIs(summary["image_only"], True)
-            self.assertEqual(summary["tree_error"], "idle")
-            self.assertIs(summary["review_required"], True)
-            self.assertIs(summary["action_authorized"], False)
-            self.assertNotIn("matches", summary)
+            (self.root / "current.png").write_bytes(screenshot(level=level))
+            self.assert_idle_frame(name, labels)
+
+    def test_current_page_search_before_home(self):
+        search = '<node content-desc="搜索" enabled="true" clickable="true" bounds="[10,10][58,58]"/>'
+        for n in (1, 2):
+            result = self.observe(f"me-{n}", search * n, labels=["搜索"])
+            self.assertEqual(json.loads(result.stdout)["matches"], [{"count": n, "center": [34, 34] if n == 1 else None}])
+        for rule in (REVIEW, WORKFLOW):
+            self.assertRegex(rule, r"当前页[^。]*我页[^。]*批查[^。]*搜索[^。]*直达", "首屏有唯一全局搜索时应直达")
+
+    def test_idle_home_to_filter_requires_a_unique_entry_and_fresh_readback(self):
+        self.assert_idle_pair("home", ["首页", "推荐", "搜索"])
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 2)
+        self.assertRegex(REVIEW, r"首页[^。]*唯一[^。]*放大镜[^。]*搜索页", "首页两帧只取证后缺少搜索入口与读回条件")
+        self.assertRegex(REVIEW, r"同词[^。]*筛选入口[^。]*筛选面板")
+        self.assertRegex(REVIEW, r"遮挡[^。]*冲突[^。]*不唯一[^。]*停")
+        self.assertRegex(WORKFLOW, r"首页[^。]*筛选入口[^。]*原图")
 
     def test_idle_filter_observations_supply_two_independent_frames_without_taps(self):
         self.assert_idle_pair("filter", ["排序依据", "最多点赞", "发布时间", "一周内", "内容形式", "视频", "查看结果"])
         self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 2)
-        review = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
-        self.assertIn("筛选面板", review, "纯 idle 已产出两份原图，但复核用途仍限复制返回")
-        self.assertNotIn("该图只供复核已执行的返回", review)
+        self.assertIn("筛选面板", REVIEW, "纯 idle 已产出两份原图，但复核用途仍限复制返回")
+        self.assertNotIn("该图只供复核已执行的返回", REVIEW)
         candidates = METHOD.partition("从当前窗口提取操作候选")[2].splitlines()[0]
         self.assertIn("筛选面板", candidates)
         self.assertNotIn("仅下文搜索历史可", candidates)
@@ -178,9 +185,8 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         for screen in ("excluded", "overlap"):
             self.assert_idle_pair(screen, ["综合", "评论"])
         self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 4)
-        review = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
-        self.assertIn("结果列表", review, "纯 idle 的原图复核未覆盖筛选后的结果列表")
-        self.assertIn("详情", review)
+        self.assertIn("结果列表", REVIEW, "纯 idle 的原图复核未覆盖筛选后的结果列表")
+        self.assertIn("详情", REVIEW)
         self.assertNotIn("仅搜索历史和补池综合页筛选面板可", METHOD.split("## 通用底座")[0])
 
     def test_excluded_card_blocks_interaction_but_not_the_next_results_screen(self):
