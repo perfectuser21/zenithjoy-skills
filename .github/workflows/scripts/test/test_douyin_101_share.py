@@ -28,12 +28,12 @@ IDLE = "ERROR: could not get idle state.\n"
 DUMP = "uiautomator dump /sdcard/window.xml"
 
 
-def screenshot(width=720, rows=1280):
+def screenshot(width=720, rows=1280, level=-1):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
     header = struct.pack(">IIBBBBB", width, 1280, 8, 2, 0, 0, 0)
-    pixels = zlib.compress(bytes((1 + width * 3) * rows))
+    pixels = zlib.compress(bytes((1 + width * 3) * rows), level)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
 
 
@@ -89,13 +89,13 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         tool.write_text(f"#!{sys.executable}\n" + code)
         tool.chmod(0o700)
 
-    def observe(self, frame, nodes, mode="tree", **env):
+    def observe(self, frame, nodes, mode="tree", labels=("分享链接", "取消"), **env):
         tree = f'<hierarchy>{nodes}<node text="隐私" bounds="[1,2][5,9]"/></hierarchy>' if nodes else '<hierarchy/>'
         (self.root / "current.xml").write_text(tree)
         result = subprocess.run(
             [sys.executable, "-I", "observe101.py", "5550", "phone:1234", "720", "1280",
              self.deadline, self.version, "evidence/" + frame, mode],
-            cwd=self.root, input='["分享链接","取消"]', text=True, capture_output=True, timeout=5,
+            cwd=self.root, input=json.dumps(labels, ensure_ascii=False), text=True, capture_output=True, timeout=5,
             env=dict(PATH=str(self.root), CECELIA_CAPABILITY_CLI="managed-cli.mjs",
                      PARSER=str(self.parser), **env))
         for value in ("隐私", "分享链接", "phone:1234", "Traceback"):
@@ -147,6 +147,38 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertIs(summary["action_authorized"], False)
         self.assertNotIn("matches", summary)
         self.assertNotIn("nodes", summary)
+
+    def test_idle_filter_observations_supply_two_independent_frames_without_taps(self):
+        labels = ["排序依据", "最多点赞", "发布时间", "一周内", "内容形式", "视频", "查看结果"]
+        for name, level in (("filter-a", 1), ("filter-b", 9)):
+            frame = screenshot(level=level)
+            (self.root / "current.png").write_bytes(frame)
+            result = self.observe(name, LINK, "png", labels, DUMP="", DUMP_ERROR=IDLE)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            dest = self.root / "evidence" / name
+            self.assertEqual((dest / "frame.png").read_bytes(), frame)
+            summary = json.loads(result.stdout)
+            self.assertEqual(summary["sha256"], {"frame.png": hashlib.sha256(frame).hexdigest()})
+            self.assertIs(summary["image_only"], True)
+            self.assertEqual(summary["tree_error"], "idle")
+            self.assertIs(summary["review_required"], True)
+            self.assertIs(summary["action_authorized"], False)
+            self.assertNotIn("matches", summary)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 2)
+        review = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
+        self.assertIn("筛选面板", review, "纯 idle 已产出两份原图，但复核用途仍限复制返回")
+        self.assertNotIn("该图只供复核已执行的返回", review)
+        candidates = METHOD.partition("从当前窗口提取操作候选")[2].splitlines()[0]
+        self.assertIn("筛选面板", candidates)
+        self.assertNotIn("仅下文搜索历史可", candidates)
+
+    def test_filter_recovery_stops_on_conflict_or_an_unconfirmed_change(self):
+        rule = METHOD.partition("**多屏补池**")[2].partition("分屏调用")[0]
+        self.assertIn("image_only", rule, "综合页的筛选面板没有空闲错误复核路径")
+        self.assertRegex(rule, r"连续两次[^。]*原图")
+        self.assertRegex(rule, r"已选不点[^。]*未选[^。]*点一次")
+        self.assertRegex(rule, r"两图冲突[^。]*不点")
+        self.assertRegex(rule, r"无变化[^。]*不重试")
 
     def test_only_unambiguous_idle_in_png_mode_permits_a_capture(self):
         for name, mode, out, err, code in (
