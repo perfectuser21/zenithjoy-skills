@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.23
+  version: 0.16.24
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.4
@@ -114,7 +114,7 @@ try:
         (dest / "summary.json").write_text(line)
         print(line)
 
-    def check_idle_frame(png, screen):
+    def check_frame(png, screen):
         import struct, zlib
         if not png.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError
@@ -144,6 +144,13 @@ try:
             pos = end + 4
         raise ValueError
 
+    def capture_frame():
+        capture = adb("screencap", "-p")
+        if capture.stderr.strip():
+            raise ValueError
+        check_frame(capture.stdout, screen)
+        save("frame.png", capture.stdout)
+
     step = "取树"
     path = "/sdcard/window.xml"
     dump = adb("uiautomator", "dump", path)
@@ -151,11 +158,7 @@ try:
         if mode == "tree":
             sys.exit("取树未空闲，请换新路径调用 png")
         step = "取图"
-        capture = adb("screencap", "-p")
-        if capture.stderr.strip():
-            raise ValueError
-        check_idle_frame(capture.stdout, screen)
-        save("frame.png", capture.stdout)
+        capture_frame()
         summary.update(image_only=True, tree_error="idle", review_required=True,
                        review="待人工或 Agent 复核原图", action_authorized=False)
         finish()
@@ -170,10 +173,7 @@ try:
     save("tree.xml", xml)
     if mode == "png":
         step = "取图"
-        png = adb("screencap", "-p").stdout
-        save("frame.png", png)
-        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ValueError
+        capture_frame()
     step = "批查"
     query = {"xml": xml.decode()}
     if labels:

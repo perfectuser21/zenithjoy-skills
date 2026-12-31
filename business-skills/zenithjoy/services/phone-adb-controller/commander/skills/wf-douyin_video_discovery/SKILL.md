@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.15.26
+version: 0.15.27
 changelog:
   - "同步 101 收尾探针的注释修正，避免大纲误读。"
   - "同步 101 无三角暂停复核和收尾 Bash 探针。"
