@@ -303,9 +303,9 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
 
 
 class CollectionHandoff(unittest.TestCase):
+    gate = WORKFLOW.partition("**主 Agent 核验与交接**")[2].partition("## 活动组织")[0]
     def test_three_deliveries_are_verified_before_phase_facts(self):
-        gate = WORKFLOW.partition("**主 Agent 核验与交接**")[2].partition("## 活动组织")[0]
-        requirements, marker, _ = gate.partition("PHASE_FACTS")
+        requirements, marker, _ = self.gate.partition("PHASE_FACTS")
         self.assertTrue(marker, "主线程缺少提交阶段事实前的三份交件核对")
         for key in ("delivery.schema", "Device.lock_holder", "Run.status"):
             self.assertIn(key, requirements)
@@ -313,8 +313,7 @@ class CollectionHandoff(unittest.TestCase):
         self.assertRegex(requirements, r"原线程[^。]*补交")
 
     def test_final_readback_example_binds_raw_digests_in_scope_order(self):
-        gate = WORKFLOW.partition("**主 Agent 核验与交接**")[2].partition("## 活动组织")[0]
-        example = re.search(r"```json\n(.*?\"checks\".*?)\n```", gate, re.S)
+        example = re.search(r"```json\n(.*?\"checks\".*?)\n```", self.gate, re.S)
         self.assertIsNotNone(example, "独验交接缺少可核对的 verify_final 读回原件示例")
         proof = json.loads(example[1])
         index = SKILLS / "douyin-leadgen-101/references/activity-methods.json"
@@ -323,8 +322,7 @@ class CollectionHandoff(unittest.TestCase):
         originals = [f'{{"outputs":{{"sample":"{key}"}}}}'.encode() for key in phase["scope"]]
         self.assertEqual(proof["checks"], [hashlib.sha256(data).hexdigest() for data in originals])
         self.assertEqual(proof["query_sha256"], hashlib.sha256(b" 1\n".strip()).hexdigest())
-        self.assertIsInstance(proof["assessment"], str)
-        self.assertTrue(proof["assessment"].strip())
+        self.assertRegex(proof["assessment"], r"\S")
 
     def test_plan_uses_the_next_cards_comment_row_and_remaining_screens(self):
         pool = METHOD.partition("**同词同筛选的综合单列列表。**")[2].partition("**详情与取链交接。**")[0]
@@ -343,21 +341,24 @@ class CollectionHandoff(unittest.TestCase):
 
     def test_probe_runs_with_real_node_module_rules_before_claim(self):
         with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
+            root = Path(folder).resolve()
             (root / "package.json").write_text('{"type":"module"}')
-            wrong = root / "probe.js"
-            wrong.write_text('require("node:path")')
-            subprocess.run(["node", "--check", wrong], cwd=root, check=True, timeout=5)
-            failed = subprocess.run(["node", wrong], cwd=root, capture_output=True, timeout=5)
+            node = subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()
+            (root / "probe.js").write_text('require("node:path")')
+            subprocess.run([node, "--check", "probe.js"], cwd=root, check=True, timeout=5)
+            failed = subprocess.run([node, "probe.js"], cwd=root, capture_output=True, timeout=5)
             self.assertIn(b"require is not defined", failed.stderr)
-            gate = WORKFLOW.partition("native-action` 认领前")[2].split("\n", 1)[0]
-            self.assertIn("不换键", gate, "认领前缺少无副作用的现场解释器验证")
-            for suffix in (".cjs", ".mjs"):
-                probe = re.search(rf"`{re.escape(suffix)}`[^。`]*`([^`]+)`", gate)
-                self.assertIsNotNone(probe)
-                path = root / ("probe" + suffix)
-                path.write_text(probe[1])
-                subprocess.run(["node", path], cwd=root, check=True, timeout=5)
+            for body in (WORKFLOW, METHOD.partition("## 操作")[2].partition("逐 VID")[0]):
+                gate = body.partition("native-action` 认领前")[2].split("\n", 1)[0]
+                receipts = {}
+                for suffix, code in re.findall(r"`(\.[cm]js)`[^。`]*`([^`]+)`", gate):
+                    path = root / ("probe" + suffix)
+                    path.write_text(code)
+                    output = subprocess.check_output([node, path], cwd=root, timeout=5)
+                    receipts[suffix] = json.loads(output) if body != WORKFLOW else None
+                expected = {s: [node, str(root / ("probe" + s))] if body != WORKFLOW else None for s in (".cjs", ".mjs")}
+                self.assertEqual(receipts, expected, "写入前缺少同目录同解释器的实跑探针")
+                self.assertIn("不换键", gate)
 
 
 class LinkAuthority(unittest.TestCase):
