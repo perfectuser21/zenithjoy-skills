@@ -42,7 +42,7 @@ function run(scene, data, status, direction, target='demo', source, goal, export
     assert.equal(child.stderr, '');
     const result = JSON.parse(child.stdout);
     assert.equal(result.status, status, child.stdout);
-    assert.equal(child.status, ['report','advisory','pending_verification','ready_for_revision','verified','delivery_verified'].includes(status) ? 0 : 1);
+    assert.equal(child.status, ['report','advisory','pending_verification','ready_for_revision','evaluated','verified','delivery_verified'].includes(status) ? 0 : 1);
     assert.equal(result.applied, false);
     assert.equal(result.formal_release, false);
     assert.doesNotMatch(child.stdout, /隐私|approved/);
@@ -224,6 +224,15 @@ test('发布复算 001 创建包，退修保留创建场景，不能剥去变更
   const failed=run('20',data,'needs_evidence','publish',target,assessment);
   assert.equal(failed.owner_action,'revise_and_retest');
   assert.deepEqual(failed.retry,{scene:'04',target});
+});
+
+test('故障单允许只读评估，不能改签创建单取得发布指令',()=>{
+  const {target,data,assessment}=publication();
+  assessment.plan.feedback={source:'incident',source_id:'故障单',ref:'故障原件',feedback:'录音提前结束',target,base:data.from};
+  assert.equal(run('08',assessment,'evaluated',undefined,target,assessment).owner_action,'report');
+  assessment.change={pin:assessment.pin,ref:'假作创建',at:assessment.packets[0].order.at-1};
+  const result=run('04',assessment,'invalid',undefined,target,assessment);
+  assert.equal(result.delivery,undefined);
 });
 
 function revisedRelease(state) {
