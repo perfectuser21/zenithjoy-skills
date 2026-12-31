@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.22 核对详情暂停目标、原生指标与实际归位回执"
-  version: 0.15.22
+  change_summary: "0.15.23 区分详情分享图标局部禁用与整页外层容器禁用"
+  version: 0.15.23
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -64,6 +64,8 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 核实后将获准路径、授权原件引用、绑定、范围、有效期和宿主能力依据交给 `preflight`，领锁前复核。将同一依据随预检交件传给 `collect_videos`，恢复、换手或依据变化时重新只读核实。不得传凭据或新增交件字段。
 
 **取链与采集交接**
+
+委派时说明，独立详情分享图标仅因整页非交互外层禁用而无批查中心时，主 Agent 先查两份新 XML、原图及回执，核同片、唯一可用图标、局部启用和取链授权。仍持双锁、未超预算且无未决动作，才由原采集线程按采集方法开面板一次，核实落点。首页、局部禁用、遮挡、证据不全或冲突不操作。此规则不适用于面板内复制、退出或粘贴。
 
 取链交接时核同片、原槽位和路径。自复制须核面板重排后两次独立稳定观察、最新唯一自复制目标、单次动作与复制成功原件、空框粘贴前后及链接读回。退出核系统返回后的原页面。发现误选、草稿或状态不明即停采，不派新动作纠正，交原授权收尾核双锁。动作账与送达分开记录，缺独立依据保留送达未知，交 `needs_review`，不得据面板消失或无发送动作判定未送达。
 
@@ -150,7 +152,7 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.20` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.21` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
