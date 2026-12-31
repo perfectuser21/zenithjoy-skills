@@ -4,6 +4,8 @@ import {digest} from '../../activity-authoring/scripts/definition.mjs';
 import {verify,verificationVersion} from '../../workflow-verification/scripts/local.mjs';
 
 const sha256 = createHash('sha256').update(readFileSync(new URL('../../workflow-verification/scripts/local.mjs',import.meta.url))).digest('hex');
+const input={duration_ms:12000,silence_ms:[3000,4500]};
+const incident_expected={recorded_ms:12000};
 const binding = {key:'verification',activity_id:'cccccccc-1111-2222-3333-444444444444',
   version_id:'dddddddd-1111-2222-3333-444444444444',skill_id:'eeeeeeee-1111-2222-3333-444444444444',
   version:verificationVersion,revision:'f'.repeat(40),entry:'workflow-verification/scripts/local.mjs#runActivity',
@@ -24,7 +26,7 @@ function trace(ids,workflow_id,pin,at,max_age_ms) {
 
 export function sample(kind,pin,at,fields={}) {
   const plan = {id:'研发单',batch:'隔离批次',kind,target:kind==='Workflow'?'102':'102.collection',scope:'只读评论',contract:'合同/1',
-    input_sha256:'e'.repeat(64),workflows:['102'],purpose:'behavior',owner:'维护人',environment:'isolated',max_age_ms:600000,...fields};
+    input_sha256:digest(input),workflows:['102'],purpose:'behavior',owner:'维护人',environment:'isolated',max_age_ms:600000,...fields};
   const packets = [null,...plan.workflows].map(workflow_id=>{
     const key = pin.version+'/'+(workflow_id ?? 'object');
     const ids = {id:plan.id,object_id:plan.target,phase:pin.version,run_id:key};
@@ -52,7 +54,8 @@ export function requirements(data) {
     const actions = row?.opportunities?.map(({key,fixed_actions})=>({key,fixed_actions:fixed_actions??[]}));
     return {id,steps,binding,...(actions && {actions})};
   });
-  return structuredClone({plan_sha256:digest(plan),entry:pin.entry,workflows});
+  return structuredClone({plan_sha256:digest(plan),entry:pin.entry,workflows,
+    ...(plan.feedback?.source==='incident' && {incident_expected})});
 }
 
 export const anchor = data=>digest(requirements(data));
@@ -68,14 +71,25 @@ export function trusted(verification) {
 // 只供隔离用例构造独立核验者的导出格式。
 function challengeEvidence(data) {
   if (!data.baseline || !data.change || !data.pin || !data.plan) return {};
-  const {plan,pin,change}=data;
-  const run_id='新例/'+pin.revision;
-  const record=actor=>({id:plan.id,object_id:plan.target,phase:pin.version,run_id,actor,source:actor,
-    at:change.at+1,ref:run_id+'/'+actor,side_effects:[]});
-  const output={pin,input:{age:86400000+parseInt(digest(pin).slice(0,6),16),limit:60000},observation:{accepted:false}};
-  const challenge={
-    order:{...record('出题人'),expected:output,semantic:false,max_age_ms:plan.max_age_ms,via:'观察者'},
-    delivery:{...record('复跑人'),output},readback:{...record('观察者'),output}
-  };
-  return JSON.parse(JSON.stringify({challenge,challenge_original:challenge.readback}));
+  const {plan,pin,change,baseline}=data;
+  function packet(label,version,at,expected,observation=expected.observation) {
+    const run_id=label+'/'+version.revision;
+    const record=actor=>({id:plan.id,object_id:plan.target,phase:version.version,run_id,actor,source:actor,
+      at,ref:run_id+'/'+actor,side_effects:[]});
+    const output={...expected,pin:version,observation};
+    return {
+      order:{...record('出题人'),expected:{...expected,pin:version},semantic:false,max_age_ms:plan.max_age_ms,via:'观察者'},
+      delivery:{...record('复跑人'),output},readback:{...record('观察者'),output}
+    };
+  }
+  const challenge=packet('新例',pin,change.at+1,
+    {input:{age:86400000+parseInt(digest(pin).slice(0,6),16),limit:60000},observation:{accepted:false}});
+  const proof={challenge,challenge_original:challenge.readback};
+  if (plan.feedback?.source==='incident' && baseline.receipt) {
+    const expected={feedback:plan.feedback,input,observation:incident_expected};
+    const before=packet('回放',baseline.pin,baseline.receipt.at,expected,{recorded_ms:3000});
+    const after=packet('回放',pin,change.at+1,expected);
+    proof.replay={before,before_original:before.readback,after,after_original:after.readback};
+  }
+  return JSON.parse(JSON.stringify(proof));
 }
