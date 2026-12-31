@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.18 补池导航共用双帧复核，排除首卡后按锚点续查"
-  version: 0.15.18
+  change_summary: "0.15.19 按剩余屏数规划同卡评论栏取证，认领前核实脚本运行环境"
+  version: 0.15.19
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -17,6 +17,8 @@ metadata:
 `douyin_video_discovery` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。按公司关键词与真实筛选发现视频；输入数量是上限，不能保证搜到。
 
 ## 通用底座 1.0
+
+主 Agent 在委派活动前告知执行者，已授权的现场脚本在 `native-action` 认领前，先在同目录用同一解释器实跑无副作用探针。Node 的 CommonJS 用 `.cjs`（`require("node:path")`），ESM 用 `.mjs`（`import "node:path"`）。语法检查不能替代实跑，探针失败不认领。已认领且结果未决只查原回执，不换键、不重放。
 
 主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。按原词和筛选项交采集。采集子 Agent 复用本版观察脚本，逐屏更新新槽位、去重结果、剩余量和证据引用，按原合同交件。
 
@@ -124,7 +126,7 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.16` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.17` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
