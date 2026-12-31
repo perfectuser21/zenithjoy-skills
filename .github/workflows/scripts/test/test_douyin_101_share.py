@@ -13,6 +13,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[4]
 SKILLS = ROOT / "business-skills/zenithjoy/services/phone-adb-controller/skills"
 METHOD = (SKILLS / "douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
+POOL = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
 REVIEW = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
 PANEL = METHOD.split("**原生分享面板取链**")[1].split("## 输入与交付")[0]
 WORKFLOW = (SKILLS / "douyin-leadgen-101/SKILL.md").read_text()
@@ -22,7 +23,6 @@ WORKFLOW = (SKILLS / "douyin-leadgen-101/SKILL.md").read_text()
 # 这是取消选择后仍在面板的树，不能拿它替代先前已勾选的截图。
 CANCEL = '<node content-desc="取消" clickable="true" bounds="[654,762][696,804]"/>'
 LINK = '<node content-desc="分享链接" clickable="true" bounds="[595,1031][702,1159]"/>'
-
 RECIPIENT = '<node clickable="true" bounds="[595,836][702,986]"/>'
 IDLE = "ERROR: could not get idle state.\n"
 DUMP = "uiautomator dump /sdcard/window.xml"
@@ -124,9 +124,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
             self.assertEqual(receipt["result"]["nodes"][-1]["text"], "隐私")
             self.assertEqual(json.loads((dest / "input.json").read_text())["xml"], xml.decode())
         calls = (self.root / "calls").read_text().splitlines()
-        self.assertEqual(calls.count("android.ui-tree"), 3)
-        self.assertEqual(calls.count("uiautomator dump /sdcard/window.xml"), 3)
-        self.assertEqual(calls.count("screencap -p"), 1)
+        self.assertCountEqual(calls, [DUMP, "cat /sdcard/window.xml", "android.ui-tree"] * 3 + ["screencap -p"])
 
     def test_idle_png_returns_only_a_fresh_frame_for_review(self):
         self.assert_idle_frame("return", ["分享链接", "取消"])
@@ -182,19 +180,23 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertNotIn("仅下文搜索历史可", candidates)
 
     def test_idle_results_use_fresh_observations_without_scripted_navigation(self):
-        for screen in ("excluded", "overlap"):
+        for screen in ("excluded", "overlap", "last-screen-positive"):
             self.assert_idle_pair(screen, ["综合", "评论"])
-        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 4)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 6)
         self.assertIn("结果列表", REVIEW, "纯 idle 的原图复核未覆盖筛选后的结果列表")
         self.assertIn("详情", REVIEW)
+        self.assertRegex(POOL, r"唯一视频主体[^。]*详情入口", "末屏同卡正评论双帧仍无可辨识的详情入口")
+        self.assertRegex(POOL, r"不唯一[^。]*不点[^。]*未知[^。]*不重[试放做]")
+        self.assertRegex(POOL, r"同屏复核[^。]*详情[^。]*不加屏")
+        self.assertNotIn("尝试或屏数上限、截止、真实到底即停", POOL)
+        self.assertIn("视频主体", WORKFLOW)
         self.assertNotIn("仅搜索历史和补池综合页筛选面板可", METHOD.split("## 通用底座")[0])
 
     def test_excluded_card_blocks_interaction_but_not_the_next_results_screen(self):
-        pool = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
-        self.assertRegex(pool, r"已排除[^。]*不进入[^。]*不互动")
-        self.assertRegex(pool, r"留白[^。]*上滑一次")
-        self.assertRegex(pool, r"滑后[^。]*锚点")
-        self.assertRegex(pool, r"结果未知[^。]*不重[做放试]")
+        self.assertRegex(POOL, r"已排除[^。]*不进入[^。]*不互动")
+        self.assertRegex(POOL, r"留白[^。]*上滑一次")
+        self.assertRegex(POOL, r"滑后[^。]*锚点")
+        self.assertRegex(POOL, r"结果未知[^。]*不重[做放试]")
         self.assertIn("末卡锚点", WORKFLOW)
 
     def test_tree_only_signals_the_exact_idle_case_for_explicit_png_recovery(self):
@@ -207,10 +209,9 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertIn("png", idle.stderr, "纯 idle 与设备异常无法区分，Agent 无从选择下一次观察")
 
     def test_detail_pauses_only_via_a_unique_control_and_still_requires_xml(self):
-        pool = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
-        self.assertRegex(pool, r"唯一[^。]*暂停控件[^。]*一次")
-        self.assertRegex(pool, r"已暂停[^。]*新[^。]*XML")
-        self.assertIn("聚焦框 XML", pool)
+        self.assertRegex(POOL, r"唯一[^。]*暂停控件[^。]*一次")
+        self.assertRegex(POOL, r"已暂停[^。]*新[^。]*XML")
+        self.assertIn("聚焦框 XML", POOL)
 
     def test_filter_recovery_stops_on_conflict_or_an_unconfirmed_change(self):
         rule = METHOD.partition("**多屏补池**")[2].partition("分屏调用")[0]
