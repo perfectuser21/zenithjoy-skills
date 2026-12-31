@@ -22,9 +22,9 @@ export function conforms(value, schema) {
 }
 
 function checkAcceptance(criteria, assertions, differences, missing) {
-  if (criteria.length === 1) return;
+  if (criteria.length === 1 && assertions === undefined) return;
   const rows = Array.isArray(assertions) ? assertions : [];
-  if (rows.some(a => a?.result === 'fail' || a?.conflict)) {
+  if (rows.some(a => a?.result === 'fail' || a?.result === 'unknown' || a?.conflict)) {
     differences.push('语义');
     return;
   }
@@ -35,7 +35,7 @@ function checkAcceptance(criteria, assertions, differences, missing) {
       return;
     }
     const named = criteria.indexOf(row.claim);
-    const index = row.acceptance_index === undefined ? named : row.acceptance_index;
+    const {acceptance_index:index = criteria.length === 1 ? 0 : named} = row;
     if (Number.isInteger(index) && index >= 0 && index < criteria.length &&
       (named === -1 || criteria[index] === row.claim)) covered.add(index);
   }
