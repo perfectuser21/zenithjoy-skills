@@ -73,6 +73,38 @@ for (const [label,findings,archive] of [
   assert.equal(run('handoff',input,{finding:archive,original_goal:goal}).status,'invalid');
 });
 
+for (const omitted of [repeat,{...repeat,severity:'serious',impact:'错单已生效'}]) {
+  test('无原单时不能漏报同批复发并按普通首例留痕（'+omitted.severity+'）', () => {
+    const input={supervisor:'主管一',owner,target,base,findings:finding};
+    const report=run('handoff',input,{finding:[...finding,omitted]});
+    assert.equal(report.status,'invalid');
+    assert.equal(report.owner_action,undefined);
+  });
+}
+
+test('无原单完整交接保留请求顺序，不能漏掉同批首例', () => {
+  const input={supervisor:'主管一',owner,target,base,findings:[repeat,...finding],
+    route:'001',scope:'补订单号核验',retest:'复验同名订单'};
+  const other=[{target:'其他对象'},{base:'其他版本'},{category:'其他类别'}].map((patch,i)=>
+    ({...repeat,ref:'无关'+i,source_id:'其他来源'+i,...patch}));
+  const archive={finding:[...other,...finding,repeat]};
+  const report=run('handoff',input,archive);
+  assert.equal(report.status,'pending_development');
+  assert.deepEqual(report.sources.map(s=>s.ref),[repeat.ref,event.ref]);
+  assert.equal(run('handoff',input,{finding:[...batch,...archive.finding]}).status,'invalid');
+});
+
+test('盲评缺少同批同类原件时不出盲包，其他版本不影响本批', () => {
+  const input=JSON.parse(readFileSync(new URL('../examples/request.json',import.meta.url)));
+  for (const f of input.findings) Object.assign(f,{target,base});
+  const archive={finding:[...input.findings,{...repeat,base:'其他版本'}],run:input.cases.flatMap(c=>c.runs)};
+  assert.ok(run('blind',input,archive).packet);
+  archive.finding.at(-1).base=base;
+  const report=run('blind',input,archive);
+  assert.equal(report.status,'invalid');
+  assert.equal(report.packet,undefined);
+});
+
 test('续修逐项拒绝用户纠正、严重事件、错版、重复、缺证及另派', () => {
   const submit = (findings,archive=findings,extra={}) => run('handoff',
     {supervisor:'主管一',owner,target,base,findings,original_goal:goal,...extra},
