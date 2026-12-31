@@ -11,6 +11,7 @@ import unittest
 import zlib
 
 ROOT = Path(__file__).resolve().parents[4]
+PARSER = ROOT / "shared-capabilities/android.ui-tree/main.py"
 SKILLS = ROOT / "business-skills/zenithjoy/services/phone-adb-controller/skills"
 METHOD = (SKILLS / "douyin-leadgen-activity-101-collect-videos/SKILL.md").read_text()
 POOL = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
@@ -47,8 +48,7 @@ class ScreenObservation(unittest.TestCase):
         (self.root / "observe101.py").write_text(block[1])
         (self.root / "evidence").mkdir()
         (self.root / "current.png").write_bytes(screenshot())
-        self.parser = ROOT / "shared-capabilities/android.ui-tree/main.py"
-        self.version = hashlib.sha256(self.parser.read_bytes()).hexdigest()
+        self.version = hashlib.sha256(PARSER.read_bytes()).hexdigest()
         self.deadline = str(int(time.time() * 1000) + 30000)
         self.install_tool("adb", """
 import os, sys
@@ -97,7 +97,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
              self.deadline, self.version, "evidence/" + frame, mode],
             cwd=self.root, input=json.dumps(labels, ensure_ascii=False), text=True, capture_output=True, timeout=5,
             env=dict(PATH=str(self.root), CECELIA_CAPABILITY_CLI="managed-cli.mjs",
-                     PARSER=str(self.parser), **env))
+                     PARSER=str(PARSER), **env))
         for value in ("隐私", "分享链接", "phone:1234", "Traceback"):
             self.assertNotIn(value, result.stdout + result.stderr)
         if result.returncode:
@@ -204,6 +204,17 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertNotIn(0, (idle.returncode, conflict.returncode))
         self.assertNotIn("png", conflict.stderr)
         self.assertIn("png", idle.stderr, "纯 idle 与设备异常无法区分，Agent 无从选择下一次观察")
+
+    def test_detail_share_distinguishes_disabled_page_and_disabled_button(self):
+        button = '<node content-desc="分享12，按钮" clickable="true" enabled="true" bounds="[610,800][684,870]"/>'
+        page = '<node class="android.view.ViewGroup" enabled="false" clickable="false" bounds="[0,0][720,1208]">'
+        nested = page + '<node enabled="true">' + button + '</node></node>'
+        for i, nodes in enumerate((button, nested, button.replace('enabled="true"', 'enabled="false"'))):
+            frame = self.observe(f"share-{i}", nodes, "png", ["分享12，按钮"])
+            self.assertEqual(json.loads(frame.stdout)["matches"], [{"count": 1, "center": [647, 835] if i == 0 else None}])
+        self.assertRegex(POOL, r"整页[^。]*容器[^。]*center=null", "同一批查结果未区分局部禁用与非交互外层")
+        self.assertRegex(POOL, r"局部禁用[^。]*不点[^。]*不重[放试]")
+        self.assertIn("分享图标", WORKFLOW)
 
     def test_detail_pauses_only_via_a_unique_control_and_still_requires_xml(self):
         self.assert_idle_pair("playing", ["评论12，按钮"])
@@ -389,10 +400,7 @@ class SearchHistory(unittest.TestCase):
         )
         request = {"xml": f"<hierarchy>{row}</hierarchy>", "labels": ["测试词"],
                    "screen": [720, 1280], "include_nodes": True}
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "shared-capabilities/android.ui-tree/main.py")],
-            input=json.dumps(request), text=True, capture_output=True, check=True)
-        observed = json.loads(result.stdout)
+        observed = json.loads(subprocess.check_output([sys.executable, str(PARSER)], input=json.dumps(request).encode()))
         self.assertEqual(observed["matches"]["测试词"], {"count": 1, "center": None})
         self.assertEqual(observed["nodes"][1]["bounds"], [60, 133, 160, 167])
         search = METHOD.partition("原生搜索：")[2].partition("复制前复核")[0]
@@ -410,13 +418,7 @@ class SharePanel(unittest.TestCase):
         self.assertIsNotNone(query, "分享面板缺少同帧自复制及风险标签批查")
         request = json.loads(query.group())
         request["xml"] = f"<hierarchy>{nodes}</hierarchy>"
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "shared-capabilities/android.ui-tree/main.py")],
-            input=json.dumps(request), text=True, capture_output=True, check=True)
-        return json.loads(result.stdout)
-
-    def lookup(self, nodes):
-        return self.observe(nodes)["matches"]
+        return json.loads(subprocess.check_output([sys.executable, str(PARSER)], input=json.dumps(request).encode()))
 
     def test_shift_and_pending_recipient(self):
         # collect-slot1-card-share.png → collect-card-share-closed.png
@@ -428,20 +430,17 @@ class SharePanel(unittest.TestCase):
                    and node["bounds"][1] <= y < node["bounds"][3]]
         self.assertEqual(regions, [[595, 836, 702, 986]])
         self.assertNotEqual([x, y], observed["matches"]["取消"]["center"])
-        self.assertIn("禁止点关闭坐标", PANEL)
-        self.assertIn("已选联系人", PANEL)
-        self.assertIn("不再触碰", PANEL)
+        for term in ("禁止点关闭坐标", "已选联系人", "不再触碰"):
+            self.assertIn(term, PANEL)
         self.assertIn("送达未知", WORKFLOW)
 
     def test_live_panel_controls_and_safe_exit(self):
-        hits = self.lookup(CANCEL + LINK)
+        hits = self.observe(CANCEL + LINK)["matches"]
         self.assertEqual(hits["取消"]["center"], [675, 783])
         self.assertEqual(hits["分享链接"], {"count": 1, "center": [648, 1095]})
-        self.assertEqual(hits["复制链接"]["count"], 0)
-        self.assertEqual(hits["发送"]["count"], 0)
-        self.assertIn("连续两次", PANEL)
-        self.assertIn("系统返回一次", PANEL)
-        self.assertIn("原槽位", PANEL)
+        self.assertEqual([hits[label]["count"] for label in ("复制链接", "发送")], [0, 0])
+        for term in ("连续两次", "系统返回一次", "原槽位"):
+            self.assertIn(term, PANEL)
 
     def test_copy_confirmation_privacy_check(self):
         # 7bc3e83d 截图可见标签与区域的脱敏重建，非实机树。批查不输出勾选归属。
@@ -488,9 +487,9 @@ class SharePanel(unittest.TestCase):
 
     def test_missing_duplicate_and_competing_targets(self):
         # 从原件派生的反例，不计作实机回执。
-        self.assertEqual(self.lookup(CANCEL)["分享链接"]["count"], 0)
-        self.assertIsNone(self.lookup(LINK + LINK)["分享链接"]["center"])
-        hits = self.lookup(LINK + CANCEL.replace("取消", "复制链接"))
+        self.assertEqual(self.observe(CANCEL)["matches"]["分享链接"]["count"], 0)
+        self.assertIsNone(self.observe(LINK + LINK)["matches"]["分享链接"]["center"])
+        hits = self.observe(LINK + CANCEL.replace("取消", "复制链接"))["matches"]
         self.assertEqual(hits["复制链接"]["count"] + hits["分享链接"]["count"], 2)
         self.assertIn("两标签合计仅一个", PANEL)
         self.assertIn("不重复复制或粘贴", PANEL)
