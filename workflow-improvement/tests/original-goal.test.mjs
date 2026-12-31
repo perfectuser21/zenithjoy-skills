@@ -44,6 +44,24 @@ test('普通首例凭同单原目标续修，保留场景和反馈，不新派�
   }
 });
 
+for (const count of [2,3]) test('同类普通故障累计 '+count+' 条，按独立原件顺序沿首例原单续修', () => {
+  const records=[finding[0],
+    {...finding[0],ref:'复发二',source_id:'事件二',feedback:'第二批同名订单仍误合并'},
+    {...finding[0],ref:'复发三',source_id:'事件三',feedback:'第三批同名订单仍误合并'}
+  ].slice(0,count);
+  const other={...finding[0],ref:'其他归档',source_id:'另一事件',category:'漏项'};
+  const input={supervisor:'主管一',owner,target,base,findings:[...records].reverse(),original_goal:goal};
+  const report=run('handoff',input,{finding:[other,...records],original_goal:goal});
+  assert.equal(report.status,'resume_original_plan');
+  assert.deepEqual(report.original_goal,goal);
+  assert.deepEqual(report.feedback,finding[0]);
+  assert.deepEqual(report.sources,records.map(({ref,source_id})=>({ref,source_id})));
+  assert.equal(report.owner_action,'revise_and_retest');
+  assert.equal(report.request,undefined);
+  assert.equal(report.applied,false);
+  assert.equal(report.formal_release,false);
+});
+
 test('原目标缺证、换单或换场景不能回落至普通留痕', () => {
   for (const changed of [undefined,null,{...goal,scene:'14'},{...goal,task_id:'c8ac6c4f-0b07-4e65-9d7e-c9ff2c64e806'}]) {
     assert.equal(resume(changed,goal).status,'invalid');
