@@ -13,6 +13,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 TASK = '11111111-1111-4111-8111-111111111111'
+TITLE = '修复 "Skill" 加载'
+GOAL = "让用户的 'Skill' 生效。\n在目标端读回 \"v2\"、C:\\work 和 $(whoami)，验证原故障。"
 
 
 class TaskRegistrationTest(unittest.TestCase):
@@ -59,6 +61,8 @@ class TaskRegistrationTest(unittest.TestCase):
             subprocess.run(git + ['remote', 'add', 'origin', remote], cwd=fixture, check=True)
             subprocess.run(git + ['update-ref', 'refs/remotes/origin/main', head], cwd=fixture, check=True)
             block = candidates[0]
+            if mode == 'child':
+                block = block.replace(r'\"parent_task_id\": null', rf'\"parent_task_id\": \"{TASK}\"')
             if mode == 'pr-only':
                 payload = re.search(r'`(\{"headed_manual".*?"delivery_scope".*?\})`', body)
                 self.assertIsNotNone(payload, '缺少只交付可合并 PR 的建单示例')
@@ -74,6 +78,7 @@ class TaskRegistrationTest(unittest.TestCase):
                 # 唯一改写网络地址：保留源示例正文、真实curl以及实际请求JSON。
                 block = block.replace('localhost:5221', 'http://127.0.0.1:' + str(server.server_port))
                 env = {**os.environ, 'http_proxy': '', 'https_proxy': '', 'ALL_PROXY': '', 'NO_PROXY': '*'}
+                env.update(TASK_TITLE=TITLE, TASK_DESCRIPTION='  ' if mode == 'missing-goal' else GOAL)
                 for key in ('DEV_CLAIM_JSON', 'PSTACK_SUPERVISED', 'CODEX_MANAGED_ARGS_FILE'):
                     env.pop(key, None)
                 if mode == 'leased':
@@ -104,9 +109,9 @@ class TaskRegistrationTest(unittest.TestCase):
             self.assertEqual(result.returncode, 12)
             self.assertEqual(trace, [], '在途任务不得另行建单或认领')
             return trace
-        if mode in ('git-error', 'missing-branch', 'fake-sha', 'wrong-repo'):
-            self.assertNotEqual(result.returncode, 0, '错误Git/缺分支/假SHA必须在发请求前拒绝')
-            self.assertEqual(trace, [], '无可信路由身份不能POST或claim')
+        if mode in ('missing-goal', 'git-error', 'missing-branch', 'fake-sha', 'wrong-repo'):
+            self.assertNotEqual(result.returncode, 0, '目标或路由缺失必须在发请求前拒绝')
+            self.assertEqual(trace, [], '目标或路由缺失不能POST或claim')
             return trace
         if mode.startswith('create-'):
             self.assertNotEqual(result.returncode, 0, '创建失败/响应未知不可成功收尾')
@@ -143,6 +148,19 @@ class TaskRegistrationTest(unittest.TestCase):
             self.assertNotIn('coding-workflow/new-task.mjs', block)
             self.assertNotIn('coding_workflow', block)
         self.assertIn('codex_dev', body)
+
+    def test_goal_and_acceptance_survive_registration(self):
+        standalone = self.execute_example('dev')[0]['body']
+        self.assertEqual(standalone.get('description'), GOAL)
+        self.assertEqual(standalone['title'], TITLE)
+        self.assertIsNone(standalone.get('parent_task_id'))
+        self.execute_example('dev', 'missing-goal')
+
+    def test_child_keeps_parent_separate_from_project(self):
+        child = self.execute_example('dev', 'child')[0]['body']
+        self.assertEqual(child.get('parent_task_id'), TASK)
+        self.assertIsNone(child['project_id'])
+        self.assertEqual(child.get('description'), GOAL)
 
     def test_current_headed_example_preserves_manual_string_and_immediate_claim(self):
         trace = self.execute_example('dev')
