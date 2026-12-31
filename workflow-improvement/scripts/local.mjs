@@ -59,16 +59,12 @@ function resumeOriginalPlan(ticket, original_goal, finding) {
   return {...ticket,status:'resume_original_plan',owner_action:'revise_and_retest',original_goal,feedback:finding};
 }
 
-function handoff(request, group, {route, scope, retest, decision}, originals) {
+function handoff(request, group, {route, scope, retest, decision}, batch) {
   const {supervisor, owner, target, base, findings} = request;
   const category = group[0].category;
   check(group.length === findings.length && group.every(f => f.target === target && f.base === base),
     '交接须对应同类、同目标和同版本原件');
-  if (request.original_goal !== undefined) {
-    const refs = new Set(group.map(f => f.ref));
-    group = originals.filter(f => f.target === target && f.base === base && f.category === category);
-    check(group.length === refs.size && group.every(f => refs.has(f.ref)), '原目标续修须列全同批同类事件');
-  }
+  if (request.original_goal !== undefined) group = batch;
 
   const sources = group.map(({ref, source_id}) => ({ref, source_id}));
   const ticket = {supervisor,owner,target,base,category,sources,originals_checked:true,applied:false,formal_release:false};
@@ -232,6 +228,10 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
     if (blind) claims.run = input.cases.flatMap(c => c.runs);
     check(equal(archive, blind ? input.handoff : undefined), '交接与独立归档不符');
     check(originalsMatch(originals, claims), '缺独立原件或事件、回放与原件不符');
+    const category = blind ? input.proposal.category : input.findings[0]?.category;
+    const refs = new Set(input.findings.map(f => f.ref));
+    const batch = originals.finding.filter(f => f.target === input.target && f.base === input.base && f.category === category);
+    check(batch.every(f => refs.has(f.ref)), '须列全同批同目标同版本的同类事件');
     if (blind && input.handoff?.decision) {
       check(file, '缺 004 独立读回文件');
       checkReplay(input,claims.run,JSON.parse(readFileSync(file,'utf8')));
@@ -239,7 +239,7 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
       check(!file && !claims.run.some(r=>r.verification || r.measurement), '新回放须有结构化交接');
     }
     report = blind ? prepare(input, input.cases.map(() => randomInt(2)), randomUUID())
-      : handoff(input, issueGroup(input, input.findings[0]?.category), input, originals.finding);
+      : handoff(input, issueGroup(input, category), input, batch);
   }
   if (action === 'handoff' && report.status === 'recorded') report.owner_action = 'check_original_goal';
   console.log(JSON.stringify({...report, originals_checked:action !== 'review', applied:false, formal_release:false}));
