@@ -148,9 +148,8 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertNotIn("matches", summary)
         self.assertNotIn("nodes", summary)
 
-    def test_idle_filter_observations_supply_two_independent_frames_without_taps(self):
-        labels = ["排序依据", "最多点赞", "发布时间", "一周内", "内容形式", "视频", "查看结果"]
-        for name, level in (("filter-a", 1), ("filter-b", 9)):
+    def assert_idle_pair(self, screen, labels):
+        for name, level in ((screen + "-a", 1), (screen + "-b", 9)):
             frame = screenshot(level=level)
             (self.root / "current.png").write_bytes(frame)
             result = self.observe(name, LINK, "png", labels, DUMP="", DUMP_ERROR=IDLE)
@@ -164,6 +163,9 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
             self.assertIs(summary["review_required"], True)
             self.assertIs(summary["action_authorized"], False)
             self.assertNotIn("matches", summary)
+
+    def test_idle_filter_observations_supply_two_independent_frames_without_taps(self):
+        self.assert_idle_pair("filter", ["排序依据", "最多点赞", "发布时间", "一周内", "内容形式", "视频", "查看结果"])
         self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 2)
         review = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
         self.assertIn("筛选面板", review, "纯 idle 已产出两份原图，但复核用途仍限复制返回")
@@ -171,6 +173,38 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         candidates = METHOD.partition("从当前窗口提取操作候选")[2].splitlines()[0]
         self.assertIn("筛选面板", candidates)
         self.assertNotIn("仅下文搜索历史可", candidates)
+
+    def test_idle_results_use_fresh_observations_without_scripted_navigation(self):
+        for screen in ("excluded", "overlap"):
+            self.assert_idle_pair(screen, ["综合", "评论"])
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 4)
+        review = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
+        self.assertIn("结果列表", review, "纯 idle 的原图复核未覆盖筛选后的结果列表")
+        self.assertIn("详情", review)
+        self.assertNotIn("仅搜索历史和补池综合页筛选面板可", METHOD.split("## 通用底座")[0])
+
+    def test_excluded_card_blocks_interaction_but_not_the_next_results_screen(self):
+        pool = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
+        self.assertRegex(pool, r"已排除[^。]*不进入[^。]*不互动")
+        self.assertRegex(pool, r"留白[^。]*上滑一次")
+        self.assertRegex(pool, r"滑后[^。]*锚点")
+        self.assertRegex(pool, r"结果未知[^。]*不重[做放试]")
+        self.assertIn("末卡锚点", WORKFLOW)
+
+    def test_tree_only_signals_the_exact_idle_case_for_explicit_png_recovery(self):
+        idle = self.observe("tree-idle", LINK, DUMP="", DUMP_ERROR=IDLE)
+        conflict = self.observe("tree-conflict", LINK, DUMP="", DUMP_ERROR=IDLE + "device offline")
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, DUMP])
+        self.assertNotEqual(idle.returncode, 0)
+        self.assertNotEqual(conflict.returncode, 0)
+        self.assertNotIn("png", conflict.stderr)
+        self.assertIn("png", idle.stderr, "纯 idle 与设备异常无法区分，Agent 无从选择下一次观察")
+
+    def test_detail_pauses_only_via_a_unique_control_and_still_requires_xml(self):
+        pool = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
+        self.assertRegex(pool, r"唯一[^。]*暂停控件[^。]*一次")
+        self.assertRegex(pool, r"已暂停[^。]*新[^。]*XML")
+        self.assertIn("聚焦框 XML", pool)
 
     def test_filter_recovery_stops_on_conflict_or_an_unconfirmed_change(self):
         rule = METHOD.partition("**多屏补池**")[2].partition("分屏调用")[0]
