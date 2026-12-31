@@ -140,6 +140,35 @@ test('巡检和案例按结果筛选、分组，不回显敏感原件', () => {
   run('25',{runs:[{...success,outcome:'隐私'}]},'invalid');
 });
 
+test('26 保留原频次，只按同对象同版本同分类的独立来源给出复核下标', () => {
+  const sample = {...failure,target:'隐私资格',base:'隐私版本',source_id:'隐私来源'};
+  const rows = [success,sample,
+    {...sample,id:'2',base:'隐私旧版',source_id:'2'},
+    {...sample,id:'3',target:'隐私采集',source_id:'3'},
+    {...sample,id:'4',log:'另一次观察'},
+    {...sample,id:'5',source_id:'5'},
+    {...sample,id:'6',code:'隐私断线',source_id:'6'}];
+  const report = run('26',{runs:rows},'report');
+  assert.deepEqual(report.evidence.groups,[[1,2,3,4,5],[6]]);
+  assert.deepEqual(report.evidence.incident_groups,[[1,5],[2],[3],[6]]);
+  assert.match(report.next,/003/);
+  assert.ok(!('incident_groups' in run('26',{runs},'report').evidence));
+  assert.ok(!('incident_groups' in run('27',{runs:rows},'report').evidence));
+});
+
+test('26 拒绝同一事件的矛盾归属，缺证不提供部分复核组', () => {
+  const row = {...failure,target:'隐私对象',base:'隐私基线',source_id:'隐私来源'};
+  for (const key of ['target','base','source_id','code']) {
+    const partial = {...row,id:'另一次',source_id:'另一个来源',[key]:null};
+    const result = run('26',{runs:[row,partial]},'needs_evidence');
+    assert.ok(result.missing.includes('runs[1].'+key));
+    assert.ok(!('incident_groups' in result.evidence));
+    if (key!=='source_id') run('26',{runs:[row,{...row,id:'另一次',[key]:'不同'}]},'invalid');
+  }
+  run('26',{runs:[row,{...failure,id:'旧格式'}]},'needs_evidence');
+  run('26',{runs:[{...row,source_id:[]}]},'invalid');
+});
+
 test('失败费用计入每次成功成本，费用和用量独立处理缺证', () => {
   const currency = 'CNY';
   const report = run('29',{runs,currency},'report').evidence;
