@@ -142,9 +142,8 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertEqual(summary["dir"], f"evidence/{name}")
         self.assertEqual(summary["sha256"], {"frame.png": hashlib.sha256(frame).hexdigest()})
         self.assertIs(summary["image_only"], True)
-        self.assertEqual(summary["tree_error"], "idle")
         self.assertIs(summary["review_required"], True)
-        self.assertEqual(summary["review"], "待人工或 Agent 复核原图")
+        self.assertEqual((summary["tree_error"], summary["review"]), ("idle", "待人工或 Agent 复核原图"))
         self.assertIs(summary["action_authorized"], False)
         self.assertFalse({"matches", "nodes"} & summary.keys())
 
@@ -191,10 +190,8 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertNotIn("仅搜索历史和补池综合页筛选面板可", METHOD.split("## 通用底座")[0])
 
     def test_excluded_card_blocks_interaction_but_not_the_next_results_screen(self):
-        self.assertRegex(POOL, r"已排除[^。]*不进入[^。]*不互动")
-        self.assertRegex(POOL, r"留白[^。]*上滑一次")
-        self.assertRegex(POOL, r"滑后[^。]*锚点")
-        self.assertRegex(POOL, r"结果未知[^。]*不重[做放试]")
+        for pattern in (r"已排除[^。]*不进入[^。]*不互动", r"留白[^。]*上滑一次", r"滑后[^。]*锚点", r"结果未知[^。]*不重[做放试]"):
+            self.assertRegex(POOL, pattern)
         self.assertIn("末卡锚点", WORKFLOW)
 
     def test_tree_only_signals_the_exact_idle_case_for_explicit_png_recovery(self):
@@ -202,8 +199,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         conflict = self.observe("tree-conflict", LINK, DUMP="", DUMP_ERROR=IDLE + "device offline")
         self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, DUMP])
         self.assertNotIn(0, (idle.returncode, conflict.returncode))
-        self.assertNotIn("png", conflict.stderr)
-        self.assertIn("png", idle.stderr, "纯 idle 与设备异常无法区分，Agent 无从选择下一次观察")
+        self.assertEqual(("png" in conflict.stderr, "png" in idle.stderr), (False, True), "纯 idle 与设备异常须区分")
 
     def test_detail_share_distinguishes_disabled_page_and_disabled_button(self):
         button = '<node content-desc="分享12，按钮" clickable="true" enabled="true" bounds="[610,800][684,870]"/>'
@@ -217,9 +213,16 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertIn("分享图标", WORKFLOW)
 
     def test_detail_pauses_only_via_a_unique_control_and_still_requires_xml(self):
-        self.assert_idle_pair("playing", ["评论12，按钮"])
-        paused = self.observe("paused", '<node content-desc="评论12，按钮"/>' * 2, labels=["评论12，按钮"])
-        self.assertEqual(json.loads(paused.stdout)["matches"], [{"count": 2, "center": None}])
+        labels = ["评论12，按钮", "播放视频，按钮", "暂停视频，按钮"]
+        self.assert_idle_pair("playing", labels)
+        button = '<node content-desc="播放视频，按钮" enabled="true" clickable="true" bounds="[0,0][720,1208]"/>'
+        for i, state in enumerate(("", button, button, button.replace("播放", "暂停"))):
+            nodes = '<node content-desc="评论12，按钮"/>' * 2 + f'<node enabled="false">{state}</node>'
+            paused = self.observe(f"paused-{i}", nodes, "png", labels)
+            counts = (2, int(i in (1, 2)), int(i == 3))
+            self.assertEqual(json.loads(paused.stdout)["matches"], [{"count": n, "center": None} for n in counts])
+        self.assertIn(json.dumps(labels[1:], ensure_ascii=False, separators=(",", ":")), POOL, "无三角时缺少原生播放状态复核")
+        self.assertRegex(WORKFLOW, r"主 Agent[^。]*原图[^。]*暂停")
         self.assertRegex(POOL, r"播放面[^。]*暂停目标", "独立详情连续 idle，无独立按钮时缺安全暂停与新树读回")
         self.assertRegex(POOL, r"唯一[^。]*暂停控件[^。]*一次")
         self.assertRegex(POOL, r"已暂停[^。]*新[^。]*XML")
@@ -228,16 +231,12 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
     def test_filter_recovery_stops_on_conflict_or_an_unconfirmed_change(self):
         rule = METHOD.partition("**多屏补池**")[2].partition("分屏调用")[0]
         self.assertIn("image_only", rule, "综合页的筛选面板没有空闲错误复核路径")
-        self.assertRegex(rule, r"连续两次[^。]*原图")
-        self.assertRegex(rule, r"已选不点[^。]*未选[^。]*点一次")
-        self.assertRegex(rule, r"两图冲突[^。]*不点")
-        self.assertRegex(rule, r"无变化[^。]*不重试")
+        for pattern in (r"连续两次[^。]*原图", r"已选不点[^。]*未选[^。]*点一次", r"两图冲突[^。]*不点", r"无变化[^。]*不重试"):
+            self.assertRegex(rule, pattern)
 
     def test_only_unambiguous_idle_in_png_mode_permits_a_capture(self):
         for name, mode, out, err, code in (
-            ("tree", "tree", "", IDLE, "0"),
-            ("failed", "png", "", IDLE, "1"),
-            ("stdout", "png", IDLE, "", "0"),
+            ("tree", "tree", "", IDLE, "0"), ("failed", "png", "", IDLE, "1"), ("stdout", "png", IDLE, "", "0"),
             ("unauthorized", "png", "", "error: device unauthorized", "0"),
             ("mixed", "png", "", IDLE + "error: device unauthorized", "0"),
             ("conflict", "png", "UI hierarchy dumped to: /sdcard/window.xml", IDLE, "0"),
@@ -254,10 +253,8 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
     def test_idle_rejects_incomplete_or_untrusted_captures(self):
         frame = screenshot()
         cases = (
-            ("truncated", frame[:-12], {}),
-            ("crc", frame[:-1] + b"\0", {}),
-            ("missing_rows", screenshot(rows=1), {}),
-            ("wrong_size", screenshot(width=360), {}),
+            ("truncated", frame[:-12], {}), ("crc", frame[:-1] + b"\0", {}),
+            ("missing_rows", screenshot(rows=1), {}), ("wrong_size", screenshot(width=360), {}),
             ("denied", frame, {"CAPTURE_CODE": "1"}),
             ("conflict", frame, {"CAPTURE_ERROR": "error: device unauthorized"}),
         )
@@ -286,8 +283,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         empty = self.observe("empty", "", "png")
         self.assertNotEqual(empty.returncode, 0)
         self.assertTrue((self.root / "evidence/empty/frame.png").exists())
-        self.assertIn("空树", METHOD)
-        self.assertIn("独立调用", METHOD)
+        self.assertTrue("空树" in METHOD and "独立调用" in METHOD)
 
     def test_stale_tree_unverified_result_or_expired_budget_cannot_locate(self):
         self.assertNotEqual(self.observe("stale", LINK, DUMP="ERROR: 隐私").returncode, 0)
@@ -328,10 +324,8 @@ class CollectionHandoff(unittest.TestCase):
         pool = METHOD.partition("**同词同筛选的综合单列列表。**")[2].partition("**详情与取链交接。**")[0]
         formula = re.search(r"`参考净位移 = ([^`\n]+)`", pool)
         self.assertIsNotNone(formula, "旧策略两次实移 434、362 后仍只露出第二卡视频，评论栏在屏外")
-        for bottom, limit, margin, remaining, expected in (
-            (2162, 1208, 16, 2, 485), (2162 - 434, 1208, 16, 1, 536),
-            (1081, 604, 8, 2, 242.5), (1050, 1208, 16, 1, 0),
-        ):
+        for bottom, limit, margin, remaining, expected in ((2162, 1208, 16, 2, 485), (2162 - 434, 1208, 16, 1, 536),
+                                                          (1081, 604, 8, 2, 242.5), (1050, 1208, 16, 1, 0)):
             with self.subTest(bottom=bottom, remaining=remaining):
                 code = f"预计栏底,可见底界,余量,剩余屏数={bottom, limit, margin, remaining}\nprint({formula[1]})"
                 distance = subprocess.check_output([sys.executable, "-I", "-c", code], text=True, timeout=5)
@@ -359,6 +353,13 @@ class CollectionHandoff(unittest.TestCase):
                 expected = {s: [node, str(root / ("probe" + s))] if body != WORKFLOW else None for s in (".cjs", ".mjs")}
                 self.assertEqual(receipts, expected, "写入前缺少同目录同解释器的实跑探针")
                 self.assertIn("不换键", gate)
+            probe = re.search(r"```sh\n# cleanup-probe.sh\n(.+?)\n```", self.gate, re.S)
+            self.assertIsNotNone(probe, "缺少按收尾实际解释器运行且排他写入的非空探针")
+            (root / "probe.sh").write_text(probe[1])
+            cmd = ["/bin/bash", "probe.sh", "probe.txt"]
+            self.assertEqual(subprocess.check_output(cmd, cwd=root, timeout=5), b"ok\n")
+            self.assertNotEqual(subprocess.run(cmd, cwd=root, capture_output=True, timeout=5).returncode, 0)
+            self.assertEqual((root / "probe.txt").read_bytes(), b"ok\n")
 
 
 class LinkAuthority(unittest.TestCase):
@@ -387,8 +388,7 @@ class LinkAuthority(unittest.TestCase):
                 with self.subTest(term=term, workflow=body is WORKFLOW):
                     self.assertIn(term, body, term)
         self.assertIn("business.link_check", METHOD.partition("**原生分享面板取链**")[0], "首次设备操作前缺范围核对")
-        self.assertIn("首次设备操作前", METHOD)
-        self.assertIn("未确认的动作不得重发", METHOD)
+        self.assertTrue("首次设备操作前" in METHOD and "未确认的动作不得重发" in METHOD)
 
 
 class SearchHistory(unittest.TestCase):
