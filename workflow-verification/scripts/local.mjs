@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { digest, draft, text } from '../../activity-authoring/scripts/definition.mjs';
 
-export const verificationVersion = '2.6.0';
+export const verificationVersion = '2.6.1';
 
 function schema(properties) {
   return {type:'object', properties, required:Object.keys(properties), additionalProperties:false};

@@ -2,8 +2,9 @@
 name: activity-authoring
 description: 创建、复用或更新可单独验收的 Activity，或按工作流的缺口补交活动定义。运行既有业务和创建整条工作流不触发。
 metadata:
-  version: "2.0.1"
+  version: "2.0.2"
   changelog:
+    - "2.0.2 逐项核对语义验收，识别漏项与明示冲突。"
     - "2.0.1 固定 002 的只读活动合同和 004 核验入口。"
 ---
 
@@ -64,6 +65,8 @@ metadata:
 作用核验使用 Node.js 22.12+，在同版中心仓执行 draft、verify 和 check。单装只读入口不依赖共享核验模块。每个活动只声明一种 side_effects，取 write、cost 或 send。合同与原单分别显式声明布尔值 semantic，按[通用核验](../workflow-verification/SKILL.md)确定是否需语义判断。写清 authorization_ref（隔离授权原件）、idempotency（业务查重规则）、retry_if（确认未执行且授权有效的条件）和 compensation（补偿方案或人工停点）。复用已有 active 技能。暂不支持直接复用有作用的共享活动、组合动作或正式发布。
 
 作用包须由核验者另从指定来源导出完整读回，禁止从待验包反填。单次运行用 `node scripts/activity.mjs check spec.json packet.json original.json`，末参是单条读回。验收用 `node scripts/activity.mjs verify spec.json suite.json runs.json readbacks.json`，末参按原单 id 映射到完整读回。只读包沿用原调用。
+
+合同或原单要求语义复核且有多项 acceptance 时，逐项交 assertions。只读填入 judgment，有作用填入 review。每项带 claim、basis 和 result。claim 引用条件原文，改写时加从 0 开始的 acceptance_index 指向冻结条件。缺项记 UNKNOWN，总评通过与明示失败或未知冲突记 FAIL。单项旧 judgment 可沿用原格式。
 
 按[作用样例](../workflow-authoring/tests/effects.mjs)交包。沿用原单、交件和独立读回，需要语义判断时提交 review，替代只读语义判断的 judgment。
 

@@ -51,6 +51,14 @@ node scripts/factory.mjs run request.json
 - order.expected、delivery.output、readback.output 均为 `{pin,input,observation}`。pin 完整，input 是同一个非空对象。observation 是非空对象，分别写预期值、实测值和独立读回值。语义质量另按原盲评要求核对。
 - 原件不全或互相矛盾时补证。交件与读回一致却偏离预期时按 findings 退修。沿同一恢复目录继续，入口拒绝与原输入摘要相同或与历次退修重复的挑战输入。新题是否有意义由独立核验者判断。
 
+### 故障回放
+
+13–16 修故障时在冻结声明顶层加 `incident_expected`，写明非空的预期观测对象。用同一脱敏输入的 `digest(input)` 固定 `plan.input_sha256`。沿用原故障的 `plan.feedback` 和时效。未提供原预期的历史记录可查，须回原单补证，不能照候选输出补写。
+
+独立核验者在改后 `--original` 顶层放 `replay`。其中 `before` 和 `after` 都是零副作用的 004 核验包，各自另取完整读回原件 `before_original`、`after_original`。原单预期、交件和读回用 `{pin,input,observation,feedback}`，依次填各自版本、相同输入、预期或实测观测值、原反馈全文。观测字段逐项对应。
+
+旧版须在改前评估时已重现偏差，修订后用新运行复测原例和独立新例。复发退修，缺证或过期先补证。续评可沿用同一有效旧版原件，候选不得借用前轮运行。见[原例与反例](tests/incident-replay.test.mjs)。
+
 ### 原单冻结与恢复
 
 001 取原单和实际流程定义，002 逐项列出合同要求。运行前将 `{plan,entry,workflows}` 交给 `node scripts/factory.mjs freeze declaration.json`。entry 是固定入口，workflows 按 plan.workflows 排列。每项含 id、从定义取得的 steps（仅 key、action、end）、从独立登记读回的 004 binding。计量时另含 actions，按活动顺序列出每项 key 和 fixed_actions，纯判断填空数组。目标端验收前覆盖全部可脚本化动作。禁止根据已执行的步骤反推要求。
@@ -108,6 +116,8 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 - 改版先跑改前命令。已有同计划、同版本、未过期的评估回执可直接引用。查 findings，获准试改后才交作者在隔离副本修订。保留旧包和回执，换新版本、提交与运行原件，复验每个受影响流程，再跑改后命令。未知结果先查原单，不重做业务动作。
 
 ## 发布前整单回放
+
+复盘按工作流和最早偏离环节聚合不同运行，分别列出受阻、缺证和明确失败。25–27 只统计有明确成败结论的样本，另报未纳入的数量。换运行号后，仍用同一失败条件核对是否复发。
 
 遇到线上失败，先按原单查最早偏离的环节。003 在原故障或纠正记录下同时回答两件事。业务为什么失败？之前的评估为什么没有发现？保留脱敏输入、故障配置、实际拒绝原因和已有副作用。把旧例与修正例交给同一评估入口，旧例应在预期位置被识别，修正例需通过同一标准。不能复现就保留未证实项，不重做真实发送、扣费或入库。
 
@@ -173,7 +183,7 @@ CECELIA_DELIVERY_SHA256="$DELIVERY_SHA" node scripts/factory.mjs run delivery.js
 
 核验者从三个不同来源提取 [004](../workflow-verification/SKILL.md) 的 order、delivery、readback，单独交付文件和原始字节摘要。order 来自授权原单，id、object_id、max_age_ms 对齐评估计划，phase 为 publish/end，semantic=false。使用本次发布的 run_id，在评估后签发。expected 和两份 output 均含 target、endpoint、from、完整 pin 和 direction=publish。按顺序列出实际副作用，读回 ref 等于 observed.ref。不能凭请求里的批准标志或自行计算摘要获得发布权限。
 
-003 已保存单端 release 复评结果时，用同一恢复点直接核验交付。沿用冻结需求和复评原件的独立摘要，发布请求只填 delivery 指定的 scene、target、direction 及 data 的 from、to、endpoint、observed。入口从独立原件恢复 assessment。缺目标端原件时不带 --delivery，只查待验状态。发布批次和交件引用不得借用研发、挑战或计费记录。
+003 已保存单端 release 复评结果时，用同一恢复点直接核验交付。沿用冻结需求和复评原件的独立摘要，发布请求只填 delivery 指定的 scene、target、direction 及 data 的 from、to、endpoint、observed。入口从独立原件恢复 assessment。缺目标端原件时不带 --delivery，只查待验状态。发布批次和交件引用不得借用研发、回放、挑战或计费记录。脚本调用、接管恢复和收尾的原件分别核对。若运行自身仍未达标，外层收尾成功也须退修。
 
 ```sh
 node scripts/factory.mjs resume "$ORDER_ID" --state-dir "$STATE" publish.json --original "$TRUSTED_REVISED" --delivery "$PROOF"
