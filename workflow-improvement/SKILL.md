@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，已有修复目标首次失败或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.11.2"
+  version: "4.11.3"
   changelog:
+    - "4.11.3 故障修订复评要求同一原例和独立新例。"
     - "4.11.2 固定 003 的只读活动合同，复用同轮盲包和评分原件。"
     - "4.11.1 盲评逐条核对反馈对象和原版本，补齐阶段交接。"
     - "4.11.0 已有研发目标的普通首例携原单续修复测。"
@@ -98,7 +99,7 @@ node scripts/local.mjs handoff correction.json "$TRUSTED_FINDINGS" > handoff.jso
 <a id="eval"></a>
 ## 盲评与回归
 
-交出 review_ref 和 decision_status。保留原始结论和独立评分。旧合同要求双份评分及人审时交齐两份，verified 仅进入 pending_human_review。缺证补证，退修沿原目标复评。
+交出 review_ref 和 decision_status。故障修复由原主 Agent 按[故障回放](../workflow-authoring/cycle.md#故障回放)复评。盲评通过只覆盖已评样例，仍须重现并解决原故障。保留原始结论和独立评分。旧合同要求双份评分及人审时交齐两份，verified 仅进入 pending_human_review。缺证补证，退修沿原目标复评。
 
 已有候选时按[输入示例](examples/request.json)补 revision、提案、标准和样例。沿交接复验时，原样保留 findings，在请求的 handoff 放入交接输出。反例和正常回归的每个 cases[].finding 以及其两次 runs[].finding 都填对应反馈 ref。由核验者在下述独立清单的 finding、run 之外附上从原任务另取的 handoff 全文。不得从待验方取归档。历史无交接的盲评可照旧回放，不能证明本次纠正已跟进。
 

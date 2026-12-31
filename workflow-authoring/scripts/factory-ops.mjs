@@ -20,6 +20,12 @@ function records(data, key, missing) {
   return rows ?? [];
 }
 
+export function assessmentOperation({plan, change, baseline, inventory}) {
+  if (plan.feedback !== undefined || plan.handoff !== undefined || baseline !== undefined ||
+    (Array.isArray(inventory?.costs) && inventory.costs.some(row => row?.baseline_pin !== undefined))) return '003';
+  return change !== undefined ? '001' : '002';
+}
+
 function checkRelease(assessment, evidence, missing, evaluate) {
   const {expected,kind,differences} = evidence;
   const {plan,pin} = assessment ?? {};
@@ -31,15 +37,12 @@ function checkRelease(assessment, evidence, missing, evaluate) {
     missing.push('assessment');
     return;
   }
-  const {change,baseline,inventory} = assessment;
-  const revised = baseline !== undefined || (Array.isArray(inventory?.costs)
-    && inventory.costs.some(row => row?.baseline_pin !== undefined));
-  if ((revised && (!object(baseline) || !object(change))) ||
-    (change !== undefined && !revised && (plan.feedback !== undefined || plan.handoff !== undefined))) {
+  const {change,baseline} = assessment;
+  const operation = assessmentOperation(assessment);
+  if (operation === '003' && (!object(baseline) || !object(change))) {
     missing.push(!object(baseline) ? 'assessment.baseline' : 'assessment.change');
     return;
   }
-  const operation = revised ? '003' : change !== undefined ? '001' : '002';
   const receipt = evaluate?.(assessment,operation);
   if (!receipt) missing.push('--original');
   else if (receipt.status !== (operation === '002' ? 'evaluated' : 'verified')) {

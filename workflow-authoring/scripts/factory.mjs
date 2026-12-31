@@ -168,22 +168,32 @@ async function verifyDelivery(request,result,path,receipt,original) {
   const {target,direction,data:{assessment,endpoint,from,observed}}=request;
   const {pin,plan,baseline,change}=assessment;
   const refs=new Set([...receipt.refs,...(baseline?.receipt.refs ?? [])]);
+  const runs=new Set([...receipt.runs,...(baseline?.receipt.runs ?? [])]);
   // 沿用成本审计收集的引用范围，包括计费流水和脚本调用回执。
   const ledger=new Set();
   for (const {inventory} of [baseline,assessment].filter(Boolean)) {
     check(!audit(inventory,false,inventory.costs,[],inventory.execution,[],ledger,[]).length,'发布审计原件不符');
+    for (const {orders} of inventory.costs) for (const {task_id} of orders) runs.add(task_id);
   }
   if (change) refs.add(change.ref);
-  const runs=new Set([...receipt.runs,...(baseline?.receipt.runs ?? [])]);
-  // 复算回执的 at 是本次核验时间。发布须晚于现场读回，包括仅存在于独立原件的挑战。
+  // 回执的 at 是复算时间。发布须晚于现场读回，包括独立原件中的挑战和候选回放。
   const evaluations=[...assessment.packets];
-  if (baseline) evaluations.push(readRequest(original,process.env.CECELIA_VERIFIER_SHA256).challenge);
+  if (baseline) {
+    const {challenge,replay}=readRequest(original,process.env.CECELIA_VERIFIER_SHA256);
+    evaluations.push(challenge);
+    if (replay) {
+      evaluations.push(replay.after);
+      runs.add(receipt.replay_before.run_id);
+      for (const ref of receipt.replay_before.refs) refs.add(ref);
+    }
+  }
   const expected={target,endpoint,from,pin,direction};
   check(equal(Object.keys(packet).sort(),['delivery','order','readback']) && order?.semantic===false &&
     order.id===plan.id && order.object_id===target && order.phase==='publish/end' &&
     order.max_age_ms===plan.max_age_ms && equal(order.expected,expected) && readback?.ref===observed.ref &&
     evaluations.every(p=>p.readback.at<=order.at) && !runs.has(order.run_id) &&
-    Object.values(packet).every(record=>!refs.has(record.ref) && !ledger.has(record.ref)) &&
+    !refs.has(order.run_id) && !ledger.has(order.run_id) &&
+    Object.values(packet).every(record=>!refs.has(record.ref) && !ledger.has(record.ref) && !runs.has(record.ref)) &&
     order.side_effects?.length>0 && readback.actor!==plan.owner,'交付原件与原单、候选、时序或独立来源不符');
   const verification=await runActivity({order:order.ref,delivery:delivery?.ref,readback:readback.ref,review:''},
     role=>packet[role]);
@@ -198,15 +208,17 @@ async function verifyDelivery(request,result,path,receipt,original) {
 async function main([command,...args]) {
   if (command==='freeze' && args.length===1) {
     const input = readRequest(args[0]);
-    const {plan,entry,workflows} = input;
-    check(Object.keys(input).length===3 && text(plan?.id) && text(plan.target) && text(entry)
+    const {plan,entry,workflows,incident_expected} = input;
+    const incident=plan?.feedback?.source==='incident';
+    check(!incident || (object(incident_expected) && Object.keys(incident_expected).length),'缺原故障的冻结预期');
+    check(Object.keys(input).length===(incident ? 4 : 3) && text(plan?.id) && text(plan.target) && text(entry)
       && Array.isArray(workflows) && equal(plan.workflows,workflows.map(w=>w.id)),'缺原单、入口或使用方');
     for (const {steps,binding} of workflows) {
       check(bound(binding) && Array.isArray(steps) && steps.every(s=>Object.keys(s).length===3),
         '004 绑定或步骤不符');
       checkpoints(steps);
     }
-    const requirements = {plan_sha256:digest(plan),entry,workflows};
+    const requirements = {plan_sha256:digest(plan),entry,workflows,...(incident && {incident_expected})};
     return {requirements,requirements_sha256:digest(requirements)};
   }
   if (command==='list' && !args.length) return routes;

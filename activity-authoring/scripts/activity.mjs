@@ -21,10 +21,32 @@ export function conforms(value, schema) {
     && Object.entries(value).every(([k,v]) => matches(v, schema.properties[k]));
 }
 
+function checkAcceptance(criteria, assertions, differences, missing) {
+  if (criteria.length === 1 && assertions === undefined) return;
+  const rows = Array.isArray(assertions) ? assertions : [];
+  if (rows.some(a => a?.result === 'fail' || a?.result === 'unknown' || a?.conflict)) {
+    differences.push('语义');
+    return;
+  }
+  const covered = new Set();
+  for (const row of rows) {
+    if (!text(row?.claim) || !text(row.basis) || row.result !== 'pass') {
+      missing.push('完整语义断言');
+      return;
+    }
+    const named = criteria.indexOf(row.claim);
+    const {acceptance_index:index = criteria.length === 1 ? 0 : named} = row;
+    if (Number.isInteger(index) && index >= 0 && index < criteria.length &&
+      (named === -1 || criteria[index] === row.claim)) covered.add(index);
+  }
+  for (const i of criteria.keys()) if (!covered.has(i)) missing.push('acceptance['+i+']');
+}
+
 export function check(spec, packet, original) {
   const {order,delivery,readback,judgment,review} = packet;
   const {fingerprint} = draft(spec);
   const records = [order, delivery, readback];
+  const semantic = spec.semantic || order?.semantic === true;
   if (spec.side_effects !== 'none') {
     const {verify} = createRequire(import.meta.url)('../../workflow-verification/scripts/local.mjs');
     const result = verify(packet,Date.now(),original);
@@ -39,13 +61,13 @@ export function check(spec, packet, original) {
       || order.phase !== spec.key+'/end' || order.via !== spec.readback)) differences.push('作用合同');
     if (delivery && delivery.destination !== spec.destination) differences.push('去向');
     if (review && review.claimed_result !== 'success') missing.push('语义复核未确认成功');
+    if (semantic && result.verdict === 'PASS') checkAcceptance(spec.acceptance,review?.assertions,differences,missing);
     if ([order,readback,review].some(r => r?.actor === spec.author)) missing.push('独立复核');
     const verdict = differences.length ? 'FAIL' : missing.length ? 'UNKNOWN' : 'PASS';
     return {...result,verdict,fingerprint,reverify:verdict !== 'PASS',retry_allowed:false};
   }
   const differences = [], missing = [];
   if (records.some(r => r?.side_effects !== undefined && !equal(r.side_effects,[]))) differences.push('只读活动出现副作用');
-  const semantic = spec.semantic || order?.semantic === true;
   if (semantic) records.push(judgment);
   const refs = records.map(r => r?.ref).filter(text);
   const actors = records.map(r => r?.actor).filter(text);
@@ -76,6 +98,7 @@ export function check(spec, packet, original) {
     if (!['PASS','FAIL'].includes(judgment?.verdict) || judgment.actor === spec.author
       || judgment.evidence_sha256 !== digest({order,delivery,readback})) missing.push('独立语义判断');
     else if (judgment.verdict === 'FAIL') differences.push('语义');
+    else checkAcceptance(spec.acceptance,judgment.assertions,differences,missing);
   }
   if (records.some(r => r?.anomaly)) differences.push('运行异常');
   const verdict = differences.length ? 'FAIL' : missing.length ? 'UNKNOWN' : 'PASS';

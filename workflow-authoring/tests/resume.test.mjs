@@ -197,3 +197,28 @@ test('换版、换原件、重排字段仍不得复用已退修的挑战输入',
   assert.match(rejected.reason,/退修/);
   assert.equal(run(retry,0,next,{...next,baseline}).status,'verified');
 });
+
+test('故障退修可沿用改前重现原件，每个新候选须提交自己的回放',t=>{
+  const {run}=cli(t);
+  const baseline={...initial,receipt:run(start,0,initial)};
+  const bad=revision(2,baseline.receipt.at+1);
+  const failed=run(retry,1,bad,{...bad,baseline},order,undefined,({replay})=>{
+    for (const row of [replay.after.delivery,replay.after.readback,replay.after_original])
+      row.output.observation={recorded_ms:3000};
+  });
+  assert.deepEqual(failed.findings,[{workflow_id:null,key:'incident_replay'}]);
+  const next=revision(3,failed.at+1);
+  const prior=trusted({...bad,baseline}).replay.after;
+  for (const edit of [
+    r=>r.after.delivery.ref=prior.delivery.ref,
+    r=>{
+      for (const row of [...Object.values(r.after),r.after_original]) row.run_id=prior.order.run_id;
+    }
+  ]) {
+    const rejected=run(retry,1,next,{...next,baseline},order,undefined,p=>edit(p.replay));
+    assert.equal(rejected.status,'invalid');
+  }
+  const passed=run(retry,0,next,{...next,baseline});
+  assert.equal(passed.status,'verified');
+  assert.deepEqual(passed.replay_before,failed.replay_before);
+});

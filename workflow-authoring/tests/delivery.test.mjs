@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {anchor,trusted} from './assessment.mjs';
 import {release} from './release.mjs';
 
-function fixture(t) {
+function fixture(t,prepare) {
   const home=mkdtempSync(join(tmpdir(),'delivery-'));
   t.after(()=>rmSync(home,{recursive:true,force:true}));
   const assessment=release();
@@ -16,6 +16,7 @@ function fixture(t) {
   const {id,target,max_age_ms}=plan;
   const endpoint=plan.release['101'].endpoint;
   const from='0.9.0', to=pin.version;
+  prepare?.(plan,from);
   const observed={target,endpoint,version:to,ref:'snapshot'};
   const data={from,to,endpoint,observed,assessment};
   const request={scene:'20',target,direction:'publish',data};
@@ -46,6 +47,17 @@ function fixture(t) {
     return {...JSON.parse(child.stdout),code:child.status};
   };
 }
+
+test('20 发布原单绑定故障，缺两版和回放时即使 004 读回成功也不能结单',t=>{
+  const run=fixture(t,(plan,base)=>{
+    plan.feedback={source:'incident',source_id:'故障单',feedback:'录音提前结束',ref:'故障原件',target:plan.target,base};
+  });
+  const result=run();
+  assert.equal(result.status,'needs_evidence');
+  assert.equal(result.owner_action,'repair_evidence_and_recheck');
+  assert.ok(result.missing.includes('assessment.baseline'));
+  assert.equal(result.code,1);
+});
 
 test('交付按原单复验真实 004，缺证不结单，重读不重发',t=>{
   const run=fixture(t);
