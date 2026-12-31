@@ -283,6 +283,41 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertEqual((self.root / "calls").read_text(), calls)
 
 
+class CollectionHandoff(unittest.TestCase):
+    def test_plan_uses_the_next_cards_comment_row_and_remaining_screens(self):
+        pool = METHOD.partition("**同词同筛选的综合单列列表。**")[2].partition("**详情与取链交接。**")[0]
+        formula = re.search(r"`参考净位移 = ([^`\n]+)`", pool)
+        self.assertIsNotNone(formula, "旧策略两次实移 434、362 后仍只露出第二卡视频，评论栏在屏外")
+        for bottom, limit, margin, remaining, expected in (
+            (2162, 1208, 16, 2, 485), (2162 - 434, 1208, 16, 1, 536),
+            (1081, 604, 8, 2, 242.5), (1050, 1208, 16, 1, 0),
+        ):
+            with self.subTest(bottom=bottom, remaining=remaining):
+                code = f"预计栏底,可见底界,余量,剩余屏数={bottom, limit, margin, remaining}\nprint({formula[1]})"
+                distance = subprocess.check_output([sys.executable, "-I", "-c", code], text=True, timeout=5)
+                self.assertEqual(float(distance), expected)
+        self.assertNotIn("短距离上滑", pool)
+        self.assertRegex(pool, r"前卡[^。]*不[^。]*后卡")
+
+    def test_probe_runs_with_real_node_module_rules_before_claim(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "package.json").write_text('{"type":"module"}')
+            wrong = root / "probe.js"
+            wrong.write_text('require("node:path")')
+            subprocess.run(["node", "--check", wrong], cwd=root, check=True, timeout=5)
+            failed = subprocess.run(["node", wrong], cwd=root, capture_output=True, timeout=5)
+            self.assertIn(b"require is not defined", failed.stderr)
+            gate = WORKFLOW.partition("native-action` 认领前")[2].split("\n", 1)[0]
+            self.assertIn("不换键", gate, "认领前缺少无副作用的现场解释器验证")
+            for suffix in (".cjs", ".mjs"):
+                probe = re.search(rf"`{re.escape(suffix)}`[^。`]*`([^`]+)`", gate)
+                self.assertIsNotNone(probe)
+                path = root / ("probe" + suffix)
+                path.write_text(probe[1])
+                subprocess.run(["node", path], cwd=root, check=True, timeout=5)
+
+
 class LinkAuthority(unittest.TestCase):
     def test_missing_independent_authority_stops_before_device(self):
         # 1478209c 只有补池参数，进分享页后才发现无完整授权。
