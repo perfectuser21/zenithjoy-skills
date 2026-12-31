@@ -83,7 +83,7 @@ metadata:
 node scripts/local.mjs handoff correction.json "$TRUSTED_FINDINGS" > handoff.json
 ```
 
-- 已有原单时按冻结首例、后续复发的顺序提供同目标同版的普通事件原件。收到 resume_original_plan，主 Agent 按 original_goal [核对原目标](../workflow-authoring/cycle.md#核对原目标)并复测。核对 feedback 与原计划首例相符，逐一复查 sources，新证据不能替换原例。
+- 已有原单时，按冻结首例、后续复发的顺序提供原件。请求须包含同批同目标、同版本、同类的全部事件，不能漏掉首例或复发。收到 resume_original_plan，主 Agent 按 original_goal [核对原目标](../workflow-authoring/cycle.md#核对原目标)并复测。核对 feedback 与原计划首例相符，逐一复查 sources，新证据不能替换原例。
 - 收到 recorded 后，按[核对原目标](../workflow-authoring/cycle.md#核对原目标)当轮处理。pending_review 交主 Agent 回查影响。缺证、同一来源冒充复发或错版均停下补证。
 - 主 Agent 从冻结流程和活动合同找首次偏离。漏排、错序、绑定错误选 route=001，合同或实现失约选 002。明确纠正、没有原目标的独立复发或已复核的严重首例，在原请求补 route、scope（修订范围）、retest（反例与正常行为）和 decision 后重跑。只有 pending_development、originals_checked=true 且有 request_key 才使用结构化交接。无 decision 的历史交接仍可回放。
 

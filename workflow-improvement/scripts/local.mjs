@@ -59,11 +59,16 @@ function resumeOriginalPlan(ticket, original_goal, finding) {
   return {...ticket,status:'resume_original_plan',owner_action:'revise_and_retest',original_goal,feedback:finding};
 }
 
-function handoff(request, group, {route, scope, retest, decision} = request) {
+function handoff(request, group, {route, scope, retest, decision}, originals) {
   const {supervisor, owner, target, base, findings} = request;
   const category = group[0].category;
   check(group.length === findings.length && group.every(f => f.target === target && f.base === base),
     '交接须对应同类、同目标和同版本原件');
+  if (request.original_goal !== undefined) {
+    const refs = new Set(group.map(f => f.ref));
+    group = originals.filter(f => f.target === target && f.base === base && f.category === category);
+    check(group.length === refs.size && group.every(f => refs.has(f.ref)), '原目标续修须列全同批同类事件');
+  }
 
   const sources = group.map(({ref, source_id}) => ({ref, source_id}));
   const ticket = {supervisor,owner,target,base,category,sources,originals_checked:true,applied:false,formal_release:false};
@@ -227,10 +232,6 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
     if (blind) claims.run = input.cases.flatMap(c => c.runs);
     check(equal(archive, blind ? input.handoff : undefined), '交接与独立归档不符');
     check(originalsMatch(originals, claims), '缺独立原件或事件、回放与原件不符');
-    if (original_goal !== undefined) {
-      const refs = new Set(claims.finding.map(f => f.ref));
-      input.findings = originals.finding.filter(f => refs.has(f.ref));
-    }
     if (blind && input.handoff?.decision) {
       check(file, '缺 004 独立读回文件');
       checkReplay(input,claims.run,JSON.parse(readFileSync(file,'utf8')));
@@ -238,7 +239,7 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
       check(!file && !claims.run.some(r=>r.verification || r.measurement), '新回放须有结构化交接');
     }
     report = blind ? prepare(input, input.cases.map(() => randomInt(2)), randomUUID())
-      : handoff(input, issueGroup(input, input.findings[0]?.category));
+      : handoff(input, issueGroup(input, input.findings[0]?.category), input, originals.finding);
   }
   if (action === 'handoff' && report.status === 'recorded') report.owner_action = 'check_original_goal';
   console.log(JSON.stringify({...report, originals_checked:action !== 'review', applied:false, formal_release:false}));
