@@ -191,6 +191,21 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertRegex(pool, r"结果未知[^。]*不重[做放试]")
         self.assertIn("末卡锚点", WORKFLOW)
 
+    def test_tree_only_signals_the_exact_idle_case_for_explicit_png_recovery(self):
+        idle = self.observe("tree-idle", LINK, DUMP="", DUMP_ERROR=IDLE)
+        conflict = self.observe("tree-conflict", LINK, DUMP="", DUMP_ERROR=IDLE + "device offline")
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, DUMP])
+        self.assertNotEqual(idle.returncode, 0)
+        self.assertNotEqual(conflict.returncode, 0)
+        self.assertNotIn("png", conflict.stderr)
+        self.assertIn("png", idle.stderr, "纯 idle 与设备异常无法区分，Agent 无从选择下一次观察")
+
+    def test_detail_pauses_only_via_a_unique_control_and_still_requires_xml(self):
+        pool = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
+        self.assertRegex(pool, r"唯一[^。]*暂停控件[^。]*一次")
+        self.assertRegex(pool, r"已暂停[^。]*新[^。]*XML")
+        self.assertIn("聚焦框 XML", pool)
+
     def test_filter_recovery_stops_on_conflict_or_an_unconfirmed_change(self):
         rule = METHOD.partition("**多屏补池**")[2].partition("分屏调用")[0]
         self.assertIn("image_only", rule, "综合页的筛选面板没有空闲错误复核路径")
