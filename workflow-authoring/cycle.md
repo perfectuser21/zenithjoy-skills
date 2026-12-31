@@ -130,6 +130,7 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 - 每条整单的独立 `readback.output.installation` 对应本次实装运行。核对运行、版本、输入、目标端和时间。operations 必须与冻结的操作集合完全一致。每项由独立取证人从原授权读回，例如 `{"record_read":{"granted":true,"ref":"broker/record_read"}}`。旧字符串需从原件重取，禁止直接补 true。授权有效期如有填 valid_until，过期或矛盾字段不收。每项独立引用，不复用。
 - 从目标端读取实际角色绑定，默认角色只能补缺，已退役活动不得混入。逐项对照活动合同、实际渲染的模型和本次运行记录，模型名不填入 operations。004 核验实例按 verification_trace 单独核对。
 - 采样要求只含 start 和 end，窗口回执再含 valid_until。撤销或矛盾声明不通过。收尾 receipt 给出 ref、run_id、status=completed、goal_met=true 和 output。空对象或空数组须附 reason=empty。独立 readback 另给 ref、receipt_sha256、status=accepted 和 goal_met=true，收件和达标分开核实。具体字段见[脱敏样例](tests/release.mjs)，样例不作实跑证据。
+- 凡有故障、纠正交接或改前版本依据，发布时仍按修订单核对基线与变更。可以只读评估，不能改用普通评估或创建回执结单。
 - 场景 17–20 的 publish 在 data.assessment 提供同对象同版的评估输入，用 `--original` 和独立摘要复核。缺证回原单补齐，错版先核目标端。通过后只交 004 核对目标端实际读回。rollback 沿用已有恢复路径。业务可用仍需同版实单证据，不能从隔离回放推定。
 
 ## 独立交件

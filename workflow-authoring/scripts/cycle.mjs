@@ -7,6 +7,7 @@ import {traceRefs} from '../../workflow-verification/scripts/trace.mjs';
 import {verify} from '../../workflow-verification/scripts/local.mjs';
 import {originalPath} from '../../workflow-verification/scripts/originals.mjs';
 import {audit} from './audit.mjs';
+import {assessmentOperation} from './factory-ops.mjs';
 
 const authors = new Map([
   ['Workflow','workflow-authoring'],['Activity','activity-authoring'],
@@ -293,7 +294,7 @@ function cycle(op,data,proof,now) {
   const {change,baseline,...current} = data;
   const author = authors.get(current.plan.kind);
   const before = op==='003' && change===undefined;
-  if (op==='001') check(change,'缺创建原件');
+  if (op==='001') check(change && assessmentOperation(data)==='001','缺创建原件或误用修订单');
   if (current.plan.feedback?.source==='user') check(current.plan.handoff,'用户纠正缺原交接');
   if (op==='002') check(change===undefined,'只读评估不能提交变更');
   check((op==='003' && !before) === (baseline!==undefined),'阶段或基线缺失');
