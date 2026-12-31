@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.21
+  version: 0.16.22
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.4
@@ -225,7 +225,7 @@ except Exception as error:
 
 把详情和必要的面板证据按原槽位、作品身份、时间和摘要关联，返回详情核同一作品后再取链核 VID。只核实存在而无法确定总数时，保留原文、值 null 和分档 unknown，不能把可见条数当总数，不能填 1。仅判断是否存在，不采集评论人或评论明细。排除和未核实均计入尝试；能确认仍在原结果屏、筛选和设备归属不变时，继续下一个已授权槽位。
 
-从获授权的数据库核实 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `SELECT` 按本公司和 `(line_key, video_id)` 查原行。先核本轮原动作，写入结果未知时只对账，不得改判只读或重试。遇有效在途租约保留原件并报告冲突，停止处理该 VID。
+从获授权的数据库核实 `zenithjoy.leadgen_videos`。Agent 核同一 VID 的真实原件后，用 `SELECT` 按本公司和 `(line_key, video_id)` 查原行。先核本轮原动作，写入结果未知时只对账，不得改判只读或重试。遇有效在途租约保留原件并报告冲突，停止处理该 VID。下列写入须先完成「操作」第 4 步的启动预检。
 
 - 补池命中历史 VID 时只读跳过，保留原槽位、同片证据和原行读回。不创建写入动作，不刷新指标，不进 `outputs.Video`。新槽位耗一次尝试，不算新增，有额度且安全时继续下一新槽位。
 - 没有原行时以该唯一键用 `INSERT` 写入真实字段。唯一键冲突须先核原动作和同一行，不转为刷新。
@@ -233,7 +233,9 @@ except Exception as error:
 
 实际写入或条件冲突之后，用新的 `SELECT` 查同一行。无法归因于本轮的写入不得计作本轮保存。
 
-发现业务字段为 `video_id`、`video_url`、`title` 和 `discovery_metrics`。`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档。正式交件使用 `likes: {raw,value}`、`comment_total: {raw,value}`、`comment_tier` 和已归档的 `evidence_id`。页面评论数未知记 `unknown`，0 记 `zero`，1–100 记 `1_100`，101–500 记 `101_500`，超过 500 记 `over_500`。以本轮真实取链及详情原件关联 `evidence_id`，不能用旧记录代填。保存实际页面原件及独立的 `evidence` 引用。从本轮任务、绑定和原件逐项核实并按真实表结构与合同保存 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key`、`company_binding`、`evidence` 和 `digest`。禁止猜值或自行填写系统签名。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
+发现业务字段为 `video_id`、`video_url`、`title` 和 `discovery_metrics`。指标部分，`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档。正式交件使用 `likes: {raw,value}`、`comment_total: {raw,value}`、`comment_tier` 和已归档的 `evidence_id`。页面评论数未知记 `unknown`，0 记 `zero`，1–100 记 `1_100`，101–500 记 `101_500`，超过 500 记 `over_500`。以本轮真实取链及详情原件关联 `evidence_id`，不能用旧记录代填。保存实际页面原件及独立的 `evidence` 引用。
+
+写入前按实际表结构和合同核实并保存来源字段 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key` 和 `digest`。`discovery_metrics.video_id`、`discovery_metrics.video_url` 与行上同名字段一致，保留本轮原生取链核准的地址，不拼接。`discovery_metrics.company_binding` 从本轮受信绑定核 `company_id`、`tenant_id`、`run_id`、`line_key`、`policy_id`、`version`。`version` 存已核实的政策版本，不能以 `policy_version` 替代。`discovery_metrics.evidence` 的 `kind`、`path`、`sha256` 对应本片归档原件的类型、路径和实算摘要，不用 `type` 代替 `kind`。禁止猜值或自行填写系统签名。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
 
 ## 现场执行
 
@@ -325,7 +327,12 @@ except Exception as error:
 1. 从冻结输入读取业务范围、公司配置、允许的 Video 记录和本单证据目录。沿预检设备分配执行搜索并核对视频页签或补池的综合单列视频选项与实际筛选。保存筛选面板、选中项和筛选后原首屏。已选项不再点击。
 2. 按当前结果屏顺序记录槽位、标题、作者、时长、广告及未知项。只处理冻结额度允许的槽位，点开前再观察当前原槽位。进入本卡片的视频详情后按上述规则确认有评论，通过后才打开原生分享面板，按当前入口对应的取链方法读取该作品的链接和 VID。图文另列，不按标题猜 VID。
 3. 用同一次详情原件关联 VID、原生作者、页面点赞/评论原文、观测时间。精度不足或缺失的数值保留 null，记录原显示值；按冻结业务契约交分档和公司绑定。页面评论数与 PG 已采评论数分别保存。回不到同一结果屏和筛选时交部分结果。
-4. 在冻结证据目录保存首屏及后续各屏、每个实际槽位的详情及已读回的完整链接原件。记录文件名和实算 SHA-256；普通复制成功提示另行保留。用证据逐一核同视频、来源、筛选、合法原始链接和字段，仅对有评论证据的作品按原槽位顺序逐 VID 执行上述查重与写入分支。写入后独立读回真实持久行及其证据引用。允许回写的字段由冻结声明决定。
+4. 在冻结证据目录保存首屏及后续各屏、每个实际槽位的详情及已读回的完整链接原件。记录文件名和实算 SHA-256，普通复制成功提示另行保留。用证据逐一核同视频、来源、筛选、合法原始链接和字段。逐步取链时，写前须核本次复制成功原图、未提交的聚焦框 XML、真实链接及解析身份、同一 VID 重新打开的原始回执。首次详情或 HEAD 响应不能代替重开回执。缺证不认领写入，不为补证重放取链。
+
+   需用已授权的现场脚本写入时，在创建写入文件前先定解释器、目录和模块格式。`native-action` 认领前，在目标同目录用同一解释器实跑同格式的独立探针。Node 使用 CommonJS 时探针与写入文件均用 `.cjs`（`process.stdout.write(JSON.stringify([process.execPath,require.main.filename]))`），ESM 均用 `.mjs`（`process.stdout.write(JSON.stringify([process.execPath,(await import("node:url")).fileURLToPath(import.meta.url)]))`）。只将对应一段保存为新探针文件，运行 `"$node" "$probe"`。不加载写入程序，不读凭据、不连库。已认领未决只查原动作与独立读回，查零也不换键、不重试。
+
+   将退出码、实际输出的解释器与探针文件绝对路径交主 Agent，对照拟用解释器、目录、文件名及扩展名。语法检查、仅启用严格模式或无输出都不算通过。失败、缺证或不符时不认领，可本地修正后重验。主 Agent 核实退出码为零且路径匹配，才由原采集线程按已验格式准备本次授权写入。
+5. 仅对有评论证据的作品按原槽位顺序逐 VID 执行上述查重与写入分支。写入后独立读回真实持久行及其证据引用。允许回写的字段由冻结声明决定。
 
 单个 VID 已由其他运行认领、证据不足或写入未确认时，交具体 VID、已有成果及未决状态。原截止内恢复仍沿原结果屏和同一槽位，只读回结果未知的原动作。独立已确认的持久行不改批次，也不重复写入。
 
