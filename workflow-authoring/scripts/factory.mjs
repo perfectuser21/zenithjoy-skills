@@ -168,13 +168,14 @@ async function verifyDelivery(request,result,path,receipt,original) {
   const {target,direction,data:{assessment,endpoint,from,observed}}=request;
   const {pin,plan,baseline,change}=assessment;
   const refs=new Set([...receipt.refs,...(baseline?.receipt.refs ?? [])]);
+  const runs=new Set([...receipt.runs,...(baseline?.receipt.runs ?? [])]);
   // 沿用成本审计收集的引用范围，包括计费流水和脚本调用回执。
   const ledger=new Set();
   for (const {inventory} of [baseline,assessment].filter(Boolean)) {
     check(!audit(inventory,false,inventory.costs,[],inventory.execution,[],ledger,[]).length,'发布审计原件不符');
+    for (const {orders} of inventory.costs) for (const {task_id} of orders) runs.add(task_id);
   }
   if (change) refs.add(change.ref);
-  const runs=new Set([...receipt.runs,...(baseline?.receipt.runs ?? [])]);
   // 复算回执的 at 是本次核验时间。发布须晚于现场读回，包括仅存在于独立原件的挑战。
   const evaluations=[...assessment.packets];
   if (baseline) evaluations.push(readRequest(original,process.env.CECELIA_VERIFIER_SHA256).challenge);
@@ -183,6 +184,7 @@ async function verifyDelivery(request,result,path,receipt,original) {
     order.id===plan.id && order.object_id===target && order.phase==='publish/end' &&
     order.max_age_ms===plan.max_age_ms && equal(order.expected,expected) && readback?.ref===observed.ref &&
     evaluations.every(p=>p.readback.at<=order.at) && !runs.has(order.run_id) &&
+    !refs.has(order.run_id) && !ledger.has(order.run_id) &&
     Object.values(packet).every(record=>!refs.has(record.ref) && !ledger.has(record.ref)) &&
     order.side_effects?.length>0 && readback.actor!==plan.owner,'交付原件与原单、候选、时序或独立来源不符');
   const verification=await runActivity({order:order.ref,delivery:delivery?.ref,readback:readback.ref,review:''},

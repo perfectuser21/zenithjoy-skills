@@ -86,9 +86,12 @@ function checkInstallation({order,delivery,readback},inventory,now,refs,findings
   const close = actual.closeout;
   const {receipt,readback:observed} = close ?? {};
   const output = receipt?.output;
+  const runConflict = object(output) && (output.goal_met===false ||
+    (['failed','needs_review'].includes(output.status) &&
+      ['deliveries','run_id','goal_met'].some(key=>Object.hasOwn(output,key))));
   if (!text(consumer) || !only(close,['consumer','receipt','readback']) || close.consumer!==consumer || terminal!=='accepted'
     || !only(receipt,['ref','run_id','status','goal_met','output','reason']) || receipt.run_id!==order.run_id
-    || receipt.status!=='completed' || receipt.goal_met!==true || !(Array.isArray(output) || object(output))
+    || receipt.status!=='completed' || receipt.goal_met!==true || runConflict || !(Array.isArray(output) || object(output))
     || receipt.reason!==(Object.keys(output).length ? undefined : 'empty')
     || !only(observed,['ref','receipt_sha256','status','goal_met']) || observed.status!==terminal
     || observed.goal_met!==true || observed.receipt_sha256!==digest(receipt)
@@ -142,7 +145,8 @@ function evaluate(data,original,now,used,requirements,base) {
     refs.push(...result.refs,output.grade_ref);
     runs.push(order.run_id);
   }
-  check(unique(refs) && unique(runs),'缺失或复用原件');
+  check(unique(refs) && unique(runs) && refs.every(ref=>!used.has(ref)),'缺失或复用原件');
+  for (const ref of refs) used.add(ref);
   return {plan,pin,refs,runs,criteria,findings,...accounting(data,original,base,used,findings),evidence:digest(data)};
 }
 

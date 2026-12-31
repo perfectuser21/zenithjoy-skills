@@ -60,7 +60,7 @@ export function traceRefs(host,original,now,requiredPlan) {
     const expected = packet.order.expected;
     if (!['id','run_id','object_id','phase','max_age_ms'].every(k=>packet.order[k]===order[k])
       || packet.order.at<order.at || packet.readback.at>call.at
-      || (stage==='end' && packet.readback.at<at)
+      || (stage==='end' && packet.delivery.at<at)
       || [packet.delivery.actor,packet.readback.actor,packet.review?.actor].includes(plan.owner)
       || (stage==='before' && packet.order.side_effects?.length!==0)
       || !object(expected?.value) || !Object.keys(expected.value).length
