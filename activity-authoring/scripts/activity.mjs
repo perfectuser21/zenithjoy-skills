@@ -67,7 +67,7 @@ export function check(spec, packet, original) {
     return {...result,verdict,fingerprint,reverify:verdict !== 'PASS',retry_allowed:false};
   }
   const differences = [], missing = [];
-  if (records.some(r => r?.side_effects !== undefined && !equal(r.side_effects,[]))) differences.push('只读活动出现副作用');
+  if ([...records,judgment].some(r => r?.side_effects !== undefined && !equal(r.side_effects,[]))) differences.push('只读活动出现副作用');
   if (semantic) records.push(judgment);
   const refs = records.map(r => r?.ref).filter(text);
   const actors = records.map(r => r?.actor).filter(text);
