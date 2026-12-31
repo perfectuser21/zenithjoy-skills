@@ -17,6 +17,10 @@ class CaptureRecovery:
         else:
             facts.update(failed=True)
         self.assertEqual(decide(**facts), "continue", "一轮失效提前终止了仍有余量的同次录音")
+        # 20 秒后同片已自然回绕，新轮已推进 9.8 秒。整轮重新预算会误停。
+        later = dict(facts, remaining_ms=69933, recovery_ms=needed - 20000)
+        self.assertEqual(decide(**later), "continue")
+        self.assertEqual(decide(**dict(later, recovery_ms=needed)), "stop")
         for change in (dict(failed=True), dict(current_vid="other"), dict(remaining_ms=0),
                        dict(remaining_ms=needed), dict(remaining_ms=needed - 1),
                        dict(recovery_ms=None), dict(recovery_ms=True), dict(recovery_ms=0),
