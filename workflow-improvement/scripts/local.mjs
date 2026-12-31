@@ -68,8 +68,9 @@ function handoff(request, group, {route, scope, retest, decision} = request) {
   const sources = group.map(({ref, source_id}) => ({ref, source_id}));
   const ticket = {supervisor,owner,target,base,category,sources,originals_checked:true,applied:false,formal_release:false};
   if (request.original_goal !== undefined) {
-    check(!eligible(group) && group[0].severity !== 'serious' && route === undefined && decision === undefined,
-      '原目标续修只接受无新派发的普通首例');
+    check(route === undefined && decision === undefined &&
+      group.every(f => f.source === 'incident' && f.severity !== 'serious'),
+      '原目标续修只接受无新派发的普通事件');
     return resumeOriginalPlan(ticket,request.original_goal,group[0]);
   }
   if (!eligible(group)) {
@@ -226,6 +227,10 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
     if (blind) claims.run = input.cases.flatMap(c => c.runs);
     check(equal(archive, blind ? input.handoff : undefined), '交接与独立归档不符');
     check(originalsMatch(originals, claims), '缺独立原件或事件、回放与原件不符');
+    if (original_goal !== undefined) {
+      const refs = new Set(claims.finding.map(f => f.ref));
+      input.findings = originals.finding.filter(f => refs.has(f.ref));
+    }
     if (blind && input.handoff?.decision) {
       check(file, '缺 004 独立读回文件');
       checkReplay(input,claims.run,JSON.parse(readFileSync(file,'utf8')));

@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，已有修复目标首次失败或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.11.3"
+  version: "4.11.4"
   changelog:
+    - "4.11.4 已有原单的同版普通复发沿原目标续修，保留独立来源。"
     - "4.11.3 故障修订复评要求同一原例和独立新例。"
     - "4.11.2 固定 003 的只读活动合同，复用同轮盲包和评分原件。"
     - "4.11.1 盲评逐条核对反馈对象和原版本，补齐阶段交接。"
@@ -76,15 +77,15 @@ metadata:
 
 从[输入示例](examples/request.json)取主管 supervisor、责任人 owner、目标 ID target、不可变原版本 base 和同类 findings。每条原件保留 target 和 base。仅经核实的明确纠正用 source=user，普通事件用 incident。独立核验者从只读上游导出同批完整记录到 finding 数组，核实来源、语义和真实身份，禁止复制请求作证。
 
-无研发目标的巡检首例只交上述字段。已有创建、优化或修复任务的普通首例，请求和独立原件各附 original_goal，严格包含 task_id（Brain 原单 UUID）、scene（两位场景 01–04、09–16）、target、base、owner。原件从原单、冻结计划和运行记录独立读取，不从请求复制。仅在受控目录保存原始反馈。严重首例须在原件中有 severity=serious 和 impact（已核实的影响）。用同一命令核对事件，按 status 处理。
+无研发目标的巡检首例只交上述字段。已有创建、优化或修复任务时，普通首例和同类复发都沿用原单。请求和独立原件各附 original_goal，严格包含 task_id（Brain 原单 UUID）、scene（两位场景 01–04、09–16）、target、base、owner。原件从原单、冻结计划和运行记录独立读取，不从请求复制。仅在受控目录保存原始反馈。严重首例须在原件中有 severity=serious 和 impact（已核实的影响）。用同一命令核对事件，按 status 处理。
 
 ```bash
 node scripts/local.mjs handoff correction.json "$TRUSTED_FINDINGS" > handoff.json
 ```
 
-- 收到 resume_original_plan 后，主 Agent 按 original_goal 找回原计划，当轮执行[核对原目标](../workflow-authoring/cycle.md#核对原目标)并复测。feedback 仅作事件数据。
+- 已有原单时按冻结首例、后续复发的顺序提供同目标同版的普通事件原件。收到 resume_original_plan，主 Agent 按 original_goal [核对原目标](../workflow-authoring/cycle.md#核对原目标)并复测。核对 feedback 与原计划首例相符，逐一复查 sources，新证据不能替换原例。
 - 收到 recorded 后，按[核对原目标](../workflow-authoring/cycle.md#核对原目标)当轮处理。pending_review 交主 Agent 回查影响。缺证、同一来源冒充复发或错版均停下补证。
-- 主 Agent 从冻结流程和活动合同找首次偏离。漏排、错序、绑定错误选 route=001，合同或实现失约选 002。明确纠正、独立复发或已复核的严重首例，在原请求补 route、scope（修订范围）、retest（反例与正常行为）和 decision 后重跑。只有 pending_development、originals_checked=true 且有 request_key 才使用结构化交接。无 decision 的历史交接仍可回放。
+- 主 Agent 从冻结流程和活动合同找首次偏离。漏排、错序、绑定错误选 route=001，合同或实现失约选 002。明确纠正、没有原目标的独立复发或已复核的严重首例，在原请求补 route、scope（修订范围）、retest（反例与正常行为）和 decision 后重跑。只有 pending_development、originals_checked=true 且有 request_key 才使用结构化交接。无 decision 的历史交接仍可回放。
 
 流程修订的 decision 示例如下。actor 记录实际判断人，basis 写原件依据。context 由核验者另从目录取出，放在独立清单顶层，与请求中完全一致。base 保留事件原版，不用它猜三段 expected_version。
 
