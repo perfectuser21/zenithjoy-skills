@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.15.23 区分详情分享图标局部禁用与整页外层容器禁用"
-  version: 0.15.23
+  change_summary: "0.15.24 认领写入前复核实际模块启动回执，收尾各次原件分开保存"
+  version: 0.15.24
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -18,7 +18,9 @@ metadata:
 
 ## 通用底座 1.0
 
-主 Agent 在委派活动前告知执行者，已授权的现场脚本在 `native-action` 认领前，先在同目录用同一解释器实跑无副作用探针。Node 的 CommonJS 用 `.cjs`（`require("node:path")`），ESM 用 `.mjs`（`import "node:path"`）。语法检查不能替代实跑，探针失败不认领。已认领且结果未决只查原回执，不换键、不重放。
+主 Agent 在委派活动前告知执行者，已授权的现场脚本在 `native-action` 认领前，先在同目录用同一解释器实跑无副作用探针。Node 的 CommonJS 用 `.cjs`（`process.stdout.write(JSON.stringify([process.execPath,require.main.filename]))`），ESM 用 `.mjs`（`process.stdout.write(JSON.stringify([process.execPath,(await import("node:url")).fileURLToPath(import.meta.url)]))`）。语法检查不能替代实跑。已认领且结果未决只查原回执，不换键、不重放。
+
+委派采集时明确传递第 4 步启动预检，创建写入文件前先定模块格式。主 Agent 核实探针退出码为零、实际解释器及探针文件绝对路径与本次计划一致，目录和扩展名均须与写入文件相同。失败或缺证不认领，原线程可在本地修正后重验。核准后仅原采集线程按原授权执行。
 
 主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。按原词和筛选项交采集。采集子 Agent 复用本版观察脚本，逐屏更新新槽位、去重结果、剩余量和证据引用，按原合同交件。
 
@@ -111,6 +113,8 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 
 采集的 `evidence.run` 须含 `filters_receipt`、`selected_page`、`results_page`，再配一对 `video_page_screenshot` 和 `cards_screenshot` 或 `video_page_xml` 和 `cards_xml`。按 VID 核其余合同证据。身份、动作、统计、首屏和逐屏去重等额外原件另存旁证，不扩展封闭字段。
 
+委派收尾时要求原线程用不同文件名分别保存每次开始时刻、动作回执和二次复核原件。采集或复制证据时拒绝同名覆盖。缺失只查本轮原始记录，不补造时间、不重放动作。
+
 委派收尾前明确，持本人双锁按合同强停应用后，若放锁前独立读回前台已是本机解析出的默认 HOME，交强停终态回执、桌面解析和前台原件证明直接归位。未发 HOME 不补按、不造按键回执。确需且获准另发 HOME 时，单独交该动作终态回执和放锁前的新前台读回。仍须核进程、音轨及双锁，未决保留保护。
 
 已取得收尾现场结果时，按本轮归位、双锁释放原回执及独立读回交 `outputs.Device.lock_holder` 和 `outputs.Run.status`。后者只表示收尾状态，不代表达成业务目标。缺项交原线程凭本轮原件核实补交，不重放动作、不补造。确无可交对象时按空交件规则保留缺口。
@@ -152,7 +156,7 @@ jq -ce '.input.business | {max_attempts, max_screens: .search_filters.pool.max_s
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.21` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.22` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
