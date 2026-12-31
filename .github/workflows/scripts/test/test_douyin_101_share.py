@@ -310,13 +310,13 @@ class CollectionHandoff(unittest.TestCase):
 
     def test_run_screen_cannot_replace_a_later_hit_before_phase_facts(self):
         before = self.gate.partition("PHASE_FACTS")[0].partition("`evidence.run`")[2].partition("委派收尾")[0]
-        self.assertRegex(before, r"video_page_\*[^。]*选[^。]*cards_\*[^。]*结果屏")
+        self.assertRegex(before, r"video_page_\*[^。]*选[^。]*cards_\*[^。]*筛选后首屏")
         self.assertRegex(before, r"逐 VID[^。]*原卡[^。]*结果屏[^。]*同片详情[^。]*取链[^。]*读回")
         self.assertRegex(before, r"首屏[^。]*不得代替[^。]*后屏")
 
     def test_correcting_only_evidence_requires_a_fresh_final_readback(self):
         after = self.gate.partition("PHASE_FACTS")[2].partition("仅演示读回格式")[0]
-        self.assertRegex(after, r"交件字节[^。]*outputs[^。]*旧[^。]*失效")
+        self.assertRegex(after, r"交件字节或相对路径[^。]*outputs[^。]*旧[^。]*失效")
         self.assertRegex(after, r"重读[^。]*scope[^。]*重发 `PHASE_FACTS`[^。]*新[^。]*线程")
         self.assertIn("/root/verify_final_readback", after)
         self.assertRegex(after, r"独立[^。]*交件[^。]*上游[^。]*另名[^。]*报告")
