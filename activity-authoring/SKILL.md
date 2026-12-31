@@ -2,8 +2,9 @@
 name: activity-authoring
 description: 创建、复用或更新可单独验收的 Activity，或按工作流的缺口补交活动定义。运行既有业务和创建整条工作流不触发。
 metadata:
-  version: "2.0.2"
+  version: "2.0.3"
   changelog:
+    - "2.0.3 只读验收检查语义判断中明示的副作用，包括可选判断。"
     - "2.0.2 逐项核对语义验收，识别漏项与明示冲突。"
     - "2.0.1 固定 002 的只读活动合同和 004 核验入口。"
 ---
@@ -56,6 +57,7 @@ metadata:
 - 更新附 previous 的 key、version、ref，查真实引用清单 consumers_ref，逐一列出 consumers 的 workflow、version、retest。确认无引用才用空数组。共享引用附 shared 的 id、version_id、sha256，保持旧版可回退。不能证明兼容时保留旧版并分叉。
 - packet 含 order、delivery、readback。每份分别写同一单号 id、活动 fingerprint，以及各自真实 actor 和 ref。order 给出 input 和由上游独立确定的 expected，delivery 给出 destination 和 output，readback 给出 source 和 output。逐字段精确比较。集合等需先按业务标准规范化。已知冲突判 FAIL，无冲突但证据不足判 UNKNOWN，全部一致才 PASS。业务输出本身可以是“拒绝”。出现异常在对应原件标 anomaly。
 - 只读合同或原单要求语义时设 semantic=true。另交 judgment，含相同单号、指纹、独立判断人 actor、原件 ref、verdict 和 evidence_sha256。用脚本导出的 digest 对 `{order,delivery,readback}` 计算摘要。判断人核对原件后自行出具结论。
+- 只读活动的 judgment 可以省略 side_effects 或填空数组。即使本次不要求语义判断，已交的判断记录若声明副作用，验收也须判 FAIL。
 - suite 固定独立 actor、ref、goal、fingerprint、cases。每例含 order 与期望的 Checker verdict。runs 以样例单号索引剩余原件。至少包括真实正确交件 PASS、格式合法但内容错误 FAIL、缺读回 UNKNOWN。另按业务补入边界输入、错误目标、重试、并发、凭据过期等样例或注明不适用理由。
 
 脚本仅复核文件，不认证身份、不自行访问业务系统。验证者从受信任务或签发系统核实身份、时效、版本和原件，不能只凭 JSON 中的姓名验收。主 Agent 只调度、追证和转交，不能改判、代签、授予权限或启用业务。
