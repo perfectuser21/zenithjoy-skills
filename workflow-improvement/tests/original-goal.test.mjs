@@ -1,3 +1,4 @@
+import {scopedRequest} from './coverage.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -95,8 +96,7 @@ test('无原单完整交接保留请求顺序，不能漏掉同批首例', () =>
 });
 
 test('盲评缺少同批同类原件时不出盲包，其他版本不影响本批', () => {
-  const input=JSON.parse(readFileSync(new URL('../examples/request.json',import.meta.url)));
-  for (const f of input.findings) Object.assign(f,{target,base});
+  const input=scopedRequest();
   const archive={finding:[...input.findings,{...repeat,base:'其他版本'}],run:input.cases.flatMap(c=>c.runs)};
   assert.ok(run('blind',input,archive).packet);
   archive.finding.at(-1).base=base;
@@ -140,9 +140,8 @@ test('拒绝错误归属、额外字段、非研发场景或新派发', () => {
 });
 
 test('盲评逐条核对反馈归属，即使原件与请求一致也拒绝跨对象、跨版和单边缺失', () => {
-  const input = JSON.parse(readFileSync(new URL('../examples/request.json',import.meta.url)));
+  const input = scopedRequest();
   const originals = {finding:input.findings,run:input.cases.flatMap(c => c.runs)};
-  for (const f of input.findings) Object.assign(f,{target:input.target,base:input.base});
   assert.ok(run('blind',input,originals).packet);
   const mixed = structuredClone(input);
   delete mixed.findings[0].target;

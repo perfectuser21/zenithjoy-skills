@@ -1,3 +1,5 @@
+import {scopedRequest} from './coverage.mjs';
+import {recheckReview} from '../scripts/local.mjs';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -392,14 +394,15 @@ test('同一来源经 001 初始化和 002 草稿可回查，重跑标识稳定'
   assert.equal(submit(input).status,'invalid');
 });
 
-function iteration() {
+function iteration(input=request()) {
   const issue = incident();
-  const handoff = submit(issue);
-  const input = {...request(),findings:issue.findings,handoff};
+  if (input.findings[1]?.target) issue.findings.push(input.findings[1]);
+  input.findings = issue.findings;
+  const handoff = input.handoff = submit(issue);
   const originals = [];
   const at = Date.now();
   for (const sample of input.cases) {
-    sample.finding = '反馈一';
+    sample.finding ??= '反馈一';
     for (const [i,r] of sample.runs.entries()) {
       r.finding = sample.finding;
       r.measurement = {cost_micro:10-i,elapsed_ms:50-i,currency:'CNY',pricing:'统一价',
@@ -497,4 +500,44 @@ test('操作 003 从原交接复用评估，拒绝换反馈或未过盲评',asyn
   assert.match(assess(missing,1).reason,/缺盲包、评分或复核原件/);
   next.change.review.status='revise';
   assert.equal(assess(next,1).status,'invalid');
+});
+
+test('003 同批原件逐条配反例，正常回归或重复覆盖首例均不能替代第二例', () => {
+  for (const edit of [
+    input => input.cases.pop(),
+    input => {input.cases.pop(); input.cases[1].finding = input.findings[1].ref;},
+    input => {input.cases[2].finding = input.findings[0].ref;}
+  ]) {
+    const input = scopedRequest();
+    edit(input);
+    const report = blind(input);
+    assert.equal(report.status,'invalid');
+    assert.equal(report.packet,undefined);
+    assert.equal(report.reason,'缺少反例，原件序号 2');
+  }
+  const input = scopedRequest();
+  input.findings.push({...input.findings[1],category:'其他',ref:'无关',source_id:'无关来源'});
+  const bundle = blind(input);
+  assert.equal(review(bundle,judge(bundle)).status,'verified');
+});
+
+test('003 旧盲包重评和原单复核同样拒绝未覆盖的同批原件', () => {
+  const trial = iteration(scopedRequest());
+  const bundle = replay(trial);
+  const grades = judge(bundle);
+  const report = review(bundle,grades);
+  assert.equal(report.status,'verified');
+  const original = {bundle,grades,readbacks:trial.originals};
+  recheckReview({review:report},original);
+  bundle.request.cases.pop();
+  bundle.order.pop();
+  original.readbacks.splice(-2);
+  // 按旧包格式保留有效摘要与评分，排除错配本身导致的拒绝。
+  bundle.packet.pairs.pop();
+  bundle.packet.id = createHash('sha256').update(JSON.stringify([bundle.nonce,bundle.request,bundle.order])).digest('hex');
+  original.grades = judge(bundle);
+  const result = review(bundle,original.grades);
+  assert.equal(result.status,'invalid');
+  assert.equal(result.reason,'缺少反例，原件序号 2');
+  assert.throws(()=>recheckReview({review:report},original),/缺少反例，原件序号 2/);
 });

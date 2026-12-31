@@ -5,7 +5,7 @@
   "channel": "internal",
   "form": "codex_skill",
   "workflow_id": "1a65e74f-2085-41da-a261-4ce673c321c7",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "runtime": {
     "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5",
     "entrypoint": "Codex:workflow-improvement",
@@ -69,7 +69,7 @@
         "kind": "skill",
         "path": "workflow-improvement/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "4.11.5",
+        "version": "4.11.6",
         "revision": "contract",
         "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5"
       },
@@ -126,7 +126,7 @@
         "kind": "skill",
         "path": "workflow-improvement/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "4.11.5",
+        "version": "4.11.6",
         "revision": "contract",
         "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5"
       },
@@ -185,7 +185,7 @@
         "kind": "skill",
         "path": "workflow-improvement/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "4.11.5",
+        "version": "4.11.6",
         "revision": "contract",
         "skill_id": "0c02e4cc-09bf-4485-a422-48997abdade5"
       },

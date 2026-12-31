@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，已有修复目标首次失败或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.11.5"
+  version: "4.11.6"
   changelog:
+    - "4.11.6 同批同版的同类原件逐条配反例，盲评和复核都报告缺项序号。"
     - "4.11.5 首次交接和盲评均核对同批同类事件，缺项先补证。"
     - "4.11.4 已有原单的同版普通复发沿原目标续修，保留独立来源。"
     - "4.11.3 故障修订复评要求同一原例和独立新例。"
@@ -104,6 +105,10 @@ node scripts/local.mjs handoff correction.json "$TRUSTED_FINDINGS" > handoff.jso
 ## 盲评与回归
 
 交出 review_ref 和 decision_status。故障修复由原主 Agent 按[故障回放](../workflow-authoring/cycle.md#故障回放)复评。盲评通过只覆盖已评样例，仍须重现并解决原故障。保留原始结论和独立评分。旧合同要求双份评分及人审时交齐两份，verified 仅进入 pending_human_review。缺证补证，退修沿原目标复评。
+
+首次偏离发生在共享活动时，以该活动为 target，以实际加载的不可变版本为 base。查齐同批所有使用方的同类原例，保留各自来源，不按主流程号拆开。跨版本材料只能作为候选独立新例的线索，不能计入同版原件。按原单权限仅在隔离环境复现。
+
+同批同目标、同版、同类的每条原件都须有独立的 counterexample，按 cases[].finding 对应原件 ref。正常回归和重复覆盖其他原件均不能替代。缺项时按 findings 从 1 开始的序号补齐，再做盲评。
 
 已有候选时按[输入示例](examples/request.json)补 revision、提案、标准和样例。沿交接复验时，原样保留 findings，在请求的 handoff 放入交接输出。反例和正常回归的每个 cases[].finding 以及其两次 runs[].finding 都填对应反馈 ref。由核验者在下述独立清单的 finding、run 之外附上从原任务另取的 handoff 全文。不得从待验方取归档。历史无交接的盲评可照旧回放，不能证明本次纠正已跟进。
 

@@ -125,8 +125,12 @@ function prepare(request, order, nonce) {
     check(equal(request.handoff, handoff(request, group, request.handoff)), '交接与当前反馈或归属不符');
   }
   check(Array.isArray(rubric) && rubric.length >= 3 && rubric.length <= 6 && unique(rubric), '须有三至六项独立标准');
-  check(Array.isArray(cases) && unique(cases.map(c => c.prompt)) &&
-    cases.some(c => c.kind === 'regression') && cases.some(c => c.kind === 'counterexample'), '须有不同的历史反例与回归样本');
+  check(Array.isArray(cases) && unique(cases.map(c => c.prompt)), '须有不同的样例输入');
+  const covered = new Set(cases.filter(c => c.kind === 'counterexample').map(c => c.finding));
+  const missing = findings.flatMap((f,i) =>
+    f.target === request.target && f.category === proposal.category && !covered.has(f.ref) ? [i+1] : []);
+  check(!missing.length, '缺少反例，原件序号 ' + missing.join('、'));
+  check(covered.size && cases.some(c => c.kind === 'regression'), '须有不同的历史反例与回归样本');
   check(text(nonce) && Array.isArray(order) && order.length === cases.length && order.every(n => n === 0 || n === 1), '盲序无效');
   const evidence = [...findings];
   const pairs = cases.map(({kind, finding, prompt, expected, runs}, i) => {
