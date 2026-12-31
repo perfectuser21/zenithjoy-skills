@@ -1,0 +1,49 @@
+"""复用 QualificationGuard 实载的资格脚本和 WAV 原件夹具。"""
+import inspect
+import tempfile
+
+
+class CaptureRecovery:
+    def test_short_clip_can_recover_only_within_the_original_capture(self):
+        # 5055d10b 仅当轮断音，原生 108 整秒按 109 秒上界排期。
+        decide = self.guard["capture_action"]
+        _, cycle_ms = self.guard["audio_plan"]("device", "one.mka", 109000, 1.5, 89)
+        self.assertEqual(cycle_ms, 72667)
+        needed = 10200 + cycle_ms + 2000
+        facts = dict(vid="v", current_vid="v", ready=True, started=True, remaining_ms=89933)
+        # 原版现场把局部损坏传作整次故障。
+        if "round_lost" in inspect.signature(decide).parameters:
+            facts.update(round_lost=True, recovery_ms=needed)
+        else:
+            facts.update(failed=True)
+        self.assertEqual(decide(**facts), "continue", "一轮失效提前终止了仍有余量的同次录音")
+        # 20 秒后同片已自然回绕，新轮已推进 9.8 秒。整轮重新预算会误停。
+        later = dict(facts, remaining_ms=69933, recovery_ms=needed - 20000)
+        self.assertEqual(decide(**later), "continue")
+        self.assertEqual(decide(**dict(later, recovery_ms=needed)), "stop")
+        for change in (dict(failed=True), dict(current_vid="other"), dict(remaining_ms=0),
+                       dict(remaining_ms=needed), dict(remaining_ms=needed - 1),
+                       dict(recovery_ms=None), dict(recovery_ms=True), dict(recovery_ms=0),
+                       dict(recovery_ms=-1), dict(round_lost=1)):
+            with self.subTest(change=change):
+                self.assertEqual(decide(**{**facts, **change}), "stop")
+        for missing in ("ready", "started"):
+            self.assertNotEqual(decide(**{**facts, missing: False}), "continue")
+
+    def test_only_a_whole_new_native_cycle_can_supply_pcm(self):
+        extract = self.guard["verified_pcm"]
+        with tempfile.TemporaryDirectory() as folder:
+            # 本轮缺 4.24 秒。下一轮实测周期与整秒估算不符，须有独立原生锚点。
+            lost = b"\x01\x02" * 1084160 + bytes(67840 * 2)
+            clean = b"\x03\x04" * 1168000
+            raw = self.wav(folder, "one.wav", lost + clean)
+            left, right = 1152000, 2320000
+            bounds = dict(duration_ms=None, display_seconds=108, speed=1.5, left=left, right=right)
+            self.assertIsNone(extract(raw, "v", "v", left, right, loop_periods=[1168000] * 3, **bounds))
+            evidence = dict(bounds, continuous=True, start_us=72000000, end_us=145000000,
+                            anchors=[("v", 0, left), ("v", 54000, 1736000), ("v", ("ended", 108), right)])
+            self.assertEqual(extract(raw, "v", "v", left, right, **evidence), clean)
+            self.assertIsNone(extract(raw, "v", "v", left - 1, right - 1, **evidence))
+            self.assertIsNone(extract(raw, "v", "other", left, right, **evidence))
+            evidence["continuous"] = False
+            self.assertIsNone(extract(raw, "v", "v", left, right, **evidence))

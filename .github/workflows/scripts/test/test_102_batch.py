@@ -10,6 +10,7 @@ import unittest
 import wave
 
 import test_registered_activity_methods as registered
+from test_102_capture import CaptureRecovery
 
 
 def embedded_python(body, name):
@@ -186,7 +187,7 @@ class MethodOwnership(unittest.TestCase):
         self.assertNotIn("新摘要的 WAV 重提", installed.method("102-qualification"))
 
 
-class QualificationGuard(unittest.TestCase):
+class QualificationGuard(CaptureRecovery, unittest.TestCase):
     def setUp(self):
         body = registered.RegisteredActivityMethods().method("102-qualification")
         self.guard = {}
