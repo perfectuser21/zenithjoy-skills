@@ -22,6 +22,14 @@ function assess(effect,assertions,acceptance=criteria,semantic=true) {
   return check(spec,packet,structuredClone(packet.readback)).verdict;
 }
 
+test('单项只读总评不得覆盖明示的失败、冲突或未知',()=>{
+  const read=assertion=>assess(false,[{...first,...assertion}],['只处理目标记录']);
+  assert.equal(read({}),'PASS');
+  assert.equal(read({result:'fail'}),'FAIL');
+  assert.equal(read({conflict:true}),'FAIL');
+  assert.notEqual(read({result:'unknown'}),'PASS');
+});
+
 for (const effect of [false,true]) {
   const mode=effect?'写入':'只读';
   test(mode+'语义断言漏掉实调核验、重复或错配条件均须补证',()=>{
