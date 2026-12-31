@@ -242,6 +242,28 @@ test('用户纠正可沿用原交接，反馈必须能在交接中找到同一�
   assert.equal(run('run',input,1,data).status,'invalid');
 });
 
+test('用户纠正交接可只读评估，不能凭单版评估进入发布核验',async t=>{
+  const {release}=await import('./release.mjs');
+  const run=cli(t);
+  const endpoint='isolated/runner';
+  const assessment=release('662a3820-72d9-4141-ac6c-dce67dfc7864',at,endpoint,'Workflow');
+  const {plan,pin:{version:base}}=assessment;
+  const {target,owner,scope}=plan;
+  const context={target,base,workflow_id:target,expected_version:base};
+  const feedback={target,base,category:'错单',source:'user',ref:'反馈',source_id:'纠正单',feedback:'合并错误'};
+  plan.handoff=handoff(t,{target,base,owner,scope,supervisor:'监督者',retest:'不再错单',route:'001',
+    decision:{actor:'主理人',basis:'工作流偏离',first:'workflow',context},findings:[feedback]},context);
+  const observed={target,endpoint,version:base,ref:'snapshot'};
+  const data={assessment,from:'0.9.0',to:base,endpoint,observed};
+  for (const value of [feedback,undefined]) {
+    plan.feedback=value;
+    assert.equal(run('run',{scene:'05',target,data:assessment},0,assessment).status,'evaluated');
+    const result=run('run',{scene:'17',target,data,direction:'publish'},1,assessment);
+    assert.equal(result.status,'needs_evidence');
+    assert.ok(result.missing.includes('assessment.baseline'));
+  }
+});
+
 test('四类对象逐项运行创建、评估、优化与故障修复',t=>{
   const run = cli(t);
   for (const [i,kind] of ['Workflow','Activity','Skill','Script'].entries()) {

@@ -75,6 +75,11 @@ test('只评估则报告，创建和优化由原主继续，失败候选不替�
   assert.equal(run('002',data,{},1).owner_action,'report');
   const draft = {...data,change:{ref:'草案',pin:old,at:now-1}};
   assert.equal(run('001',draft,draft,1).owner_action,'revise_and_retest');
+  const incident = structuredClone(draft);
+  incident.packets[0].readback.output.results.unseen=true;
+  incident.plan.feedback={source:'incident',source_id:'故障单',ref:'故障原件',feedback:'输出不完整',
+    target:incident.plan.target,base:'旧版'};
+  assert.equal(run('001',incident,incident,1).status,'invalid');
   assert.equal(run('001',draft,{},1).owner_action,'repair_evidence_and_recheck');
   const receipt = run('003',data);
   assert.equal(receipt.owner_action,'revise_and_retest');
