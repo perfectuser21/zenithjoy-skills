@@ -146,8 +146,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertIs(summary["review_required"], True)
         self.assertEqual(summary["review"], "待人工或 Agent 复核原图")
         self.assertIs(summary["action_authorized"], False)
-        self.assertNotIn("matches", summary)
-        self.assertNotIn("nodes", summary)
+        self.assertFalse({"matches", "nodes"} & summary.keys())
 
     def assert_idle_pair(self, screen, labels):
         for name, level in ((screen + "-a", 1), (screen + "-b", 9)):
@@ -183,8 +182,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         for screen in ("excluded", "overlap", "last-screen-positive"):
             self.assert_idle_pair(screen, ["综合", "评论"])
         self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, "screencap -p"] * 6)
-        self.assertIn("结果列表", REVIEW, "纯 idle 的原图复核未覆盖筛选后的结果列表")
-        self.assertIn("详情", REVIEW)
+        self.assertRegex(REVIEW, r"结果列表[^。]*详情", "纯 idle 的原图复核未覆盖结果列表与详情")
         self.assertRegex(POOL, r"唯一视频主体[^。]*详情入口", "末屏同卡正评论双帧仍无可辨识的详情入口")
         self.assertRegex(POOL, r"不唯一[^。]*不点[^。]*未知[^。]*不重[试放做]")
         self.assertRegex(POOL, r"同屏复核[^。]*详情[^。]*不加屏")
@@ -203,12 +201,15 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         idle = self.observe("tree-idle", LINK, DUMP="", DUMP_ERROR=IDLE)
         conflict = self.observe("tree-conflict", LINK, DUMP="", DUMP_ERROR=IDLE + "device offline")
         self.assertEqual((self.root / "calls").read_text().splitlines(), [DUMP, DUMP])
-        self.assertNotEqual(idle.returncode, 0)
-        self.assertNotEqual(conflict.returncode, 0)
+        self.assertNotIn(0, (idle.returncode, conflict.returncode))
         self.assertNotIn("png", conflict.stderr)
         self.assertIn("png", idle.stderr, "纯 idle 与设备异常无法区分，Agent 无从选择下一次观察")
 
     def test_detail_pauses_only_via_a_unique_control_and_still_requires_xml(self):
+        self.assert_idle_pair("playing", ["评论12，按钮"])
+        paused = self.observe("paused", '<node content-desc="评论12，按钮"/>' * 2, labels=["评论12，按钮"])
+        self.assertEqual(json.loads(paused.stdout)["matches"], [{"count": 2, "center": None}])
+        self.assertRegex(POOL, r"播放面[^。]*暂停目标", "独立详情连续 idle，无独立按钮时缺安全暂停与新树读回")
         self.assertRegex(POOL, r"唯一[^。]*暂停控件[^。]*一次")
         self.assertRegex(POOL, r"已暂停[^。]*新[^。]*XML")
         self.assertIn("聚焦框 XML", POOL)
@@ -295,9 +296,8 @@ class CollectionHandoff(unittest.TestCase):
         gate = WORKFLOW.partition("**主 Agent 核验与交接**")[2].partition("## 活动组织")[0]
         requirements, marker, _ = gate.partition("PHASE_FACTS")
         self.assertTrue(marker, "主线程缺少提交阶段事实前的三份交件核对")
-        self.assertIn("delivery.schema", requirements)
-        self.assertIn("Device.lock_holder", requirements)
-        self.assertIn("Run.status", requirements)
+        for key in ("delivery.schema", "Device.lock_holder", "Run.status"):
+            self.assertIn(key, requirements)
         self.assertRegex(requirements, r"三份[^。]*非空")
         self.assertRegex(requirements, r"原线程[^。]*补交")
 
