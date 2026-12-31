@@ -51,3 +51,25 @@ for (const effect of [false,true]) {
     assert.equal(assess(effect,undefined,criteria,false),'PASS');
   });
 }
+
+for (const mode of ['合同要求','原单要求','可选']) {
+  test('只读活动拒绝'+mode+'的语义判断明示副作用',()=>{
+    const {spec,packet}=example();
+    spec.semantic=mode==='合同要求';
+    packet.order.semantic=mode==='原单要求';
+    const {fingerprint}=draft(spec);
+    for (const record of Object.values(packet)) record.fingerprint=fingerprint;
+    packet.judgment={id:packet.order.id,fingerprint,actor:'复核人',ref:'复核/1',
+      verdict:'PASS',evidence_sha256:digest(packet)};
+    assert.equal(check(spec,packet).verdict,'PASS');
+    packet.judgment.side_effects=[];
+    assert.equal(check(spec,packet).verdict,'PASS');
+    for (const effect of ['write','cost','send']) {
+      packet.judgment.side_effects=[effect];
+      const result=check(spec,packet);
+      assert.equal(result.verdict,'FAIL',effect);
+      assert.deepEqual(result.differences,['只读活动出现副作用']);
+      assert.equal(result.reverify,true);
+    }
+  });
+}
