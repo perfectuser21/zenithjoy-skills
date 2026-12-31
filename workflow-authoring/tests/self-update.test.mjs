@@ -294,14 +294,14 @@ test('001 同一提交的两张冻结单不能共用另一单的验收签名',as
   assert.equal(second.writes.length,4);
 });
 
-test('001 原生冻结从原六活动升到 1.1.3，登记断线恢复须读回同一冻结版本',async () => {
+test('001 原生冻结从原六活动升到 1.1.4，登记断线恢复须读回同一冻结版本',async () => {
   const f = await freezeFixture();
   const {definition:d} = await f.prepare();
   const revision = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
   const {source,...doc} = d;
   assert.deepEqual(source,{repo:'perfectuser21/zenithjoy-skills',ref:'workflow-authoring/workflow.json',revision});
   assert.deepEqual(doc,JSON.parse(execFileSync('git',['show',revision+':'+source.ref])));
-  assert.equal(d.version,'1.1.3');
+  assert.equal(d.version,'1.1.4');
   assert.equal(d.workflow_id,f.state.request.workflow_id);
   assert.deepEqual(d.activities.map(a=>a.activity_id),f.state.catalog.activities.map(a=>a.id));
   assert.deepEqual(d.activities.map(a=>a.key),stages);

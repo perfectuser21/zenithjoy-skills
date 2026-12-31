@@ -90,7 +90,8 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 
 - 交付填写 from、to、endpoint。独立查询目标后附 observed（target、endpoint、version、ref）。原主先核对同版投产验收、授权与回退版本，已有交付先查回执。实际变更走原有发布通道，另取目标端证据再核对。错版或结果不明先保全原件，未经授权不得回滚或重放。
 - 退役填写 dependents 和 ref，查重填写 capabilities（每项 id、contract）和 ref。合同相同只列候选，核对权限、执行效果与使用方后再建议合并。闲置填 as_of、idle_days、items（id、last_used、dependents）和 ref，日期用 YYYY-MM-DD。
-- 巡检填 runs，按 id 去重。25–27 用 outcome（success 或 failure），26、27 加脱敏分类 code。29 给 currency、每单 outcome、input_tokens、output_tokens 和实付 cost，整单含重试和主子 Agent。30 每次脚本调用提供独立 id、script、reused。失败样本保留去重标记，回流 003；成功样本交回归库前独立复核。
+- 巡检填 runs，按 id 去重。25–27 用 outcome（success 或 failure），26、27 加脱敏分类 code。29 给 currency、每单 outcome、input_tokens、output_tokens 和实付 cost，整单含重试和主子 Agent。30 每次脚本调用提供独立 id、script、reused。成功样本交回归库前独立复核。
+- 26 的 groups 保留按 code 统计的观察频次。要给 003 复核，每条失败另填 target（对象）、base（故障时版本）、source_id（原事件编号）。任一失败带其中一项就须全部补齐。同一来源重复观察只取首次，归属或分类冲突则拒绝。incident_groups 按对象、版本和分类列出从零开始的原行下标，含单例。分组仅供排查，不能据此认定根因或触发业务。逐组比对原件，核对原单和首次偏离后按 [003](../workflow-improvement/SKILL.md) 交接。
 
 原主在关键动作前与最终交件用 004 核对独立原件。记录原单、场景、版本、范围、证据和实际结果。计划、只读建议与核验结论均不等于实际变更。只读任务不自动转写；获准处理时沿原单接续，遇到真实硬阻碍保留恢复位置。
 
