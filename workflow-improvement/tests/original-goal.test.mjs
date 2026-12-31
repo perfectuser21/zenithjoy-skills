@@ -49,9 +49,10 @@ for (const count of [2,3]) test('同类普通故障累计 '+count+' 条，按独
   const records=[finding[0],repeat,
     {...finding[0],ref:'复发三',source_id:'事件三',feedback:'第三批同名订单仍误合并'}
   ].slice(0,count);
-  const other={...finding[0],ref:'其他归档',source_id:'另一事件'};
+  const other=[{target:'其他对象'},{base:'其他版本'},{category:'其他类型'}].map((patch,i)=>
+    ({...finding[0],ref:'其他归档'+i,source_id:'另一事件'+i,...patch}));
   const input={supervisor:'主管一',owner,target,base,findings:[...records].reverse(),original_goal:goal};
-  const report=run('handoff',input,{finding:[other,...records],original_goal:goal});
+  const report=run('handoff',input,{finding:[...other,...records],original_goal:goal});
   assert.equal(report.status,'resume_original_plan');
   assert.deepEqual(report.original_goal,goal);
   assert.deepEqual(report.feedback,finding[0]);
@@ -60,6 +61,16 @@ for (const count of [2,3]) test('同类普通故障累计 '+count+' 条，按独
   assert.equal(report.request,undefined);
   assert.equal(report.applied,false);
   assert.equal(report.formal_release,false);
+});
+
+const batch = ['A','B','C','D','E'].map(id=>({...finding[0],ref:'归档'+id,source_id:'事件'+id}));
+for (const [label,findings,archive] of [
+  ['漏报首例',batch.slice(1),batch],
+  ['漏报末次复发',batch.slice(0,-1),batch],
+  ['只报首例掩盖严重复发',finding,[...finding,{...repeat,severity:'serious',impact:'错单已生效'}]]
+]) test('同对象同版同类归档拒绝'+label, () => {
+  const input={supervisor:'主管一',owner,target,base,findings,original_goal:goal};
+  assert.equal(run('handoff',input,{finding:archive,original_goal:goal}).status,'invalid');
 });
 
 test('续修逐项拒绝用户纠正、严重事件、错版、重复、缺证及另派', () => {
