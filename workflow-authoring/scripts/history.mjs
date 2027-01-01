@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto';
 import {constants,lstatSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {originalPath} from '../../workflow-verification/scripts/originals.mjs';
+import {assessRecovery} from './recovery.mjs';
 import {actionLedger} from './action-ledger.mjs';
 import {key as code,object,uuid} from '../../activity-authoring/scripts/definition.mjs';
 
@@ -18,7 +20,7 @@ function read(path, sha) {
   return JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(raw));
 }
 
-function inspect(dir,entry,index,record) {
+function inspect(dir,entry,index,record,reviewRequest) {
   check(lstatSync(dir).isDirectory() && hash(entry.manifest_sha256) && hash(entry.result_sha256));
   const {run} = read(join(dir,'manifest.json'),entry.manifest_sha256);
   const result = read(join(dir,'result.json'),entry.result_sha256);
@@ -69,7 +71,9 @@ function inspect(dir,entry,index,record) {
       if (!recovered) issues.set(JSON.stringify([activity_id,category]),{activity_id,category});
     }
   }
-  return {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
+  const row = {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
+  if (reviewRequest) row.recovery = assessRecovery({run,entry,row,deliveries,...reviewRequest,now:Date.now()});
+  return row;
 }
 
 // 每行只代表一组原件。重复出现的活动和类别仅作跨流程排查线索。
@@ -114,20 +118,32 @@ function coverage(rows) {
 const flags = {applied:false,formal_release:false};
 let index;
 try {
-  const [root,file,ledger] = process.argv.slice(2);
-  check([4,5].includes(process.argv.length) && lstatSync(root).isDirectory());
+  const [root,file,ledger,mode,...args] = process.argv.slice(2);
+  check(lstatSync(root).isDirectory());
+  if (mode !== undefined) check(mode === '--recovery' && [0,3].includes(args.length));
   const entries = read(file);
   check(Array.isArray(entries) && entries.length);
   const records = ledger === undefined ? undefined : read(ledger);
   check(records === undefined || (Array.isArray(records) && records.length === entries.length));
   const pinned = Object.hasOwn(entries[0],'action_ledger_sha256');
+  const requests = new Map();
+  if (mode) {
+    check(records && pinned);
+    if (!args.length) entries.forEach((_,i)=>requests.set(i,{}));
+    else {
+      const [target,packet,original] = args;
+      check(/^(0|[1-9][0-9]*)$/.test(target) && Number(target)<entries.length);
+      originalPath([file,ledger,packet,'--original',original]);
+      requests.set(Number(target),{packet:read(packet),original:read(original)});
+    }
+  }
   const seen = new Set();
   const rows = entries.map((entry,i)=>{
     index = i;
     check(object(entry) && Object.hasOwn(entry,'action_ledger_sha256') === pinned
       && Object.keys(entry).length === (pinned ? 4 : 3) && uuid(entry.run_id) && !seen.has(entry.run_id.toLowerCase()));
     seen.add(entry.run_id.toLowerCase());
-    return inspect(join(root,entry.run_id),entry,i,records?.[i]);
+    return inspect(join(root,entry.run_id),entry,i,records?.[i],requests.get(i));
   });
   console.log(JSON.stringify({status:'report',...flags,rows,...coverage(rows)}));
 } catch {
