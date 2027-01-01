@@ -147,6 +147,27 @@ workflows 按流程列出缺复盘、缺输出、未定位活动和完成仍有�
 
 改版后先对同一清单逐项核对，再以独立新例验证迁移效果。原单逐项记录原例、反例与正常对照的隔离结果、发布版本、目标端独立读回和仍未解决的来源。历史报告不能替代实际业务复验。
 
+## 原单恢复核查
+
+仅对 102 单片 tenant_record 的 task_sample 估算余量。原主先冻结包含动作账摘要的清单和正式结算。任何输出都没有执行权。不得据此重领资源、写回客户、代签或派发。其他流程返回 hold。
+
+```bash
+node scripts/history.mjs "$RUNS_ROOT" "$PINNED" "$SETTLEMENTS" --recovery
+node scripts/history.mjs "$RUNS_ROOT" "$PINNED" "$SETTLEMENTS" --recovery "$INDEX" "$PACKET" "$ORIGINAL"
+```
+
+第一条逐单初筛，第二条只给指定零基序号增加 recovery 评估。PACKET 采用 004 的 order、delivery、readback 和必要的 review。ORIGINAL 是核验者从独立受控来源直接取得的读回原件。来源身份由原主独立核对，文件不同或摘要一致不能证明来源独立。核查本身无副作用，三方 side_effects 均为空数组，id、run_id、object_id、phase 分别为原任务、原运行、单个视频号和 recovery。
+
+三方对照的输出必须绑定原 binding_key、manifest_sha256、result_sha256、action_ledger_sha256 和同范围已提交数 committed、已核实数 verified。已有真实写入或达标时只需上述证据，no_repeat 表示不得重采，不代表整单完成。空交件不能证明零写入。delivered_steps 只列出已有非空输出的步骤，不证明其业务生效。
+
+两数均为零时，还需核实授权截止时间 authorization_valid_until_ms、资格 qualification、原链累计 used 和当前上限 limits。两组额度均使用 max_capture_sessions、capture_max_seconds、max_asr_calls、asr_max_request_seconds、max_judge_primary_calls，limits 另含 comment_limit。保留原采样目标，不缩小目标凑成功。
+
+checks 逐项包含已终止且确认失败 terminated、failed，原资源归还 video_returned、local_returned、central_returned，无在途、未决及后续单 no_inflight、no_pending、no_successor，原链完整 history_complete、首次恢复 first_recovery、授权有效 authority_valid、额度强制执行 limits_enforced、采集未完成 collection_incomplete。每项必须有独立原件依据。
+- pending 另查 asr_not_submitted、not_billed、fault_cleared。按原额度扣除已用量，再与当前上限逐项取小。
+- matched 另查 transcript_valid、policy_valid、reuse_enforced。只能复用已核验的资格，录制、转写和重判额度均为零。
+
+hold 代表保留断点并按 reasons 补证。review 只供原主复查 remaining，不能转成执行参数。缺少强制执行机制时不能声称已限制费用。原执行窗口到期不会因补证重新开启。
+
 ## 发布前整单回放
 
 复盘按工作流和最早偏离环节聚合不同运行，分别列出受阻、缺证和明确失败。25–27 只统计有明确成败结论的样本，另报未纳入的数量。整单结论未知但有明确活动失败时，用 26 单列每单首次失败的活动，回查原件，不计入整单失败率。换运行号后，仍用同一失败条件核对是否复发。

@@ -5,7 +5,7 @@
   "channel": "internal",
   "form": "openclaw_skill",
   "workflow_id": "64eaa1f6-0d66-4778-95b9-75730710f82b",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "runtime": {"skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810", "entrypoint": "Codex:workflow-authoring"},
   "input_schema": {
     "type": "object",
@@ -82,7 +82,7 @@
         "kind": "skill",
         "path": "workflow-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "1.1.7",
+        "version": "1.1.8",
         "revision": "contract",
         "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
       },
@@ -132,7 +132,7 @@
         "kind": "skill",
         "path": "workflow-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "1.1.7",
+        "version": "1.1.8",
         "revision": "contract",
         "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
       },
@@ -182,7 +182,7 @@
         "kind": "skill",
         "path": "workflow-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "1.1.7",
+        "version": "1.1.8",
         "revision": "contract",
         "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
       },
@@ -230,7 +230,7 @@
         "kind": "skill",
         "path": "workflow-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "1.1.7",
+        "version": "1.1.8",
         "revision": "contract",
         "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
       },
@@ -280,7 +280,7 @@
         "kind": "skill",
         "path": "workflow-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "1.1.7",
+        "version": "1.1.8",
         "revision": "contract",
         "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
       },
@@ -332,7 +332,7 @@
         "kind": "skill",
         "path": "workflow-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "1.1.7",
+        "version": "1.1.8",
         "revision": "contract",
         "skill_id": "aeeeea3b-826a-4947-9d00-ca5396fdd810"
       },
