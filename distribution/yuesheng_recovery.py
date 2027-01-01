@@ -206,9 +206,10 @@ def scoring_model():
         return 'unavailable'
 
 
-def prepare(state):
+def prepare(state, sample=None):
+    if sample is None:
+        sample = inventory()
     known = decisions(state)
-    sample = inventory()
     # 库存里的任务属于 101。只有评论的来源任务和采集批次可以绑定 102。
     pending = {(p['video_id'],p['task'],p['harvest_batch']) for p in sample['pending'] if p.get('id')}
     rows = []
@@ -232,6 +233,42 @@ def prepare(state):
                 scoring=scoring,scoring_model=scoring_model())
 
 
+def inventory_digest(sample):
+    videos = sorted(v['video_id'] for v in sample['videos'])
+    pending = sorted([p[k] for k in ('id','task','harvest_batch','video_id')] for p in sample['pending'])
+    return hashlib.sha256(json.dumps([videos,pending],separators=(',',':')).encode()).hexdigest()
+
+
+def discovery_once(state, sample, result):
+    # 只消费当日、指定库存的一次机会。派单结果不明时也不能再次发出。
+    try:
+        permit = state/'discovery-once.json'
+        require(permit.is_file() and not permit.is_symlink())
+        day = datetime.now(BEIJING).date().isoformat()
+        require(sample['day']==day and sample['at']==result['sample_at'] and json.loads(permit.read_bytes())==
+                dict(day=day,inventory_sha256=inventory_digest(sample)))
+        require(result['status']=='checked' and result['retry_allowed'] is False and
+                result['scoring_model']=='matched' and result['scoring']['status']=='checked')
+        videos = {v['video_id'] for v in sample['videos']}
+        pending = {p['video_id'] for p in sample['pending']}
+        decisions = {r['video_id']:r['decision'] for r in result['rows']}
+        require(len(sample['videos'])==len(videos)==len(result['rows'])==6 and
+                len(sample['pending'])==len(pending)==len(result['scoring']['rows'])==2 and
+                pending <= videos and decisions=={v:'no_repeat' if v in pending else 'hold' for v in videos})
+        require({r['video_id'] for r in result['scoring']['rows']}==pending)
+        for row in result['scoring']['rows']:
+            require(row['decision']=='hold' and 'deadline' in row['checks'] and
+                    ('model_binding' in row['checks'] or 'profile_evidence' in row['checks']) and
+                    row['runs']['scoring']=='blocked' and row['runs']['collection'] in ('blocked','completed'))
+        with (state/('discovery-'+day+'.used')).open('x') as receipt:
+            receipt.write(result['sample_at'])
+            receipt.flush()
+            os.fsync(receipt.fileno())
+        return True
+    except READ_ERRORS:
+        return False
+
+
 def publish(state, result):
     with tempfile.NamedTemporaryFile(dir=state,delete=False) as temp:
         temp.write(json.dumps(result).encode())
@@ -247,15 +284,30 @@ def main(args):
     require(command[:2]==['/opt/homebrew/bin/codex','exec'] and len(command)>2)
     unavailable = dict(status='unavailable',retry_allowed=False,rows=[],scoring_model='unavailable')
     try:
-        result = prepare(state)
+        sample = inventory()
+        result = prepare(state,sample)
     except READ_ERRORS:
         result = unavailable
     try:
         publish(state,result)
+        if result['status']=='checked' and discovery_once(state,sample,result):
+            result['discovery_limit'] = 1
+            publish(state,result)
     except OSError:
         result = unavailable
+    if result.get('discovery_limit')==1:
+        command[-1] += (
+            '\n主理人已批准悦升本次唯一例外，仅当前北京时间日期、当前交接与下方 sample_at 完全一致时有效。'
+            '第6条中池空、全部终态和无待核积压条件，仅对下方冻结的六片及其两条历史评分单豁免一次。'
+            '旧单全部保持冻结，不得重采、重评、补签或解锁。若没有其他可用来源，按原规则完成'
+            '当日目标及上限、关键词与筛选去重、历史任务及在途、双锁、设备安全、预算及排期核对后，'
+            '条件齐全应在中文任务表委派一张101，名称含“单片验证”及日期和唯一来源标记，'
+            '只用原第6条正文，pool.target_new 必须为整数1，只允许新增一个不同的全新视频。'
+            '有同名或同源、状态不明、写入不明或任一其他条件不足即停止，不重试，不创建其他单。'
+            '建后读回任务链接、参数与状态，报告未派原因或实际委派。仅内部发现，不配送、不外发。'
+            '例外仅本轮一次，不能延续。\n')
     command[-1] += (
-        '\n本轮派单前必须核对以下 001 恢复结果，仅收紧 102 和 103，其他线路及原业务约束照旧。'
+        '\n本轮派单前必须核对以下 001 恢复结果，仅收紧 102 和 103，除本轮明确批准的例外，原业务约束照旧。'
         '按当前杭州采样时间和视频号逐片比对。no_repeat 禁止重采，hold 只补证，review 也不授权恢复。'
         'unlisted 不证明首次派发。未列、采样变化或 unavailable 时禁止派恢复单，'
         '独立新来源仍须按原规则完整查重并满足全部条件才可首次派发。'
