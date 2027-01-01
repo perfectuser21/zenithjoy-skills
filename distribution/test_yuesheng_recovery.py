@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -69,6 +71,63 @@ class RecoveryTest(unittest.TestCase):
                         assignment_id=f'悦升获客/{day}/{stamp}',decision='delegate',target=100,verified=0,gap=100)
         (self.root/'企业经理交接.json').write_bytes(encoded(assignment))
         (self.root/'经营读回.jsonl').write_text('{}\n'+json.dumps(self.sample,indent=2)+'\n')
+
+    def test_discovery_once_requires_current_inventory_and_verified_runs(self):
+        day = self.sample['day']
+        videos = [str(int(self.vid)+i) for i in range(6)]
+        self.sample['videos'] = [dict(video_id=vid) for vid in videos]
+        self.sample['pending'] = [
+            dict(id=str(uuid.uuid4()), task=str(uuid.uuid4()), harvest_batch=str(uuid.uuid4()), video_id=vid)
+            for vid in videos[:2]]
+        rows = [dict(video_id=vid, decision='no_repeat' if i < 2 else 'hold',
+                     reason='pending_comment' if i < 2 else 'hold', checks=['deadline'])
+                for i, vid in enumerate(videos)]
+        scores = [dict(video_id=vid, decision='hold', checks=['deadline', check],
+                       runs=dict(collection=status, scoring='blocked'))
+                  for vid, check, status in zip(videos, ['model_binding', 'profile_evidence'], ['completed', 'blocked'])]
+        result = dict(status='checked', retry_allowed=False, sample_at=self.sample['at'], rows=rows,
+                      scoring=dict(status='checked', rows=scores), scoring_model='matched')
+        permit = self.state/'discovery-once.json'
+        used = self.state/f'discovery-{day}.used'
+
+        def attempt():
+            return bridge.discovery_once(self.state, self.sample, result)
+
+        self.assertIs(attempt(), False)
+        grant = dict(day=day, inventory_sha256=bridge.inventory_digest(self.sample))
+        yesterday = (self.now-timedelta(days=1)).date().isoformat()
+        permit.write_bytes(encoded(dict(grant, day=yesterday)))
+        self.assertIs(attempt(), False)
+        self.assertFalse(used.exists())
+        permit.write_bytes(encoded(grant))
+        for section, field in [('videos', 'video_id'), ('pending', 'id'), ('pending', 'task'),
+                               ('pending', 'harvest_batch'), ('pending', 'video_id')]:
+            with self.subTest(section=section, field=field):
+                changed = deepcopy(self.sample)
+                changed[section][0][field] = str(int(self.vid)+10) if field=='video_id' else str(uuid.uuid4())
+                self.assertNotEqual(bridge.inventory_digest(changed), grant['inventory_sha256'])
+                self.assertIs(bridge.discovery_once(self.state, changed, result), False)
+                self.assertFalse(used.exists())
+
+        for target, changes in [
+            (result, dict(status='unavailable')), (result, dict(retry_allowed=True)),
+            (result, dict(scoring_model='mismatch')), (result, dict(rows=rows[:-1])),
+            (rows[0], dict(decision='hold')), (rows[-1], dict(decision='unlisted')),
+            (result['scoring'], dict(status='unavailable')), (result['scoring'], dict(rows=scores[:1])),
+            (scores[0], dict(decision='review')), (scores[0], dict(checks=['deadline'])),
+            (scores[1], dict(checks=['profile_evidence'])), (scores[1], dict(runs={})),
+            (scores[0]['runs'], dict(collection='unavailable')), (scores[1]['runs'], dict(scoring='unavailable')),
+        ]:
+            with self.subTest(changes=changes), patch.dict(target, changes):
+                self.assertIs(attempt(), False)
+                self.assertFalse(used.exists())
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            attempts = [pool.submit(attempt) for _ in range(4)]
+        self.assertCountEqual([item.result() for item in attempts], [True, False, False, False])
+        self.assertTrue(used.is_file())
+        permit.write_bytes(encoded(grant))
+        self.assertIs(attempt(), False)
 
     def dispatch(self):
         with patch.object(os,'execv') as execute:
