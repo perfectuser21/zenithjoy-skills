@@ -41,7 +41,9 @@ def inventory():
     now = datetime.now(BEIJING)
     day = now.date().isoformat()
     stamp = sample['at']
-    observed = datetime.fromisoformat(stamp)
+    require(re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?\+08:00', stamp, re.ASCII))
+    # Python 3.9 fromisoformat accepts only three or six fractional digits.
+    observed = datetime.strptime(stamp, '%Y-%m-%dT%H:%M:%S.%f%z' if '.' in stamp else '%Y-%m-%dT%H:%M:%S%z')
     require(observed.utcoffset() == timedelta(hours=8) and
             timedelta(0) <= now-observed <= timedelta(minutes=20) and
             stamp[:10] == sample['day'] == assignment['day'] == day and

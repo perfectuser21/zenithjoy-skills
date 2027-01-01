@@ -58,8 +58,8 @@ class RecoveryTest(unittest.TestCase):
             entry[k+'_sha256']=hashlib.sha256(data).hexdigest()
         (self.state/'pinned.json').write_bytes(encoded([entry]))
 
-    def snapshot(self, delay=0):
-        stamp=(self.now-timedelta(minutes=delay)).isoformat()
+    def snapshot(self, delay=0, stamp=None):
+        stamp=stamp or (self.now-timedelta(minutes=delay)).isoformat()
         day=stamp[:10]
         self.sample.update(at=stamp,day=day)
         assignment=dict(tenant='yuesheng-trial',department='sales',day=day,sample_at=stamp,
@@ -83,6 +83,26 @@ class RecoveryTest(unittest.TestCase):
             self.assertFalse(state['retry_allowed'])
             self.assertIn(state['status'],argv[-1])
             return state
+
+    def test_sample_timestamp_precision_and_exact_handoff(self):
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2027, 1, 1, 11, 19, tzinfo=tz)
+
+        prefix = '2027-01-01T11:15:07'
+        with patch.object(bridge, 'datetime', Clock):
+            for fraction in ['', '.5', '.58', '.582', '.5823', '.58230', '.582300']:
+                with self.subTest(fraction=fraction):
+                    self.snapshot(stamp=prefix + fraction + '+08:00')
+                    self.assertEqual(self.dispatch()['status'], 'checked')
+            handoff = self.root/'企业经理交接.json'
+            handoff.write_text(handoff.read_text().replace('.582300', '.5823'))
+            self.assertEqual(self.dispatch()['status'], 'unavailable')
+            for suffix in ['.5823000+08:00', '.+08:00', '+0800', '+07:00', '']:
+                with self.subTest(suffix=suffix):
+                    self.snapshot(stamp=prefix + suffix)
+                    self.assertEqual(self.dispatch()['status'], 'unavailable')
 
     def test_current_blockers_and_mismatched_handoff(self):
         self.assertIn('deadline',self.dispatch()['rows'][0]['checks'])
