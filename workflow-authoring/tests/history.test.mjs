@@ -33,9 +33,19 @@ function batch(t) {
     }
     return entry;
   }
-  function run(entries,ok=false) {
+  function settle({run_id},status) {
+    const {task_id} = JSON.parse(readFileSync(join(root,run_id,'result.json')));
+    return {run_id,task_id,status};
+  }
+  function run(entries,ok=false,settlements) {
     writeFileSync(file,JSON.stringify(entries));
-    const res = spawnSync(process.execPath,[join(import.meta.dirname,'../scripts/history.mjs'),root,file],{encoding:'utf8'});
+    const args = [join(import.meta.dirname,'../scripts/history.mjs'),root,file];
+    if (settlements !== undefined) {
+      const path = join(root,'settlements.json');
+      writeFileSync(path,JSON.stringify(settlements));
+      args.push(path);
+    }
+    const res = spawnSync(process.execPath,args,{encoding:'utf8'});
     assert.equal(res.status,ok ? 0 : 1,res.stderr);
     const report = JSON.parse(res.stdout);
     assert.equal(report.status,ok ? 'report' : 'invalid');
@@ -43,10 +53,11 @@ function batch(t) {
     assert.equal(report.formal_release,false);
     assert.ok(!res.stdout.includes(root) && !res.stdout.includes('私有'));
     for (const item of entries) assert.ok(!res.stdout.includes(item.run_id));
+    if (Array.isArray(settlements)) for (const item of settlements) assert.ok(!res.stdout.includes(item?.task_id));
     if (!ok) assert.deepEqual(Object.keys(report).sort().filter(k=>k!=='index'),['applied','formal_release','reason','status']);
     return report;
   }
-  return {root,add,run};
+  return {root,add,run,settle};
 }
 
 test('双协议按清单顺序归组，收尾空回执仍需补证，重复与已恢复问题不虚增',t=>{
@@ -94,6 +105,7 @@ test('摘要、身份、原件、受控码任一异常均整批拒绝，符号�
 test('完成仍有问题时进入复查，未知活动不按共享活动归组',t=>{
   const {add,run} = batch(t);
   const entries = ['first','second'].map(key=>add({key},'completed','preflight',r=>{
+    r.workflow_result.deliveries.push({activity_key:'cleanup',outputs:{done:true}});
     for (const i of r.agent_process.run_review.issues) { i.activity_id=null; i.category='unknown'; }
   }));
   const result = run(entries,true);
@@ -103,4 +115,57 @@ test('完成仍有问题时进入复查，未知活动不按共享活动归组',
   assert.deepEqual(result.cross_workflow,[]);
   assert.deepEqual(result.workflows[0].control_issues,[0]);
   assert.deepEqual(result.workflows[1].unattributed,[1]);
+});
+
+test('执行完成不覆盖正式受阻，双向分歧均退出对照，待复核对应受阻',t=>{
+  const {add,run,settle} = batch(t);
+  const complete = ()=>add({key:'first'},'completed','preflight',r=>{
+    r.workflow_result.deliveries.push({activity_key:'cleanup',outputs:{done:true}});
+    r.agent_process.run_review.issues=[];
+  });
+  const entries = [complete(),complete(),add('first','failed'),add('first','needs_review','cleanup'),add('first','completed')];
+  const statuses = ['blocked','completed','completed','blocked','failed'];
+  const report = run(entries,true,entries.map((e,i)=>settle(e,statuses[i])));
+  assert.deepEqual(report.rows.map(r=>r.settlement),statuses);
+  assert.deepEqual(report.rows.map(r=>r.mismatch),[true,false,true,false,true]);
+  assert.deepEqual(report.workflows[0].states,{completed:[0,1,4],failed:[2],needs_review:[3]});
+  assert.deepEqual(report.workflows[0].settlements,{completed:[1,2],failed:[4],blocked:[0,3]});
+  assert.deepEqual(report.workflows[0].mismatches,[0,2,4]);
+  assert.deepEqual(report.management['001'],[0,2,3,4]);
+  assert.deepEqual(report.management['004'],{control:[1],effects:[0,2,4],cleanup:[3],trace:[]});
+});
+
+test('未带结算时，现代协议完成缺步骤须补证，旧完成仍可回查',t=>{
+  const {add,run,settle} = batch(t);
+  const entries = [add({key:'first'},'completed','preflight',r=>r.agent_process.run_review.issues=[]),add('first','completed')];
+  for (const ledger of [undefined,entries.map(e=>settle(e,'completed'))]) {
+    const report = run(entries,true,ledger);
+    assert.deepEqual(report.workflows[0].missing_output,[0]);
+    assert.deepEqual(report.management['001'],[0]);
+    assert.deepEqual(report.management['004'].control,[1]);
+    assert.equal(report.rows[0].settlement,ledger ? 'completed' : null);
+    assert.equal(report.rows[0].mismatch,ledger ? false : null);
+  }
+});
+
+test('结算顺序、长度、身份或字段异常时拒绝整批',t=>{
+  const {add,run,settle} = batch(t);
+  const entries = [add(),add()];
+  const [a,b] = entries.map(e=>settle(e,'blocked'));
+  for (const invalid of [null,{},[],[a],[a,b,b],[b,a],[a,a],[a,null],[a,{...b,task_id:a.task_id}],
+    [a,{...b,run_id:a.run_id}],[a,{...b,status:'needs_review'}],[a,{...b,note:'私有备注'}]]) {
+    run(entries,false,invalid);
+  }
+});
+
+test('交齐活动但交件为空仍须查证，带空数组的真实输出可作对照',t=>{
+  const {add,run,settle}=batch(t);
+  const entries=[{}, {ids:[]}].map(outputs=>add({key:'first'},'completed','preflight',r=>{
+    r.workflow_result.deliveries.push({activity_key:'cleanup',outputs});
+    r.agent_process.run_review.issues=[];
+  }));
+  const report=run(entries,true,entries.map(e=>settle(e,'completed')));
+  assert.deepEqual(report.workflows[0].missing_steps,[]);
+  assert.deepEqual(report.management['004'].control,[1]);
+  assert.deepEqual(report.management['001'],[0]);
 });
