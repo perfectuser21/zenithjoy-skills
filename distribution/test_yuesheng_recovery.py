@@ -1,0 +1,144 @@
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+import yuesheng_recovery as bridge
+
+
+def encoded(value):
+    return json.dumps(value).encode()
+
+
+class RecoveryTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.state = self.root / 'state'
+        self.state.mkdir()
+        self.runs = self.root / 'runs'
+        self.runs.mkdir()
+        self.command = ['/opt/homebrew/bin/codex', 'exec', '-o', '回执.txt', '原调度规则']
+        self.vid = '7721234567890123456'
+        self.run = str(uuid.uuid4())
+        self.task = str(uuid.uuid4())
+        binding = dict(task_id=self.task, run_id=self.run, definition_sha256='a'*64, runtime_revision='b'*64)
+        business = dict(source_mode='tenant_record', comment_limit=1, scope=dict(
+            video_ids=[self.vid], qualification_input=dict(video_id=self.vid),
+            collection_scope=dict(kind='task_sample', target=1)))
+        self.manifest = dict(run=dict(**binding, input=dict(binding_key='yuesheng_cloud_5045', business=business),
+                                      contract=dict(workflow='douyin_video_processing', activities=[dict(key='cleanup')]),
+                                      deadline_ms=1))
+        self.result = dict(**binding, workflow_id='commander-foundation:'+self.run, status='needs_review',receipts=[])
+        (self.runs / self.run).mkdir()
+        self.pin()
+        (self.state/'settlements.json').write_bytes(encoded([dict(task_id=self.task, run_id=self.run, status='blocked')]))
+        self.now = datetime.now(timezone(timedelta(hours=8)))
+        self.sample = dict(source='hangzhou-v1', videos=[dict(video_id=self.vid,task='101',run='101',keyword='不可泄露')],
+                           pending=[],acquisition_ready=True,company=dict(paused=False),verified=0)
+        self.snapshot()
+        for mock in [patch.object(bridge,'NODE',shutil.which('node')),patch.object(bridge,'RUNS',self.runs),
+                     patch.object(Path,'cwd',return_value=self.root)]:
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def pin(self):
+        entry = dict(run_id=self.run,action_ledger_sha256=None)
+        for k, obj in [('manifest',self.manifest),('result',self.result)]:
+            data=encoded(obj)
+            (self.runs/self.run/(k+'.json')).write_bytes(data)
+            entry[k+'_sha256']=hashlib.sha256(data).hexdigest()
+        (self.state/'pinned.json').write_bytes(encoded([entry]))
+
+    def snapshot(self, delay=0):
+        stamp=(self.now-timedelta(minutes=delay)).isoformat()
+        day=stamp[:10]
+        self.sample.update(at=stamp,day=day)
+        assignment=dict(tenant='yuesheng-trial',department='sales',day=day,sample_at=stamp,
+                        assignment_id=f'悦升获客/{day}/{stamp}',decision='delegate',target=100,verified=0,gap=100)
+        (self.root/'企业经理交接.json').write_bytes(encoded(assignment))
+        (self.root/'经营读回.jsonl').write_text('{}\n'+json.dumps(self.sample,indent=2)+'\n')
+
+    def dispatch(self):
+        with patch.object(os,'execv') as execute:
+            bridge.main([str(self.state),*self.command])
+            cmd,argv=execute.call_args.args
+            self.assertEqual(cmd,self.command[0])
+            self.assertEqual(argv[:-1],self.command[:-1])
+            self.assertIn(self.command[-1],argv[-1])
+            self.assertIn('禁止',argv[-1])
+            self.assertNotIn('不可泄露',argv[-1])
+            self.assertNotIn(self.task,argv[-1])
+            path=self.state/'last.json'
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            state=json.loads(path.read_bytes())
+            self.assertFalse(state['retry_allowed'])
+            self.assertIn(state['status'],argv[-1])
+            return state
+
+    def test_current_blockers_and_mismatched_handoff(self):
+        self.assertIn('deadline',self.dispatch()['rows'][0]['checks'])
+        handoff=self.root/'企业经理交接.json'
+        data=json.loads(handoff.read_bytes())
+        data['tenant']='other'
+        handoff.write_bytes(encoded(data))
+        self.assertEqual(self.dispatch()['status'],'unavailable')
+        self.sample['videos'].append(dict(video_id=self.vid))
+        self.snapshot()
+        self.assertEqual(self.dispatch()['status'],'unavailable')
+
+    def test_ledger_changed_during_read(self):
+        original=subprocess.run
+        def change(*a,**kw):
+            result=original(*a,**kw)
+            (self.state/'settlements.json').write_text('[]')
+            return result
+        with patch.object(subprocess,'run',side_effect=change):
+            self.assertEqual(self.dispatch()['status'],'unavailable')
+
+    def test_runtime_and_exact_batch(self):
+        self.sample['videos'].append(dict(video_id='7721234567890123457'))
+        self.sample['pending']=[dict(task=self.task,harvest_batch='other',video_id=self.vid,id=str(uuid.uuid4()))]
+        self.snapshot()
+        self.assertEqual([r['decision'] for r in self.dispatch()['rows']],['hold','unlisted'])
+        self.sample['pending'][0]['harvest_batch']=self.run
+        self.snapshot()
+        self.assertEqual(self.dispatch()['rows'][0]['decision'],'no_repeat')
+        self.sample['pending'][0]['task']='101'
+        self.snapshot()
+        self.assertEqual(self.dispatch()['rows'][0]['decision'],'hold')
+
+    def test_invalid_snapshot_and_timeout_do_not_reuse_last(self):
+        self.assertEqual(self.dispatch()['status'],'checked')
+        self.snapshot(21)
+        self.assertEqual(self.dispatch()['status'],'unavailable')
+        self.snapshot()
+        with patch.object(subprocess,'run',side_effect=subprocess.TimeoutExpired('node',3)):
+            self.assertEqual(self.dispatch()['status'],'unavailable')
+        with (self.root/'经营读回.jsonl').open('a') as f:
+            f.write('{"partial":')
+        self.assertEqual(self.dispatch()['status'],'unavailable')
+
+    def test_cross_tenant_wrong_run_or_changed_manifest(self):
+        file=self.runs/self.run/'manifest.json'
+        file.write_bytes(file.read_bytes()+b' ')
+        self.assertEqual(self.dispatch()['status'],'unavailable')
+        self.manifest['run']['input']['binding_key']='another'
+        self.pin()
+        self.assertEqual(self.dispatch()['status'],'unavailable')
+        self.manifest['run']['input']['binding_key']='yuesheng_cloud_5045'
+        self.manifest['run']['input']['business']['scope']['video_ids'].append(self.vid)
+        self.pin()
+        self.assertEqual(self.dispatch()['status'],'unavailable')
+
+
+if __name__ == '__main__':
+    unittest.main()
