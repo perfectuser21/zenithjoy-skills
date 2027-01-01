@@ -273,3 +273,23 @@ test('诊断不得在超时或信号中混入退出码',t=>{
     run([e]);
   }
 });
+
+test('恢复初筛只读，必须绑定结算与全账，禁止借用另一行或同一原件',t=>{
+  const {root,add,settle}=batch(t);
+  const entry={...add(),action_ledger_sha256:null};
+  const run=(entries,...args)=>{
+    for (const [name,data] of Object.entries({entries,ledger:[settle(entry,'blocked')],proof:{},origin:{}}))
+      writeFileSync(join(root,name),JSON.stringify(data));
+    const res=spawnSync(process.execPath,[join(import.meta.dirname,'../scripts/history.mjs'),root,'entries','ledger','--recovery',...args],{cwd:root,encoding:'utf8'});
+    return JSON.parse(res.stdout);
+  };
+  const result=run([entry]);
+  assert.equal(result.status,'report');
+  assert.equal(result.applied,false);
+  assert.equal(result.rows[0].recovery.status,'hold');
+  assert.equal(result.rows[0].recovery.retry_allowed,false);
+  const {action_ledger_sha256,...unpinned}=entry;
+  assert.equal(run([unpinned]).status,'invalid');
+  for (const args of [['1','proof','origin'],['0','proof','proof'],['0'],['00','proof','origin']])
+    assert.equal(run([entry],...args).status,'invalid');
+});
