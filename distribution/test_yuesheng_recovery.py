@@ -100,6 +100,45 @@ class RecoveryTest(unittest.TestCase):
         self.assertIs(attempt(), False)
         self.assertFalse(used.exists())
         permit.write_bytes(encoded(grant))
+        self.assertFalse(attempt())
+        self.assertFalse(used.exists())
+        self.assertEqual(result['discovery_blocker'],'link_authorization')
+        ref, page, release = [str(uuid.uuid4()) for _ in range(3)]
+        folder = self.root/'managed'/'tenant'/'issued'
+        folder.mkdir(mode=0o700,parents=True)
+        location = patch.object(bridge,'LINK_ROOT',folder,create=True)
+        location.start()
+        self.addCleanup(location.stop)
+        link = dict(decision_ref=ref,native_copy=True,native_paste=True,method='HEAD',
+                    entry_hosts=['v.douyin.com'],redirect_hosts=['v.douyin.com','www.douyin.com','www.iesdouyin.com'],max_hops=2)
+        pool = dict(target_new=1,max_screens=3)
+        business = dict(keyword='办公',max_attempts=20,search_filters=dict(pool=pool),link_check=link)
+        scope = dict(binding_key='yuesheng_cloud_5045',line='yuesheng',business=business)
+        dispatch = dict(workflow_key='douyin_video_discovery',notion_zh_page_id=page,release_id=release)
+        verification = dict(decision_ref=ref,decision=ref,single_use=True,revoked=False,single_dispatch=dispatch,
+            notion_zh_page_id=page,authorized_at=(self.now-timedelta(minutes=1)).isoformat(),
+            expires_at=(self.now+timedelta(hours=1)).isoformat())
+        evidence = folder/(ref+'.json')
+
+        def issue():
+            body = encoded(dict(scope=scope,verification=verification))
+            evidence.write_bytes(body)
+            evidence.chmod(0o600)
+            grant.update(decision_ref=ref,authorization_sha256=hashlib.sha256(body).hexdigest())
+            permit.write_bytes(encoded(grant))
+
+        for target,changes in [(verification,dict(revoked=True)),(verification,dict(run_id=str(uuid.uuid4()))),
+            (verification,dict(expires_at=self.now.isoformat())),(scope,dict(line='other')),
+            (link,dict(native_copy=1)),(link,dict(method='GET')),(link,dict(max_hops=3)),
+            (pool,dict(max_screens=30)),(business,dict(max_attempts=60)),(pool,dict(target_new=2))]:
+            with self.subTest(changes=changes), patch.dict(target,changes):
+                issue()
+                self.assertFalse(attempt())
+                self.assertFalse(used.exists())
+        issue()
+        evidence.write_bytes(evidence.read_bytes()+b' ')
+        self.assertFalse(attempt())
+        issue()
         for section, field in [('videos', 'video_id'), ('pending', 'id'), ('pending', 'task'),
                                ('pending', 'harvest_batch'), ('pending', 'video_id')]:
             with self.subTest(section=section, field=field):

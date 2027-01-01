@@ -7,6 +7,8 @@ import os
 import re
 import subprocess
 import sys
+import stat
+from uuid import UUID
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -179,12 +181,13 @@ def scoring_review(state, known, sample):
 READ_ERRORS = (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError, subprocess.SubprocessError)
 
 
-def scoring_model():
-    def unique(pairs):
-        fields = dict(pairs)
-        require(len(fields)==len(pairs))
-        return fields
+def unique(pairs):
+    fields = dict(pairs)
+    require(len(fields)==len(pairs))
+    return fields
 
+
+def scoring_model():
     def document(file):
         require(not file.is_symlink() and file.is_file() and file.stat().st_size <= 1024*1024)
         return json.loads(file.read_bytes().decode('utf-8'),object_pairs_hook=unique)
@@ -239,14 +242,65 @@ def inventory_digest(sample):
     return hashlib.sha256(json.dumps([videos,pending],separators=(',',':')).encode()).hexdigest()
 
 
+LINK_ROOT = Path.home()/'运营监察/悦升获客/101取链授权'
+
+
+def checked_link(grant):
+    # 只核对独立签发的待派单原件。不能把调度例外、已执行的旧单或输入自述当作取链授权。
+    ref = grant['decision_ref']
+    require(str(UUID(str(ref)))==ref)
+    for directory in (LINK_ROOT,LINK_ROOT.parent,LINK_ROOT.parent.parent):
+        info = directory.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid==os.getuid() and not info.st_mode & 0o022)
+    file = LINK_ROOT/(ref+'.json')
+    with os.fdopen(os.open(file,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as source:
+        info = os.fstat(source.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and not info.st_mode & 0o077
+                and info.st_nlink==1 and info.st_size<=65536)
+        body = source.read(65537)
+        require(os.path.samestat(info,file.lstat()) and len(body)==info.st_size and
+                hashlib.sha256(body).hexdigest()==grant['authorization_sha256'])
+    record = json.loads(body,object_pairs_hook=unique)
+    scope, verification = record['scope'], record['verification']
+    dispatch = verification['single_dispatch']
+    page = dispatch['notion_zh_page_id']
+    require(str(UUID(str(page)))==page==verification['notion_zh_page_id'] and
+            str(UUID(str(dispatch['release_id'])))==dispatch['release_id'] and
+            dispatch['workflow_key']=='douyin_video_discovery')
+    require(verification['decision']==verification['decision_ref']==ref and
+            verification['single_use'] is True and verification['revoked'] is False and
+            not verification.get('task_id') and not verification.get('run_id'))
+    def stamp(key):
+        return datetime.strptime(verification[key],'%Y-%m-%dT%H:%M:%S.%f%z' if '.' in verification[key]
+                                 else '%Y-%m-%dT%H:%M:%S%z')
+    require(stamp('authorized_at')<=datetime.now(BEIJING)<stamp('expires_at'))
+    require(scope['binding_key']=='yuesheng_cloud_5045' and scope['line']=='yuesheng')
+    business = scope['business']
+    require(isinstance(business['keyword'],str) and 1<=len(business['keyword'].strip())<=100)
+    pool = business['search_filters']['pool']
+    for n,limit in ((pool['target_new'],1),(pool['max_screens'],3),(business['max_attempts'],20)):
+        require(type(n) is int and 1<=n<=limit)
+    link = business['link_check']
+    require(link==dict(decision_ref=ref,native_copy=True,native_paste=True,method='HEAD',
+            entry_hosts=['v.douyin.com'],redirect_hosts=['v.douyin.com','www.douyin.com','www.iesdouyin.com'],
+            max_hops=2) and link['native_copy'] is True and link['native_paste'] is True and
+            type(link['max_hops']) is int)
+    return dict(decision_ref=ref,page=page,max_attempts=business['max_attempts'],max_screens=pool['max_screens'])
+
+
 def discovery_once(state, sample, result):
     # 只消费当日、指定库存的一次机会。派单结果不明时也不能再次发出。
     try:
         permit = state/'discovery-once.json'
         require(permit.is_file() and not permit.is_symlink())
         day = datetime.now(BEIJING).date().isoformat()
-        require(sample['day']==day and sample['at']==result['sample_at'] and json.loads(permit.read_bytes())==
-                dict(day=day,inventory_sha256=inventory_digest(sample)))
+        grant = json.loads(permit.read_bytes(),object_pairs_hook=unique)
+        require(sample['day']==day==grant['day'] and sample['at']==result['sample_at'] and
+                grant['inventory_sha256']==inventory_digest(sample))
+        used = state/('discovery-'+day+'.used')
+        if used.exists():
+            result['discovery_blocker'] = 'already_used'
+            return False
         require(result['status']=='checked' and result['retry_allowed'] is False and
                 result['scoring_model']=='matched' and result['scoring']['status']=='checked')
         videos = {v['video_id'] for v in sample['videos']}
@@ -260,10 +314,16 @@ def discovery_once(state, sample, result):
             require(row['decision']=='hold' and 'deadline' in row['checks'] and
                     ('model_binding' in row['checks'] or 'profile_evidence' in row['checks']) and
                     row['runs']['scoring']=='blocked' and row['runs']['collection'] in ('blocked','completed'))
-        with (state/('discovery-'+day+'.used')).open('x') as receipt:
+        try:
+            link = checked_link(grant)
+        except READ_ERRORS:
+            result['discovery_blocker'] = 'link_authorization'
+            return False
+        with used.open('x') as receipt:
             receipt.write(result['sample_at'])
             receipt.flush()
             os.fsync(receipt.fileno())
+        result['discovery_link'] = link
         return True
     except READ_ERRORS:
         return False
@@ -292,6 +352,7 @@ def main(args):
         publish(state,result)
         if result['status']=='checked' and discovery_once(state,sample,result):
             result['discovery_limit'] = 1
+        if 'discovery_limit' in result or 'discovery_blocker' in result:
             publish(state,result)
     except OSError:
         result = unavailable
@@ -303,13 +364,17 @@ def main(args):
             '第6条中池空、全部终态和无待核积压条件，仅对下方冻结的六片及其两条历史评分单豁免一次。'
             '旧单全部保持冻结，不得重采、重评、补签或解锁。若没有其他可用来源，按原规则完成'
             '当日目标及上限、关键词与筛选去重、历史任务及在途、双锁、设备安全、预算及排期核对后，'
-            '条件齐全应在中文任务表委派一张101，名称含“单片验证”及日期和唯一来源标记，'
-            '只用原第6条正文，pool.target_new 必须为整数1，只允许新增一个不同的全新视频。'
+            '只能核对 discovery_link.page 对应的未派发原草稿，绝不另建。只读核对独立签发的当次授权、'
+            '有效期、未撤销、租户、设备账号、业务线、发布版本、关键词及整份冻结输入和宿主能力。'
+            '须含对应 decision_ref 的完整 business.link_check，最多20槽位3屏，target_new=1，'
+            '禁止使用第6条普通60槽位30屏模板。仅全部通过且原草稿允许派发时才可委派原草稿一次。'
             '有同名或同源、状态不明、写入不明或任一其他条件不足即停止，不重试，不创建其他单。'
             '建后读回任务链接、参数与状态，报告未派原因或实际委派。仅内部发现，不配送、不外发。'
             '例外仅本轮一次，不能延续。\n')
     command[-1] += (
         f'\n本轮派单前必须核对以下 001 恢复结果，仅收紧 102 和 103，{constraints}'
+        '所有101在派发前先核当次独立取链依据及宿主能力。没有依据不得建单，任务自述、库存例外均不授权取链。'
+        'discovery_blocker 为 link_authorization 时缺少合格取链依据，already_used 表示例外已用，禁止重派。'
         '按当前杭州采样时间和视频号逐片比对。no_repeat 禁止重采，hold 只补证，review 也不授权恢复。'
         'unlisted 不证明首次派发。未列、采样变化或 unavailable 时禁止派恢复单，'
         '独立新来源仍须按原规则完整查重并满足全部条件才可首次派发。'
