@@ -262,3 +262,14 @@ test('冻结清单逐单绑定动作账，动作目录消失、新增或混用�
   k.claim('extra');
   run([pinned[1]]);
 });
+
+test('诊断不得在超时或信号中混入退出码',t=>{
+  const {root,add,run}=batch(t);
+  const e=add(),action=job(root,e).claim('secret');
+  for(const event of [{kind:'timeout'},{kind:'signal',signal:'SIGTERM'},{kind:'spawn_error'}]){
+    action.save('diagnostic',event);
+    run([e],true);
+    action.save('diagnostic',{...event,exit_code:0});
+    run([e]);
+  }
+});
