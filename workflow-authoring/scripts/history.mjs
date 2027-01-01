@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {constants,lstatSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {actionLedger} from './action-ledger.mjs';
 import {key as code,object,uuid} from '../../activity-authoring/scripts/definition.mjs';
 
 const states = ['completed','failed','needs_review'];
@@ -54,7 +55,9 @@ function inspect(dir,entry,index,record) {
   // 旧协议只留部分回执。现代协议的交件键已核实互异且属于冻结活动。
   const missing_steps = modern && state === 'completed' && deliveries.length !== keys.size;
   const missing_output = missing_steps || !deliveries.length || deliveries.some(d=>!Object.keys(d.outputs).length);
-  const lane = state === 'completed' && !mismatch && !(modern && missing_output) ? 'control' : deliveries.some(d=>d.activity_key !== 'cleanup') ? 'effects'
+  const action_ledger = actionLedger(dir,run);
+  if (Object.hasOwn(entry,'action_ledger_sha256')) check(entry.action_ledger_sha256 === (action_ledger?.sha256 ?? null));
+  const lane = action_ledger?.pending.length ? 'effects' : state === 'completed' && !mismatch && !(modern && missing_output) ? 'control' : deliveries.some(d=>d.activity_key !== 'cleanup') ? 'effects'
     : deliveries.length ? 'cleanup' : 'trace';
 
   const review = result.agent_process?.run_review;
@@ -66,7 +69,7 @@ function inspect(dir,entry,index,record) {
       if (!recovered) issues.set(JSON.stringify([activity_id,category]),{activity_id,category});
     }
   }
-  return {index,workflow,state,settlement,mismatch,missing_steps,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
+  return {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
 }
 
 // 每行只代表一组原件。重复出现的活动和类别仅作跨流程排查线索。
@@ -74,17 +77,18 @@ function coverage(rows) {
   const workflows = new Map(), groups = new Map();
   const buckets = keys => Object.fromEntries(keys.map(k=>[k,[]]));
   const management = {'001':[], '002':[], '003':[], '004':buckets(lanes)};
-  for (const {index,workflow,state,settlement,mismatch,missing_steps,lane,issues,reviewed,missing_output} of rows) {
+  for (const {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues,reviewed,missing_output} of rows) {
     if (lane !== 'control' || issues.length || missing_output) management['001'].push(index);
     if (issues.some(i=>i.activity_id !== null)) management['002'].push(index);
     management['003'].push(index);
     management['004'][lane].push(index);
     if (!workflows.has(workflow)) workflows.set(workflow,{
-      workflow,states:buckets(states),settlements:buckets(settlements),mismatches:[],missing_steps:[],lanes:buckets(lanes),missing_review:[],missing_output:[],unattributed:[],control_issues:[]
+      workflow,states:buckets(states),settlements:buckets(settlements),mismatches:[],missing_steps:[],pending_actions:[],lanes:buckets(lanes),missing_review:[],missing_output:[],unattributed:[],control_issues:[]
     });
     const summary = workflows.get(workflow);
     summary.states[state].push(index);
     if (settlement) summary.settlements[settlement].push(index);
+    if (action_ledger?.pending.length) summary.pending_actions.push(index);
     if (missing_steps) summary.missing_steps.push(index);
     if (mismatch) summary.mismatches.push(index);
     summary.lanes[lane].push(index);
@@ -116,10 +120,12 @@ try {
   check(Array.isArray(entries) && entries.length);
   const records = ledger === undefined ? undefined : read(ledger);
   check(records === undefined || (Array.isArray(records) && records.length === entries.length));
+  const pinned = Object.hasOwn(entries[0],'action_ledger_sha256');
   const seen = new Set();
   const rows = entries.map((entry,i)=>{
     index = i;
-    check(object(entry) && Object.keys(entry).length === 3 && uuid(entry.run_id) && !seen.has(entry.run_id.toLowerCase()));
+    check(object(entry) && Object.hasOwn(entry,'action_ledger_sha256') === pinned
+      && Object.keys(entry).length === (pinned ? 4 : 3) && uuid(entry.run_id) && !seen.has(entry.run_id.toLowerCase()));
     seen.add(entry.run_id.toLowerCase());
     return inspect(join(root,entry.run_id),entry,i,records?.[i]);
   });

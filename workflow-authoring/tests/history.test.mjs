@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,realpathSync,renameSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 
@@ -168,4 +168,108 @@ test('交齐活动但交件为空仍须查证，带空数组的真实输出可�
   assert.deepEqual(report.workflows[0].missing_steps,[]);
   assert.deepEqual(report.management['004'].control,[1]);
   assert.deepEqual(report.management['001'],[0]);
+});
+
+const sha = value=>createHash('sha256').update(value).digest('hex');
+
+function job(root,entry) {
+  const agent = join(root,entry.run_id,'workflow-agent');
+  const {run_id,task_id} = JSON.parse(readFileSync(join(root,entry.run_id,'result.json')));
+  const workspace = join(agent,'workspace');
+  const input = join(agent,'frozen','workflow-run-input.json');
+  mkdirSync(workspace,{recursive:true});
+  mkdirSync(join(agent,'frozen'));
+  const bytes = JSON.stringify({run_id,task_id,private:'私有输入'});
+  writeFileSync(input,bytes,{mode:0o600});
+  const scope = sha(JSON.stringify([realpathSync(workspace),sha(bytes)]));
+  function claim(key,diagnostic) {
+    const path = join(workspace,'.native-action-'+sha(key));
+    mkdirSync(path,{mode:0o700});
+    const request = {protocol:'native-action/v1',task_id,run_id,scope,key,script_sha256:sha('script'),invocation_sha256:sha('args')};
+    const save = (name,data)=>writeFileSync(join(path,name+'.json'),JSON.stringify(data),{mode:0o600});
+    save('claim',request);
+    if (diagnostic) save('diagnostic',diagnostic);
+    return {path,request,save,success:()=>save('receipt',{...request,status:'succeeded',exit_code:0})};
+  }
+  return {agent,workspace,input,claim};
+}
+
+test('没有交件也按原生认领查副作用，退出诊断不算核销，成功结算不掩盖未决',t=>{
+  const {root,add,run,settle}=batch(t);
+  const entries=[add('first','completed'),add({key:'first'},'needs_review',null),add('first','completed')];
+  const first=job(root,entries[0]),second=job(root,entries[1]);
+  const ok=first.claim('secret-ok'),pending=first.claim('secret-lock',{kind:'exit',exit_code:1});
+  ok.success();
+  second.claim('secret-unknown');
+  const records=entries.map((e,i)=>settle(e,i===1?'blocked':'completed'));
+  const inspect=()=>run(entries,true,records);
+  const report=inspect();
+  assert.deepEqual(report.management['004'],{control:[2],effects:[0,1],cleanup:[],trace:[]});
+  assert.deepEqual(report.management['001'],[0,1]);
+  assert.deepEqual(report.workflows[0].pending_actions,[0,1]);
+  assert.equal(report.rows[0].settlement,'completed');
+  const ledger=report.rows[0].action_ledger;
+  assert.equal(ledger.claimed,2);
+  assert.equal(ledger.succeeded,1);
+  assert.deepEqual(ledger.pending,[{claim_sha256:sha(JSON.stringify(pending.request)),diagnostic:'exit',exit_code:1}]);
+  assert.equal(report.rows[1].action_ledger.pending[0].diagnostic,'missing');
+  assert.equal(report.rows[2].action_ledger,null);
+  assert.ok(!JSON.stringify(report).includes('secret-'));
+  assert.deepEqual(inspect(),report);
+  pending.save('diagnostic',{kind:'timeout'});
+  assert.notEqual(inspect().rows[0].action_ledger.sha256,ledger.sha256);
+});
+
+test('原生动作账拒绝伪造结案、输入漂移、身份冲突及路径替换',t=>{
+  const {root,add,run}=batch(t);
+  function link(path) {
+    renameSync(path,path+'.old');
+    symlinkSync(path+'.old',path);
+  }
+  for (const edit of [
+    a=>a.save('receipt',{...a.request,status:'succeeded',exit_code:1}),
+    a=>a.save('receipt',{...a.request,status:'succeeded',exit_code:0,extra:true}),
+    a=>a.save('claim',{...a.request,key:'other'}),
+    a=>a.save('claim',{...a.request,task_id:randomUUID()}),
+    a=>a.save('claim',{...a.request,scope:'0'.repeat(64)}),
+    a=>a.save('diagnostic',{kind:'exit',exit_code:1}),
+    a=>rmSync(join(a.path,'claim.json')),
+    (_,j)=>writeFileSync(j.input,'{}'),
+    a=>link(join(a.path,'receipt.json')),
+    (_,j)=>link(j.input),
+    (_,j)=>link(j.workspace),
+    a=>link(a.path)
+  ]) {
+    const e=add('first','completed'),j=job(root,e),a=j.claim('secret');
+    a.success();
+    assert.equal(run([e],true).rows[0].action_ledger.succeeded,1);
+    edit(a,j);
+    run([e]);
+  }
+});
+
+test('冻结清单逐单绑定动作账，动作目录消失、新增或混用未冻结项都不接受',t=>{
+  const {root,add,run}=batch(t);
+  const a=add(),b=add(),j=job(root,a),k=job(root,b);
+  const action=j.claim('secret');
+  const report=run([a,b],true);
+  const pinned=[{...a,action_ledger_sha256:report.rows[0].action_ledger.sha256},{...b,action_ledger_sha256:null}];
+  assert.deepEqual(run(pinned,true),report);
+  run([pinned[0],b]);
+  run([a,pinned[1]]);
+  rmSync(action.path,{recursive:true});
+  run(pinned);
+  k.claim('extra');
+  run([pinned[1]]);
+});
+
+test('诊断不得在超时或信号中混入退出码',t=>{
+  const {root,add,run}=batch(t);
+  const e=add(),action=job(root,e).claim('secret');
+  for(const event of [{kind:'timeout'},{kind:'signal',signal:'SIGTERM'},{kind:'spawn_error'}]){
+    action.save('diagnostic',event);
+    run([e],true);
+    action.save('diagnostic',{...event,exit_code:0});
+    run([e]);
+  }
 });
