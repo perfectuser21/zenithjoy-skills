@@ -151,6 +151,8 @@ workflows 按流程列出缺复盘、缺输出、未定位活动和完成仍有�
 
 仅对 102 单片 tenant_record 的 task_sample 估算余量。原主先冻结包含动作账摘要的清单和正式结算。任何输出都没有执行权。不得据此重领资源、写回客户、代签或派发。其他流程返回 hold。
 
+103 的 committed_partial_ids 单评论原单还会核对来源映射。仅在原单待核、正式受阻、没有交件时，根据评分活动未解决的流程或数据问题提示 model_binding 或 profile_evidence。前者要比对原单冻结模型与当时合同，后者要核实原评论与画像匹配或排除依据。提示不能证明根因或当前版本仍有故障。调度端须按租户、评论、采集任务、采集批次和视频交叉核对。不得据此重派、改写评分或延长原期限。
+
 ```bash
 node scripts/history.mjs "$RUNS_ROOT" "$PINNED" "$SETTLEMENTS" --recovery
 node scripts/history.mjs "$RUNS_ROOT" "$PINNED" "$SETTLEMENTS" --recovery "$INDEX" "$PACKET" "$ORIGINAL"

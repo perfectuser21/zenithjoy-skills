@@ -1,3 +1,4 @@
+import {object,uuid} from '../../activity-authoring/scripts/definition.mjs';
 import {verify} from '../../workflow-verification/scripts/local.mjs';
 
 const steps = new Set(['preflight','dedup','qualification','collection','cleanup']);
@@ -39,12 +40,37 @@ function checkedOutput(packet,original,now,run,entry,row,video) {
   return output;
 }
 
-// 只评估冻结的单片采样。未核实原链时不提供可用额度，复核建议永远不能充当执行许可。
+// 分类只说明需要核对的证据，不能从复盘文本认定根因或重新评分。
+function scoringChecks(scope,row,deliveries) {
+  const id=scope?.comment_ids?.[0];
+  const mapped=map=>object(map) && Object.keys(map).length===1 && Object.hasOwn(map,id) && uuid(map[id]);
+  if (scope?.input_mode!=='committed_partial_ids' || !Array.isArray(scope.comment_ids) || scope.comment_ids.length!==1 ||
+      !uuid(id) || !mapped(scope.source_tasks) || !mapped(scope.sources)) return ['scope'];
+  if (row.state!=='needs_review' || row.settlement!=='blocked' || row.mismatch!==false) return ['settlement'];
+  if (deliveries.length) return ['check_delivered_steps'];
+  const issues=Array.isArray(row.issues) ? row.issues : [];
+  const open=new Set(issues.filter(i=>i?.activity_id==='scoring' && i.recovered!==true).map(i=>i.category));
+  const checks=[];
+  if (open.has('workflow')) checks.push('model_binding');
+  if (open.has('data')) checks.push('profile_evidence');
+  return checks.length ? checks : ['evidence'];
+}
+
+// 未核实原链时不提供可用额度，复核建议永远不能充当执行许可。
 export function assessRecovery({run,entry,row,deliveries,packet,original,now}) {
   const delivered_steps=deliveries.filter(d=>steps.has(d.activity_key) && Object.keys(d.outputs).length).map(d=>d.activity_key);
   const reasons=[];
   const decision=(status,remaining=null)=>({status,reasons,delivered_steps,remaining,retry_allowed:false,formal_release:false});
   const business=run.input?.business, scope=business?.scope;
+  const checkExecution=()=>{
+    if (row.action_ledger?.pending.length) reasons.push('pending_action');
+    if (!count(run.deadline_ms) || !count(now) || now>=run.deadline_ms) reasons.push('deadline');
+  };
+  if (row.workflow==='douyin_comment_scoring') {
+    checkExecution();
+    reasons.push(...scoringChecks(scope,row,deliveries));
+    return decision('hold');
+  }
   const video=scope?.video_ids?.[0], sample=scope?.collection_scope, qualification=scope?.qualification_input;
   if (row.workflow!=='douyin_video_processing' || business?.source_mode!=='tenant_record' || !Array.isArray(scope?.video_ids) || scope.video_ids.length!==1 ||
       typeof video!=='string' || !/^[0-9]{16,24}$/.test(video) || qualification?.video_id!==video ||
@@ -52,8 +78,7 @@ export function assessRecovery({run,entry,row,deliveries,packet,original,now}) {
     reasons.push('scope');
     return decision('hold');
   }
-  if (row.action_ledger?.pending.length) reasons.push('pending_action');
-  if (!count(run.deadline_ms) || !count(now) || now>=run.deadline_ms) reasons.push('deadline');
+  checkExecution();
   if (row.mismatch!==false || !['blocked','failed','completed'].includes(row.settlement)) reasons.push('settlement');
   const output=checkedOutput(packet,original,now,run,entry,row,video);
   if (!output) reasons.push('evidence');
