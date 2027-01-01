@@ -84,6 +84,48 @@ class RecoveryTest(unittest.TestCase):
             self.assertIn(state['status'],argv[-1])
             return state
 
+    def test_scoring_matches_one_comment_and_its_exact_upstream(self):
+        comment, run, task = [str(uuid.uuid4()) for _ in range(3)]
+        binding = dict(run_id=run, task_id=task, definition_sha256='a'*64, runtime_revision='b'*64)
+        scope = dict(input_mode='committed_partial_ids', comment_ids=[comment],
+                     source_tasks={comment:self.task}, sources={comment:self.run})
+        manifest = dict(run=dict(**binding, deadline_ms=1,
+            input=dict(binding_key='yuesheng_cloud_5045', business=dict(scope=scope)),
+            contract=dict(workflow='douyin_comment_scoring', activities=[dict(key='scoring')])))
+        review = dict(run_id=run, task_id=task, issues=[
+            dict(activity_id='scoring', category='workflow', recovered=False, lesson='不可泄露')])
+        result = dict(**binding, workflow_id='commander-foundation:'+run, status='needs_review',
+                      receipts=[], agent_process=dict(run_review=review))
+        folder = self.runs/run
+        folder.mkdir()
+        entry = dict(run_id=run, action_ledger_sha256=None)
+        for key, obj in [('manifest',manifest),('result',result)]:
+            (folder/(key+'.json')).write_bytes(encoded(obj))
+            entry[key+'_sha256'] = hashlib.sha256(encoded(obj)).hexdigest()
+        (self.state/'scoring-pinned.json').write_bytes(encoded([entry]))
+        (self.state/'scoring-settlements.json').write_bytes(encoded([dict(task_id=task,run_id=run,status='blocked')]))
+        item = dict(id=comment, task=self.task, harvest_batch=self.run, video_id=self.vid)
+        self.sample['pending'] = [item]
+        self.snapshot()
+        score = self.dispatch()['scoring']
+        self.assertEqual(score['status'], 'checked')
+        self.assertEqual(score['rows'][0]['decision'], 'hold')
+        self.assertIn('model_binding', score['rows'][0]['checks'])
+        self.assertNotIn(comment, json.dumps(score))
+        for field in item:
+            self.sample['pending'] = [dict(item, **{field:str(uuid.uuid4())})]
+            self.snapshot()
+            self.assertEqual(self.dispatch()['scoring']['rows'], [])
+        self.sample['pending'] = [item,item]
+        self.snapshot()
+        self.assertEqual(self.dispatch()['scoring']['status'], 'unavailable')
+        self.sample['pending'] = [item]
+        self.snapshot()
+        (folder/'result.json').write_text('{}')
+        actual = self.dispatch()
+        self.assertEqual(actual['scoring'], dict(status='unavailable',rows=[]))
+        self.assertEqual(actual['rows'][0]['decision'],'no_repeat')
+
     def test_sample_timestamp_precision_and_exact_handoff(self):
         class Clock(datetime):
             @classmethod
