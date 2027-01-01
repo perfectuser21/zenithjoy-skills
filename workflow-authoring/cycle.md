@@ -121,8 +121,12 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 原主在改版前从获准的运行账核对工作流、时间范围和独立运行总数，冻结顺序。由独立核验者取每次运行的 run_id 及 manifest.json、result.json 原始字节的 SHA-256，分别填写 manifest_sha256 和 result_sha256，保存为非空 JSON 数组。核对清单与账本逐条一致，摘要和范围留在原单。脚本只检查给定清单，无法发现上游未交的运行。旧单不换号重试。
 
 ```bash
-node scripts/history.mjs "$RUNS_ROOT" "$INDEX"
+node scripts/history.mjs "$RUNS_ROOT" "$INDEX" "$SETTLEMENTS"
 ```
+
+独立核验者通过 Brain 任务接口逐项读取原任务。核对任务 ID、执行绑定和 result.foundation_reconciliation.run_id 均对应本次原件，并确认任务终态与结算一致。按清单原序冻结 SETTLEMENTS 文件，JSON 数组每项只保留 task_id、run_id、status。status 取 result.foundation_reconciliation.status，限 completed、blocked、failed。将文件摘要及读回时间留在原单。不要从执行摘要反填结算。取不到同次结算时只可省略第三个参数做初筛，结算未知的样本不得用于证明成功。
+
+state 保留原执行结论，settlement 单列正式结算。needs_review 对应 blocked。mismatch 为真时优先对照原交件和验收要求，交回原主补证。比如空批按原合同还要求第二步核空输入时，只交评分不能证明全流程完成。不得代填缺件或重跑评分。
 
 按 rows 的零基 index 回查清单，保留每条 state。缺件或身份冲突先补证，禁止删行凑齐。组内数字表示复核工作量。单条运行可涉及多个活动，跨活动计数不得相加当作失败次数。
 

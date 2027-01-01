@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {key as code,object,uuid} from '../../activity-authoring/scripts/definition.mjs';
 
 const states = ['completed','failed','needs_review'];
+const settlements = ['completed','failed','blocked'];
 const lanes = ['control','effects','cleanup','trace'];
 const categories = new Set(['agent','data','infrastructure','platform','provider','skill','workflow','unknown']);
 const hash = x => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x);
@@ -16,7 +17,7 @@ function read(path, sha) {
   return JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(raw));
 }
 
-function inspect(dir,entry,index) {
+function inspect(dir,entry,index,record) {
   check(lstatSync(dir).isDirectory() && hash(entry.manifest_sha256) && hash(entry.result_sha256));
   const {run} = read(join(dir,'manifest.json'),entry.manifest_sha256);
   const result = read(join(dir,'result.json'),entry.result_sha256);
@@ -35,6 +36,11 @@ function inspect(dir,entry,index) {
   check(modern ? sameRun(outcome) && !Object.hasOwn(result,'receipts') : !Object.hasOwn(result,'workflow_result'));
   const state = outcome.status;
   check(states.includes(state));
+  if (record !== undefined) {
+    check(object(record) && Object.keys(record).length === 3 && sameRun(record) && settlements.includes(record.status));
+  }
+  const settlement = record?.status ?? null;
+  const mismatch = settlement === null ? null : settlement !== (state === 'needs_review' ? 'blocked' : state);
   if (result.run_report !== undefined) {
     const report = result.run_report;
     check(sameRun(report) && report.workflow === workflow && report.status === state);
@@ -45,9 +51,11 @@ function inspect(dir,entry,index) {
   for (const d of deliveries) {
     check(keys.has(d.activity_key) && object(d.outputs) && ((modern && d.workflow === undefined) || d.workflow === workflow));
   }
-  const lane = state === 'completed' ? 'control' : deliveries.some(d=>d.activity_key !== 'cleanup') ? 'effects'
+  // 旧协议只留部分回执。现代协议的交件键已核实互异且属于冻结活动。
+  const missing_steps = modern && state === 'completed' && deliveries.length !== keys.size;
+  const missing_output = missing_steps || !deliveries.length || deliveries.some(d=>!Object.keys(d.outputs).length);
+  const lane = state === 'completed' && !mismatch && !(modern && missing_output) ? 'control' : deliveries.some(d=>d.activity_key !== 'cleanup') ? 'effects'
     : deliveries.length ? 'cleanup' : 'trace';
-  const missing_output = !deliveries.length || deliveries.some(d=>!Object.keys(d.outputs).length);
 
   const review = result.agent_process?.run_review;
   const issues = new Map();
@@ -58,7 +66,7 @@ function inspect(dir,entry,index) {
       if (!recovered) issues.set(JSON.stringify([activity_id,category]),{activity_id,category});
     }
   }
-  return {index,workflow,state,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
+  return {index,workflow,state,settlement,mismatch,missing_steps,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
 }
 
 // 每行只代表一组原件。重复出现的活动和类别仅作跨流程排查线索。
@@ -66,21 +74,24 @@ function coverage(rows) {
   const workflows = new Map(), groups = new Map();
   const buckets = keys => Object.fromEntries(keys.map(k=>[k,[]]));
   const management = {'001':[], '002':[], '003':[], '004':buckets(lanes)};
-  for (const {index,workflow,state,lane,issues,reviewed,missing_output} of rows) {
-    if (state !== 'completed' || issues.length || missing_output) management['001'].push(index);
+  for (const {index,workflow,state,settlement,mismatch,missing_steps,lane,issues,reviewed,missing_output} of rows) {
+    if (lane !== 'control' || issues.length || missing_output) management['001'].push(index);
     if (issues.some(i=>i.activity_id !== null)) management['002'].push(index);
     management['003'].push(index);
     management['004'][lane].push(index);
     if (!workflows.has(workflow)) workflows.set(workflow,{
-      workflow,states:buckets(states),lanes:buckets(lanes),missing_review:[],missing_output:[],unattributed:[],control_issues:[]
+      workflow,states:buckets(states),settlements:buckets(settlements),mismatches:[],missing_steps:[],lanes:buckets(lanes),missing_review:[],missing_output:[],unattributed:[],control_issues:[]
     });
     const summary = workflows.get(workflow);
     summary.states[state].push(index);
+    if (settlement) summary.settlements[settlement].push(index);
+    if (missing_steps) summary.missing_steps.push(index);
+    if (mismatch) summary.mismatches.push(index);
     summary.lanes[lane].push(index);
     if (!reviewed) summary.missing_review.push(index);
     if (missing_output) summary.missing_output.push(index);
     if (issues.some(i=>i.activity_id === null)) summary.unattributed.push(index);
-    if (state === 'completed' && issues.length) summary.control_issues.push(index);
+    if (lane === 'control' && issues.length) summary.control_issues.push(index);
     for (const issue of issues) {
       if (issue.activity_id === null) continue;
       const key = JSON.stringify(issue);
@@ -99,16 +110,18 @@ function coverage(rows) {
 const flags = {applied:false,formal_release:false};
 let index;
 try {
-  const [root,file] = process.argv.slice(2);
-  check(process.argv.length === 4 && lstatSync(root).isDirectory());
+  const [root,file,ledger] = process.argv.slice(2);
+  check([4,5].includes(process.argv.length) && lstatSync(root).isDirectory());
   const entries = read(file);
   check(Array.isArray(entries) && entries.length);
+  const records = ledger === undefined ? undefined : read(ledger);
+  check(records === undefined || (Array.isArray(records) && records.length === entries.length));
   const seen = new Set();
   const rows = entries.map((entry,i)=>{
     index = i;
     check(object(entry) && Object.keys(entry).length === 3 && uuid(entry.run_id) && !seen.has(entry.run_id.toLowerCase()));
     seen.add(entry.run_id.toLowerCase());
-    return inspect(join(root,entry.run_id),entry,i);
+    return inspect(join(root,entry.run_id),entry,i,records?.[i]);
   });
   console.log(JSON.stringify({status:'report',...flags,rows,...coverage(rows)}));
 } catch {
