@@ -104,17 +104,29 @@ class RecoveryTest(unittest.TestCase):
             self.assertIn('deadline', result['rows'][0]['checks'])
             self.assertEqual(result.get('scoring_model'), expected)
 
+        def duplicate_model(data):
+            return encoded(data).replace(b'"model":', b'"model": "other", "model":')
+
         bridge.SCORING_CONTRACT.write_bytes(encoded(contract))
-        check('unavailable')
+        with self.subTest(case='missing catalog'):
+            check('unavailable')
+        mismatch = dict(catalog, agents=dict(operator=dict(agent, model='gpt-6.2-sol')))
+        implicit = dict(catalog, workflows={workflow:dict(binding, activities={})})
+        for case, data, expected in [
+            ('same model', encoded(catalog), 'matched'),
+            ('different model', encoded(mismatch), 'mismatch'),
+            ('duplicate catalog key', duplicate_model(catalog), 'unavailable'),
+            ('implicit role', encoded(implicit), 'unavailable'),
+            ('unknown schema', encoded(dict(catalog, schema_version=2)), 'unavailable'),
+        ]:
+            with self.subTest(case=case):
+                bridge.AGENT_CATALOG.write_bytes(data)
+                check(expected)
+
         bridge.AGENT_CATALOG.write_bytes(encoded(catalog))
-        check('matched')
-        bridge.AGENT_CATALOG.write_bytes(encoded(dict(catalog, agents=dict(operator=dict(agent, model='gpt-6.2-sol')))))
-        check('mismatch')
-        bridge.AGENT_CATALOG.write_bytes(encoded(catalog).replace(b'"model":', b'"model": "other", "model":'))
-        check('unavailable')
-        bridge.AGENT_CATALOG.write_bytes(encoded(dict(catalog, workflows={workflow:dict(binding, activities={})})))
-        check('unavailable')
-        bridge.AGENT_CATALOG.write_bytes(encoded(catalog))
+        with self.subTest(case='duplicate contract key'):
+            bridge.SCORING_CONTRACT.write_bytes(duplicate_model(contract))
+            check('unavailable')
         for case, changes in [
             ('wrong contract', dict(contract_key='other')),
             ('wrong workflow', dict(brain_workflow_key='other')),
