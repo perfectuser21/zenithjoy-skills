@@ -52,6 +52,9 @@ jobs:
       - name: 管理技能同版更新、实载读回与回退
         run: python3 distribution/test_sync_management.py
 
+      - name: 悦升调度接收 001 恢复核查
+        run: python3 distribution/test_yuesheng_recovery.py
+
       - name: 通用 Agent 档案独立安装与回滚
         run: python3 distribution/test_install_agent_profile.py
 
