@@ -162,7 +162,35 @@ class RecoveryTest(unittest.TestCase):
         item = dict(id=comment, task=self.task, harvest_batch=self.run, video_id=self.vid)
         self.sample['pending'] = [item]
         self.snapshot()
-        score = self.dispatch()['scoring']
+        def original(record):
+            fields = {k:record[k] for k in ('task_id','run_id')}
+            reconciliation = dict(run_id=record['run_id'], definition_sha256=record['definition_sha256'],
+                                  dbos_workflow_id=record['workflow_id'], status='blocked')
+            return dict(id=record['task_id'],status='blocked',result=dict(
+                foundation_runner=fields,foundation_reconciliation=reconciliation,
+                foundation_result=dict(**fields,status=record['status'],receipts=[])))
+
+        tasks = {self.task:original(self.result), task:original(result)}
+        with patch.object(bridge,'read_task',side_effect=tasks.__getitem__,create=True):
+            score = self.dispatch()['scoring']
+            self.assertEqual(score['rows'][0].get('runs'),dict(collection='blocked',scoring='blocked'))
+            for key, field, value in [
+                ('foundation_reconciliation','definition_sha256','c'*64),
+                ('foundation_reconciliation','status','completed'),
+                ('foundation_reconciliation','dbos_workflow_id','unrelated'),
+                ('foundation_runner','run_id',self.run),
+                ('foundation_result','task_id',self.task),
+                ('foundation_result','receipts',[{}]),
+            ]:
+                tasks[task]['result'][key][field] = value
+                row = self.dispatch()['scoring']['rows'][0]
+                self.assertEqual(row['runs'], dict(collection='blocked',scoring='unavailable'))
+                self.assertEqual(row['decision'],'hold')
+                tasks[task] = original(result)
+        with patch.object(bridge,'read_task',side_effect=TimeoutError,create=True):
+            row = self.dispatch()['scoring']['rows'][0]
+            self.assertEqual(row['runs'],dict(collection='unavailable',scoring='unavailable'))
+            self.assertEqual(row['decision'],'hold')
         self.assertEqual(score['status'], 'checked')
         self.assertEqual(score['rows'][0]['decision'], 'hold')
         self.assertIn('model_binding', score['rows'][0]['checks'])
