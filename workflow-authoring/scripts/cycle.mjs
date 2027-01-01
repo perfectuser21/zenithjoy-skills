@@ -11,7 +11,7 @@ import {assessmentOperation} from './factory-ops.mjs';
 
 const authors = new Map([
   ['Workflow','workflow-authoring'],['Activity','activity-authoring'],
-  ['Skill','zj-skill-creator'],['Script','dev']
+  ['Skill','zj-skill-creator'],['Script','zj-skill-creator']
 ]);
 const time = n => Number.isSafeInteger(n) && n > 0;
 const unique = values => values.every(text) && new Set(values).size === values.length;
@@ -327,8 +327,9 @@ function cycle(op,data,proof,now) {
       old.packets.every(p=>p.readback.at<=at) && equal(old.plan,current.plan)
       && old.pin.version!==current.pin.version && old.pin.revision!==current.pin.revision,'须先评估同对象原版');
     const prior = evaluate(old,original.baseline,now,used,requirements);
+    const priorAuthor = old.plan.kind==='Script' && reported.author==='dev' ? 'dev' : author;
     check((status==='ready_for_revision' || status===(prior.findings.length?'findings':'evaluated')) &&
-      equal(reported,{...prior,author,applied:false,formal_release:false}),'基线回执不符');
+      equal(reported,{...prior,author:priorAuthor,applied:false,formal_release:false}),'基线回执不符');
   }
   const report = evaluate(current,original,now,used,requirements,baseline?.pin);
   if (baseline) {

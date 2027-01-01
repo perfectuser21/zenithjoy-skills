@@ -9,7 +9,7 @@ description: 为 ZenithJoy 团队创建、修改、评测或打包中心仓技�
 
 按[日常改版与正式登记](../workflow-authoring/cycle.md#日常改版与正式登记)区分交件。创建和改版在原计划内评估。
 
-在 Codex 用 `$zj-skill-creator`。以简体中文交付。先核实用户目标、权限、输入、成功判据和已有证据，从缺项继续。仓库改动走团队 `/dev`，沿用原单。只在 perfectuser21/zenithjoy-skills 的独立工作树和任务分支维护源码。业务实现留在业务仓。
+在 Codex 用 `$zj-skill-creator`。以简体中文交付。先核实用户目标、权限、输入、成功判据和已有证据，从缺项继续。Skill 和专用脚本由 00 系列沿原单完成。仅通用程序改动走团队 `/dev`。只在 perfectuser21/zenithjoy-skills 的独立工作树和任务分支维护源码。业务实现留在业务仓。
 
 ## 起草
 

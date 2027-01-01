@@ -2,8 +2,9 @@
 name: workflow-improvement
 description: 创建、变更或周期复查工作流执行清单，或工作流主管收到用户纠正，已有修复目标首次失败或发现同类差错反复出现时，复盘原件、提出修订并组织旧新盲评，通过后按原单授权继续。只执行订单或判定单次交件时不触发。
 metadata:
-  version: "4.11.7"
+  version: "4.11.8"
   changelog:
+    - "4.11.8 在 00 系列内执行复盘与回归。"
     - "4.11.7 复盘时区分交件差异、缺证和核验执行故障，检查主编排越界。"
     - "4.11.6 同批同版的同类原件逐条配反例，盲评和复核都报告缺项序号。"
     - "4.11.5 首次交接和盲评均核对同批同类事件，缺项先补证。"
@@ -46,7 +47,7 @@ metadata:
 
 主管对自己负责的流程发起复盘，指定维护人负责提案。主 Agent 组织取证、隔离回放和独立评审。本地复评只读原件，不授予权限或写入线上配置。原主依据原单已有授权接续。
 
-按固定 P-Stack `2f87c854fe3e2fcda44ca86b46ede35aad3c46b7` 的 [reflect](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/reflect/SKILL.md)、[correct](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/correct/SKILL.md)、[eval](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/eval.md) 处理。
+按原单复盘错误，确定修正范围，用原例和独立新例复评。
 
 003 按[共享活动引用](../workflow-authoring/cycle.md#共享活动引用)排查漏验、重复核验、串用回执和无效开销。位置或参数映射问题交 001，定义或实现问题交 002。修订后按受影响实例和整单复测，比较质量与成本，保留关键风险覆盖。
 

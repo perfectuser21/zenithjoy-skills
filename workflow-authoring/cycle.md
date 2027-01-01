@@ -6,7 +6,7 @@
 
 1. 从安装入口开始时，先解析物理发行目录并将该版本记入原单。本轮各步和恢复均使用该目录，新单才读当前入口。先查原单的目标、对象、版本范围和授权。已有匹配计划的角色直接完成分工，向原主交回证据，不重选、不递归调用入口。重试和恢复也沿用原计划。目标或版本变化时保留旧记录，重新核对受影响的范围。
 2. 没有计划时，原主在同版 workflow-authoring 目录用 Node.js 22+ 执行 list 和 plan。按要交付的对象和目的选择，不能根据先加载了哪个技能来定。将计划结果随原单交接，plan 无效时不得进入实施。操作人员无需记编号。
-3. 按计划交给对应角色。创建或修订内含的评估、脚本实现和 004 单次核验都复用该计划。涉及仓库修改时用团队 /dev 和 P-Stack，完成后回原计划复评。只评估不启动开发。
+3. 按计划交给对应角色。创建或修订内含的评估、脚本实现和 004 单次核验都复用该计划。按用途分工。Skill 专用脚本的探索、固化、调试和复用留在 00 系列。独立工具、服务和共享 Runner 等通用程序走团队 `/dev` 的原版 P-Stack。混合任务仅交出通用程序部分，完成后回原计划复评。只评估不启动开发。
 
 ```bash
 node scripts/factory.mjs list
@@ -39,7 +39,7 @@ node scripts/factory.mjs run request.json
 
 用同一 factory.mjs plan 和 run。单独降本前后评估采用 purpose=cost，修复发布范围内的问题保留 purpose=release 和原整单目标，data.plan.token_reduction_pct、成本清单和独立用量原件均与 goal 一致。正常复跑至少两次，按[整单计量](audit.md#整段复用)含主子 Agent、缓存与重试。行为修复可以单独回归，但 verified_scope=behavior 只核销该缺陷。任何局部回执都不能覆盖原单降本目标。
 
-按 [P-Stack Hillclimb](https://github.com/cursor/plugins/blob/2f87c854fe3e2fcda44ca86b46ede35aad3c46b7/pstack/skills/poteto-mode/playbooks/hillclimb.md) 推进。原主每轮只改一个可验证的原因，同一负载复评，记录假设、版本、前后指标、质量与取舍。无改善或质量退步则撤销该尝试，保留有效修复。连败时换方向，别重复收费动作。未达标先排查可复用脚本、无效调用和重复上下文，直接执行下一项有证据支持的改进。只有 verified_scope=cost、目标匹配且质量和费用均通过，才核销降本项。缺账先补证，确实无可行尝试时保留未达标及恢复条件，不降低门槛、不重复询问已批准事项。
+原主每轮只改一个可验证的原因，同一负载复评，记录假设、版本、前后指标、质量与取舍。无改善或质量退步则撤销该尝试，保留有效修复。连败时换方向，别重复收费动作。未达标先排查可复用脚本、无效调用和重复上下文，直接执行下一项有证据支持的改进。只有 verified_scope=cost、目标匹配且质量和费用均通过，才核销降本项。缺账先补证，确实无可行尝试时保留未达标及恢复条件，不降低门槛、不重复询问已批准事项。
 
 ### 新增反例
 
@@ -106,7 +106,7 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 | Workflow | [工作流编写](SKILL.md)组装隔离草案 | 冻结阶段、连线、活动与 Agent 绑定、整单终点 |
 | Activity | [活动编写](../activity-authoring/SKILL.md)起草合同 | key、合同、实现、独立样例和所有使用方 |
 | Skill | [团队创建](../skill-creator/SKILL.md)修改中央源副本 | 触发、依赖、实际分发和独立对照 |
-| Script | [开发](../dev/SKILL.md)在归属仓按原授权修改 | 参数、实载摘要、异常恢复、调用回执与宿主活动 |
+| Script | [团队创建](../skill-creator/SKILL.md)在归属仓维护 Skill 专用脚本 | 参数、实载摘要、异常恢复、调用回执与宿主活动 |
 
 ## 按操作执行
 
@@ -229,7 +229,7 @@ CECELIA_VERIFIER_SHA256="$REVISED_SHA" node scripts/cycle.mjs 003 revised.json -
 
 ### 交付与读回
 
-1. verified 只覆盖 verified_scope。用 P-Stack 合并并核对候选与主线。业务投产须先按原计划完成 release 整单实测，沿 delivery 指定的场景、对象、版本和目标端继续。管理工具按[管理入口合并后同步](../skill-creator/SKILL.md#管理入口合并后同步)取 004 原件，无需业务账单。仅本机交付核实该端即可。原单还要求正式登记时，须另核登记回执和实际绑定，001 用 finish 确认。record_and_close 只针对已核验的交件，全部目标端均有证据才结原单。
+1. verified 只覆盖 verified_scope。按仓库保护要求合并并核对候选与主线。业务投产须先按原计划完成 release 整单实测，沿 delivery 指定的场景、对象、版本和目标端继续。管理工具按[管理入口合并后同步](../skill-creator/SKILL.md#管理入口合并后同步)取 004 原件，无需业务账单。仅本机交付核实该端即可。原单还要求正式登记时，须另核登记回执和实际绑定，001 用 finish 确认。record_and_close 只针对已核验的交件，全部目标端均有证据才结原单。
 2. 同步前在 Brain 原单记录候选、基线、目标端、回退版和原运行编号。查询实际加载版本和历史交件。确认未执行且获授权才调用该端已有发布渠道。当前已是目标版则仅复核，结果未知先查流水。发布中断按同一编号恢复。主线合并、双机预发和目标端生效分别留证。
 3. 业务场景 17–20 的 data.assessment 用完整评估包。沿用原冻结摘要和核验方的 --original，保留改前基线、修订、反馈、独立反例和整单成本。003 续评的基线取同一恢复目录读回的 baseline。不得把改后包改作只读评估。缺证先补，退修沿原场景。pending_verification 仍欠独立核验。
 
