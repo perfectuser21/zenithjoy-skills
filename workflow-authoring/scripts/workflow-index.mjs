@@ -1,5 +1,4 @@
-import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {existsSync, readFileSync, realpathSync} from 'node:fs';
 
 // 只检查主文。允许合同数据、冻结输入的只读摘要和既有回执解析器。
 export function inspectIndex(markdown) {
@@ -21,7 +20,7 @@ export function inspectIndex(markdown) {
   return {characters:[...markdown].length, issues};
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) {
   if (!process.argv[2]) throw Error('请提供 Workflow 主 SKILL.md');
   for (const file of process.argv.slice(2)) {
     const result = inspectIndex(readFileSync(file, 'utf8'));
