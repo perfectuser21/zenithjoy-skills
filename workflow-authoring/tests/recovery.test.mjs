@@ -68,3 +68,49 @@ test('已写入、采样达标或已完成均不可重做，原件未决仍须�
     assert.equal(assess(x).remaining,null);
   }
 });
+
+function scoring(category='workflow') {
+  const x=input();
+  const id='cc9c9060-4139-4ddc-b343-56fe959b50c5';
+  x.run.input.business={scope:{input_mode:'committed_partial_ids',comment_ids:[id],
+    source_tasks:{[id]:'e534aa2a-e850-4209-b3aa-b079c90aed79'},sources:{[id]:'f002d6d1-b831-47ac-ad52-35cc537e1502'}}};
+  x.row={workflow:'douyin_comment_scoring',state:'needs_review',settlement:'blocked',mismatch:false,
+    issues:[{activity_id:'scoring',category,lesson:'私有说明'}]};
+  x.deliveries=[];
+  return x;
+}
+
+test('103 单条评分仅给补核方向，保留未决和时限，不返身份、原文或额度',()=>{
+  for (const [category,reason] of [['workflow','model_binding'],['data','profile_evidence']]) {
+    const x=scoring(category);
+    x.now=x.run.deadline_ms;
+    x.row.action_ledger={pending:[{}]};
+    assert.deepEqual(assess(x),{status:'hold',reasons:['pending_action','deadline',reason],
+      remaining:null,delivered_steps:[],retry_allowed:false,formal_release:false});
+  }
+  const both=scoring();
+  both.row.issues.push(...scoring('data').row.issues,...scoring().row.issues);
+  assert.deepEqual(assess(both).reasons,['model_binding','profile_evidence']);
+});
+
+test('103 错绑、交件、结算分歧或其他活动不推定评分原因',()=>{
+  for (const change of [
+    s=>s.input_mode='company_queue',s=>s.comment_ids.push(s.comment_ids[0]),s=>s.comment_ids=[],
+    s=>s.comment_ids='bad',s=>s.comment_ids=['bad'],s=>delete s.source_tasks,s=>s.sources=null,
+    s=>s.source_tasks={other:Object.values(s.source_tasks)[0]},s=>s.sources.extra='bad',
+    s=>s.sources[s.comment_ids[0]]='not-a-run',s=>s.source_tasks[s.comment_ids[0]]='not-a-task'
+  ]) {
+    const x=scoring();change(x.run.input.business.scope);
+    assert.deepEqual(assess(x).reasons,['scope']);
+  }
+  for (const [reason,change] of [
+    ['settlement',x=>x.row.settlement=null],['settlement',x=>x.row.mismatch=true],
+    ['settlement',x=>x.row.state='failed'],['settlement',x=>x.row.settlement='completed'],
+    ['check_delivered_steps',x=>x.deliveries=[{activity_key:'scoring',outputs:{}}]],
+    ['evidence',x=>x.row.issues[0].activity_id='mark_leads'],['evidence',x=>x.row.issues[0].recovered=true],
+    ['evidence',x=>x.row.issues[0].category='platform'],['evidence',x=>x.row.issues=[]]
+  ]) {
+    const x=scoring();change(x);
+    assert.deepEqual(assess(x).reasons,[reason]);
+  }
+});
