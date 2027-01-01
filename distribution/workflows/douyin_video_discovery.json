@@ -25,7 +25,7 @@
       "activities": {"collect_videos":{"operations":["read","insert","update"],"policy":{"relation":"zenithjoy.leadgen_videos","scope":{"line_key":"line"},"key":["video_id"],"fields":["video_url","title","discovery_metrics"],"fixed_fields":{"keyword":{"context":"keyword"},"harvest_batch":{"context":"run_id"},"process_status":{"value":"待判定"}},"read_only_fields":["comment_count","judgment_status"],"update":{"fields":["video_url","discovery_metrics"],"expected":["discovery_metrics","harvest_batch","process_status","comment_count","judgment_status"]}},"evidence":{"column":"discovery_metrics","formats":{"xml":"本次原生控件树","png":"本次原生截图"},"kinds":{"xml":"android_ui_xml","png":"android_screenshot"}}}}
     },
     "foundation_registration": {
-      "workflow_agent": {"workflow_skill":"services/phone-adb-controller/skills/douyin-leadgen-101/SKILL.md","support_files":["services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json"]},
+      "workflow_agent": {"workflow_skill":"services/phone-adb-controller/skills/douyin-leadgen-101/SKILL.md","support_files":["services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json","services/phone-adb-controller/skills/douyin-leadgen-101/references/authorization.md","services/phone-adb-controller/skills/douyin-leadgen-101/references/exceptions.md","services/phone-adb-controller/skills/douyin-leadgen-101/references/cleanup.md","services/phone-adb-controller/skills/douyin-leadgen-101/references/verification.md"]},
       "protocol": "commander-foundation-v1",
       "profile": "services/phone-adb-controller/registered-activity/profiles/douyin_video_discovery.json",
       "model": "gpt-6.1-terra",

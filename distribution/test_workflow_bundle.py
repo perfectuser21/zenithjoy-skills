@@ -91,6 +91,14 @@ class WorkflowBundle(unittest.TestCase):
                 self.assertEqual(checks[-1]["key"], "verify_final")
                 self.assertEqual(len(workflow["verification_files"]), 4)
                 if key == DISCOVERY:
+                    agent = doc["profile"]["workflow_agent"]
+                    main = files[agent["workflow_skill"]].decode()
+                    prefix = agent["workflow_skill"].removesuffix("SKILL.md")
+                    for name in ("authorization", "exceptions", "cleanup", "verification"):
+                        relative = "references/" + name + ".md"
+                        self.assertIn("(" + relative + ")", main)
+                        self.assertIn(prefix + relative, agent["support_files"])
+                        self.assertEqual(sha(files[prefix + relative]), doc["profile"]["files"][prefix + relative])
                     self.assertIn("distribution/workflows/" + PROCESSING + ".json", files)
                     self.assertIn("shared-capabilities/android.ui-tree/main.py", files)
                     self.assertIn("shared-capabilities/records.dedup/main.py", files)

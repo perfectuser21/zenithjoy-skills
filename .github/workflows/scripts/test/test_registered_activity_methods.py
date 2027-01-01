@@ -46,8 +46,8 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
         self.assertRegex(body, r"只有[^。]*本版[^。]*PASS[^。]*completed")
 
     def test_discovery_link_authority_before_copy(self):
-        for name in ("101", "activity-101-collect-videos"):
-            method = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{name}/SKILL.md")
+        for name in ("101/references/authorization.md", "activity-101-collect-videos/SKILL.md"):
+            method = self.source(f"{CONTROLLER}/skills/douyin-leadgen-{name}")
             with self.subTest(name=name):
                 gate = method.partition("复制前")[2].split("\n", 1)[0]
                 for term in ("规范链接", "原生粘贴", "HTTPS HEAD", "不复制"):
@@ -187,7 +187,11 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
             prefix = f"{CONTROLLER}/skills/douyin-leadgen-{number}/"
             released = {path.removeprefix(prefix) for path in FILES if path.startswith(prefix)}
             with self.subTest(number=number):
-                self.assertEqual(released, {"SKILL.md", "references/activity-methods.json"})
+                expected = {"SKILL.md", "references/activity-methods.json"}
+                if number == 101:
+                    expected.update(f"references/{name}.md" for name in
+                                    ("authorization", "exceptions", "cleanup", "verification"))
+                self.assertEqual(released, expected)
                 body = self.source(prefix + "SKILL.md")
                 sections = ["通用底座 1.0", "合同、执行提案与独立验收", "活动组织", "输入与交接", "实现与状态", "宿主恢复能力声明"]
                 if number != 104:

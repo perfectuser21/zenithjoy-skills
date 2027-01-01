@@ -18,6 +18,11 @@ POOL = METHOD.partition("**多屏补池**")[2].partition("## 操作")[0]
 REVIEW = METHOD.partition("`matches` 与输入同序")[2].partition("原生搜索：")[0]
 PANEL = METHOD.split("**原生分享面板取链**")[1].split("## 输入与交付")[0]
 WORKFLOW = (SKILLS / "douyin-leadgen-101/SKILL.md").read_text()
+REFERENCES = SKILLS / "douyin-leadgen-101/references"
+EXCEPTIONS = (REFERENCES / "exceptions.md").read_text()
+CLEANUP = (REFERENCES / "cleanup.md").read_text()
+AUTHORIZATION = (REFERENCES / "authorization.md").read_text()
+VERIFICATION = (REFERENCES / "verification.md").read_text()
 
 # e32a73e8，collect-share-cancel-input.json，原件 SHA-256
 # 9ade2604c8d7c51bf170c8673fc1dc14d874b609c37fe8f4184287f5215681d2
@@ -159,7 +164,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         for n in (1, 2):
             result = self.observe(f"me-{n}", search * n, labels=["搜索"])
             self.assertEqual(json.loads(result.stdout)["matches"], [{"count": n, "center": [34, 34] if n == 1 else None}])
-        for rule in (REVIEW, WORKFLOW):
+        for rule in (REVIEW, EXCEPTIONS):
             self.assertRegex(rule, r"当前页[^。]*我页[^。]*批查[^。]*搜索[^。]*直达", "首屏有唯一全局搜索时应直达")
 
     def test_idle_home_to_filter_requires_a_unique_entry_and_fresh_readback(self):
@@ -168,7 +173,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertRegex(REVIEW, r"首页[^。]*唯一[^。]*放大镜[^。]*搜索页", "首页两帧只取证后缺少搜索入口与读回条件")
         self.assertRegex(REVIEW, r"同词[^。]*筛选入口[^。]*筛选面板")
         self.assertRegex(REVIEW, r"遮挡[^。]*冲突[^。]*不唯一[^。]*停")
-        self.assertRegex(WORKFLOW, r"首页[^。]*筛选入口[^。]*原图")
+        self.assertRegex(EXCEPTIONS, r"首页[^。]*筛选入口[^。]*原图")
 
     def test_idle_filter_observations_supply_two_independent_frames_without_taps(self):
         self.assert_idle_pair("filter", ["排序依据", "最多点赞", "发布时间", "一周内", "内容形式", "视频", "查看结果"])
@@ -188,13 +193,13 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
         self.assertRegex(POOL, r"不唯一[^。]*不点[^。]*未知[^。]*不重[试放做]")
         self.assertRegex(POOL, r"同屏复核[^。]*详情[^。]*不加屏")
         self.assertNotIn("尝试或屏数上限、截止、真实到底即停", POOL)
-        self.assertIn("视频主体", WORKFLOW)
+        self.assertIn("视频主体", EXCEPTIONS)
         self.assertNotIn("仅搜索历史和补池综合页筛选面板可", METHOD.split("## 通用底座")[0])
 
     def test_excluded_card_blocks_interaction_but_not_the_next_results_screen(self):
         for pattern in (r"已排除[^。]*不进入[^。]*不互动", r"留白[^。]*上滑一次", r"滑后[^。]*锚点", r"结果未知[^。]*不重[做放试]"):
             self.assertRegex(POOL, pattern)
-        self.assertIn("末卡锚点", WORKFLOW)
+        self.assertIn("末卡锚点", EXCEPTIONS)
 
     def test_tree_only_signals_the_exact_idle_case_for_explicit_png_recovery(self):
         idle = self.observe("tree-idle", LINK, DUMP="", DUMP_ERROR=IDLE)
@@ -212,7 +217,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
             self.assertEqual(json.loads(frame.stdout)["matches"], [{"count": 1, "center": [647, 835] if i == 0 else None}])
         self.assertRegex(POOL, r"整页[^。]*容器[^。]*center=null", "同一批查结果未区分局部禁用与非交互外层")
         self.assertRegex(POOL, r"局部禁用[^。]*不点[^。]*不重[放试]")
-        self.assertIn("分享图标", WORKFLOW)
+        self.assertIn("分享图标", EXCEPTIONS)
 
     def test_detail_pauses_only_via_a_unique_control_and_still_requires_xml(self):
         labels = ["评论12，按钮", "播放视频，按钮", "暂停视频，按钮"]
@@ -224,7 +229,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
             counts = (2, int(i in (1, 2)), int(i == 3))
             self.assertEqual(json.loads(paused.stdout)["matches"], [{"count": n, "center": None} for n in counts])
         self.assertIn(json.dumps(labels[1:], ensure_ascii=False, separators=(",", ":")), POOL, "无三角时缺少原生播放状态复核")
-        self.assertRegex(WORKFLOW, r"主 Agent[^。]*原图[^。]*暂停")
+        self.assertRegex(EXCEPTIONS, r"主 Agent[^。]*原图[^。]*暂停")
         self.assertRegex(POOL, r"播放面[^。]*暂停目标", "独立详情连续 idle，无独立按钮时缺安全暂停与新树读回")
         self.assertRegex(POOL, r"唯一[^。]*暂停控件[^。]*一次")
         self.assertRegex(POOL, r"已暂停[^。]*新[^。]*XML")
@@ -299,7 +304,7 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
 
 
 class CollectionHandoff(unittest.TestCase):
-    gate = WORKFLOW.partition("**主 Agent 核验与交接**")[2].partition("## 活动组织")[0]
+    gate = VERIFICATION.partition("**主 Agent 核验与交接**")[2]
     def test_three_deliveries_are_verified_before_phase_facts(self):
         requirements, marker, _ = self.gate.partition("PHASE_FACTS")
         self.assertTrue(marker, "主线程缺少提交阶段事实前的三份交件核对")
@@ -356,18 +361,18 @@ class CollectionHandoff(unittest.TestCase):
             subprocess.run([node, "--check", "probe.js"], cwd=root, check=True, timeout=5)
             failed = subprocess.run([node, "probe.js"], cwd=root, capture_output=True, timeout=5)
             self.assertIn(b"require is not defined", failed.stderr)
-            for body in (WORKFLOW, METHOD.partition("## 操作")[2].partition("逐 VID")[0]):
+            for body in (EXCEPTIONS, METHOD.partition("## 操作")[2].partition("逐 VID")[0]):
                 gate = body.partition("native-action` 认领前")[2].split("\n", 1)[0]
                 receipts = {}
                 for suffix, code in re.findall(r"`(\.[cm]js)`[^。`]*`([^`]+)`", gate):
                     path = root / ("probe" + suffix)
                     path.write_text(code)
                     output = subprocess.check_output([node, path], cwd=root, timeout=5)
-                    receipts[suffix] = json.loads(output) if body != WORKFLOW else None
-                expected = {s: [node, str(root / ("probe" + s))] if body != WORKFLOW else None for s in (".cjs", ".mjs")}
+                    receipts[suffix] = json.loads(output)
+                expected = {s: [node, str(root / ("probe" + s))] for s in (".cjs", ".mjs")}
                 self.assertEqual(receipts, expected, "写入前缺少同目录同解释器的实跑探针")
                 self.assertIn("不换键", gate)
-            probe = re.search(r"```sh\n((?!# ).+?)\n```", self.gate, re.S)
+            probe = re.search(r"```sh\n((?!# ).+?)\n```", CLEANUP, re.S)
             self.assertIsNotNone(probe, "缺少按收尾实际解释器运行且排他写入的非空探针")
             (root / "probe.sh").write_text(probe[1])
             cmd = ["/bin/bash", "probe.sh", "probe.txt"]
@@ -379,7 +384,9 @@ class CollectionHandoff(unittest.TestCase):
 class LinkAuthority(unittest.TestCase):
     def test_missing_independent_authority_stops_before_device(self):
         # 1478209c 只有补池参数，进分享页后才发现无完整授权。
-        before, sep, rest = WORKFLOW.partition("**领设备前核对取链授权**")
+        self.assertRegex(WORKFLOW, r"委派及领锁前[^。]*references/authorization.md")
+        self.assertRegex(WORKFLOW, r"无可行路径不派发、不领锁、不触机")
+        before, sep, rest = AUTHORIZATION.partition("**领设备前核对取链授权**")
         self.assertTrue(sep, "缺少领设备前的独立授权核对")
         self.assertNotIn("启动子 Agent", before)
         gate = rest.split("**取链与采集交接**", 1)[0]
@@ -393,13 +400,13 @@ class LinkAuthority(unittest.TestCase):
         self.assertLess(gate.index("不申请锁"), gate.index("交给 `preflight`"))
 
     def test_scope_and_handoff_are_checked_at_both_ends(self):
-        for body in (WORKFLOW, METHOD):
+        for body in (AUTHORIZATION, METHOD):
             for term in ("business.link_check", "native_copy=true", "native_paste=true",
                          "method=HEAD", "entry_hosts", "redirect_hosts", "max_hops=2",
                          "v.douyin.com", "www.douyin.com", "www.iesdouyin.com",
                          "decision_ref", "UUID", "target_new=1", "max_attempts≤20",
                          "max_screens≤3", "授权原件引用", "有效期", "Task/run"):
-                with self.subTest(term=term, workflow=body is WORKFLOW):
+                with self.subTest(term=term, workflow=body is AUTHORIZATION):
                     self.assertIn(term, body, term)
         self.assertIn("business.link_check", METHOD.partition("**原生分享面板取链**")[0], "首次设备操作前缺范围核对")
         self.assertTrue("首次设备操作前" in METHOD and "未确认的动作不得重发" in METHOD)
@@ -447,7 +454,7 @@ class SharePanel(unittest.TestCase):
         self.assertNotEqual([x, y], observed["matches"]["取消"]["center"])
         for term in ("禁止点关闭坐标", "已选联系人", "不再触碰"):
             self.assertIn(term, PANEL)
-        self.assertIn("送达未知", WORKFLOW)
+        self.assertIn("送达未知", EXCEPTIONS)
 
     def test_live_panel_controls_and_safe_exit(self):
         hits = self.observe(CANCEL + LINK)["matches"]
@@ -484,20 +491,20 @@ class SharePanel(unittest.TestCase):
             with self.subTest(term=term):
                 self.assertIn(term, rule)
         self.assertNotIn("已选联系人、勾选、", PANEL)
-        self.assertIn("采集和收尾合计", WORKFLOW)
-        self.assertIn("不重放", WORKFLOW.partition("采集和收尾合计")[2].splitlines()[0])
+        self.assertIn("采集和收尾合计", EXCEPTIONS)
+        self.assertIn("不重放", EXCEPTIONS.partition("采集和收尾合计")[2].splitlines()[0])
 
     def test_return_review_keeps_the_pre_action_proof_and_single_back(self):
         rule = PANEL.partition("4. ")[2].partition("5. ")[0]
         before, _, after = rule.partition("系统返回一次")
         self.assertIn("连续两次独立获取当前树和原始截图", before)
         self.assertNotIn("image_only", before)
-        for text in (after, WORKFLOW.partition("采集和收尾合计")[2].split("\n由启动指令")[0]):
+        for text in (after, *(doc.partition("采集和收尾合计")[2] for doc in (EXCEPTIONS, CLEANUP))):
             for term in ("image_only", "返回回执", "原槽位", "两张", "作者", "文案",
                          "原图", "冲突", "不重放"):
                 with self.subTest(term=term):
                     self.assertIn(term, text)
-        self.assertIn("收尾不得恢复采集或粘贴", WORKFLOW)
+        self.assertIn("收尾不得恢复采集或粘贴", EXCEPTIONS)
         self.assertIn("已证实为空且聚焦", PANEL)
 
     def test_missing_duplicate_and_competing_targets(self):
