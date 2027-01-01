@@ -104,8 +104,8 @@ class RecoveryTest(unittest.TestCase):
         self.assertFalse(used.exists())
         self.assertEqual(result['discovery_blocker'],'link_authorization')
         ref, page, release = [str(uuid.uuid4()) for _ in range(3)]
-        folder = self.root/'issued'
-        folder.mkdir(mode=0o700)
+        folder = self.root/'managed'/'tenant'/'issued'
+        folder.mkdir(mode=0o700,parents=True)
         location = patch.object(bridge,'LINK_ROOT',folder,create=True)
         location.start()
         self.addCleanup(location.stop)
