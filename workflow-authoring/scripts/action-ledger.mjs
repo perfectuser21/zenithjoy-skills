@@ -34,11 +34,13 @@ function bytes(path,limit=4096) {
 function diagnostic(raw) {
   if (!raw) return {diagnostic:'missing'};
   const {kind,exit_code,signal} = JSON.parse(raw);
+  const event = kind === 'exit' ? {kind,exit_code} : kind === 'signal' ? {kind,signal} : {kind};
+  check(raw.equals(Buffer.from(JSON.stringify(event))));
   if (kind === 'exit') {
     check(Number.isSafeInteger(exit_code) && exit_code !== 0);
     return {diagnostic:kind,exit_code};
   }
-  if (kind === 'signal') check(signal === 'unknown' || Object.hasOwn(os.signals,signal));
+  if (kind === 'signal') check(typeof signal === 'string' && (signal === 'unknown' || Object.hasOwn(os.signals,signal)));
   else check(kind === 'timeout' || kind === 'spawn_error');
   return {diagnostic:kind};
 }
