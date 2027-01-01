@@ -295,7 +295,9 @@ def main(args):
             publish(state,result)
     except OSError:
         result = unavailable
+    constraints = '其他线路及原业务约束照旧。'
     if result.get('discovery_limit')==1:
+        constraints = '除本轮明确批准的例外，原业务约束照旧。'
         command[-1] += (
             '\n主理人已批准悦升本次唯一例外，仅当前北京时间日期、当前交接与下方 sample_at 完全一致时有效。'
             '第6条中池空、全部终态和无待核积压条件，仅对下方冻结的六片及其两条历史评分单豁免一次。'
@@ -307,7 +309,7 @@ def main(args):
             '建后读回任务链接、参数与状态，报告未派原因或实际委派。仅内部发现，不配送、不外发。'
             '例外仅本轮一次，不能延续。\n')
     command[-1] += (
-        '\n本轮派单前必须核对以下 001 恢复结果，仅收紧 102 和 103，除本轮明确批准的例外，原业务约束照旧。'
+        f'\n本轮派单前必须核对以下 001 恢复结果，仅收紧 102 和 103，{constraints}'
         '按当前杭州采样时间和视频号逐片比对。no_repeat 禁止重采，hold 只补证，review 也不授权恢复。'
         'unlisted 不证明首次派发。未列、采样变化或 unavailable 时禁止派恢复单，'
         '独立新来源仍须按原规则完整查重并满足全部条件才可首次派发。'
