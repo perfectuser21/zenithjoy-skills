@@ -1,8 +1,8 @@
 ---
 name: workflow-authoring
 metadata:
-  version: "1.1.10"
-description: 创建、评估或优化某个活动（Activity）、工作流（Workflow）、技能（Skill）或脚本（Script）本身时先用此入口，即使点名具体业务活动。支持只读评估、改前改后对比、创建后必评，以及创建、注册或更新工作流和固化已跑通的做法。也处理研发版本发布和回退核对、退役影响、质量巡检、案例沉淀与复用成本分析。仅执行业务、核验一次交件或概念问答不触发。
+  version: "1.1.11"
+description: 创建、评估或优化某个活动（Activity）、工作流（Workflow）、技能（Skill）或 Skill 专用脚本（Script）本身时先用此入口，即使点名具体业务活动。支持只读评估、改前改后对比、创建后必评，以及创建、注册或更新工作流和固化已跑通的做法。也处理研发版本发布和回退核对、退役影响、质量巡检、案例沉淀与复用成本分析。仅执行业务、核验一次交件或概念问答不触发。
 ---
 
 # 创建与更新工作流
@@ -11,7 +11,7 @@ description: 创建、评估或优化某个活动（Activity）、工作流（Wo
 
 复评通过按[从研发到交付](cycle.md#从研发到交付)核对验收范围。改这四个管理技能本身时，按原授权合并和同步，逐端取得 004 独立读回并复跑原判据，回写原单并确认 completed、无待验项。仅明确要求且已授权正式登记时才走下列六阶段。
 
-这是一个六骨干活动的管理 workflow。你是当前对话的执行者，按服务器返回的阶段连续执行；需要开发时调用现有 `/dev`，完成后回到本流程。Brain 保存任务、阶段和证据，禁止另建 Notion／飞书任务账或直接修改数据库。不要仅创建六个任务就宣称流程可运行。
+这是一个六骨干活动的管理 workflow。你是当前对话的执行者，按服务器返回的阶段连续执行；Skill 及其专用脚本由 00 系列直接研发，仅通用程序改动交团队 `/dev` 按原版 P-Stack 执行，完成后回原计划。Brain 保存任务、阶段和证据，禁止另建 Notion／飞书任务账或直接修改数据库。不要仅创建六个任务就宣称流程可运行。
 
 跨运行复盘先按[历史覆盖矩阵](cycle.md#历史覆盖矩阵)冻结本次纳入范围，逐条对照执行回执和 Brain 结算。同时查原生动作账，结算不一致或有未决认领时交原主逐项核证，排除出成功样本。按最早偏离追查活动和所有使用方，保留完成对照、待复核和缺证样本。涉及恢复时先[核对原单余量](cycle.md#原单恢复核查)，不得从评估结果自行派发。把已证实反例交 003，复验前后使用同一批原件。
 
@@ -62,13 +62,13 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 | <a id="intake"></a>intake · 理解需求 | 明确目标、输入输出、验收、所属现有能力。已有成功任务可作证据；更新时读取现状 | `goal`、`inputs`字符串数组、`outputs`字符串数组、`acceptance`非空字符串数组、`capability_id`；更新加`workflow_id` |
 | <a id="reuse"></a>reuse · 查目录复用 | 阅读服务器在 intake 后保存的完整`state.catalog`。比较输入输出、环境、权限、合同和版本；名字相似只算候选 | `search_terms`非空字符串数组；`candidates:[{kind:skill/activity/workflow,id,decision:reuse/adapt/reject,reason}]`；无候选时加`no_match_reason` |
 | <a id="compose"></a>compose · 确定组装方案 | 形成有序活动、具体实现、调用入口和每活动验收。采用skill可复用实现；共享activity用原UUID及合同摘要 | `definition`，格式见下一节 |
-| <a id="build"></a>build · 补齐能力 | 纯复用则核对实际入口。缺skill或代码时登记子开发任务并走`/dev`、PR、CI与实际部署验收；禁止直接改生产或绕过门禁 | `implementation_task_ids`数组、`reuse_only`布尔值、`evidence_refs`非空数组；实施任务必须真实completed |
+| <a id="build"></a>build · 补齐能力 | 纯复用则核对实际入口。缺 Skill 或专用脚本由 00 系列补齐，缺共享底座能力才交 `/dev`。按仓库要求走 PR、CI 与实际验收；禁止直接改生产或绕过门禁 | `implementation_task_ids`数组、`reuse_only`布尔值、`evidence_refs`非空数组；实施任务必须真实completed |
 | <a id="verify"></a>verify · 整链验证 | 调用实际入口验证组合和全部活动，保存真实产出。独立验证任务写结构化回执；不得以目录active、脚本exit 0或自己说成功代替 | `validation_task_id`（已完成且与管理任务不同） |
 | <a id="register"></a>register · 正式登记 | 提交空对象，由服务器检查证据、版本、引用，事务登记并回读 | `{}`；使用服务器返回的真实workflow_id和activity_ids |
 
 每次提交成功后，读取`state.stage`，直接执行下一活动。阶段失败不推进；修复缺失证据后重交同阶段。登记网络中断先查状态再重试，不重做前五阶段。修订已冻结定义时新建管理请求，引用上一任务；原验证回执不能用于变更后的定义。
 
-同一原因连续失败三次时保留阶段、证据和具体缺口，停止自动重试并报告；没有新证据不循环提交。收到用户补充或依赖完成后，用原task_id恢复。缺能力的开发子任务挂`parent_task_id`，实际开发仍走既有`/dev`。
+同一原因连续失败三次时保留阶段、证据和具体缺口，停止自动重试并报告；没有新证据不循环提交。收到用户补充或依赖完成后，用原task_id恢复。实施子任务通过 `parent_task_id` 关联原单。
 
 ## 隔离更新与回放
 

@@ -44,6 +44,7 @@ for (const kind of ['Workflow','Activity','Skill','Script']) {
     const created = {...data,change:{ref:'草稿',pin:old,at:now-1}};
     const creation = run('001',created);
     assert.equal(creation.status,'verified');
+    if (kind==='Script') assert.equal(creation.author,'zj-skill-creator');
     assert.equal(creation.owner_action,'continue_if_authorized');
     const receipt = run('002',data);
     assert.equal(receipt.status,'evaluated');
@@ -55,6 +56,15 @@ for (const kind of ['Workflow','Activity','Skill','Script']) {
     after.baseline = {...data,receipt};
     after.change = {ref:'隔离改版',pin:next,at};
     assert.equal(run('003',after).status,'verified');
+    if (kind==='Script') {
+      const legacy = structuredClone(after);
+      legacy.baseline.receipt.author = 'dev';
+      assert.equal(run('003',legacy).author,'zj-skill-creator');
+    } else {
+      const wrong = structuredClone(after);
+      wrong.baseline.receipt.author = 'dev';
+      assert.match(run('003',wrong,wrong,1).reason,/基线回执不符/);
+    }
     for (const edit of [
       x=>x.baseline.receipt.at=x.change.at, x=>x.baseline.receipt.evidence='伪造',
       x=>x.baseline.plan.target='别的对象', x=>x.baseline.pin.version='旧版',

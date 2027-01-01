@@ -14,7 +14,7 @@ const stages = {
   intake:['request boundary','intake','只确认目标和权限，缺条件停在原单'],
   reuse:['intake registry triggers runs','catalog conflicts','只盘点目录、触发和运行，版本冲突停止'],
   compose:['catalog conflicts contracts execution_labels','definition definition_sha256','只冻结有序定义，禁止夹带执行或发布'],
-  build:['definition definition_sha256 implementation_tasks','implementation tests','只查入口和已完成开发任务，缺实现走 /dev'],
+  build:['definition definition_sha256 implementation_tasks','implementation tests','核对入口和已完成实施任务，Skill 与专用脚本由 00 系列补齐，仅通用程序走 /dev'],
   verify:['implementation tests definition_sha256 independent_runs','validation audit','只采信独立整链验收，缺证或自签停止'],
   register:['validation audit definition_sha256 baseline','registration readback','仅由 Brain 按原授权事务登记，版本冲突停止'],
 };
@@ -76,7 +76,9 @@ function nativeDefinition(base,version,revision,id) {
   const source = {repo,ref,revision};
   const links = {};
   const activities = base.activities.map(a => {
-    const [inputs,outputs,boundary] = stages[a.key];
+    const [inputs,outputs,currentBoundary] = stages[a.key];
+    const boundary = a.key==='build' && BigInt(version.split('.')[2])<=10n
+      ? '只查入口和已完成开发任务，缺实现走 /dev' : currentBoundary;
     const input_mapping = Object.fromEntries(fields(inputs).map(k => [k,links[k] ?? '$input.'+k]));
     for (const k of fields(outputs)) links[k] = '$activity.'+a.key+'.'+k;
     return {...a,implementation:{...a.implementation,repo,path:ref,ref:ref+'#'+a.key,revision:source.revision,version},

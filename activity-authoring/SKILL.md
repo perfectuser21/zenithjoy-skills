@@ -2,8 +2,9 @@
 name: activity-authoring
 description: 创建、复用或更新可单独验收的 Activity，或按工作流的缺口补交活动定义。运行既有业务和创建整条工作流不触发。
 metadata:
-  version: "2.0.3"
+  version: "2.0.4"
   changelog:
+    - "2.0.4 专用脚本缺口交回 001，通用程序走开发入口。"
     - "2.0.3 只读验收检查语义判断中明示的副作用，包括可选判断。"
     - "2.0.2 逐项核对语义验收，识别漏项与明示冲突。"
     - "2.0.1 固定 002 的只读活动合同和 004 核验入口。"
@@ -47,7 +48,7 @@ metadata:
 
 1. `node scripts/activity.mjs draft spec.json` 生成 Brain 可组装的 activity 和指纹。把 spec 与指纹一起保存。草稿没有测试资格。
 2. 让未参与设计和实现的验证者按独立业务目标制作 suite。固定实现，在获准隔离环境用样例输入调用真实入口，分开保留实际交件和独立读回。错误样例在正常交件副本中改错内容，缺证样例撤去读回。禁止用预期生成实际交件。
-3. `node scripts/activity.mjs verify spec.json suite.json runs.json` 对照所有原件复核 Activity 与 Checker。成功后按活动 key 交回 `{spec,suite,runs}` 和验证结果。交给工作流复核连线、版本和整链。出现 gaps 时只交缺口，沿原单补证。缺实现走既有 [开发入口](../dev/SKILL.md)。
+3. `node scripts/activity.mjs verify spec.json suite.json runs.json` 对照所有原件复核 Activity 与 Checker。成功后按活动 key 交回 `{spec,suite,runs}` 和验证结果。交给工作流复核连线、版本和整链。出现 gaps 时只交缺口，沿原单补证。缺 Skill 或专用脚本回 001 的 build 阶段补齐。只有通用程序改动才交[开发入口](../dev/SKILL.md)。
 4. 日常运行用 `node scripts/activity.mjs check spec.json packet.json`。交给主 Agent 的摘要只含结论、字段差异、缺证、指纹、原件指针和复验要求。FAIL 或 UNKNOWN 退出非零，暂停依赖该结果的活动。先读回原件，按幂等策略恢复。按[回执复用](../workflow-verification/SKILL.md#回执复用)定位受影响的用例和下游。合同变更从定义重验，方法变化重验对应行为，缺证只补原件。影响整链时交 001 统一复验。
 
 ## 记录格式

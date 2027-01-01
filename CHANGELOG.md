@@ -1,3 +1,7 @@
+## [2027-01-01] workflow-authoring、activity-authoring、workflow-improvement、skill-creator — updated
+
+001 1.1.11 将 Skill 专用脚本交团队创建入口，兼容旧评估回执。002 2.0.4 将脚本缺口交回 001，003 4.11.8 沿原单复评，仅通用程序走 P-Stack。
+
 ## [2027-01-01] 101、workflow-authoring、workflow-improvement — updated
 
 101 0.16.0 精简主线程编排，按授权、采集异常、收尾和独验冻结交接文件。001 1.1.10 与 003 4.11.7 加入编排职责检查，区分业务差异、缺证与核验环境异常。
