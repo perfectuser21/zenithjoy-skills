@@ -1,7 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {readFileSync, readdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync, spawnSync} from 'node:child_process';
 
 const root = new URL('../../', import.meta.url);
 const registrations = new URL('distribution/workflows/', root);
@@ -15,7 +18,7 @@ const indexes = readdirSync(registrations).filter(f => f.endsWith('.json')).map(
 test('001 逐一检查实际分发的主编排，不在主正文实施脚本探针或设备动作', () => {
   assert.ok(indexes.length);
   execFileSync(process.execPath, ['workflow-authoring/scripts/workflow-index.mjs',
-    ...indexes.map(url => url.pathname)], {cwd:root, stdio:'inherit'});
+    ...indexes.map(url => fileURLToPath(url))], {cwd:root, stdio:'inherit'});
 });
 
 import {inspectIndex} from '../scripts/workflow-index.mjs';
@@ -26,5 +29,19 @@ test('交件与核验属于主编排，设备操作和脚本实现应退回活�
   for (const line of ['用 process.execPath 探测解释器', '双帧核实后单击安全区',
     'adb shell input tap 42 24', '```sh\nset -eCu\n```']) {
     assert.equal(inspectIndex(flow+'\n'+line).issues[0].line, 5);
+  }
+});
+
+test('从安装链接启动也必须真正检查正文并返回结果', t => {
+  const dir = mkdtempSync(join(tmpdir(),'index-link-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const skill = join(dir,'workflow-authoring');
+  symlinkSync(fileURLToPath(new URL('workflow-authoring/',root)),skill,'dir');
+  const input = join(dir,'SKILL.md');
+  for (const [line,status] of [['核实交件后推进',0],['执行 process.execPath 探针',1]]) {
+    writeFileSync(input,line);
+    const result = spawnSync(process.execPath,[join(skill,'scripts/workflow-index.mjs'),input],{encoding:'utf8'});
+    assert.equal(result.status,status,result.stderr);
+    assert.equal(JSON.parse(result.stdout).issues.length,status);
   }
 });
