@@ -1,7 +1,8 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.15.28
+version: 0.16.0
 changelog:
+  - "同步 101 主编排及按角色冻结的交接文件。"
   - "同步 101 逐 VID 交件核对与更正后重新独验。"
   - "同步 101 收尾探针的注释修正，避免大纲误读。"
   - "同步 101 无三角暂停复核和收尾 Bash 探针。"
@@ -59,7 +60,7 @@ description: "抖音视频发现 wf_run 陪跑说明：显式加载本次冻结�
 
 使用本run实际冻结的执行入口、方法及工具；本wrapper只组织和交接，不赋予另开旧CLI、重派执行者或改变协议的权限。
 
-先从本run已验证的冻结部署清单读取工作流业务Skill `runtime/skills/douyin-leadgen-101/SKILL.md` 及其 `references/activity-methods.json`，核对本run源码和每文件SHA。再从 `run-definition.json` 对应Activity的 `implementations` 选择确切 `kind: skill`、name/version/source/digest，并按真实 `execution_path` 读取独立Activity Skill及其支持文件。Workflow清单必须与各Activity冻结绑定完全一致；不能再把整流程业务Skill路径当成每个Activity方法。最新部署副本或本机Codex链接不能代替本run冻结字节，缺绑定或原件即阻断。
+先从本run已验证的冻结部署清单读取工作流业务Skill `runtime/skills/douyin-leadgen-101/SKILL.md` 及其 `references/activity-methods.json`，按主文分工使用本版冻结的授权、采集异常、收尾与独验交接文件，核对本run源码和每文件SHA。再从 `run-definition.json` 对应Activity的 `implementations` 选择确切 `kind: skill`、name/version/source/digest，并按真实 `execution_path` 读取独立Activity Skill及其支持文件。Workflow清单必须与各Activity冻结绑定完全一致；不能再把整流程业务Skill路径当成每个Activity方法。最新部署副本或本机Codex链接不能代替本run冻结字节，缺绑定或原件即阻断。
 
 执行前确认 workflow_key 为 `douyin_video_discovery`，实际公司、line、profile、serial、run_id、attempt、source_run（适用时）、执行权、截止时间及锁/租约均与冻结事实一致。保持原 Activity Commander、定义ACK、原件及PG独立读回；不改现场代码、不换账号、不扩大预算或输入范围。
 

@@ -38,6 +38,9 @@ class LeadgenReadonlyCases:
 
     def brief(self, name, business):
         text = self.source(f"services/phone-adb-controller/skills/douyin-leadgen-{name}/SKILL.md")
+        if name == "101":
+            self.assertIn("(references/authorization.md)", text)
+            text = self.source("services/phone-adb-controller/skills/douyin-leadgen-101/references/authorization.md")
         match = re.search(r"jq -ce '([^']+)' \.\./frozen/workflow-run-input\.json", text, re.S)
         self.assertIsNotNone(match)
         raw = {"input": {"business": business}, "resources": {"host": "private"}}
