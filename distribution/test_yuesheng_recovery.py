@@ -45,7 +45,9 @@ class RecoveryTest(unittest.TestCase):
         self.sample = dict(source='hangzhou-v1', videos=[dict(video_id=self.vid,task='101',run='101',keyword='不可泄露')],
                            pending=[],acquisition_ready=True,company=dict(paused=False),verified=0)
         self.snapshot()
-        for mock in [patch.object(bridge,'NODE',shutil.which('node')),patch.object(bridge,'RUNS',self.runs),
+        for mock in [patch.object(bridge,'AGENT_CATALOG',self.root/'catalog.json',create=True),
+                     patch.object(bridge,'SCORING_CONTRACT',self.root/'contract.json',create=True),
+                     patch.object(bridge,'NODE',shutil.which('node')),patch.object(bridge,'RUNS',self.runs),
                      patch.object(Path,'cwd',return_value=self.root)]:
             mock.start()
             self.addCleanup(mock.stop)
@@ -80,9 +82,62 @@ class RecoveryTest(unittest.TestCase):
             path=self.state/'last.json'
             self.assertEqual(path.stat().st_mode & 0o777,0o600)
             state=json.loads(path.read_bytes())
+            self.assertNotIn('private-agent-instructions', argv[-1])
+            self.assertNotIn('private-agent-instructions', json.dumps(state))
             self.assertFalse(state['retry_allowed'])
             self.assertIn(state['status'],argv[-1])
             return state
+
+    def test_current_scoring_model_is_independent_of_collection(self):
+        workflow = 'douyin_comment_scoring'
+        model = dict(provider='codex', model='gpt-6.1-terra')
+        scoring = dict(key='scoring', model=[model])
+        contract = dict(contract_key=workflow, brain_workflow_key=workflow, activities=[scoring, dict(key='mark_leads')])
+        agent = dict(model=model['model'], instructions='private-agent-instructions')
+        binding = dict(agent='operator', activities=dict(scoring='operator'))
+        catalog = dict(schema_version=1, default='operator', agents=dict(operator=agent), workflows={workflow:binding})
+
+        def check(expected):
+            result = self.dispatch()
+            self.assertEqual(result['status'], 'checked')
+            self.assertEqual(result['rows'][0]['decision'], 'hold')
+            self.assertIn('deadline', result['rows'][0]['checks'])
+            self.assertEqual(result.get('scoring_model'), expected)
+
+        def duplicate_model(data):
+            return encoded(data).replace(b'"model":', b'"model": "other", "model":')
+
+        bridge.SCORING_CONTRACT.write_bytes(encoded(contract))
+        with self.subTest(case='missing catalog'):
+            check('unavailable')
+        mismatch = dict(catalog, agents=dict(operator=dict(agent, model='gpt-6.2-sol')))
+        implicit = dict(catalog, workflows={workflow:dict(binding, activities={})})
+        for case, data, expected in [
+            ('same model', encoded(catalog), 'matched'),
+            ('different model', encoded(mismatch), 'mismatch'),
+            ('duplicate catalog key', duplicate_model(catalog), 'unavailable'),
+            ('implicit role', encoded(implicit), 'unavailable'),
+            ('unknown schema', encoded(dict(catalog, schema_version=2)), 'unavailable'),
+        ]:
+            with self.subTest(case=case):
+                bridge.AGENT_CATALOG.write_bytes(data)
+                check(expected)
+
+        bridge.AGENT_CATALOG.write_bytes(encoded(catalog))
+        with self.subTest(case='duplicate contract key'):
+            bridge.SCORING_CONTRACT.write_bytes(duplicate_model(contract))
+            check('unavailable')
+        for case, changes in [
+            ('wrong contract', dict(contract_key='other')),
+            ('wrong workflow', dict(brain_workflow_key='other')),
+            ('missing activity', dict(activities=[])),
+            ('two scoring activities', dict(activities=[scoring, scoring])),
+            ('two models', dict(activities=[dict(scoring, model=[model, model])])),
+            ('other provider', dict(activities=[dict(scoring, model=[dict(model, provider='other')])])),
+        ]:
+            with self.subTest(case=case):
+                bridge.SCORING_CONTRACT.write_bytes(encoded(dict(contract, **changes)))
+                check('unavailable')
 
     def test_scoring_matches_one_comment_and_its_exact_upstream(self):
         comment, run, task = [str(uuid.uuid4()) for _ in range(3)]

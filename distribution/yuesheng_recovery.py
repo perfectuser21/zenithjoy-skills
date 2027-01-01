@@ -14,6 +14,9 @@ HISTORY = Path(__file__).resolve().parents[1]/'workflow-authoring/scripts/histor
 RUNS = Path.home()/'.local/share/cecelia/commander-runtime/foundation-runs'
 BEIJING = timezone(timedelta(hours=8))
 WORKFLOW = 'douyin_video_processing'
+SCORING = 'douyin_comment_scoring'
+SCORING_CONTRACT = Path(__file__).resolve().parent/'workflows'/(SCORING+'.json')
+AGENT_CATALOG = Path.home()/'.local/share/cecelia/commander-api-subodou/workflow-agents.json'
 
 
 def require(condition):
@@ -98,7 +101,7 @@ def decisions(state):
 
 def scoring_review(state, known, sample):
     sources = {}
-    for run, recovery in reviewed_runs(state, 'douyin_comment_scoring', 'scoring-'):
+    for run, recovery in reviewed_runs(state, SCORING, 'scoring-'):
         require(recovery['status']=='hold' and recovery['remaining'] is None)
         checks = recovery['reasons']
         require(all(key in ('pending_action','deadline','model_binding','profile_evidence','evidence')
@@ -128,6 +131,33 @@ def scoring_review(state, known, sample):
 READ_ERRORS = (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError, subprocess.SubprocessError)
 
 
+def scoring_model():
+    def unique(pairs):
+        fields = dict(pairs)
+        require(len(fields)==len(pairs))
+        return fields
+
+    def document(file):
+        require(not file.is_symlink() and file.is_file() and file.stat().st_size <= 1024*1024)
+        return json.loads(file.read_bytes().decode('utf-8'),object_pairs_hook=unique)
+
+    try:
+        contract = document(SCORING_CONTRACT)
+        require(contract['contract_key']==contract['brain_workflow_key']==SCORING)
+        scoring, = [activity for activity in contract['activities'] if activity['key']=='scoring']
+        target, = scoring['model']
+        require(target['provider']=='codex')
+        catalog = document(AGENT_CATALOG)
+        require(type(catalog['schema_version']) is int and catalog['schema_version']==1)
+        role = catalog['workflows'][SCORING]['activities']['scoring']
+        require(re.fullmatch('[a-z][a-z0-9_-]{0,63}',role))
+        actual = catalog['agents'][role]['model']
+        require(all(re.fullmatch('[a-zA-Z0-9._/-]+',name) for name in (target['model'],actual)))
+        return 'matched' if target['model']==actual else 'mismatch'
+    except READ_ERRORS:
+        return 'unavailable'
+
+
 def prepare(state):
     known = decisions(state)
     sample = inventory()
@@ -150,7 +180,8 @@ def prepare(state):
         scoring = scoring_review(state,known,sample)
     except READ_ERRORS:
         scoring = dict(status='unavailable',rows=[])
-    return dict(status='checked',sample_at=sample['at'],retry_allowed=False,rows=rows,scoring=scoring)
+    return dict(status='checked',sample_at=sample['at'],retry_allowed=False,rows=rows,
+                scoring=scoring,scoring_model=scoring_model())
 
 
 def publish(state, result):
@@ -166,7 +197,7 @@ def main(args):
     state = Path(args[0])
     command = args[1:]
     require(command[:2]==['/opt/homebrew/bin/codex','exec'] and len(command)>2)
-    unavailable = dict(status='unavailable',retry_allowed=False,rows=[])
+    unavailable = dict(status='unavailable',retry_allowed=False,rows=[],scoring_model='unavailable')
     try:
         result = prepare(state)
     except READ_ERRORS:
@@ -181,6 +212,9 @@ def main(args):
         'unlisted 不证明首次派发。未列、采样变化或 unavailable 时禁止派恢复单，'
         '独立新来源仍须按原规则完整查重并满足全部条件才可首次派发。'
         '遇到同源历史不得改作首次，禁止凭本核查重放或重置额度。在本轮回执中列出 001 核查状态、禁止重采和待核片数及逐片原因。'
+        '在回执列出 scoring_model。该项仅比对本机发行合同与悦升角色目录中的评分模型。'
+        '缺失、mismatch 或 unavailable 时暂停新 103 派单。matched 仅代表模型名称一致，'
+        '仍须核对正式合同与执行时冻结配置，不得据此恢复或重派旧单。'
         'scoring 仅提示同批次同评论的 103 原单补证方向，hold 保留待分拣，禁止重复建单。'
         'model_binding 核对原单冻结的评分模型与当时合同，不能据此判断当前配置。'
         'profile_evidence 核对画像匹配或排除依据，不能只看话题相关性。deadline 表示原期限不可用。'
