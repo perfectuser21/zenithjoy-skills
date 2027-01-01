@@ -1,6 +1,6 @@
-## [2027-01-01] workflow-authoring、workflow-improvement、skill-creator — updated
+## [2027-01-01] workflow-authoring、activity-authoring、workflow-improvement、skill-creator — updated
 
-001 1.1.11 将 Skill 专用脚本交团队创建入口，兼容旧评估回执。003 4.11.8 沿原单复评，仅通用程序走 P-Stack。
+001 1.1.11 将 Skill 专用脚本交团队创建入口，兼容旧评估回执。002 2.0.4 将脚本缺口交回 001，003 4.11.8 沿原单复评，仅通用程序走 P-Stack。
 
 ## [2027-01-01] 101、workflow-authoring、workflow-improvement — updated
 
