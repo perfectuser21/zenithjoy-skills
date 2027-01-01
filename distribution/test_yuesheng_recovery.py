@@ -45,7 +45,8 @@ class RecoveryTest(unittest.TestCase):
         self.sample = dict(source='hangzhou-v1', videos=[dict(video_id=self.vid,task='101',run='101',keyword='不可泄露')],
                            pending=[],acquisition_ready=True,company=dict(paused=False),verified=0)
         self.snapshot()
-        for mock in [patch.object(bridge,'AGENT_CATALOG',self.root/'catalog.json',create=True),
+        for mock in [patch.object(bridge,'read_task',side_effect=TimeoutError),
+                     patch.object(bridge,'AGENT_CATALOG',self.root/'catalog.json',create=True),
                      patch.object(bridge,'SCORING_CONTRACT',self.root/'contract.json',create=True),
                      patch.object(bridge,'NODE',shutil.which('node')),patch.object(bridge,'RUNS',self.runs),
                      patch.object(Path,'cwd',return_value=self.root)]:
