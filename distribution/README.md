@@ -78,3 +78,17 @@ python3 distribution/release_method.py "$src" --apply '<预览的 digest>' --met
 ```
 
 `--contract-change` 会拒绝生成，合同变更交下游评审。工具只更新中央仓工作树。发布、下游锁定版本和安装仍需另行授权。
+
+### 悦升获客调度的 102 恢复核查
+
+在原定时任务的超时命令与 Codex 之间插入以下参数，保留只读沙箱、工作目录、调度频率和原提示。使用已通过独验的管理发行。
+
+```sh
+/usr/bin/python3 -I -B "$HOME/.local/share/zenithjoy-skills/management-releases/current/distribution/yuesheng_recovery.py" "$HOME/.local/state/cecelia/yuesheng-acquisition-recovery"
+```
+
+状态目录仅供本机运行用户读写。按 001 的历史覆盖矩阵冻结 pinned.json 和 settlements.json，用最新的 102 同源原单，每片一条，保留同序的原运行与正式结算。新增或更换原单时，独立核实历史和归属，在调度空闲时成对更新，先以隔离入口核查再启用。未覆盖的来源禁止凭此恢复。新增视频仍须按原业务规则完成查重。
+
+每轮实时调用 001，按视频号对照同轮杭州读回与经理交接。评论的任务和批次同时对应采集单才可将待核收紧为禁止重采。last.json 仅供追溯，调度不读上轮结果。核查异常时只阻止恢复，回执报告 unavailable。该入口向原调度 Agent 追加约束，不替代执行端的权限、额度和幂等检查。
+
+回退时待调度空闲再恢复原启动参数并核对加载值，不手动触发额外轮次。
