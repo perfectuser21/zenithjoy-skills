@@ -31,7 +31,7 @@ function assess(t,edit) {
 }
 
 test('逐项授权、业务完成与消费者读回分别留证',t=>{
-  for (const output of [['实际交件'],{count:1}]) {
+  for (const output of [['实际交件'],{count:1},{count:0},{items:[]}]) {
     const report = assess(t,(_,receipt)=>{
       receipt.output = output;
       delete receipt.reason;
@@ -55,6 +55,7 @@ test('拒绝撤销、矛盾、过期、未知字段与复用的操作原件',t=>
 test('即使摘要一致且已收件，仍逐项复核业务结果与独立读回',t=>{
   for (const edit of [
     (_,r)=>r.status='failed',(_,r)=>r.status='pending',(_,r)=>r.reason='missing_authorization',
+    (_,r)=>r.output={count:0},(_,r)=>r.output={items:[]},
     (_,r)=>r.goal_met=false,(_,r)=>delete r.goal_met,(_,r)=>delete r.output,(_,r)=>delete r.ref,
     (_,r,b)=>b.goal_met=false,(_,r,b)=>delete b.goal_met,(_,r,b)=>b.ref=r.ref,
     (_,r,b)=>b.pending=true,(_,r,b,x)=>x.closeout.failed=true

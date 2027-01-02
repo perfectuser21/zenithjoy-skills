@@ -258,6 +258,9 @@ test('001 已升级目录即使重算合同摘要，合同、来源、授权和�
   assert.equal(f.writes.length,2);
 });
 
+const frozenPatch = 18;
+const frozenVersion = '1.1.' + frozenPatch;
+
 async function freezeFixture() {
   const workflow_id = '64eaa1f6-0d66-4778-95b9-75730710f82b';
   const activity_ids = [
@@ -267,7 +270,7 @@ async function freezeFixture() {
   ];
   let previous = selfDefinition({capabilityId:'e6f803f2-8c48-4cce-a7a1-5b1bda5e9c29',
     skillId:'aeeeea3b-826a-4947-9d00-ca5396fdd810',revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
-  for (let patch = 0; patch <= 16; patch++) {
+  for (let patch = 0; patch < frozenPatch; patch++) {
     const version = '1.1.' + patch;
     previous = (await fixture({...previous,workflow_id,activity_ids}).prepare()).definition;
     assert.equal(previous.version,version);
@@ -295,14 +298,14 @@ test('001 同一提交的两张冻结单不能共用另一单的验收签名',as
   assert.equal(second.writes.length,4);
 });
 
-test('001 原生冻结从原六活动升到 1.1.17，登记断线恢复须读回同一冻结版本',async () => {
+test(`001 原生冻结从原六活动升到 ${frozenVersion}，登记断线恢复须读回同一冻结版本`,async () => {
   const f = await freezeFixture();
   const {definition:d} = await f.prepare();
   const revision = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
   const {source,...doc} = d;
   assert.deepEqual(source,{repo:'perfectuser21/zenithjoy-skills',ref:'workflow-authoring/workflow.json',revision});
   assert.deepEqual(doc,JSON.parse(execFileSync('git',['show',revision+':'+source.ref])));
-  assert.equal(d.version,'1.1.17');
+  assert.equal(d.version,frozenVersion);
   assert.equal(d.workflow_id,f.state.request.workflow_id);
   assert.deepEqual(d.activities.map(a=>a.activity_id),f.state.catalog.activities.map(a=>a.id));
   assert.deepEqual(d.activities.map(a=>a.key),stages);
