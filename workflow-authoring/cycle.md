@@ -118,6 +118,20 @@ CECELIA_REQUIREMENTS_SHA256="$ORDER_SHA" CECELIA_VERIFIER_SHA256="$CURRENT_SHA" 
 
 ## 历史覆盖矩阵
 
+`unverified_activities` 按冻结顺序列出未见非空交件的活动，旧协议为 null。合法空数组保留，收尾空对象另看归还证据。缺件不等于没执行。按 `follow_up` 从优先项查起，处理后仍核其他未决项。
+
+|复盘提示|原主接续|
+|---|---|
+|reconcile_action|原动作未决，查同次调用、租约和业务读回，不重发|
+|reconcile_settlement|核对本地结果与 Brain 结算，逐项对照缺件，不补造完成|
+|check_cleanup|仅见收尾交件，查业务断点和资源归还|
+|read_originals|对照交件与原件定位已完成范围、失败与缺证|
+|review_issue|追查未解除的问题，复验后再选成功对照|
+|check_settlement|补查同单结算|
+|compare_only|仅作对照，不能据此派发或证明已验收|
+
+历史脚本只读。当前在途活动由原线程根据实时原件与原授权接续。过期、跨单、结果未知时不得依据复盘提示重跑。可独立进行的隔离修订与复验继续。
+
 原主在改版前从获准的运行账核对工作流、时间范围和独立运行总数，冻结顺序。由独立核验者取每次运行的 run_id 及 manifest.json、result.json 原始字节的 SHA-256，分别填写 manifest_sha256 和 result_sha256，保存为非空 JSON 数组。核对清单与账本逐条一致，摘要和范围留在原单。脚本只检查给定清单，无法发现上游未交的运行。旧单不换号重试。
 
 ```bash

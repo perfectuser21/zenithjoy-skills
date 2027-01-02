@@ -2,8 +2,9 @@
 name: activity-authoring
 description: 创建、复用或更新可单独验收的 Activity，或按工作流的缺口补交活动定义。运行既有业务和创建整条工作流不触发。
 metadata:
-  version: "2.0.4"
+  version: "2.0.5"
   changelog:
+    - "2.0.5 按原活动接管并复验下一单复用。"
     - "2.0.4 专用脚本缺口交回 001，通用程序走开发入口。"
     - "2.0.3 只读验收检查语义判断中明示的副作用，包括可选判断。"
     - "2.0.2 逐项核对语义验收，识别漏项与明示冲突。"
@@ -17,6 +18,10 @@ metadata:
 - draft 按原单核对 request_ref 的 spec、inventory_ref 的目录和 boundary_ref 的范围与执行标签。运行 `node scripts/activity.mjs draft spec.json`。将 request_ref、boundary_ref 分别作为 contract_ref、execution_label_ref，附实算 fingerprint。
 - validate_cases 按 contract_ref、suite_ref、runs_ref 运行下文 verify。核对执行标签、指纹及 outcomes_ref 的逐例结果。比对同次 order、delivery、readback 中的对象、阶段、指纹和逐例判定，核对独立 review 绑定的证据摘要。一致才交回 outcomes_ref 和这四个非空指针。
 - verification 由 [004](../workflow-verification/SKILL.md) 的 runActivity 按角色独立读取上一步的四份原件，原样返回复算结果。
+
+编写方法时先回答本步从哪里继续。明确目标对象、完成证据、可复用段、会变化的现场以及失效条件。已有脚本在本单范围内可用就直接调用。缺少或不适用时，原活动 Agent 用获准工具观察现场并接管。执行结果未知先查原账，已生效只补交件。仅确认未执行、仍可幂等重试且预算足够时从断点继续。
+
+首次成功后对照原件提取稳定段，按能力、输入输出和副作用查重。能复用就沿用，已有实现失效就修原实现。保留页面重排、命中多项、写后丢回执和再次调用的反例。用不同对象验证下一单能直接调用且结果正确。动态判断与异常接续留在方法里，运行中不改冻结版本。
 
 团队研发先按[研发场景](../workflow-authoring/cycle.md#研发场景)选路，已有计划沿用原单。
 

@@ -1,4 +1,5 @@
 """Behavioral checks for pinned, generated business-repository skill files."""
+from workflow_test_support import workflow_text
 import base64
 import importlib.util
 import hashlib
@@ -571,7 +572,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         for path in activities + workflows + [publish]:
             name = path.parent.name
             with self.subTest(skill=name):
-                body = path.read_text()
+                body = workflow_text(path)
                 self.assertEqual(body.count(marker), 1, name)
                 block = body.split(marker)[1]
                 match = re.match(r"\n```json\n(.*?)\n```", block, re.S)
@@ -608,7 +609,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_102_return_and_cost_contract(self):
         activities, workflows, _, _ = self.skills()
         method = next(p for p in activities if p.parent.name.endswith("102-collection")).read_text()
-        workflow = next(p for p in workflows if p.parent.name.endswith("-102")).read_text()
+        workflow = workflow_text(next(p for p in workflows if p.parent.name.endswith("-102")))
         for text in ("仅回显变化行", "排除作者", "首屏无新行不等于结束", "原页面栈",
                      "逐层返回", "旧坐标作废", "不得重放", "连续 2 屏无新增即停",
                      "重开动作回执", "同一 VID", "不得入库"):
@@ -620,7 +621,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         activities, workflows, _, _ = self.skills()
         for path in workflows:
             with self.subTest(workflow=path.parent.name):
-                body = path.read_text()
+                body = workflow_text(path)
                 for term in ("交件事件", "租约", "独立核验", "原件引用"):
                     self.assertIn(term, body)
         for path in activities:
@@ -644,7 +645,7 @@ class CommanderRecoveryContractTests(unittest.TestCase):
     def test_activity_role_and_recovery_handoffs(self):
         for number, evidence in [(101, "模型流"), (102, "ASR_RESPONSE_HAVE_NO_WORDS"),
                                  (103, "表内交付"), (104, "补写回执")]:
-            body = (self.base / f"skills/douyin-leadgen-{number}/SKILL.md").read_text()
+            body = workflow_text((self.base / f"skills/douyin-leadgen-{number}/SKILL.md"))
             with self.subTest(number=number):
                 self.assertIn("本单绑定的 agent_type", body)
                 self.assertIn(evidence, body)
@@ -922,12 +923,12 @@ class CommanderRecoveryContractTests(unittest.TestCase):
         }
         for name, clauses in rules.items():
             with self.subTest(name=name):
-                body = (self.base / f"skills/douyin-leadgen-{name}/SKILL.md").read_text()
+                body = workflow_text((self.base / f"skills/douyin-leadgen-{name}/SKILL.md"))
                 for clause in clauses:
                     self.assertIn(clause, body)
 
     def test_103_independent_review_of_observed_originals(self):
-        workflow = (self.base / "skills/douyin-leadgen-103/SKILL.md").read_text()
+        workflow = workflow_text((self.base / "skills/douyin-leadgen-103/SKILL.md"))
         scoring = (self.base / "skills/douyin-leadgen-activity-103-scoring/SKILL.md").read_text()
         self.assertIn("独立核验回执", workflow)
         self.assertNotRegex(scoring.split("## 操作\n", 1)[1].split("\n## ", 1)[0], r"(?m)^#{1,6} ")
@@ -1013,14 +1014,14 @@ class CommanderRecoveryContractTests(unittest.TestCase):
             "activity-104-preflight": ["仅在授权公司队列内", "已发且回执齐全", "首张合格单", "认领后不得换单"],
         }
         for name, rules in cases.items():
-            body = (self.base / f"skills/douyin-leadgen-{name}/SKILL.md").read_text()
+            body = workflow_text((self.base / f"skills/douyin-leadgen-{name}/SKILL.md"))
             for rule in [*rules, "company_queue"]:
                 with self.subTest(skill=name, rule=rule):
                     self.assertIn(rule, body)
 
     def test_bounded_collection_delivers_verified_samples_without_marking_video_exhausted(self):
         collection = (self.base / "skills/douyin-leadgen-activity-102-collection/SKILL.md").read_text()
-        flow = (self.base / "skills/douyin-leadgen-102/SKILL.md").read_text()
+        flow = workflow_text((self.base / "skills/douyin-leadgen-102/SKILL.md"))
         completed_sample = next(
             (block for block in collection.split("\n\n") if block.startswith("有界采样达标：")), ""
         )

@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.14.2
+  version: 0.14.3
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.13
@@ -15,6 +15,12 @@ metadata:
 ---
 
 # 取得采集设备与账号执行上下文
+
+**本活动怎么执行和接续**
+
+先核本轮中央和本机锁。模块载入在申请前失败时，查宿主动作账和双锁，确认从未申请才可修正调用后续办。已有申请先核归属，不再申请。
+
+先核合同、范围和上次动作。已生效只补交件，结果未知只对账。确认未执行且原权限、预算仍有效，优先复用下文允许且已冻结的适用脚本。无脚本或现场变化时，原线程按本方法用获准工具从断点接管。核实业务结果，在既有证据中保留失效条件、有效操作及未决项，供后续查重和复测。本轮不改冻结版本。
 
 执行 101 或 102 主 Agent 交来的单个预检。使用本轮 Activity 的冻结合同（业务合同版本 `2.6.13`）；沿用原绝对截止和运行标识。业务窗口受 `run.deadline_ms` 约束，清理用 `run.cleanup_deadline_ms`；Activity 预算与对应截止取较早值。恢复沿用本轮事实，结果未知先读回原动作，确认前不重放。
 

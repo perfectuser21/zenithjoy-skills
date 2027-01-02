@@ -25,7 +25,7 @@
       }
     },
     "foundation_registration": {
-      "workflow_agent": {"workflow_skill":"services/phone-adb-controller/skills/douyin-leadgen-103/SKILL.md","support_files":["services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json"]},
+      "workflow_agent": {"workflow_skill":"services/phone-adb-controller/skills/douyin-leadgen-103/SKILL.md","support_files":["services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json","services/phone-adb-controller/skills/douyin-leadgen-103/references/inputs.md","services/phone-adb-controller/skills/douyin-leadgen-103/references/sources.md","services/phone-adb-controller/skills/douyin-leadgen-103/references/receipt.md","services/phone-adb-controller/skills/douyin-leadgen-103/references/verification.md","services/phone-adb-controller/skills/douyin-leadgen-103/references/handoff.md"]},
       "protocol": "commander-foundation-v1",
       "profile": "services/phone-adb-controller/registered-activity/profiles/douyin_comment_scoring.json",
       "model": "gpt-6.1-terra",

@@ -208,6 +208,7 @@ test('没有交件也按原生认领查副作用，退出诊断不算核销，�
   assert.deepEqual(report.management['001'],[0,1]);
   assert.deepEqual(report.workflows[0].pending_actions,[0,1]);
   assert.equal(report.rows[0].settlement,'completed');
+  assert.equal(report.rows[0].follow_up,'reconcile_action');
   const ledger=report.rows[0].action_ledger;
   assert.equal(ledger.claimed,2);
   assert.equal(ledger.succeeded,1);
@@ -292,4 +293,23 @@ test('恢复初筛只读，必须绑定结算与全账，禁止借用另一行�
   assert.equal(run([unpinned]).status,'invalid');
   for (const args of [['1','proof','origin'],['0','proof','proof'],['0'],['00','proof','origin']])
     assert.equal(run([entry],...args).status,'invalid');
+});
+
+test('103 只交评分且被结算拦下，指出缺失活动，不把缺回执当成未执行',t=>{
+  const {add,run,settle} = batch(t);
+  const entry = add({key:'douyin_comment_scoring'},'completed','scoring',(result,manifest)=>{
+    manifest.run.contract.activities = [{key:'scoring'},{key:'mark_leads'}];
+    result.agent_process.run_review.issues = [];
+  });
+  const {rows} = run([entry],true,[settle(entry,'blocked')]);
+  assert.deepEqual(rows[0].unverified_activities,['mark_leads']);
+  assert.equal(rows[0].follow_up,'reconcile_settlement');
+});
+
+test('历史复盘区分未决动作、收尾缺件和旧协议，不能凭无记录重发',t=>{
+  const {add,run} = batch(t);
+  const rows=run([add('old','completed'),add({key:'first'},'needs_review','cleanup')],true).rows;
+  assert.equal(rows[0].unverified_activities,null);
+  assert.deepEqual(rows[1].unverified_activities,['preflight','cleanup']);
+  assert.equal(rows[1].follow_up,'check_cleanup');
 });

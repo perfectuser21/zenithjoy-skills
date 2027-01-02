@@ -8,11 +8,13 @@ const run = {
   task_id: 'T', run_id: 'R',
   contract: { workflow: 'douyin_inbox_review', goal: '只读回访', activities: [{ key: 'review' }] },
 };
-const workflow = readFileSync(new URL(
+const main = new URL(
   '../../../../business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-105/SKILL.md',
   import.meta.url,
-), 'utf8');
-const examples = workflow.match(/```jsonl\n([\s\S]*?)\n```/);
+);
+assert.ok(readFileSync(main, 'utf8').includes('(references/receipt.md)'));
+const receipt = readFileSync(new URL('references/receipt.md', main), 'utf8');
+const examples = receipt.match(/```jsonl\n([\s\S]*?)\n```/);
 assert.ok(examples, '缺少 105 回执样例');
 const receipts = examples[1].split('\n').map(line => JSON.parse(line));
 assert.deepEqual(receipts.map(r => r.status), ['completed', 'failed', 'needs_review', 'needs_review']);
