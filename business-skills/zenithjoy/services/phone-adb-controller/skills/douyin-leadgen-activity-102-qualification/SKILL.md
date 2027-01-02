@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.12
+  version: 0.12.13
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -87,12 +87,18 @@ metadata:
 
 1. 录前录后身份原件各自保存。用同一租约和冻结 ADB 连接核 `dumpsys activity top`、`dumpsys window`、`dumpsys audio`、`getprop ro.build.version.sdk`、`getprop ro.serialno`。核当前包、FeedParam 的 aid 与精确 VID、物理设备和前台一致。用 `cmd package list packages -U --uid <实际 UID>` 核有效播放音轨唯一归属抖音，混音、静音或来源不明不放行。
 2. 核实目标 VID、原生总时长和原倍速，设置并确认抖音原生 1.5 倍。先读控件树，树不足时截图只用于找控件、读原生时间条或核对设置。无需视频帧，不抓片头、不做画面对比、不录屏。先暂停并定位授权起点，确认实际位置后让录音先就绪，再播放。按授权原内容秒数除以 1.5 估算有效播放时长，按剩余预算为音轨建立和收尾预留余量，等待就绪不设固定短超时。余量不计入内容，不能用估算替代实测。
+   **滑动松手即播放时**，普通滑动结束后的截图不能证明暂停在零位。录前确认同片、当前可见的原生进度条和手势能力。能暂停在零位就沿用普通路径。否则只在支持同一手势分段操作、能可靠释放且仍有授权和时间时，由 Agent 根据当次界面定位滑块，用同一连接按下、移到起点并保持。核实同片时间条当前值为零、总时长一致，且播放未推进。保存按住原件。不能核实就结束手势，不启动录音。不复用历史坐标或尝试次数。
+
+   保持零位时先让本次纯音频采集就绪，确认仍在原位后只松手一次，记释放前后单调时间，勿再点击播放。异常或中止时在同一连接释放仍由本次持有的手势，核实际状态并停止本次录音。按住、松手成功和拖动预览都不能证明起播。松手后按下文独立探测，失败不送转写。
+
 3. 优先用同机已核实适配当前 Android SDK 的同目录 scrcpy 客户端与服务端，确认实际加载的两端版本匹配。使用 macOS 上的 scrcpy 3.3.4 录音包时，先从本机受管清单核实实际目录、客户端、配套 lib 和 scrcpy-server。仅对本次录音进程及其版本探测设置 DYLD_LIBRARY_PATH 指向同包 lib，SCRCPY_SERVER_PATH 指向同包服务端。用同一环境核对版本输出的编译与链接依赖。若缺动态库，在播放前先找齐同包依赖并复验，不混用系统版本、不写死路径、不改全局环境。Agent 依据现场自行决定调用方式、开始时机、启动等待和结束条件。核版本选项后从实际分发的本活动正文提取首行为 qualification-guard-v1 注释的唯一 Python 代码块，核版本和摘要，在本单隔离目录存为 `guard.py`，用 Python 3 导入，不回显脚本全文。先调用 `guard.audio_plan(adb_serial, filename, duration_ms, speed, budget_s)`。filename 为本单未使用的 .mka 文件名，duration_ms 为原生总毫秒，只有整秒显示时仅为排期取下一整秒上界，切片仍走整秒核验。budget_s 取本单剩余捕获、租约、业务截止中最短者扣除收尾余量后向下取整。按返回的播放毫秒估算复核预算。仅在本单授权、同一 adb_port 与 adb_serial 及配套环境核准后，用受管 scrcpy 加返回的参数列表启动一次，禁止 shell 拼接。禁麦克风和录屏。观察本次进程和音轨就绪，为启动等待预留预算，不能把启动延迟算入有效录制。未就绪时不消耗目标播放片段，未知先查原 PID 和文件，不并发重录。仅确认进程已退出、原件不可用且同一租约、额度和时间仍有效时，按授权重试。
    现场脚本从独立文件或 `bash -c` 执行，不用 heredoc 喂给 shell。启播用 `adb shell -n -T` 或给该命令加 `</dev/null`，防止读走后续指令。音轨就绪后，先确认本机独立停录保护已接管本单录音 PID，再启动播放。按实际有效播放计时，不等 adb 返回，最迟在授权截止前停录。确认录音进程退出后完整解码原件，核对实际覆盖。
    用独立守护在每次采样和本机计时唤醒时调用 `guard.capture_action(vid, current_vid, ready, started, remaining_ms, failed=...)`。传目标与最近核实的原生 VID、原生音轨就绪事实、下方 probe_started 结果、距原有效截止的剩余毫秒。已证实录音故障、错片、混音、失权或必须中止时传 `failed=True`，立即停录。短窗 ffprobe 未返回、截图传输慢或 AudioFlinger 复读超时只记相应探针缺证，不覆盖已有有效读数，不计故障。录前可用本次录音进程的音轨建立事件确认就绪，无需等文件字节增长或 ffprobe。未就绪不启播。
    仅短片已就绪并启播、局部断音只损坏当轮，且已核实同片、原生 1.5 倍、唯一音源和音轨恢复时，保留原录次，传 `round_lost=True, recovery_ms=所需毫秒`。按实测进度保守合计至下次自然回绕、一整轮上界和停录复核余量，计入观测误差，向上取整。锁定该新轮和原有效截止（含本次录音进程上限），只被动取证，不按预写轮数或固定启播时长停录。每次更新到同一终点尚需的时间，回绕后只计该轮实测剩余时长上界及余量，不重算整轮、不顺延。缺可靠估计、余量不足或该轮再损坏即停。
    observe 由 Agent 在原期限内换法取证，已启播不重启。continue 按原计划继续取证。stop 立即停本单 PID。到实测终点及时停录，不等待截止。传参异常、守护异常或结果不明交 Agent 核进程、原件与余量。保留调用参数摘要、时刻、返回值和停因，三种返回都不能放行转写。停录后必须复核录前录后 VID、音源、全解码和覆盖，并调用下方 `guard.verified_pcm(source, vid, recorded_vid, start, end, **evidence)` 取候选字节，写入全新单声道 16 kHz s16le WAV 后按第 6 步调用内嵌脚本复验。recorded_vid 取录后原生读回，evidence 传下方独立边界与覆盖参数。无字节、缺证或不通过交 unknown。
    **录前试读，录中被动只读。** 先核同片起点、倍速、显示取整方式和时钟映射。试读已有原生事件，MediaSession 停止或位置失效、无日志时改查控件树，树不足用授权的单次截图读原生时间条。确认读数新鲜、能区分当前与总时长，预备探测窗内、片中和接近终点的限时采样。无可行通道先换方法，不空耗录次。
+   树只有 SeekBar 边界而无当前位置时，在原生截图中核实实际可见的轨道端点及滑块中心，不用控件外框代替轨道。只读已释放后的同片播放原图。若无数字读数，可用下方 `bar_advanced` 比较两次原生条读数，每项按 VID、已核播放状态 playing、单调毫秒、轨道左右端、中心、读数误差上界（像素）传入。误差未知、条隐藏、布局变化或预览图均不能用此法。仅把结果交给 `probe_started` 结合本次有效音频判断推进。不能据此换算精确秒数、认定完整覆盖或把回绕当作前进。短片仍独立核自然终点或回绕及完整单轮。
+
    启播后只按计划取同片进度，保留每次原件、VID、当前秒、总秒和请求前后时刻。默认不点击，不暂停、不拖动、不录屏。无有效日志且时间条隐藏时，仅可用事先核实只读展开原生时间条、不会跳转或暂停的控件。展开前后复核同片、倍速、播放状态与连续进度，留存原件。不能确认则不点，改用另一种已授权读法复核，仍无读数记缺证并交 Agent 换通道。本机独立计时，取证独立限时，截图超时不阻塞本机停录保护，不能触发停录。停录退出后才暂停、复核终点并恢复原倍速，扣除停录后继续播放的部分。短片核自然结束或回绕，长片只取授权前缀。
    **启播后做本机短探测。** 启播前从剩余录制、业务截止和捕获上限中取最早限制，预留停录、复核与恢复时间。按封装刷新和解码延迟预设远短于整录的探测窗，记录绝对截止，不因等待或重试顺延。读取同片推进事件或上述被动进度，并取增长原件中启播后的完整音频包，限时解码为单声道 s16le。排除启动前残音、噪声和静音后，将事件推进事实和有效 PCM 字节交给下方 `probe_started`。缺精确事件时传 `advanced=False` 和实测 `vid, seconds`，同片整秒推进加有效音频即可继续，不能据此判满。命令成功、进程存活、轨道就绪或文件增长不能证明起播。保留探测时间、首个有效包时间戳和音量依据，不按首个非零样本裁头。
    窗口内已证实未推进、音轨缺失、持续静音、错片、混音或失权时，独立保护提前停本单 PID，确认退出后核原生位置、音源和完整原件。短片已结束先核完整覆盖。不能把静音判成无语音，不发百炼，不自动重录。缺精确日志不直接收尾。先查原件，窗内优先更换观测方法补证。停录后若原件不足，确认进程退出、同一有效租约、授权录次和时间充足且有未试的可行方法，主动换法试读并从起点重录。逐次记失败原因、改法、剩余额度和截止，不拼接、不盲重试。无可行恢复才交 unknown 并按第 5 步收尾。探测通过后按实测进度调整预计停录点，仍受原独立截止约束，不能按标称时长提前判满。
@@ -196,6 +202,25 @@ def progressed(vid, seconds):
         earliest_start = max(earliest_start, 3 * low - 32000 * (second + 1) + 1)
         previous, latest = second, high
     return True
+
+
+def bar_advanced(vid, first, later):
+    from math import isfinite
+    if not isinstance(vid, str) or not vid.strip():
+        return False
+    for point in (first, later):
+        if not isinstance(point, (tuple, list)) or len(point) != 7:
+            return False
+        identity, state, tick, left, right, center, error = point
+        if identity != vid or state != "playing" or type(tick) is not int or tick < 0:
+            return False
+        if any(type(x) not in (int, float) or x < 0 or (type(x) is float and not isfinite(x))
+               for x in (left, right, center, error)):
+            return False
+        if not left <= center <= right or left >= right:
+            return False
+    return (first[2] < later[2] and tuple(first[3:5]) == tuple(later[3:5])
+            and first[5] + first[6] < later[5] - later[6])
 
 
 def probe_started(advanced, pcm, *, vid=None, seconds=None):
