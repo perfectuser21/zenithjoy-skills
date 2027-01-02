@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.24
+  version: 0.16.25
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.4
@@ -20,9 +20,9 @@ metadata:
 
 **接手先核取链范围**
 
-首次设备操作前和恢复时，按主 Agent 交接的授权原件引用与受信派单复核独立签发来源、本 Task/run 或可核实的单次派发绑定、租户公司、业务线、设备账号、关键词、配额、有效期、路径与宿主能力。参数、标题或口头交接不能授权。依据缺失、失效、冲突或路径不可用即不触机，交缺项和断点，按原授权收尾，不报空结果。只准直接读取时仅核同片原生原件已显示的规范链接与 VID，不准复制、粘贴或联网。旧合同未列新字段时沿用原独立授权，不推定扩权。
+首次设备操作前和恢复时，按主 Agent 交接的授权原件引用核对用户原单或受信派单及后续更正，复核本 Task/run 的租户、公司、业务线、设备账号、关键词、剩余配额、有效期、路径与宿主能力。参数、标题、任务自述或口头交接不能授权。单次授权不得复用。依据缺失、失效、冲突或路径不可用即不触机，交缺项和断点，按原授权收尾，不报空结果。只准直接读取时仅核同片原生原件已显示的规范链接与 VID，不准复制、粘贴或联网。旧合同未列新字段时仅走本单和合同均允许的路径。
 
-若有 `business.link_check`，只限单个关键词补池正整数 `target_new=1`、`max_attempts≤20`、`max_screens≤3`。逐项比对 `decision_ref` 的 UUID 与受管原件及 `native_copy=true`、`native_paste=true`、`method=HEAD`、`entry_hosts=["v.douyin.com"]`、`redirect_hosts=["v.douyin.com","www.douyin.com","www.iesdouyin.com"]`、`max_hops=2`。全项一致且三项原生能力均已核实才可走复制路径。每次动作前复核授权仍有效。取链不授权对外分享、发送或触碰联系人。
+若有 `business.link_check`，只限单个关键词补池正整数 `target_new=1`、`max_attempts≤20`、`max_screens≤3`。`decision_ref` 可省略，旧单所带 UUID 仅供追溯。逐项比对  `native_copy=true`、`native_paste=true`、`method=HEAD`、`entry_hosts=["v.douyin.com"]`、`redirect_hosts=["v.douyin.com","www.douyin.com","www.iesdouyin.com"]`、`max_hops=2`。全项一致且三项原生能力均已核实才可走复制路径。每次动作前复核授权仍有效。不得外发、分享给他人或触碰联系人。
 
 ## 合同、执行提案与独立验收
 

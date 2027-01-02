@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.16.0 主线程按交件与核验分支调度，操作限制按角色冻结"
-  version: 0.16.0
+  change_summary: "0.16.1 按本单和后续更正核对取链范围"
+  version: 0.16.1
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -40,14 +40,14 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.24` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.25` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
 
 ## 输入与交接
 
 按租户、公司、业务线、政策及授权词序分工。仅合同支持自动批次才允许采集活动选词，否则交运营分单，续跑跳过已完成的词。单词补池核 `business.search_filters.pool` 的 `target_new`、`max_screens` 及独立的 `max_attempts`，须为范围内正整数，目标不得超过尝试上限。三项不设默认，缺失或冲突在派发前退回。
 
-`preflight` 委派及领锁前，主 Agent 必须按[取链授权](references/authorization.md)只读核独立签发、单次绑定、范围及宿主能力。无可行路径不派发、不领锁、不触机，报 `needs_review`。获准后传原件引用，预检领锁前复核。核同一设备账号、中央租约和本地锁。Worker 已接管续期只核读回，否则原预检在授权内续本机锁。归属不明停用。
+`preflight` 委派及领锁前，主 Agent 必须按[取链授权](references/authorization.md)只读核本单授权范围、后续更正及宿主能力。无可行路径不派发、不领锁、不触机，报 `needs_review`。获准后传原件引用，预检领锁前复核。核同一设备账号、中央租约和本地锁。Worker 已接管续期只核读回，否则原预检在授权内续本机锁。归属不明停用。
 
 `collect_videos` 仅在政策、授权及双锁有效时交原词、筛选、配额、断点与[采集异常交接](references/exceptions.md)冻结路径。子线程在执行前读取，按场景核实并报异常，主 Agent 仅在需复核时查对应段及原件。写前核同片、正评论、去重、授权和幂等状态。按公司、业务线及 VID 去重，重叠槽位不重复扣尝试。逐条核对有评论的证据，零条合格不能算目标达成。补池只读重复命中须核未发起写入并计次，按授权刷新另计。仅对实际写入核提交前后原件。配额用尽不追加候选。只计本轮提交且独立读回的新增，零新增不报达标。未达目标且条件允许则原线程续查，触及边界交实际结果。误选或送达未知时立刻停采并保留证据，仅按原授权收尾。
 
