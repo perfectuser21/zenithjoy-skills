@@ -159,6 +159,34 @@ print(json.dumps(dict(ok=True, id=name, version=hashlib.sha256(parser.read_bytes
             (self.root / "current.png").write_bytes(screenshot(level=level))
             self.assert_idle_frame(name, labels)
 
+    def test_search_from_returned_detail_keeps_the_exact_control(self):
+        step = PANEL.partition("5. ")[2].partition("input keyevent 279")[0]
+        batch = re.search(r"`(\[.*?\])`", step)
+        self.assertIsNotNone(batch, "返回详情后缺少交给观察脚本的查询")
+        labels = json.loads(batch[1])
+        self.assertEqual(labels, ["搜索"])
+        comment = '<node class="android.widget.EditText" clickable="true" focused="false" bounds="[5,1002][333,1050]"/>'
+        button = ('<node clickable="true" bounds="[23,26][700,104]"><node clickable="false">'
+                  '<node text="搜索" content-desc="搜索" enabled="true" clickable="true" '
+                  'bounds="[431,36][487,96]"/></node></node>')
+        for name, nodes, expected in (
+                ("detail", comment + button, [459, 66]),
+                ("comment-only", comment, None),
+                ("ambiguous", button + button, None),
+                ("disabled", button.replace('enabled="true"', 'enabled="false"'), None),
+                ("editor", '<node text="搜索" clickable="false" bounds="[2,2][7,9]"/>', None)):
+            with self.subTest(name=name):
+                frame = self.observe(name, nodes, "png", labels)
+                self.assertEqual(frame.returncode, 0, frame.stderr)
+                self.assertEqual(json.loads(frame.stdout)["matches"][0]["center"], expected)
+        self.assertIn("留在同片详情", step)
+        self.assertIn("不退回结果页", step)
+        self.assertIn("顶栏", step)
+        self.assertIn("center", step)
+        self.assertIn("原关键词", step)
+        self.assertIn("占位", step)
+        self.assertIn("已证实为空且聚焦", step)
+
     def test_current_page_search_before_home(self):
         search = '<node content-desc="搜索" enabled="true" clickable="true" bounds="[10,10][58,58]"/>'
         for n in (1, 2):
