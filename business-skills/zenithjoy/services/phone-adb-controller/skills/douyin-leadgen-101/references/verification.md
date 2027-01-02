@@ -20,7 +20,9 @@
 
 主 Agent 按实例的 scope、criteria 和 evidence 组织核验。`input_mapping` 中的 `$input` 指主 Agent 的核验上下文，不新增客户输入。受信宿主按映射将 order、delivery、readback、review 原件指针和只读取证函数交给 `runActivity`。涉及语义时由未参与执行者按 run-verify 复核同批原件，原件变化重验，无需复核时 review 传空串。
 
-主 Agent 每次用 `fork_turns=none` 新建 `verify_final_readback`。宿主只认 `/root/verify_final_readback`，同名无法新建交 `needs_review`，不续用旧线程或改名。子线程独立重读本版全部交件，重新只读查询获准上游，在 `evidence/` 下另名新建脱敏报告，保留旧报告。
+主 Agent 每次用 `fork_turns=none` 新建 `verify_final_readback`。首次路径为 `/root/verify_final_readback`，重新核验时按宿主规则依次新建 `verify_final_readback__retry_2`、`verify_final_readback__retry_3` 等独立线程，避开已用名，不续用旧线程。子线程独立重读本版全部交件，重新只读查询获准上游，在 `evidence/` 下另名新建脱敏报告，保留旧报告。
+
+使用宿主可识别的直接只读查询。在已绑定的受管数据库连接中直接执行 `psql -X -Atq -c "SELECT … FROM … WHERE …"`，按本企业、业务线及同片 VID 核对交件与库存，不在命令中传凭据。脚本转述、旧查询输出和设备状态不能替代业务读回。没有可用连接或宿主未采信时说明缺口，保留交件，不重采。
 
 报告的 `checks` 是按 `scope` 顺序排列的字符串数组，各项取对应交件原始字节的 SHA-256，不嵌文件名或对象。`query_sha256` 取该线程本轮独立上游只读查询输出去除首尾空白后的 SHA-256。摘要均为 64 位小写十六进制，无前缀。`assessment` 用非空字符串说明核验依据和结论。提交前读回核对本轮身份、类型、顺序和实算摘要。
 

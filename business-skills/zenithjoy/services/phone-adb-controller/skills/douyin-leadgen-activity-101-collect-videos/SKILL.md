@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.26
+  version: 0.16.27
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.5
@@ -241,7 +241,9 @@ except Exception as error:
 
 发现业务字段为 `video_id`、`video_url`、`title` 和 `discovery_metrics`。指标部分，`discovery_metrics` 只填 Agent 现场看到的指标原文、解析值和分档。正式交件使用 `likes: {raw,value}`、`comment_total: {raw,value}`、`comment_tier` 和已归档的 `evidence_id`。页面评论数未知记 `unknown`，0 记 `zero`，1–100 记 `1_100`，101–500 记 `101_500`，超过 500 记 `over_500`。以本轮真实取链及详情原件关联 `evidence_id`，不能用旧记录代填。保存实际页面原件及独立的 `evidence` 引用。
 
-写入前按实际表结构和合同核实并保存来源字段 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key` 和 `digest`。`discovery_metrics.video_id`、`discovery_metrics.video_url` 与行上同名字段一致，保留本轮原生取链核准的地址，不拼接。`discovery_metrics.company_binding` 从本轮受信绑定核 `company_id`、`tenant_id`、`run_id`、`line_key`、`policy_id`、`version`。`version` 存已核实的政策版本，不能以 `policy_version` 替代。`discovery_metrics.evidence` 的 `kind`、`path`、`sha256` 对应本片归档原件的类型、路径和实算摘要，不用 `type` 代替 `kind`。禁止猜值或自行填写系统签名。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
+写入前按实际表结构和合同核实并保存来源字段 `task_id`、`run_id`、`run`、`observed_at`、`source_commit`、`profile`、`line_key` 和 `digest`。`discovery_metrics.video_id`、`discovery_metrics.video_url` 与行上同名字段一致，写入同一规范地址。分享原件和逐跳 Location 完整保存在原取证位置。对本轮已核准的最终 HTTPS 地址，仅去掉查询参数和片段，原样保留主机和路径。仅接受 `www.douyin.com/video/<VID>`、`www.iesdouyin.com/share/video/<VID>` 或后者带一个尾斜杠，路径数字须与本片 VID 全等。其他形式或冲突保留原件待核，不拼接、不换域。新增行的 `INSERT` 列表省略 `comment_count`，不显式写 0 或 NULL。写后按企业、业务线和 VID 读回两处地址及实际已采数，地址不一致不交下游，不重复插入。
+
+`discovery_metrics.company_binding` 从本轮受信绑定核 `company_id`、`tenant_id`、`run_id`、`line_key`、`policy_id`、`version`。`version` 存已核实的政策版本，不能以 `policy_version` 替代。`discovery_metrics.evidence` 的 `kind`、`path`、`sha256` 对应本片归档原件的类型、路径和实算摘要，不用 `type` 代替 `kind`。禁止猜值或自行填写系统签名。完整交件的这些值从写后读回取得。收到字段校验拒绝时，先按同一 VID 确认没有产生写入，再使用同一有效原件和正确字段提交；结果未知时只读回。
 
 ## 现场执行
 
