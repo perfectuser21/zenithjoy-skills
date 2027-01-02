@@ -2,8 +2,8 @@
 name: douyin-leadgen-104-readonly
 description: 仅按冻结的两项合同只读核验 104 企业队列，不触达、不写回。
 metadata:
-  change_summary: "0.15.8 按冻结三单范围核实历史及候选统计"
-  version: 0.15.8
+  change_summary: "0.15.9 区分预检待核原件与可交付结果"
+  version: 0.15.9
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -43,6 +43,8 @@ jq -ce '.input.business.scope | {check_limit, handoff_limit, read_only}
 
 独立核验者按 `instance_key` 分存实际输入、实载版本、交件、独立读回和完整回执。每个实例从获准来源重新读回，核 Task/run、对象、版本、时效、预期字段与按序保留重复的副作用。读回不得早于所核动作，最终核验重新核对原单与实际交付，不跨实例复用读回或旧回执。仅 verdict=PASS 放行依赖，FAIL 查差异，UNKNOWN 只补证。非 PASS 停止依赖业务，不得报成功，仍按原授权安全收尾，不重放副作用。
 
-只读 cleanup 须独立读回本轮锁、发送和写回账。逐项核对 Task/run、对象和时间范围，确认权威账证覆盖本轮。空目录、空文件或仅凭锁已空闲均不能证明未发送、未写回。仅证实无占用、未发送、未写回时接受 `outputs.Run.metrics={"held":false,"sent":false,"written":false}`。缺证或未决不填默认值，另存原件并引用。空 `outputs` 不进入 `deliveries`，缺项不得报成功。失败或待核时只保留已核实的非空交件，没有则交 `deliveries: []`。
+只读 cleanup 须独立读回本轮锁、发送和写回账。逐项核对 Task/run、对象和时间范围，确认权威账证覆盖本轮。空目录、空文件或仅凭锁已空闲均不能证明未发送、未写回。仅证实无占用、未发送、未写回时接受 `outputs.Run.metrics={"held":false,"sent":false,"written":false}`。缺证或未决不填默认值，另存原件并引用。空 `outputs` 不进入 `deliveries`，缺项不得报成功。失败或待核时逐项核对交付合同，只保留本身已通过且输出非空的活动。
+
+预检 `unresolved > 0` 时，即使计数准确且非空，该预检也不进入 `deliveries`。把真实计数、停止原因和缺口写入 `summary`，用 `evidence` 引用逐单原件。保留 `needs_review`，不得把未决改成排除或零。两项都缺合规交件就交 `deliveries: []`。例如三单已查但历史均缺，收尾也缺账时，摘要保留已查 3、未决 3、候选 0，交件列表为空。
 
 收尾后写 workflow-result.json，原样带 task_id、run_id。deliveries 按顺序仅收已核实的 activity_key 短名和原样 outputs。活动嵌套证据另存，evidence 最多 24 项，每项仅含非空 ref，最长 500 字符。summary 用 1–2000 字符交脱敏结论与缺口。两项齐全且业务和收尾通过才用 status=completed，确证失败用 failed，其余 needs_review。读回本轮文件与宿主回执，结果未知只查原件。
