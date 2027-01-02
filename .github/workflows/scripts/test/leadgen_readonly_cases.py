@@ -91,6 +91,22 @@ class LeadgenReadonlyCases:
         for phrase in ("只读重复命中", "未发起写入", "仅对实际写入", "零新增不报达标"):
             self.assertIn(phrase, workflow)
 
+    def test_unresolved_queue_counts_stay_in_review_evidence(self):
+        flow = self.source("services/phone-adb-controller/skills/douyin-leadgen-104-readonly/SKILL.md")
+        preflight = self.method("104-preflight").partition("只读至此返回")[0]
+        expr = re.search(r"jq -e '([.]outputs[.]Run[.]metrics[^']+)'", preflight).group(1)
+        for pending in (3, 1, 0):
+            counts = dict(checked=3, excluded=3-pending, unresolved=pending, unchecked=0,
+                          candidate_count=0, stop_reason="limit")
+            result = subprocess.run(["jq", "-e", expr], input=json.dumps({"outputs": {"Run": {"metrics": counts}}}),
+                                    text=True, capture_output=True, check=False)
+            self.assertEqual(result.returncode, 1 if pending else 0)
+        self.assertIn("unresolved > 0", flow)
+        self.assertRegex(flow, r"预检[^。]*不进入 `deliveries`")
+        self.assertIn("真实计数", flow)
+        self.assertIn("deliveries: []", flow)
+        self.assertIn("无候选、未决或预检中断仍委派 cleanup", flow)
+
     def test_readonly_history_and_side_effect_evidence(self):
         flow = self.source("services/phone-adb-controller/skills/douyin-leadgen-104-readonly/SKILL.md")
         before, _, after = flow.partition("委派 preflight")
