@@ -4,6 +4,34 @@ import tempfile
 
 
 class CaptureRecovery:
+    def test_recorder_readiness_is_not_playback_or_file_size(self):
+        check = self.guard["recorder_window"]
+        encoder = "[server] DEBUG: Using audio encoder: 'c2.android.flac.encoder'\n"
+        opened = "INFO: Recording started to matroska file: evidence/one.mka\n"
+        demux = "DEBUG: Demuxer 'audio': starting thread\n"
+        complete = encoder + opened + demux
+        args, play = self.guard["audio_plan"]("bound", "one.mka", 17000, 1.5, 15)
+        self.assertIn("--verbosity=debug",args)
+        self.assertFalse(self.guard["probe_started"](True,bytes(32000)))
+        def read(log, **overrides):
+            args = dict(alive=True, protected=True, remaining_ms=play+1, play_ms=play)
+            return check(log,"evidence/one.mka",**{**args,**overrides})
+        self.assertEqual(read(opened + demux), "observe")
+        for log in (complete,opened+demux+encoder,
+                    "2026-12-19T17:54:18.039573+00:00 "+complete):
+            self.assertEqual(read(log), "ready")
+        for log in (complete+opened,complete.replace("one.mka","other/one.mka"),
+                    complete.replace("flac","opus"),complete+"ERROR: disconnected\n",
+                    complete+"DEBUG: Demuxer 'audio': end of frames\n",
+                    complete+"INFO: Recording complete to matroska file: evidence/one.mka\n"):
+            self.assertEqual(read(log), "stop")
+        for override in (dict(remaining_ms=play),dict(remaining_ms=0),dict(play_ms=True),
+                         dict(alive=False),dict(protected=False),dict(protected=1)):
+            self.assertEqual(read(complete,**override), "stop")
+        self.assertEqual(read(complete.rstrip()), "observe")
+        self.assertEqual(read(complete+"ERROR: disconnected"), "stop")
+        self.assertEqual(read(""), "observe")
+
     def test_short_clip_can_recover_only_within_the_original_capture(self):
         # 5055d10b 仅当轮断音，原生 108 整秒按 109 秒上界排期。
         decide = self.guard["capture_action"]
