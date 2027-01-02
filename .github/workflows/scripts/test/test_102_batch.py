@@ -300,7 +300,12 @@ class QualificationGuard(CaptureRecovery, unittest.TestCase):
             return (vid,mode,t,15,704,x,1)
         # 6b5cf7c2 起播原件，横坐标来自原生进度条读回。
         start = point(0,15)
-        self.assertTrue(check("same", start, point(2500,24.5)))
+        advanced = check("same", start, point(2500,24.5))
+        self.assertTrue(advanced)
+        self.assertTrue(self.guard["probe_started"](advanced, b"\x01\x04"))
+        self.assertFalse(self.guard["probe_started"](advanced, b""))
+        self.assertFalse(check("same", ("same","playing",0,15,704,15,4.75),
+                               ("same","playing",2500,15,704,24.5,4.75)))
         for other in (point(100,15.5),point(100,24.5,"preview"),point(100,24.5,vid="other"),
                       point(0,24.5),("same","playing",100,0,704,25,1),point(100,800),
                       point(100,float("nan")),None):
