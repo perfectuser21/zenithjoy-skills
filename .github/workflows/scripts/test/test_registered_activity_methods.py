@@ -201,7 +201,9 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                         104: ("evidence", "resources", "verification", "handoff"),
                     }[number])
                 self.assertEqual(released, expected)
-                body = self.source(prefix + "SKILL.md")
+                self.source(prefix + "SKILL.md")
+                # 手机发布入口只解析索引原文，附件不能补齐缺失的章节。
+                body = (ROOT / FILES[prefix + "SKILL.md"]["source"]).read_text()
                 sections = ["通用底座 1.0", "合同、执行提案与独立验收", "活动组织", "输入与交接", "实现与状态", "宿主恢复能力声明"]
                 if number != 104:
                     sections.append("工作流之间的异步交接")
