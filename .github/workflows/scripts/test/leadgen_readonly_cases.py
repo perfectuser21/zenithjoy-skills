@@ -29,12 +29,37 @@ class LeadgenReadonlyCases:
                 self.assertEqual(self.brief(name, business), expected)
                 missing = self.brief(name, {})
                 self.assertFalse(any(v is not None for k, v in missing.items() if k != "has_window"))
-        scope.update(confirmed_watermark="2026-12-01", sample_until="2026-12-02")
+        scope.update(confirmed_watermark="2026-12-01T00:00:00Z", sample_until="2026-12-02T00:00:00Z")
         self.assertTrue(self.brief("105", business)["has_window"])
         self.assertEqual(self.brief("103", {"scope": {"check_limit": 20}}), {"check_limit": 20, "comments": None})
         self.assertEqual(self.brief("103", {"scope": {"comment_ids": []}}), {"check_limit": None, "comments": 0})
         scope.update(check_limit="private", comment_ids="private")
         self.assertEqual(self.brief("103", business), {"check_limit": None, "comments": None})
+
+    def test_window_before_lease(self):
+        start = "2026-12-01T00:00:00.1Z"
+        for end, allowed in [
+            ("2026-12-01T00:00:00.101Z", True),
+            ("2026-12-01T00:00:00.100Z", False),
+            ("2026-12-01T00:00:00Z", False),
+            ("2026-12-02T00:00:00Z\n", False), ("2026-12-02", False), ("2027-02-30T12:00:00Z", False), (None, False)
+        ]:
+            brief = self.brief("105", {"scope": {"confirmed_watermark": start, "sample_until": end}})
+            self.assertEqual(brief["has_window"], allowed, end)
+
+    def test_queue_metrics_use_readonly_batch(self):
+        body = self.method("104-preflight").split("只读至此返回")[0]
+        expr = re.search(r"jq -e '([.]outputs[.]Run[.]metrics[^']+)'", body).group(1)
+        values = dict(checked=2, unchecked=1, candidate_count=1, excluded=1, unresolved=0)
+        for change, expected in [({}, True), ({"excluded": 2}, False), ({"checked": 3}, False),
+                ({"unchecked": 2}, False), ({"checked": 1.5, "excluded": .5}, False),
+                ({"candidate_count": 0, "checked": 0, "unchecked": 3, "excluded": 0}, False),
+                ({"candidate_count": 0, "checked": 0, "unchecked": 0, "excluded": 0}, True),
+                ({"candidate_count": 0, "checked": 3, "unchecked": 0, "excluded": 3}, True),
+                ({"candidate_count": 0, "unresolved": 1}, False), ({"checked": None}, False)]:
+            raw = {"outputs": {"Run": {"metrics": {**values, **change}}}}
+            result = subprocess.run(["jq", "-e", expr], input=json.dumps(raw), capture_output=True, text=True)
+            self.assertEqual(result.returncode == 0, expected, change)
 
     def brief(self, name, business):
         text = self.source(f"services/phone-adb-controller/skills/douyin-leadgen-{name}/SKILL.md")

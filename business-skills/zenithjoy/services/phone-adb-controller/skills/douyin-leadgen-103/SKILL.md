@@ -2,8 +2,8 @@
 name: douyin-leadgen-103
 description: Workflow 103的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.27.10 按活动交接、核验及原单断点继续"
-  version: 0.27.10
+  change_summary: "0.27.11 核空后继续标记与正式终验"
+  version: 0.27.11
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-103/references/activity-methods.json
@@ -20,6 +20,8 @@ metadata:
 # Workflow 103 · 评论评分与线索标记
 
 主 Agent 只接本单 `douyin_comment_scoring`，不加载 00 管理技能，不串跑其他工作流。先核本单冻结模型与评分角色是否一致。评分交件核实后才委派标记。已核实输入为空也须核 mark_leads 的真实空集交件，不能只交 scoring 就结单。最终按 verify_final 验收，不启动 104。
+
+空批先核实本轮查询成功、范围完整且确实无待评分对象。两项活动各交本步真实输出和原件。进度工具只报告已完成交件的 delivered，已核无对象可报 empty。业务记录里的 skipped 不用作进度状态。标记活动核实空集时不写入、不配送。查询失败、缺来源和未决均不得报空。
 
 普通交接按合同核对执行回执。关键点只认本次独立核验。FAIL 按差异退回原活动，已生效只修交件。UNKNOWN 定向补证，verifier_error 查核验环境。停住依赖，确认未执行且仍获准才从断点接管。更正后重新核验，仍未决就安全收尾。按既有协议交回 Brain。
 

@@ -161,7 +161,16 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                     self.assertNotRegex(body, r"默认\s*\d+\s*(词|条|张)|数量缺失先从")
             with self.subTest(number=number):
                 rows = re.findall(r"^\| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\w+) \|$", method, re.M)
-                self.assertEqual([int(row[0]) for row in rows], [5, 10, 20])
+                limits = [5, 10, 20]
+                if number == 104:
+                    doc = json.loads((ROOT / "distribution/workflows/douyin_lead_outreach.json").read_text())
+                    scope = doc["runtime"]["input_schema"]["properties"]["business"]["properties"]["scope"]
+                    limit = scope["properties"]["check_limit"]["const"]
+                    readonly = self.source(f"{CONTROLLER}/skills/douyin-leadgen-104-readonly/SKILL.md")
+                    for text in (readonly, method):
+                        self.assertIn(f"check_limit={limit}", text)
+                    limits = [limit] * 3
+                self.assertEqual([int(row[0]) for row in rows], limits)
                 for limit, first, second, actual, reason in rows:
                     cap, a, b, count = map(int, (limit, first, second, actual))
                     if number == 101:

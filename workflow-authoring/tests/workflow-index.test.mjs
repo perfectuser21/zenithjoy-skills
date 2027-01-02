@@ -66,3 +66,30 @@ test('主文的按需资料须能从同版目录读取，不能用无关同名�
   writeFileSync(file,text.replace('example/references','elsewhere/references'));
   assert.equal(run().status,1);
 });
+
+test('001 用实载档案列出空结果会跳过的核验依赖，正常空批和只需收尾的分支无缺口', t => {
+  const dir = mkdtempSync(join(tmpdir(),'branch-'));
+  t.after(()=>rmSync(dir,{force:true,recursive:true}));
+  const run = (empty, scope) => {
+    const activities = ['scan','consume','release'].map((key,i)=>({key,order:i+1,
+      runtime:{phase:i===2?'finalize':'source',on_status:{empty}}}));
+    const file=join(dir,'manifest.json');
+    writeFileSync(file,JSON.stringify({run:{contract:{workflow:'sample',activities}},
+      profile:{verification_plan:{instances:[{key:'end',after:'release',scope}]}}}));
+    return JSON.parse(execFileSync(process.execPath,
+      ['workflow-authoring/scripts/workflow-index.mjs','--branches',file],{cwd:root}));
+  };
+  assert.deepEqual(run('stop',['scan','consume','release']).empty_stops,
+    [{after:'scan',missing:['consume'],instances:['end']}]);
+  assert.deepEqual(run('next',['scan','consume','release']).empty_stops,[]);
+  assert.deepEqual(run('stop',['scan','release']).empty_stops,[]);
+});
+
+test('已核空集仍需下游核销时，发布档案允许继续且保留终验', () => {
+  const doc=JSON.parse(read(new URL('douyin_comment_scoring.json',registrations)));
+  const agent=doc.implementation.foundation_registration;
+  const index=JSON.parse(read(new URL('business-skills/zenithjoy/'+
+    agent.workflow_agent.workflow_skill.replace('SKILL.md','references/activity-methods.json'),root)));
+  assert.deepEqual(index.verification.instances.at(-1).scope,['scoring','mark_leads']);
+  assert.equal(agent.on_status.empty,'next');
+});

@@ -3,7 +3,7 @@ name: douyin-leadgen-activity-104-preflight
 description: 取得已授权触达上下文。用于触达前核对发送账号、批准政策与资源或接手同一预检 Activity；不执行整个工作流。
 metadata:
   primary_execution: agent-v1
-  version: 1.10.3
+  version: 1.10.4
   activity_ref: douyin_lead_outreach.preflight
   activity_version: 5.3.12
   validation: awaiting-real-run
@@ -16,6 +16,8 @@ metadata:
 
 冻结两项只读合同下不触机、不领锁、不写回，不发送。两项只读合同的队列查询仅用获准视图 zenithjoy.yuesheng_outreach_queue_readonly，核实绑定的固定企业、业务线与最早三张范围，只取 id、created_at、state、qualification_status。未启用、范围不符、检查上限超出可证范围或证据不足即待核，不补读底表，不读 runtime_config、outbox.created_at 或 payload。列状态不能证明实发、未发或发送授权。必须有服务端同公司有序清单与范围证据，缺少时待核，不称空队列。
 
+两项只读合同的 `company_queue` 必须显式给出整数 `check_limit=3`、`read_only=true` 和 `handoff_limit=1`，不设默认。缺失、越界或冲突在派发前退回，不能转实发。按唯一原单计数，排除和未决也占名额。只读检查到首张合格即停，最多交一张候选。不认领、不占发送额度、不触机、不发送、不写回。分报上限、实际检查、未决、未查、候选和停止原因。执行前复核，发现错派立即退回。
+
 仅接受 company_queue，只按授权视图核实冻结排序、检查上限和同批原件，最早三张内不超过冻结上限，不向后补位。先核下方冻结声明、版本、实载摘要与调用权限。Agent 用 records.dedup 一次核同批脱敏订单键，按原下标核顺序和唯一性。脚本失败改对有序原件，清单冲突停查。
 
 核对派单与交接的绑定、原件范围和权限缺口。若 `account_bindings` 仅含本机且主机、profile、设备序列号一致，`history_assets` 为空只表示未附跨绑定历史。先按订单编号复用获准的本机同公司、同账号、同批历史原件，核尝试时间、状态及双侧回执。涉及其他绑定时按冻结范围另核对应历史，缺证待核。只读账号仅能读队列时，不从队列推断发送账，不扩大查询。
@@ -23,6 +25,28 @@ metadata:
 仅在另有冻结只读视图授权时按同公司同批编号批查订单编号、尝试时间、状态及回执是否存在，不读正文。查无行不证明从未尝试。区分已读状态 unknown、查无记录、查询失败与尚未读。实际查过但历史缺失、矛盾或尝试未明记 unresolved，不得发送或写入。
 
 范围和顺序可信时，即使首单尝试未明，也在上限内按序逐单核对其余订单的独立字段（编号、入池时间、状态、资格）及各自获准原件。只见清单未读计 unchecked，实际核过字段但必要历史未明计 checked 中的 unresolved。业务独立性未证时不得推进依赖、改选后单或放行。首张确证合格即停，候选不授权发送。
+
+本单核算示例，数值仅用于演示。
+
+| check_limit | 已检查 | 实发 | 交接候选 | 停止原因 |
+|---|---|---|---|---|
+| 3 | 2 | 0 | 1 | 首张合格 |
+| 3 | 3 | 0 | 0 | 检查到限 |
+| 3 | 1 | 0 | 0 | 队列不足 |
+
+逐单对照同批原件。三张均无历史依据时，checked=3、unresolved=3、candidate_count=0，交待核，不能判成三张排除或空队列。候选、排除和未决互斥，三者合计须等于已查数。
+
+两项只读合同下，按真实清单核完候选、排除和未决后，用以下只读表达式检查现有 `outputs.Run.metrics`。输入为该活动交件的 JSON。失败时查原清单，不能改计数凑齐。只有找到首张合格候选才可留未查项并交成功。仍须逐单核历史依据、未查数及停止原因，未决不能交成功。
+
+```sh
+jq -e '.outputs.Run.metrics
+  | [.checked,.unchecked,.excluded,.unresolved,.candidate_count] as $n
+  | ($n | all(type=="number" and .>=0 and .==floor))
+    and .checked + .unchecked <= 3 and .candidate_count <= 1
+    and .checked == .excluded + .unresolved + .candidate_count
+    and (.unchecked == 0 or .candidate_count == 1)
+    and .unresolved == 0'
+```
 
 按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。unresolved > 0 时保留证据，交 needs_review，不报成功。缺证待核。只读至此返回，下文设备和实发要求不适用。
 
@@ -86,16 +110,6 @@ metadata:
 
 ## 输入与交付
 
-本单 `company_queue` 必须显式给出整数 `check_limit`（1–50）、`read_only=true` 和 `handoff_limit=1`，不设默认。缺失、越界或冲突在派发前退回，不能转实发。按唯一原单计数，排除和未决也占名额。只读检查到首张合格即停，最多交一张候选。不认领、不占发送额度、不触机、不发送、不写回。分报上限、实际检查、未决、未查、候选和停止原因。指定单只核原单，不套用队列额度。执行前复核，发现错派立即退回。
-
-本单核算示例，数值仅用于演示。
-
-| check_limit | 已检查 | 实发 | 交接候选 | 停止原因 |
-|---|---|---|---|---|
-| 5 | 3 | 0 | 1 | 首张合格 |
-| 10 | 10 | 0 | 0 | 检查到限 |
-| 20 | 7 | 0 | 0 | 队列不足 |
-
 先分用途。取新单前核同范围未决订单、尝试、额度与回执。认领后悬空达 40 分钟只触发核查，不自动释放、不重新发送。`company_queue` 只执行下文只读筛选，按检查数、候选或未选原因和原件引用验收。达到检查上限仅代表本批结束。下文真机操作、双锁、发送许可、写入能力及相应成功条件仅适用于实发预检。只读选单不证明实发预检通过，不伪造设备或发送证据。
 
 只读 `company_queue` 先核绑定及授权排序，在检查上限 `check_limit` 内冻结首批 PG 主键、顺序与查询证据。每个已检查的唯一原单只计一次，缺飞书记录 ID 也计入。两端查询及恢复共用该清单和剩余名额。仅飞书路径按原记录 ID 核飞书原表，缺 ID 时仅凭同单持久关联键在获准原表精确查询，核对租户、公司、业务线及唯一对应关系。飞书无可靠键、零匹配、多匹配或查不全均留未决，保留原件引用，不猜配、不写回。禁止在飞书重新排序取单或补足数量。只读选单一旦核实首张合格候选立即停查，余项记未查，唯一关联本身不足以判定合格。
@@ -124,7 +138,7 @@ metadata:
 
 读取 Worker 生成的 `workflow-run-input.json`。核对原 Task/run、机器、公司、租户、`binding_key`、`source_sha256`，只接受 `resources` 中实际冻结的 `managed-device-assignment/v1`。用当前受管配置核对 `profile`、物理设备 `device_binding.device_name`、ADB 目标 `device_binding.adb_serial`、本机端口 `device_binding.adb_port` 和账号属于同一派单。设备或身份缺失、不一致时，交 `blocked/tool_unavailable` 和本轮原件。
 
-本入口的 `company_queue` 必须为 `read_only=true`、`handoff_limit=1`。只在受管 `binding_key` 核准的租户、公司和账号内按 `oldest_first` 读取，按入池时间、订单 ID 升序，检查最多 `check_limit` 张（1–50）。按下文逐单筛选规则核对原表、来源、等级、历史尝试及双侧回执。只交首张符合业务条件的待触达候选和缺少的发送条件，不要求先有实发许可，不认领、不申请发送额度、不操作手机、不写业务数据。遇到暂停、共享限制或未知尝试按下文停止。此分支到此收尾，不进入首次发送流程。
+本入口的 `company_queue` 必须为 `read_only=true`、`handoff_limit=1`。只在受管 `binding_key` 核准的租户、公司和账号内按 `oldest_first` 读取，按入池时间、订单 ID 升序，按两项只读合同检查最多 3 张（`check_limit=3`）。按下文逐单筛选规则核对原表、来源、等级、历史尝试及双侧回执。只交首张符合业务条件的待触达候选和缺少的发送条件，不要求先有实发许可，不认领、不申请发送额度、不操作手机、不写业务数据。遇到暂停、共享限制或未知尝试按下文停止。此分支到此收尾，不进入首次发送流程。
 
 从本次 Brain Task 的授权引用读回原决定，核签发人、有效期、撤销状态、租户、公司、订单、发件号、收件人、正文版本与摘要。标题、备注和历史实发只作线索。飞书路径下账号矩阵与冻结机器名不同时，查 tenant_company_profiles 当前生效版本的 platform_accounts、换机来源、时间及验证状态。仅当新登记明确替代旧绑定，设备序列号、配置、实际账号和冻结身份一致时，记录两份出处并按新登记核机。权限另核，未列私信须有同一发件号的明确发送许可，明示禁发、暂停或未解冲突一律停止。
 

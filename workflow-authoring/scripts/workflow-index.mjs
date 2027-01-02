@@ -36,7 +36,29 @@ export function inspectIndex(markdown, directory) {
   return {characters:[...markdown].length, issues};
 }
 
+function inspectBranches({run:{contract},profile}) {
+  const steps = [...contract.activities].sort((a,b)=>a.order-b.order);
+  const checks = profile.verification_plan?.instances ?? [];
+  const empty_stops = [];
+  for (const [i,step] of steps.entries()) {
+    const routes = step.runtime?.on_status ?? step.on_status ?? contract.on_status;
+    if (routes?.empty !== 'stop') continue;
+    const rest = steps.slice(i+1);
+    const end = rest.findIndex(a=>a.runtime?.phase==='finalize');
+    const skipped = rest.slice(0,end<0 ? rest.length : end).map(a=>a.key);
+    const needs = (check,key)=>check.after===key || check.scope?.includes(key);
+    const missing = skipped.filter(key=>checks.some(check=>needs(check,key)));
+    if (missing.length) empty_stops.push({after:step.key,missing,
+      instances:checks.filter(check=>missing.some(key=>needs(check,key))).map(check=>check.key)});
+  }
+  return {workflow:contract.workflow,empty_stops};
+}
+
 if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(import.meta.filename))) {
+  if (process.argv[2]==='--branches') {
+    console.log(JSON.stringify(inspectBranches(JSON.parse(readFileSync(process.argv[3],'utf8')))));
+    process.exit(0);
+  }
   if (!process.argv[2]) throw Error('请提供 Workflow 主 SKILL.md');
   for (const file of process.argv.slice(2)) {
     const result = inspectIndex(readFileSync(file, 'utf8'), dirname(realpathSync(file)));

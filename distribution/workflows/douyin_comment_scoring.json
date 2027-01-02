@@ -30,7 +30,7 @@
       "profile": "services/phone-adb-controller/registered-activity/profiles/douyin_comment_scoring.json",
       "model": "gpt-6.1-terra",
       "goal": "独立消费持久评论评分并配送合格线索",
-      "on_status": {"done":"next","empty":"stop","needs_review":"pause","failed":"stop","partial":"stop","retry":"pause"}
+      "on_status": {"done":"next","empty":"next","needs_review":"pause","failed":"stop","partial":"stop","retry":"pause"}
     }
   },
   "capability": "keyword_acquisition",
