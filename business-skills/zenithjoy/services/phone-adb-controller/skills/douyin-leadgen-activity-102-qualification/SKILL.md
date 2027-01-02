@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.11
+  version: 0.12.12
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -282,10 +282,6 @@ def valid_bounds(*, duration_ms, start, end, left, right, speed,
                 return False
             # 16 kHz、1.5 倍速。实测可更慢，不能在更少样本中跨越同一段。
             # 整秒结束只取下界，保留既有毫秒量化余量。
-            if i and (type(ms) is int or isinstance(ms, (list, tuple))):
-                at_ms = ms if type(ms) is int else display_seconds * 1000 if type(display_seconds) is int else -1
-                if at_ms < prev_ms or 32 * (at_ms - prev_ms) > 3 * (sample - prev_sample) + 16:
-                    return False
             if i == len(anchors) - 1:
                 if isinstance(ms, list):
                     ms = tuple(ms)
@@ -293,10 +289,15 @@ def valid_bounds(*, duration_ms, start, end, left, right, speed,
                     return False
                 if isinstance(stop, tuple) and type(ms[1]) is not int:
                     return False
+                at_ms = max(prev_ms, display_seconds * 1000) if isinstance(stop, tuple) else ms
+                if 32 * (at_ms - prev_ms) > 3 * (sample - prev_sample) + 16:
+                    return False
                 break
             if type(ms) is not int or not prev_ms < ms < limit:
                 return False
             if i == 0 and (ms, sample) != (0, left):
+                return False
+            if i and 32 * (ms - prev_ms) > 3 * (sample - prev_sample) + 16:
                 return False
             prev_ms, prev_sample = ms, sample
     elif stop == 180000:

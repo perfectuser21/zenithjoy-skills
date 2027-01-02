@@ -305,6 +305,13 @@ class QualificationGuard(CaptureRecovery, unittest.TestCase):
         self.assertFalse(valid(8000, 1920000))
         self.assertFalse(valid(1912000, 1920000))
 
+    def test_last_anchor_can_fall_inside_the_final_display_second(self):
+        check = self.guard["valid_bounds"]
+        self.assertTrue(check(duration_ms=None, display_seconds=1, speed=1.5, start=0, left=0,
+                              end=19200, right=19200, start_us=0, end_us=1200000,
+                              vid="v", continuous=True,
+                              anchors=[("v",0,0),("v",1500,16000),("v",("ended",1),19200)]))
+
     def test_native_progress_over_nominal_speed(self):
         check = self.guard["check_slice"]
         with tempfile.TemporaryDirectory() as tmp:
