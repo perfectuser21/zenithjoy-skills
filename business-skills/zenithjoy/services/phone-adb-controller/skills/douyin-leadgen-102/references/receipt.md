@@ -2,9 +2,12 @@
 
 **成功回执组装。** 五项独立验收通过且 004 的阶段、最终核验均为 PASS 后，主 Agent 在本轮工作目录调用一次冻结的 `workflow-receipt`。标准输入为主文“实现与状态”的终态字段，将 `deliveries` 换成 `files`，五个活动短名各映射一个 `evidence/` 下的本单已核交件 JSON 相对路径。脚本从 `../frozen/workflow-run-input.json` 核 Task、run 和 VID 范围，按活动核交件和批次。收尾只采纳已独验的成功状态（`success`、`completed`、`done` 或 `cleanup_completed`）。每条评论的身份原件在顶层或 `scope` 内须同时对应本单、运行和视频。历史排除和全拒绝沿用各自的只读交件。
 
+受管评论组装前，先按原 ID 交叉核对 `collection` 交件、提交后的独立查询和采集原件。核政策版本、批次、正文、身份、原件引用及 `original_sha256`，后者按原提交字节核对，禁止重排序数据库 JSON 后替代。以下脚本只核能从交件和冻结输入复算的部分。
+
 成功时将标准输出原样保存为 `workflow-result.json`。每项只交 `activity_key` 和 `outputs`，完整 `evidence` 留在活动原件，顶层引用沿用已核清单。组装不代替验收。组装失败只核对本单原件和映射，不改写状态、不重做采集。缺证、收尾空对象或业务未完成时按主文交失败或待核回执。
 
 ```python workflow-receipt
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -23,6 +26,23 @@ def by_id(rows, field="video_id"):
     indexed = {row[field]: row for row in rows}
     require(len(indexed) == len(rows) and all(map(nonblank, indexed)))
     return indexed
+
+def check_scoring_source(row, identity, frozen):
+    scope = identity["scope"]
+    resources = frozen["resources"]
+    require(identity["version"] == 3 and identity["status"] == "observed")
+    digest = identity["original_sha256"]
+    require(nonblank(digest) and len(digest) == 64 and all(x in "0123456789abcdef" for x in digest))
+    require(scope["policy_version"] is not None)
+    for k in ("tenant_id", "company_id"):
+        require(nonblank(resources[k]) and scope[k] == resources[k])
+    require(scope["task_id"] == frozen["task_id"] and scope["run"] == frozen["run_id"])
+    for k in ("line_key", "nickname", "douyin_id", "profile_url", "video_id"):
+        require(nonblank(row[k]) and scope[k] == row[k])
+    require(nonblank(row["dedup_key"]) and nonblank(row["body"]))
+    require(row.get("comment_body", row["body"]) == row["body"])
+    require(scope["comment_body_sha256"] == hashlib.sha256(row["body"].encode()).hexdigest())
+
 
 def check_deliveries(records, frozen):
     run = frozen["run_id"]
@@ -75,6 +95,8 @@ def check_deliveries(records, frozen):
         identity = row["recipient_evidence"]
         require(isinstance(identity, dict) and identity)
         binding = dict(video_id=row["video_id"], task_id=frozen["task_id"], run=run, run_id=run)
+        if frozen.get("resources") is not None:
+            check_scoring_source(row, identity, frozen)
         sources = (identity, identity.get("scope", {}))
         for source in sources:
             require(all(source[k] == binding[k] for k in source.keys() & binding.keys()))

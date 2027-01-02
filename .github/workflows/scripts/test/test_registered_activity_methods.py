@@ -2,7 +2,9 @@
 import hashlib
 import json
 import re
+import shlex
 import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -488,6 +490,49 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
 
     def method(self, suffix):
         return self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md")
+
+    def test_exact_score_readback_in_distributed_method(self):
+        block = re.search(r"^```sh\n(jq -se --slurpfile order .*?)\n```$",
+                          self.method("103-scoring"), re.S | re.M)
+        self.assertIsNotNone(block)
+        args = shlex.split(block[1])
+        self.assertEqual(args[:-1], ["jq", "-se", "--slurpfile", "order", "../frozen/workflow-run-input.json"])
+        resources = dict(tenant_id="t", company_id="c")
+        scope = dict(input_mode="committed_partial_ids", comment_ids=["record"], sources={"record": "collection"})
+        order = dict(task_id="task", run_id="score", resources=resources, input=dict(business=dict(scope=scope)))
+        identity = dict(task_id="task", run_id="score", activity_key="scoring", action_id="a", tool_action="submit-score")
+        audit = dict(agent_identity=identity, provider="codex", policy_reference_mode="frozen-fields-v1")
+        config = dict(resources, run_id="score", score_sha256="a"*64, model_audit=audit)
+        row = dict(id="record", harvest_batch="collection", recipient_evidence=dict(scope=resources.copy()),
+                   judgment_config=config)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "workspace"
+            work.mkdir()
+            (work.parent / "frozen").mkdir()
+            (work / args[-2]).write_text(json.dumps(order))
+
+            def check(expected, count=1):
+                out = subprocess.run(args, input=(json.dumps(row)+"\n")*count, capture_output=True, text=True, cwd=work)
+                self.assertEqual(out.returncode, 0 if expected else 1, out.stderr)
+                self.assertEqual(out.stdout.strip(), json.dumps(expected))
+
+            check(True)
+            check(False, 0)
+            check(False, 2)
+            for target, key, value in ((row, "id", "alien"), (row, "harvest_batch", "other"),
+                                       (row["recipient_evidence"]["scope"], "tenant_id", "other"),
+                                       (config, "company_id", "else"),
+                                       (config, "score_sha256", None), (config, "score_sha256", "a"*64+"\n"),
+                                       (config, "run_id", "collection"), (identity, "activity_key", "collection"),
+                                       (identity, "action_id", None), (identity, "tool_action", ""),
+                                       (identity, "task_id", "old"), (identity, "run_id", "other"),
+                                       (audit, "provider", "other"), (audit, "policy_reference_mode", "unknown"),
+                                       (audit, "agent_identity", None), (row["recipient_evidence"], "scope", {})):
+                saved, target[key] = target[key], value
+                with self.subTest(field=key, value=value):
+                    check(False)
+                target[key] = saved
+            check(True)
 
     def test_discovery_uses_the_same_frozen_attempt_limit_from_registered_inputs(self):
         method = self.archived_method("101-collect-videos")

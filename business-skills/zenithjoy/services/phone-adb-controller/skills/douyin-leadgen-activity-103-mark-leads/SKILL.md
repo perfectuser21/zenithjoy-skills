@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-mark-leads
 description: 交出原生身份核实的线索与配送状态。用于按评分保留线索、独立资格核对并配送或接手同一标记 Activity；不执行整个工作流。
 metadata:
-  version: 0.22.4
+  version: 0.22.5
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.mark_leads
   activity_version: 3.11.1
@@ -129,6 +129,8 @@ PG 是线索、订单及发送事实来源。内部单只交 PG 回执，投影�
 保留原请求标识、响应和审计记录。以下标记核销仅适用飞书。已有标记、已尝试或结果未知时只查原动作和原单，查不到也不重发。持锁按上述分页重查原表标记，再按记录 ID 独立 GET，唯一标记、完整抖音号和持久字段逐项吻合才确认。按原值条件写回原配送行的状态和真实 `feishu_record_id` 并复读。仅在 `confirmed` 或已核实的 `protected` 后推进该条相关评论为已分拣。缺证保留待分拣并交未决。
 
 所有退出路径均在仍持有 guard 时复核目录仅含本人原始 `owner.json` 且全部字段一致，才删除本人文件和空目录。异常或 owner 变化保留现场报告释放未决。最后关闭 guard 描述符释放内核锁，保留 guard 文件，不重发。
+
+核本次获准的内部订单时，`run_tag` 与 `payload.run` 对应本次标记，`payload.scoring_run` 取已核原评分的 `judgment_config.run_id`。用同一行核 `payload.line_key、payload.comment_id、payload.lead_id、payload.target_douyin_id`，按订单原件核 `payload.qualification` 的 `company_id、tenant_id、company_version、policy_id、status` 和 `payload_sha256`。只读回本单实际存在的记录。没有订单时按业务分支核明原因，不能据空结果新建或重发，待配送不计送达。
 
 交给主 Agent 的四类结果按评论 ID 关联。保留合同必需字段、线索和原订单 ID、资格与配送状态、已有的 `payload_sha256` 和 `fields_sha256`，附同次原件引用。交件不内嵌完整评分审计、原表分页或配送载荷。原件和独立读回仍须完整保留，未确认的配送如实标记。
 

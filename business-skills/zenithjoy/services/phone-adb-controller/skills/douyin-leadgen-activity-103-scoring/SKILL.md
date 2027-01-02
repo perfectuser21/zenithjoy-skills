@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-103-scoring
 description: 交出按公司原政策持久化的评论评分。用于独立消费已提交评论评分或接手同一评分 Activity；不执行整个工作流。
 metadata:
-  version: 0.23.5
+  version: 0.23.6
   primary_execution: agent-v1
   activity_ref: douyin_comment_scoring.scoring
   activity_version: 2.10.10
@@ -121,6 +121,31 @@ metadata:
 若仅能确认话题相关，既无法匹配画像也没有排除依据，逐条保留评论 ID、相关证据和缺口，交主 Agent 复核，不写评分或排除。共用来源和政策已核实且合同允许独立处理时，继续处理本批其余评论，不扩大样本。共享证据失效时停止受影响范围的写入。
 
 **提交与读回**
+
+对 `committed_partial_ids` 的原采集交件，按 `comment_ids` 和原 `sources` 找到同一评论。逐项核对 `line_key、harvest_batch、dedup_key、profile_url、douyin_id`，交件 `body` 须与行上 `comment_body` 逐字相同。对照交件和原行的 `recipient_evidence.scope` 中 `tenant_id、company_id、policy_version` 与原单冻结值，复核原采集任务、运行、视频及 `recipient_evidence.original_sha256` 对应的同组原件。缺件沿原采集任务查证，不重采或把未决当作空批。
+
+本轮新评按评分合同把 `company_id、tenant_id、version、policy_id、run_id、scoring_mode、scoring_decision_id` 放在 `judgment_config`，使用实际评分运行与冻结政策。核对 `judgment_config.model_audit.agent_identity` 内原评分动作的 `task_id、run_id、activity_key=scoring、action_id、tool_action`。由本轮 Codex 评分且按冻结字段引用时，同一 `model_audit` 的 `provider=codex、policy_reference_mode=frozen-fields-v1`。不能照抄采集身份或伪造缺失的执行身份。按合同从查询回执、评分依据、转写和政策原件核 `model_audit.input_sha256、model_audit.answer_sha256、transcript_sha256、policy_snapshot_sha256`，再核 `score_sha256`。读回命中仍要核原件。已提交但查不到先按原主键查原动作，禁止重评。
+
+**新评分只读核对**。仅在受管单评论新评时，按以下表达式检查独立查询读回的原行。标准输入为这一个 JSON 对象，只输出归属是否一致。核对失败先查原动作。布尔值不代替原件核验，也不适用于历史分恢复、空批和队列。
+
+```sh
+jq -se --slurpfile order ../frozen/workflow-run-input.json '
+  if length != 1 or ($order | length) != 1 then false else .[0] |
+  $order[0] as $o | $o.input.business.scope as $s
+  | .recipient_evidence.scope as $origin | .judgment_config as $j
+  | $j.model_audit as $m | $m.agent_identity as $a
+  | def present: type == "string" and test("\\S");
+    ([$o.task_id,$o.run_id,$o.resources.tenant_id,$o.resources.company_id,.id,
+      $a.action_id,$a.tool_action] | all(present))
+    and $s.input_mode == "committed_partial_ids" and $s.comment_ids == [.id]
+    and ($s.sources[.id] | present) and .harvest_batch == $s.sources[.id]
+    and $origin.tenant_id == $o.resources.tenant_id and $j.tenant_id == $origin.tenant_id
+    and $origin.company_id == $o.resources.company_id and $j.company_id == $origin.company_id
+    and $a.task_id == $o.task_id and $a.run_id == $o.run_id and $j.run_id == $o.run_id
+    and $a.activity_key == "scoring" and $m.provider == "codex"
+    and $m.policy_reference_mode == "frozen-fields-v1"
+    and ($j.score_sha256 | type == "string" and test("^[0-9a-f]{64}\\z")) end'
+```
 
 先在同租户、公司和业务线内核对逐条上游提交回执、独立读回的评论行、视频资格与原生身份。只对待分拣且未评分的同一个 `id` 条件 `UPDATE`。比较实际原行的合同字段与未评分状态，只更新 `relevance`、`intent_grade`、`judgment_reason`、`judgment_config` 并刷新 `updated_at`。恰好一行才提交，零行核竞争，多行回滚。把 `audience_id`、`matched_rule`、`comment_signal`、`video_signal`、`exclusion_rule` 和 `reason` 交到 `judgment_config.model_audit.policy_evidence`，连同合同要求的 `material` 与 `company` 实际回执。身份、时戳、摘要依合同附加。更新后另用 `SELECT`，读回原行、公司、政策和本次评分归属。比较条件失败或请求结果未知只按原 ID 对账，不重评、不重写。没有本轮提交原件和独立读回不得计新增。
 
