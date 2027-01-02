@@ -1,0 +1,79 @@
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch, Mock
+import fleet
+import mac
+
+
+class DiskTests(unittest.TestCase):
+    def test_nas_never_writes(self):
+        with patch.object(fleet, 'remote', return_value='h\n/dev/fs 99 88 11 89% /volume1\nm\nm') as ssh:
+            self.assertEqual(fleet.inspect(fleet.NAS, 'daily')['status'], '只读')
+            self.assertEqual(ssh.call_count, 2)
+            for call in ssh.call_args_list:
+                self.assertEqual(call.args[1].split(';')[1].strip(), 'df -Pk /volume1')
+                self.assertNotIn('sudo', call.args[1])
+
+    def test_failure_isolation(self):
+        with patch.object(fleet, 'sample', side_effect=TimeoutError), patch.object(fleet, 'remote') as op:
+            self.assertEqual(fleet.inspect('HK-VPS', 'daily')['status'], '未完成')
+            op.assert_not_called()
+
+    def test_hk_hz(self):
+        for name in fleet.HEALTH:
+            with patch.object(fleet, 'sample', return_value={'free_KiB': 0}), \
+                    patch.object(fleet, 'healthy') as health, patch.object(fleet, 'checked', return_value=b'fake'), \
+                    patch.object(fleet, 'remote', return_value='System disk available bytes before=1') as op:
+                self.assertEqual(fleet.inspect(name, 'daily')['status'], '成功')
+                self.assertEqual(health.call_count, 2)
+                self.assertEqual(op.call_args.args[1], 'sudo -n bash -s -- --apply-safe')
+                health.side_effect = ValueError
+                self.assertEqual(fleet.inspect(name, 'daily')['status'], '未完成')
+                self.assertEqual(op.call_count, 1)
+
+    def test_mac(self):
+        with TemporaryDirectory() as temp:
+            home = Path(temp).resolve()
+            folder = home / mac.ROOTS[0]
+            folder.mkdir(parents=True)
+            old, other = folder / 'old', home / 'other'
+            old.write_text('cache')
+            other.write_text('keep')
+            (folder / 'link').symlink_to(other)
+            (folder / 'locked.lock').touch()
+            os.link(other, folder / 'hard')
+            self.assertEqual(mac.inspect_cache(home, True)['eligible'], 0)
+            with patch.object(mac.time, 'time', return_value=4e9), patch.object(mac.subprocess, 'run') as check:
+                self.assertEqual(mac.inspect_cache(home, False)['eligible'], 1)
+                check.assert_not_called()
+                check.return_value = Mock(returncode=0)
+                self.assertEqual(mac.inspect_cache(home, True)['busy'], 1)
+                self.assertTrue(old.exists())
+                check.return_value = Mock(returncode=1, stdout=b'', stderr=b'')
+                self.assertEqual(mac.inspect_cache(home, True)['removed'], 1)
+                self.assertTrue(other.exists())
+                self.assertTrue((folder / 'locked.lock').exists())
+
+    def test_us(self):
+        with patch.object(fleet, 'sample', side_effect=[{'free_KiB':9}, {'free_KiB':7}]), \
+                patch.object(fleet, 'remote') as op:
+            self.assertEqual(fleet.inspect('US-Speed','audit')['delta_KiB'], -2)
+            op.assert_not_called()
+
+    def test_studio(self):
+        with patch.object(fleet, 'sample', return_value={'free_KiB':0}), \
+                patch.object(fleet, 'janitor') as j, patch.object(fleet, 'remote', return_value='{"errors":0}'):
+            fleet.inspect(fleet.STUDIO, 'apply')
+            j.assert_called_once_with(False)
+
+    def test_lost_reply(self):
+        with patch.object(fleet, 'sample', side_effect=[{'free_KiB':1},TimeoutError]), \
+                patch.object(fleet, 'remote') as op:
+            self.assertEqual(fleet.inspect('US-Brain', 'daily')['status'],'未完成')
+            op.assert_called_once()
+
+
+if __name__ == '__main__':
+    unittest.main()
