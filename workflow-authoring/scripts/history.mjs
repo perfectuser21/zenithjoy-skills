@@ -63,15 +63,16 @@ function inspect(dir,entry,index,record,reviewRequest) {
     : deliveries.length ? 'cleanup' : 'trace';
 
   const review = result.agent_process?.run_review;
-  const issues = new Map();
+  const issues = new Map(), recovered_issues = [];
   if (review !== undefined) {
     check(sameRun(review) && Array.isArray(review.issues) && review.issues.length<=8);
-    for (const {activity_id,category,recovered} of review.issues) {
+    for (const [issue_index,{activity_id,category,recovered}] of review.issues.entries()) {
       check((activity_id === null || keys.has(activity_id)) && categories.has(category) && typeof recovered === 'boolean');
-      if (!recovered) issues.set(JSON.stringify([activity_id,category]),{activity_id,category});
+      if (recovered) recovered_issues.push({activity_id,category,issue_index});
+      else issues.set(JSON.stringify([activity_id,category]),{activity_id,category});
     }
   }
-  const row = {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
+  const row = {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues:[...issues.values()],recovered_issues,reviewed:review !== undefined,missing_output};
   // 只有完整协议能逐项比对。没有交件不能推断动作未执行。
   const evidenced = new Set(deliveries.filter(d=>Object.keys(d.outputs).length).map(d=>d.activity_key));
   row.unverified_activities = modern ? [...keys].filter(key=>!evidenced.has(key)) : null;
@@ -94,9 +95,9 @@ function coverage(rows) {
   const workflows = new Map(), groups = new Map();
   const buckets = keys => Object.fromEntries(keys.map(k=>[k,[]]));
   const management = {'001':[], '002':[], '003':[], '004':buckets(lanes)};
-  for (const {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues,reviewed,missing_output} of rows) {
+  for (const {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues,recovered_issues,reviewed,missing_output} of rows) {
     if (lane !== 'control' || issues.length || missing_output) management['001'].push(index);
-    if (issues.some(i=>i.activity_id !== null)) management['002'].push(index);
+    if ([...issues,...recovered_issues].some(i=>i.activity_id !== null)) management['002'].push(index);
     management['003'].push(index);
     management['004'][lane].push(index);
     if (!workflows.has(workflow)) workflows.set(workflow,{
