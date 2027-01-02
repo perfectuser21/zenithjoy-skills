@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_comment_scoring
-version: 0.25.7
+version: 0.25.8
 changelog:
   - "按本单交件和核验结果接续原活动。"
   - "同步 103 必需的共享核验与独立读回。"

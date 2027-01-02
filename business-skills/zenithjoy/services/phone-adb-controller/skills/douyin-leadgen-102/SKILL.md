@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.18.21 领取前验证实际语句，按列返回认领回执"
-  version: 0.18.21
+  change_summary: "0.18.22 核对资格判定交件和空集核销"
+  version: 0.18.22
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -57,7 +57,7 @@ metadata:
 
 仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。预检按合同把中央锁和本机锁的原件引用保留在 evidence，Device 只收已声明的字段。普通步骤按冻结 delivery.schema 核 outputs 和分组 evidence，状态沿用本次执行回执。把完整交件引用交给下游，摘要保留全部候选及未决项。缺件先回原线程补交，未知副作用不得重放。
 
-派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结业务顺序，在 `qualification` 后插入 `verify_stage`，在 `cleanup` 后插入 `verify_final`。阶段通过后只采 matched 项。全拒绝时按合同委派 collection 只读复核空集，未决不作拒绝。计费、写入、发送前仍由原活动逐次核对象、授权、额度与幂等状态。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
+派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结业务顺序，在 `qualification` 后插入 `verify_stage`，在 `cleanup` 后插入 `verify_final`。阶段通过后只采 matched 项。已核的拒绝也是资格判定结果。逐项判定及交件完整时按 delivered 上报完成，不因 matched 数为零报 empty。全拒绝时按合同委派 collection 只读复核空集，未决不作拒绝。计费、写入、发送前仍由原活动逐次核对象、授权、额度与幂等状态。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
 
 [派发前核实独立核验绑定，每次核验按此交接](references/verification.md)。
 

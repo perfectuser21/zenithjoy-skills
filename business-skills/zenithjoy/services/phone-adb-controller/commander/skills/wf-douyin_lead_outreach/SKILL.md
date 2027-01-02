@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_lead_outreach
-version: 0.15.4
+version: 0.15.5
 changelog:
   - "按本单交件和核验结果接续原活动。"
   - "核完原范围内各单的只读证据，缺证保留未决。"

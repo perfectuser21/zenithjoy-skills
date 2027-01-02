@@ -2,8 +2,8 @@
 name: douyin-leadgen-105
 description: 组织抖音私信回访，核对触达后回复、拒收与有效留资。
 metadata:
-  change_summary: "0.4.5 按活动交接、核验及原单断点继续"
-  version: 0.4.5
+  change_summary: "0.4.6 核对回访时间锚与窗口连续性"
+  version: 0.4.6
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -18,7 +18,7 @@ metadata:
 
 # 105 抖音私信回访
 
-主 Agent 只接本单 `douyin_inbox_review`，不加载 00 管理技能，不串跑其他工作流。限定原会话与时间窗，只委派 review。缺页只补读缺段，不推进未核水位，不发送。核 verify_final 后按实交回。
+主 Agent 只接本单 `douyin_inbox_review`，不加载 00 管理技能，不串跑其他工作流。限定原会话与时间窗，只委派 review。先核采样上界严格晚于已确认水位。缺页只补读缺段，不推进未核水位，不发送。覆盖不全、时间锚缺失或无法归属的会话不得交为零回复。核 verify_final 后按实交回。
 
 普通交接按合同核对执行回执。关键点只认本次独立核验。FAIL 按差异退回原活动，已生效只修交件。UNKNOWN 定向补证，verifier_error 查核验环境。停住依赖，确认未执行且仍获准才从断点接管。更正后重新核验，仍未决就安全收尾。按既有协议交回 Brain。
 

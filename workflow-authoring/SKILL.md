@@ -1,7 +1,7 @@
 ---
 name: workflow-authoring
 metadata:
-  version: "1.1.14"
+  version: "1.1.15"
 description: 创建、评估或优化某个活动（Activity）、工作流（Workflow）、技能（Skill）或 Skill 专用脚本（Script）本身时先用此入口，即使点名具体业务活动。支持只读评估、改前改后对比、创建后必评，以及创建、注册或更新工作流和固化已跑通的做法。也处理研发版本发布和回退核对、退役影响、质量巡检、案例沉淀与复用成本分析。仅执行业务、核验一次交件或概念问答不触发。
 ---
 
@@ -81,6 +81,8 @@ node <本skill绝对路径>/scripts/client.mjs submit --task-id <task_id> --stag
 - 写入、计费、发送由[活动入口](../activity-authoring/SKILL.md)草拟并逐项验证。作用试跑由核验者另在本地 state.catalog.readbacks 按活动键、样例单号两级索引提供完整读回，禁止从 packages 复制。串行 replay 另核对 originals.json 中的步骤读回，作用步骤可写与合同一致的 action。含作用或两段基线的结果标记 formal_release=false，只能在同版中心仓隔离回放。禁止剥离标记、提交 Brain 或用模拟 PASS 作正式验收。正式执行、查重存储、授权与补偿仍由业务系统负责。
 
 ## 创建时先画依赖，按动作验证
+
+空集或提前结束涉及核验时，按[分支回放](cycle.md#分支回放)核对实载路线。
 
 在 compose 前逐项列出依赖、分支条件、产生费用或写入的位置和每个业务终点。需要并行、条件或部分完成时，先按[可运行样例](tests/local.mjs)在同发行中心仓根目录执行 `node workflow-authoring/tests/local.mjs`。用 `node --test workflow-authoring/tests/authoring.test.mjs` 复核拦截和兼容性。
 
