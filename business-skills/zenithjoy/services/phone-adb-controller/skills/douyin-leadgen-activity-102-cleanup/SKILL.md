@@ -71,7 +71,7 @@ metadata:
 
 按合同关闭本次操作的应用，归位后核系统默认 launcher、应用进程及音频播放状态。返回桌面仅证明前台已切换。仍有后台进程或音轨时核对实际归属与活动状态，只处置能确认属于本轮且获授权的残留，不强停归属不明的进程。不能确认恢复或本轮进程已停时保留保护，逐项报告未决。
 
-**释放本人资源。** 若本轮 102 有已确认的认领，从实际回执取精确 VID。用 `SELECT` 查 `zenithjoy.leadgen_videos` 同公司、line 与目标。只有处理状态、批次、版本及 owner 仍是本人时，用条件 `UPDATE` 按同一公司、line、VID 和本人有效租约释放，原行条件包含 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch` 和 `judgment_status` 五项原值。按合同只更新本人的租约字段和更新时间，保留既有业务结果。已完成且读回证明无本人租约的业务行保持原样。保存 `video_release` 和独立 `video_readback`，缺事务条件、请求未知或结果未确认时保留未决。101 无实际认领时只留无认领的独立事实。设备和业务资源分别记录。
+**释放本人资源。** 若本轮 102 有已确认的认领，从实际回执取精确 VID。用 `SELECT` 查 `zenithjoy.leadgen_videos` 同公司、line 与目标。只有处理状态、批次、版本及 owner 仍是本人时，用条件 `UPDATE` 按同一公司、line、VID 和本人有效租约释放，原行条件包含 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch` 和 `judgment_status` 五项原值。102 的视频租约写在 `process_status`。仅当原值为 `处理中:<run_id>` 且 `harvest_batch` 为本次 run_id，按上述条件释放。仅将 `process_status` 设为 `待判定`，由数据库刷新 `updated_at`。须恰好更新一行并独立读回，`harvest_batch` 和既有业务结果均保留。租约释放不重置资格，`judgment_status` 为 `matched` 也不改成其他处理状态。释放回执与合同不符时沿原动作查证，不再写一次。已完成且读回证明无本人租约的业务行保持原样。保存 `video_release` 和独立 `video_readback`，缺事务条件、请求未知或结果未确认时保留未决。101 无实际认领时只留无认领的独立事实。设备和业务资源分别记录。
 
 **按资源判定责任。** 本轮预检领的锁默认由收尾负责。领锁时产生的 `standalone_review_required` 只标明保护，续租不等于接管。仅有宿主明确承担释放的接管回执，且任务、run、设备、锁类型和 owner 全部匹配，才能交接该锁。缺回执时查真实归属，责任冲突则保留保护。不回收旧锁，不移除复核标记。
 

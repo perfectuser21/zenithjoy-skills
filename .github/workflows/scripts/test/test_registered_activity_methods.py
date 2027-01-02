@@ -962,7 +962,9 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                 self.assertRegex(native, r"当前设备通道[^。]*授权")
             self.assertNotIn("open_adb", native)
         cleanup = self.method("102-cleanup")
-        for token in ("条件 `UPDATE`", "恢复原倍速", "video_release", "video_readback", "lock-release-exact", "expected_lease_version"):
+        for token in ("条件 `UPDATE`", "恢复原倍速", "video_release", "video_readback", "lock-release-exact",
+                      "expected_lease_version", "`处理中:<run_id>`", "将 `process_status` 设为 `待判定`",
+                      "由数据库刷新 `updated_at`", "`harvest_batch` 和既有业务结果均保留"):
             self.assertIn(token, cleanup)
 
     def test_workflows_resolve_independent_agent_methods(self):
