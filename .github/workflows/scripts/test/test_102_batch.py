@@ -530,6 +530,30 @@ class QualificationGuard(CaptureRecovery, unittest.TestCase):
 
 
 
+class ClaimReceipt(unittest.TestCase):
+    def test_returning_projects_one_claim_and_never_replays_stale_input(self):
+        import sqlite3
+        from contextlib import closing
+
+        body = registered.RegisteredActivityMethods().method("102-dedup")
+        clause = body.split("```sql\n-- 102-claim-returning\n")[1].split("\n```")[0]
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript("""
+                ATTACH ':memory:' AS zj_yuesheng_acq;
+                CREATE TABLE zj_yuesheng_acq.leadgen_videos
+                    (id PRIMARY KEY, line_key, video_id, process_status, harvest_batch, updated_at);
+                INSERT INTO zj_yuesheng_acq.leadgen_videos VALUES (1,'line','V','待采评论','old',1);
+            """)
+            statement = """
+                UPDATE zj_yuesheng_acq.leadgen_videos
+                SET process_status='处理中:R', harvest_batch='R', updated_at=2
+                WHERE id=1 AND line_key='line' AND video_id='V' AND harvest_batch='old'
+            """ + clause
+            db.execute("EXPLAIN " + statement).fetchall()
+            self.assertEqual(db.execute(statement).fetchall(), [(1, "line", "V", "处理中:R", "R", 2)])
+            self.assertEqual(db.execute(statement).fetchall(), [])
+
+
 class CachedJudgmentReadback(unittest.TestCase):
     """在隔离表运行分发原文中的两个只读查询。"""
 

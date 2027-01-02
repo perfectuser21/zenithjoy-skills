@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.4
+  version: 0.11.5
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.20
@@ -72,6 +72,17 @@ metadata:
 只按本轮核实的实际页面总量分流，普通采集 1–500，深采 >500。仅在能核准对应队列且落在本单范围时才认领，未核清则不新领。零评论不能单独作为成功空集。若仅因零评论未认领，交未达标、排除证据和断点；历史全部排除须符合本单 empty_ok 条件并按上文核销，逐项 skipped 不改变活动的 done 交接。本人已认领的旧单只读回并交收尾，不改写他人租约。
 
 认领前逐项只读核实原值与租约。保留数据库原类型和空值语义。需要比较时间时在 PostgreSQL 内使用原始时间，或按含时区、微秒的原值无损传递，不用客户端毫秒时间回比。只读检查不替代事务内的条件更新。
+
+准备领取时先组装下面条件更新的完整参数化 SQL。在单独的只读事务用相同参数执行 `EXPLAIN`，随后回滚，不带 ANALYZE。语句或列名报错时原线程先修正并重验，未执行写入时不占用原生写动作。通过后复用同一语句与参数，在正式动作内核实恰好一行再提交。计划通过不能证明已领取。
+
+使用下列返回子句，直接读取字段；不要把带 schema 前缀的关系名当成整行表达式。需要 JSON 时用客户端序列化返回记录。提交后按原合同独立读回完整业务行。
+
+```sql
+-- 102-claim-returning
+RETURNING id, line_key, video_id, process_status, harvest_batch, updated_at
+```
+
+原生动作已启动后若退出异常，仅保留脱敏的退出码、SQLSTATE 和事务阶段，按原动作记录查账。缺提交回执或仍为 pending 时，即使读回未见本轮领取也不更换动作键重试。
 
 历史 `harvest_batch` 可能在释放后保留。对照原任务同一 VID 的视频释放回执与当前行，以数据库 `snapshot_at` 和 `updated_at` 核 15 分钟租约。仅待判定或待采评论且资格为 pending 或 matched 的候选可新领。本轮有效认领直接读回恢复，归属未明或仍在处理中不新领。用条件 `UPDATE` 按公司范围、line、精确 VID 和原行 video_url、discovery_metrics、process_status、harvest_batch、judgment_status 比较原处理状态、原批次及资格状态，在同一事务中核租约仍可领取，按冻结合同及真实表约束写 `process_status` 为 `处理中:<run_id>`、`harvest_batch` 为本轮 run_id，由数据库刷新 `updated_at`。只接受恰好一行生效。未过期的其他 owner 不触碰。独立 `SELECT` 核同一行的本轮 owner、批次、实际更新时间与有效期；保留原来源、脱敏的参数化语句与逐项比对结果、条件更新回执和本次读回。
 
