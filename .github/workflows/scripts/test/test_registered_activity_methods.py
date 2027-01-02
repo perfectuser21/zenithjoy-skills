@@ -642,6 +642,17 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, method)
 
+    def test_video_and_profile_copy_keep_the_origin_page(self):
+        for activity, origin in (("dedup", "视频详情"), ("qualification", "视频详情"),
+                                 ("collection", "公开主页")):
+            with self.subTest(activity=activity):
+                method = self.source(f"{CONTROLLER}/skills/douyin-leadgen-activity-102-{activity}/SKILL.md")
+                self.assertRegex(method, origin + r"[^。]*本页[^。]*搜索入口")
+                for term in ("旧词", "禁止清除或粘贴", "占位", "不提交", "本轮草稿", "核空"):
+                    self.assertIn(term, method)
+                if activity == "qualification":
+                    self.assertIn("已核且连续时不重复取链", method)
+
     def test_dedup_preserves_copy_and_proves_the_editor_after_scan_interruptions(self):
         method = self.archived_method("102-dedup")
         steps = method.split("**粘贴取证的搜索编辑框**", 1)
