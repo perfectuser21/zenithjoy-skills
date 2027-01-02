@@ -112,6 +112,9 @@ class RecoveryTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         skills = root / 'business-skills/zenithjoy/services/phone-adb-controller/skills'
         doc = (skills / 'douyin-leadgen-102/references/inputs.md').read_text()
+        method = (skills/'douyin-leadgen-activity-102-dedup/SKILL.md').read_text()
+        self.assertIn('即使是规范长链也须保留同次自复制与空框粘贴原件',method)
+        self.assertIn('合同无需现场补证',method)
         command = doc.split('```sh\n')[1].split('\n```')[0]
         frozen = self.root / 'frozen'
         frozen.mkdir()

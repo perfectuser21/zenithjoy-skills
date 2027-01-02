@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.3
+  version: 0.11.4
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.20
@@ -81,7 +81,7 @@ metadata:
 
 调用前以实际 Activity 截止核剩余时间，PG 事务的完成时限须在本轮剩余时间内。每个 VID 的认领条件更新只提交一次；超时、空回包或冲突时先独立读取同一 VID 和原 Task/run 归属，确认未知时保留未决，不重发认领。PG 权限不支持同一记录的比较更新时交 `blocked/tool_unavailable`。
 
-在第一次打开分享取链前，先核本次是否需要复制。可从同片原生分享原件直接核准完整作品链接时保留原件，不操作剪贴板。否则先核本单复制与原生粘贴权限、空输入框安全读回能力。可能返回短链时还要先核下述 HEAD 范围。缺一项就保留现场、报告具体缺口，不复制、不认领。单有复制提示不等于读到链接。
+在第一次打开分享取链前，先核本次是否需要复制。仅当已独立核验的 101 同 VID 原生作者抖音号原件足够、合同无需现场补证时，复用原件。需要现场补证时，即使是规范长链也须保留同次自复制与空框粘贴原件，不能只看页面。复制前先核本单复制与原生粘贴权限、空输入框安全读回能力。可能返回短链时还要先核下述 HEAD 范围。缺一项就保留现场、报告具体缺口，不复制、不认领。单有复制提示不等于读到链接。
 
 shared_capabilities 不列 HTTPS 只表示无此共享脚本。先核本 Task/run 冻结的原生 HTTPS HEAD 授权与宿主实际能力。独立 tenant_record 单核 business.link_check 的 method=HEAD、entry_hosts、redirect_hosts 和 max_hops=2 与下述范围完全一致。参数只限定范围，按受信原单和用户后续明确决定独立核实权限，不凭参数自授权。核对通过且宿主支持即用原生工具，不带凭据，不自动跟跳。缺授权或能力时不得请求。
 
