@@ -25,7 +25,7 @@ class DiskTests(unittest.TestCase):
         for name in fleet.HEALTH:
             with patch.object(fleet, 'sample', return_value={'free_KiB': 0}), \
                     patch.object(fleet, 'healthy') as health, patch.object(fleet, 'checked', return_value=b'fake'), \
-                    patch.object(fleet, 'remote', return_value='System disk available bytes before=1') as op:
+                    patch.object(fleet, 'remote', return_value='System disk available bytes before=1 after=3 difference=2') as op:
                 self.assertEqual(fleet.inspect(name, 'daily')['status'], '成功')
                 self.assertEqual(health.call_count, 2)
                 self.assertEqual(op.call_args.args[1], 'sudo -n bash -s -- --apply-safe')
@@ -62,9 +62,19 @@ class DiskTests(unittest.TestCase):
             self.assertEqual(fleet.inspect('US-Speed','audit')['delta_KiB'], -2)
             op.assert_not_called()
 
+    def test_partial_receipts(self):
+        for response in ['System disk available bytes before=1',
+                         'System disk available bytes before=1 after=2 difference=4']:
+            with self.assertRaises(ValueError):
+                fleet.vps_receipt(response)
+        for response in [dict(errors=0), dict(eligible=2,removed=1,busy=0,errors=0),
+                         dict(eligible=1,removed=-1,busy=2,errors=0)]:
+            with self.assertRaises(ValueError):
+                fleet.mac_receipt(response, True)
+
     def test_studio(self):
         with patch.object(fleet, 'sample', return_value={'free_KiB':0}), \
-                patch.object(fleet, 'janitor') as j, patch.object(fleet, 'remote', return_value='{"errors":0}'):
+                patch.object(fleet, 'janitor') as j, patch.object(fleet, 'remote', return_value='{"eligible":0,"removed":0,"busy":0,"errors":0}'):
             fleet.inspect(fleet.STUDIO, 'apply')
             j.assert_called_once_with(False)
 

@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import socket
@@ -120,6 +121,26 @@ def janitor(execute):
     return '完成，工作树执行开关=' + str(int(allow))
 
 
+def mac_receipt(data, apply):
+    fields = ('eligible', 'removed', 'busy', 'errors')
+    if not isinstance(data, dict) or set(data) != set(fields) or any(
+            type(data[k]) is not int or data[k] < 0 for k in fields):
+        raise ValueError('Mac 回执缺失')
+    if data['errors'] or (data['removed'] + data['busy'] != (data['eligible'] if apply else 0)):
+        raise ValueError('Mac 回执不完整')
+
+
+def vps_receipt(text):
+    matches = re.findall(r'^System disk available bytes before=(\d+) after=(\d+) difference=(-?\d+)$',
+                         text, re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError('缺少空间回执')
+    before, after, delta = map(int, matches[0])
+    if after - before != delta:
+        raise ValueError('差值不符')
+    return delta
+
+
 def inspect(name, mode):
     apply = mode != 'audit'
     row = dict(name=name, status='未完成', started_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
@@ -137,8 +158,7 @@ def inspect(name, mode):
             args = ('apply' if apply else 'audit') + (' studio' if name == STUDIO else ' mini')
             row['action'] = json.loads(remote(name, '/opt/homebrew/bin/python3 -I -B - ' + args,
                                               (HERE / 'mac.py').read_bytes(), timeout=600))
-            if row['action']['errors']:
-                raise ValueError('跳过异常文件')
+            mac_receipt(row['action'], apply)
         elif name in HEALTH:
             phase = '专项脚本及服务预检'
             body = checked(CLEANER, '8f62b904d4d93d4a6830c3f302f5b7b66f4969aa0acedc714ce64998c5fca8a8')
@@ -147,8 +167,9 @@ def inspect(name, mode):
             try:
                 flag = '--apply-safe' if apply else '--audit'
                 output = remote(name, 'sudo -n bash -s -- ' + flag, body, timeout=300)
-                marker = 'System disk available bytes before=' if apply else 'System directories'
-                if marker not in output:
+                if apply:
+                    row['script_delta_bytes'] = vps_receipt(output)
+                elif 'System directories by allocated size' not in output:
                     raise ValueError('回执缺失')
                 row['action'] = flag
                 if not apply:
@@ -189,6 +210,8 @@ def main():
     parser.add_argument('--host', choices=TARGETS)
     parser.add_argument('--report', action='store_true')
     options = parser.parse_args()
+    if options.mode != 'audit' and re.search(r'-a(?!1\.sh$)\d+\.sh$', os.getenv('TASK_SCRIPT', '')):
+        parser.error('Brain 重试只核对原回执，未重复清理')
     if socket.gethostname() != HOSTS[STUDIO]:
         parser.error('仅在 US-Mac Studio 执行')
     if options.mode == 'daily' and options.host:
