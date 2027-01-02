@@ -294,6 +294,25 @@ class QualificationGuard(CaptureRecovery, unittest.TestCase):
                 with self.subTest(change=change):
                     self.assertFalse(check(raw, clip, **{**measured, **change}))
 
+    def test_held_start_needs_live_native_progress_not_a_drag_preview(self):
+        check = self.guard["bar_advanced"]
+        def point(t,x,mode="playing",vid="same"):
+            return (vid,mode,t,15,704,x,1)
+        # 6b5cf7c2 起播原件，横坐标来自原生进度条读回。
+        start = point(0,15)
+        advanced = check("same", start, point(2500,24.5))
+        self.assertTrue(advanced)
+        self.assertTrue(self.guard["probe_started"](advanced, b"\x01\x04"))
+        self.assertFalse(self.guard["probe_started"](advanced, b""))
+        self.assertFalse(check("same", ("same","playing",0,15,704,15,4.75),
+                               ("same","playing",2500,15,704,24.5,4.75)))
+        for other in (point(100,15.5),point(100,24.5,"preview"),point(100,24.5,vid="other"),
+                      point(0,24.5),("same","playing",100,0,704,25,1),point(100,800),
+                      point(100,float("nan")),None):
+            self.assertFalse(check("same",start,other))
+        self.assertFalse(check("same",point(-1,14.5,"held"),start))
+        self.assertFalse(check("same",point(100,664.5),point(200,664.5)))
+
     def test_anchor_progress_cannot_exceed_selected_speed(self):
         check = self.guard["valid_bounds"]
         def valid(mid, end):
