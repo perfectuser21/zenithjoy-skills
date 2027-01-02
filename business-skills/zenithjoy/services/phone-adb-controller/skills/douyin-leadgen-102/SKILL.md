@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.18.6 按活动交接、核验及原单断点继续"
-  version: 0.18.6
+  change_summary: "0.18.7 主索引保留合同与验收章节，续期细则按需读取"
+  version: 0.18.7
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -42,6 +42,10 @@ metadata:
 主、子 Agent 不调用自写业务脚本、业务代理或预置执行器。只在本单授权、冻结声明和宿主能力交集内复用版本化工具。历史复用清单不证明本轮可用。同一原件、参数及版本只解析一次，按需核字段、摘要与引用。
 
 只传已授权的原生工具、只读能力、原件引用和必要摘要。主 Agent 独立核验权限与交件。业务读写只交获授权的子 Agent，不调用业务服务。凭据只交引用，仅限授权原生客户端进程内取值。不得输出连接串、密钥或原生异常。按冻结租户、公司、line 和目标核参数化读写范围、条件提交回执与同租户正本的独立读回。缺同租户访问、原子条件或读回能力时交 `blocked/tool_unavailable`。
+
+预检核 `resources` 内的受管分配 `managed-device-assignment/v1`、`source_sha256`、本人账号和双锁。后续按需交接同一租约、`device_binding.adb_port`、`device_binding.adb_serial` 与实际原件。交资格时附同版政策、判重结果、录音及百炼授权和剩余预算依据。缺项从原分配补证，禁止猜测或替换资源。
+
+## 合同、执行提案与独立验收
 
 [预检前和每次交接核资源、续期与恢复](references/leases.md)。
 
