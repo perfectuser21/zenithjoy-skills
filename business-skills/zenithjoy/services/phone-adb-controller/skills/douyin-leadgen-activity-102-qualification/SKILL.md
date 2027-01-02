@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.16
+  version: 0.12.17
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -89,7 +89,8 @@ metadata:
 2. 核实目标 VID、原生总时长和原倍速，设置并确认抖音原生 1.5 倍。先读控件树，树不足时截图只用于找控件、读原生时间条或核对设置。无需视频帧，不抓片头、不做画面对比、不录屏。先暂停并定位授权起点，确认实际位置后让录音先就绪，再播放。按授权原内容秒数除以 1.5 估算有效播放时长，按剩余预算为音轨建立和收尾预留余量，等待就绪不设固定短超时。余量不计入内容，不能用估算替代实测。
    **滑动松手即播放时**，普通滑动结束后的截图不能证明暂停在零位。录前确认同片、当前可见的原生进度条和手势能力。能暂停在零位就沿用普通路径。否则只在支持同一手势分段操作、能可靠释放且仍有授权和时间时，由 Agent 根据当次界面定位滑块，用同一连接按下、移到起点并保持。核实同片时间条当前值为零、总时长一致，且播放未推进。保存按住原件。不能核实就结束手势，不启动录音。不复用历史坐标或尝试次数。
 
-   保持零位时先让本次纯音频采集就绪，确认仍在原位后只松手一次，记释放前后单调时间，勿再点击播放。异常或中止时在同一连接释放仍由本次持有的手势，核实际状态并停止本次录音。按住、松手成功和拖动预览都不能证明起播。松手后按下文独立探测，失败不送转写。
+   走保持路径时，现场适配同一连接后只调用一次下文的 `guard.held_start(hold, zero, start, read, stop, recording, play_ms)`，不用历史坐标、固定等待或长片采样时刻。hold() 提供上下文，进入时按下并移到起点，退出时只释放本次手势一次，进入中途失败须自行清理，禁止吞掉异常。zero() 每次独立核实上述同片零位、未推进、权限、账户和音源，有预览无实测就返回 False。start() 启动本次录音并接好守护，stop() 只收尾本次进程，未创建时无操作。read() 在原截止内有界等待读回，返回 recorder_window 的 log、alive、protected、remaining_ms，最后复查立即读，含最新退出状态。用本次 audio_plan 的 play_ms 和准确录制路径。回调均由当前 Activity 绑定，缺能力不按下。
+   返回松手前后单调纳秒，勿再点击。异常核实手势与录音实际状态，释放未知不重发。返回时间只定位后续采样，不能证明起播或覆盖。松手后立即按下文独立探测，失败不送转写。
 
 3. 优先用同机已核实适配当前 Android SDK 的同目录 scrcpy 客户端与服务端，确认实际加载的两端版本匹配。使用 macOS 上的 scrcpy 3.3.4 录音包时，先从本机受管清单核实实际目录、客户端、配套 lib 和 scrcpy-server。仅对本次录音进程及其版本探测设置 DYLD_LIBRARY_PATH 指向同包 lib，SCRCPY_SERVER_PATH 指向同包服务端。用同一环境核对版本输出的编译与链接依赖。若缺动态库，在播放前先找齐同包依赖并复验，不混用系统版本、不写死路径、不改全局环境。Agent 依据现场自行决定调用方式、开始时机、启动等待和结束条件。核版本选项后从实际分发的本活动正文提取首行为 qualification-guard-v1 注释的唯一 Python 代码块，核版本和摘要，在本单隔离目录存为 `guard.py`，用 Python 3 导入，不回显脚本全文。先调用 `guard.audio_plan(adb_serial, filename, duration_ms, speed, budget_s)`。filename 为本单未使用的 .mka 文件名，duration_ms 为原生总毫秒，只有整秒显示时仅为排期取下一整秒上界，切片仍走整秒核验。budget_s 取本单剩余捕获、租约、业务截止中最短者扣除收尾余量后向下取整。按返回的播放毫秒估算复核预算。仅在本单授权、同一 adb_port 与 adb_serial 及配套环境核准后，用受管 scrcpy 加返回的参数列表启动一次，禁止 shell 拼接。禁麦克风和录屏。观察本次进程和音轨就绪，为启动等待预留预算，不能把启动延迟算入有效录制。未就绪时不消耗目标播放片段，未知先查原 PID 和文件，不并发重录。仅确认进程已退出、原件不可用且同一租约、额度和时间仍有效时，按授权重试。
    **判定录音就绪。** 启动进程后先核本次 PID 并接好独立停录保护。仅在启播前，将当前录次 scrcpy 的标准输出与错误流合并，以原行交 `guard.recorder_window(log, recording, alive=..., protected=..., remaining_ms=..., play_ms=...)`。调试原件留在本单隔离目录，不回显设备参数。从同一已核进程启动时开始累积原始日志，传本轮命令指定的准确录制路径、原 PID 仍存活及独立停录保护已接管的读回。每次按单调时钟重算最早有效截止，扣除尚需的控制与收尾余量后向下取整为 remaining_ms，play_ms 沿用本轮 audio_plan 结果。不要把等待时间加回。文件大小和静音期间是否已解码出首包都不能单独判断就绪。
@@ -205,6 +206,48 @@ def recorder_window(log, recording, *, alive, protected, remaining_ms, play_ms):
                     return "stop"
                 seen.add(prefix)
     return "ready" if len(seen) == len(expected) else "observe"
+
+
+def held_start(hold, zero, start, read, stop, recording, play_ms):
+    from time import monotonic_ns
+    attempted = False
+    try:
+        with hold():
+            if zero() is not True:
+                raise ValueError("未证实保持零位")
+            attempted = True
+            start()
+            deadline = None
+            while True:
+                tick = monotonic_ns()
+                facts = read()
+                state = recorder_window(recording=recording, play_ms=play_ms, **facts)
+                if state == "stop":
+                    raise ValueError("录音不可用")
+                limit = tick + (facts["remaining_ms"] - play_ms) * 1000000
+                deadline = limit if deadline is None else min(deadline, limit)
+                if monotonic_ns() >= deadline:
+                    raise ValueError("启动余量耗尽")
+                if state == "ready":
+                    break
+            if zero() is not True:
+                raise ValueError("零位变化")
+            tick = monotonic_ns()
+            facts = read()
+            if recorder_window(recording=recording, play_ms=play_ms, **facts) != "ready":
+                raise ValueError("松手前读回变化")
+            deadline = min(deadline, tick + (facts["remaining_ms"] - play_ms) * 1000000)
+            before = monotonic_ns()
+            if before >= deadline:
+                raise ValueError("松手前余量耗尽")
+        after = monotonic_ns()
+        if after >= deadline:
+            raise ValueError("松手超时")
+        return before, after
+    except BaseException:
+        if attempted:
+            stop()
+        raise
 
 
 def capture_action(vid, current_vid, ready, started, remaining_ms, *, failed=False,
