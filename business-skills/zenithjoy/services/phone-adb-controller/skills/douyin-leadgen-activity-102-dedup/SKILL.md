@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.2
+  version: 0.11.3
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.20
@@ -17,6 +17,8 @@ metadata:
 # 交出本轮可处理的视频集合
 
 **本活动怎么执行和接续**
+
+先读本单 `business.observation_mode`。以下树优先、导出和重读控件树的步骤仅适用 `tree_first`。明确为 `vision_only` 时只用本轮原生截图判断界面，动作前后重新取图，不导出控件树。图像无法证明身份、时序或结果时留待核，不降低业务证据要求。
 
 按同企业、同 VID 回查判重结果与认领归属。已由本轮认领就交原凭据，归属不清不抢占。
 
@@ -79,7 +81,9 @@ metadata:
 
 调用前以实际 Activity 截止核剩余时间，PG 事务的完成时限须在本轮剩余时间内。每个 VID 的认领条件更新只提交一次；超时、空回包或冲突时先独立读取同一 VID 和原 Task/run 归属，确认未知时保留未决，不重发认领。PG 权限不支持同一记录的比较更新时交 `blocked/tool_unavailable`。
 
-shared_capabilities 不列 HTTPS 只表示无此共享脚本。先核本 Task/run 冻结的原生 HTTPS HEAD 授权与宿主实际能力。独立 tenant_record 单核 business.link_check 的 method=HEAD、entry_hosts、redirect_hosts 和 max_hops=2 与下述范围完全一致。参数只限定范围，不能替代受信原派单与独立授权。核对通过且宿主支持即用原生工具，不带凭据，不自动跟跳。缺授权或能力时不得请求。
+在第一次打开分享取链前，先核本次是否需要复制。可从同片原生分享原件直接核准完整作品链接时保留原件，不操作剪贴板。否则先核本单复制与原生粘贴权限、空输入框安全读回能力。可能返回短链时还要先核下述 HEAD 范围。缺一项就保留现场、报告具体缺口，不复制、不认领。单有复制提示不等于读到链接。
+
+shared_capabilities 不列 HTTPS 只表示无此共享脚本。先核本 Task/run 冻结的原生 HTTPS HEAD 授权与宿主实际能力。独立 tenant_record 单核 business.link_check 的 method=HEAD、entry_hosts、redirect_hosts 和 max_hops=2 与下述范围完全一致。参数只限定范围，按受信原单和用户后续明确决定独立核实权限，不凭参数自授权。核对通过且宿主支持即用原生工具，不带凭据，不自动跟跳。缺授权或能力时不得请求。
 
 已验 101 来源与规范链接同 VID 也不能用旧短链代替本轮复制值。新旧短链不同或树无 VID 时，按授权从新链逐跳核对，最终作品路径唯一 VID 必须与冻结 VID 和原件一致，不能取查询串或标题推断。错片、缺证或多个 Location 均保持未认领。
 
