@@ -54,7 +54,7 @@
       "promise": "按本轮关键词和筛选条件交出带原生身份、真实互动指标及持久化读回的视频集合",
       "sample_candidates": {"index":"services/phone-adb-controller/__tests__/fixtures/leadgen-historical-evidence-index.json","workflow_keys":["douyin_video_discovery"],"activity_key":"collect_videos","owner_labeled":false,"current_skill_verified":false},
       "order": 2,
-      "version": "5.7.4",
+      "version": "5.7.5",
       "agent_recovery": {"max_additional_turns":1},
       "compatibility": "backward",
       "owner": {"department":"line02 智能获客","agent":"获客采收员"},
