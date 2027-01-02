@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.14.2
+  version: 0.14.3
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.21
@@ -243,7 +243,7 @@ def remaining_margin(now, business_end, cleanup_end, lease_end, next_cost, verif
 
 交接时用写入和独立 `SELECT` 对住实际 PG 评论 ID、公司、批次、`comment_body` 与 `source_video_url`。主 Agent 从同一行的 `recipient_evidence` 与这次封存的树或截图独立核身份、正文和视频归属。现场观察只用于核原件。字段缺失、原件或归属不一致时保留未核实项。
 
-`evidence` 按冻结合同的作用域和角色分组。每个叶值只引用本轮实际归档的原件相对路径；哈希和状态文字只用于核对原件。
+活动交件顶层只有 `outputs` 和 `evidence`。在 `evidence` 内按作用域和角色嵌套两层非空对象。每个角色只交一份本轮可读原件的非空相对路径。哈希和状态文字只用于核对原件。
 
 ## 宿主恢复能力声明
 

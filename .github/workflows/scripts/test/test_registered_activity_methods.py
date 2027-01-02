@@ -312,6 +312,12 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                 for term in expected:
                     self.assertIn(term, body, f"{suffix} 缺少 {term}")
 
+    def test_both_device_users_read_the_same_preflight_evidence(self):
+        for role in ("local_acquire", "central_acquire"):
+            for key in ("preflight", "cleanup"):
+                with self.subTest(key=key, role=role):
+                    self.assertIn("evidence.handoff." + role, self.method("102-" + key))
+
     def test_claim_reference_is_shared_by_the_distributed_pair(self):
         producer = self.method("102-dedup")
         consumer = self.method("102-qualification")
@@ -956,7 +962,9 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                 self.assertRegex(native, r"当前设备通道[^。]*授权")
             self.assertNotIn("open_adb", native)
         cleanup = self.method("102-cleanup")
-        for token in ("条件 `UPDATE`", "恢复原倍速", "video_release", "video_readback", "lock-release-exact", "expected_lease_version"):
+        for token in ("条件 `UPDATE`", "恢复原倍速", "video_release", "video_readback", "lock-release-exact",
+                      "expected_lease_version", "`处理中:<run_id>`", "将 `process_status` 设为 `待判定`",
+                      "由数据库刷新 `updated_at`", "`harvest_batch` 和既有业务结果均保留"):
             self.assertIn(token, cleanup)
 
     def test_workflows_resolve_independent_agent_methods(self):

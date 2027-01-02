@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.14.3
+  version: 0.14.4
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.13
@@ -89,9 +89,9 @@ metadata:
 
 ## 结果与验收
 
-按冻结的输出 schema 交 `outputs.Device` 的 `online/call_state/lock_holder`、`outputs.Account` 的 `logged_in/actual_id`、`outputs.Run` 的 `run_tag/profile/serial`。Run 身份沿用正式派单的 `run_tag` 和冻结 Task/run，不另建 Run。只填真实读回的状态；预期绑定不证明设备在线、账号登录或锁已取得。
+活动交件顶层只有 `outputs` 和 `evidence`。按冻结的输出 schema 交 `outputs.Device` 的 `online/call_state/lock_holder`、`outputs.Account` 的 `logged_in/actual_id`、`outputs.Run` 的 `run_tag/profile/serial`。Run 身份沿用正式派单的 `run_tag` 和冻结 Task/run，不另建 Run。只填真实读回的状态；预期绑定不证明设备在线、账号登录或锁已取得。
 
-留存身份原件、公司/目标账号的只读事实、账号现场原图或控件树、中央租约取得与状态读回、本地锁取得与状态读回，以及唯一清理责任人。按冻结的角色交 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire`。合同使用 `evidence.run` 等作用域时，每个角色只引用原件的运行目录内相对路径。未知、在途或尚未发生的动作不算完成证据。
+留存身份原件、公司/目标账号的只读事实、账号现场原图或控件树、中央租约取得与状态读回、本地锁取得与状态读回，以及唯一清理责任人。在 `evidence` 内按作用域和角色嵌套两层非空对象。组内路径为 `identity.frozen`、`identity.company`、`handoff.account`、`handoff.local_acquire`、`handoff.central_acquire`。交给收尾读取的是 `evidence.handoff.local_acquire` 和 `evidence.handoff.central_acquire`。合同使用 `evidence.run` 等作用域时沿用原分组。每个角色只交一份可读原件的运行目录内相对路径，值为非空字符串。锁状态、版本和归属留在原件中。未知、在途或尚未发生的动作不算完成证据。
 
 ## 成功条件
 
