@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_processing
-version: 0.16.9
+version: 0.16.10
 changelog:
   - "按本单交件和核验结果接续原活动。"
   - "同步 102 短片单轮断音后按原截止核验下一完整轮。"
