@@ -72,8 +72,21 @@ function inspect(dir,entry,index,record,reviewRequest) {
     }
   }
   const row = {index,workflow,state,settlement,mismatch,missing_steps,action_ledger,lane,issues:[...issues.values()],reviewed:review !== undefined,missing_output};
+  // 只有完整协议能逐项比对。没有交件不能推断动作未执行。
+  const evidenced = new Set(deliveries.filter(d=>Object.keys(d.outputs).length).map(d=>d.activity_key));
+  row.unverified_activities = modern ? [...keys].filter(key=>!evidenced.has(key)) : null;
+  row.follow_up = followUp(row);
   if (reviewRequest) row.recovery = assessRecovery({run,entry,row,deliveries,...reviewRequest,now:Date.now()});
   return row;
+}
+
+function followUp(row) {
+  if (row.action_ledger?.pending.length) return 'reconcile_action';
+  if (row.mismatch) return 'reconcile_settlement';
+  if (row.lane === 'cleanup') return 'check_cleanup';
+  if (row.missing_output || row.lane !== 'control') return 'read_originals';
+  if (row.issues.length) return 'review_issue';
+  return row.settlement === null ? 'check_settlement' : 'compare_only';
 }
 
 // 每行只代表一组原件。重复出现的活动和类别仅作跨流程排查线索。

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {readFileSync, readdirSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -44,4 +44,25 @@ test('从安装链接启动也必须真正检查正文并返回结果', t => {
     assert.equal(result.status,status,result.stderr);
     assert.equal(JSON.parse(result.stdout).issues.length,status);
   }
+});
+
+test('不能用回执代码标签把整段实现塞进主流程',()=>{
+  const body='## 收尾\n```python workflow-receipt\nprint(1)\n```';
+  assert.equal(inspectIndex(body).issues[0]?.line,2);
+});
+
+test('主文的按需资料须能从同版目录读取，不能用无关同名文件补齐', t=>{
+  const dir = mkdtempSync(join(tmpdir(),'index-reference-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  mkdirSync(join(dir,'example'));
+  const file = join(dir,'example','SKILL.md');
+  const text = '---\nmetadata:\n  support_files:\n    - skills/example/references/proof.md\n---\n[验收](references/proof.md)';
+  const run = () => spawnSync(process.execPath,['workflow-authoring/scripts/workflow-index.mjs',file],{cwd:root,encoding:'utf8'});
+  writeFileSync(file,text);
+  assert.equal(run().status,1);
+  mkdirSync(join(dir,'example','references'));
+  writeFileSync(join(dir,'example','references','proof.md'),'验收原件');
+  assert.equal(run().status,0);
+  writeFileSync(file,text.replace('example/references','elsewhere/references'));
+  assert.equal(run().status,1);
 });

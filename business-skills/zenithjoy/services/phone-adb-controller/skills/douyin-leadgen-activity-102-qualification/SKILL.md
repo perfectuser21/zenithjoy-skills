@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.9
+  version: 0.12.10
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -14,6 +14,12 @@ metadata:
 ---
 
 # 交出有证据的视频资格结论
+
+**本活动怎么执行和接续**
+
+沿同片录音、覆盖区间和转写请求核对。已提交只取原响应，音频断档或无词不构成再次计费依据。
+
+先核合同、范围和上次动作。已生效只补交件，结果未知只对账。确认未执行且原权限、预算仍有效，优先复用下文允许且已冻结的适用脚本。无脚本或现场变化时，原线程按本方法用获准工具从断点接管。核实业务结果，在既有证据中保留失效条件、有效操作及未决项，供后续查重和复测。本轮不改冻结版本。
 
 仅执行 `douyin_video_processing.qualification`，使用业务合同版本 `3.6.22`，按当前冻结合同中实际启用的资格方法及公司政策执行。本 Activity Agent 读取本轮原件作资格判断。历史运行保留它领取时冻结的方法。
 

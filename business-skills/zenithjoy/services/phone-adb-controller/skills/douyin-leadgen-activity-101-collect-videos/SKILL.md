@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-101-collect-videos
 description: 按关键词交出已确认有评论的视频链接。用于采集关键词搜索结果或接手同一视频发现 Activity；不执行整个工作流。
 metadata:
-  version: 0.16.25
+  version: 0.16.26
   primary_execution: agent-v1
   activity_ref: douyin_video_discovery.collect_videos
   activity_version: 5.7.5
@@ -15,6 +15,12 @@ metadata:
 ---
 
 # 按关键词交出已确认有评论的视频链接
+
+**本活动怎么执行和接续**
+
+按同片 VID 和已耗槽位定位。页面变化时重取当前树和原图，重新识别入口。已入库只补同片读回，不再占槽或插入。
+
+先核合同、范围和上次动作。已生效只补交件，结果未知只对账。确认未执行且原权限、预算仍有效，优先复用下文允许且已冻结的适用脚本。无脚本或现场变化时，原线程按本方法用获准工具从断点接管。核实业务结果，在既有证据中保留失效条件、有效操作及未决项，供后续查重和复测。本轮不改冻结版本。
 
 仅执行 `douyin_video_discovery.collect_videos`，使用业务合同版本 `5.7.5`。方法版本变化不修改Activity身份或公司业务政策。按本轮冻结输入确认模式与配额。
 

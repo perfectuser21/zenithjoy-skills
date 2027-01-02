@@ -1,11 +1,15 @@
 """Verify the distributed Activity methods as installed by a workflow consumer."""
 import hashlib
 import json
+import sys
 import subprocess
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "distribution"))
+from workflow_test_support import workflow_text
+
 PROFILE = json.loads((ROOT / "distribution/catalog.json").read_text())["profiles"]["zenithjoy"]
 FILES = {item["path"]: item for item in PROFILE["files"]}
 CONTROLLER = "services/phone-adb-controller"
@@ -149,7 +153,7 @@ class InboxDistribution(unittest.TestCase):
         entry = FILES[path]
         data = (ROOT / entry["source"]).read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
-        return data.decode()
+        return workflow_text(ROOT / entry["source"]) if path.endswith("/SKILL.md") else data.decode()
 
 
 if __name__ == "__main__":

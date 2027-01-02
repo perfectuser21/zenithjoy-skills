@@ -2,8 +2,8 @@
 name: douyin-leadgen-104-readonly
 description: 仅按冻结的两项合同只读核验 104 企业队列，不触达、不写回。
 metadata:
-  change_summary: "0.15.6 保留只读限制，按原批次汇总查询范围"
-  version: 0.15.6
+  change_summary: "0.15.7 按活动交接、核验及原单断点继续"
+  version: 0.15.7
   validation: awaiting-real-run
   document_role: workflow-index
   support_files:
@@ -11,6 +11,10 @@ metadata:
 ---
 
 # 104 只读核验
+
+主 Agent 只接本单 `douyin_lead_outreach`，不加载 00 管理技能，不串跑其他工作流。只委派预检和收尾，永不进入发送或写回。核验通过也只交本批只读结论。
+
+普通交接按合同核对执行回执。关键点只认本次独立核验。FAIL 按差异退回原活动，已生效只修交件。UNKNOWN 定向补证，verifier_error 查核验环境。停住依赖，确认未执行且仍获准才从断点接管。更正后重新核验，仍未决就安全收尾。按既有协议交回 Brain。
 
 主 Agent 在工作目录取一次本单参数摘要。按本单、本版和输入摘要复用。缺项、冲突或命令报错时按原合同定向补读，不补默认值。队列和历史按同批订单编号一次对齐。只补查缺项，已查明和未决分开交接。无论摘要值为何都不得发信。
 

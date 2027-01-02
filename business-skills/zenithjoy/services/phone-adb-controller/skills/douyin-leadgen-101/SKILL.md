@@ -2,8 +2,8 @@
 name: douyin-leadgen-101
 description: Workflow 101的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.16.1 按本单和后续更正核对取链范围"
-  version: 0.16.1
+  change_summary: "0.16.2 按活动交接、核验及原单断点继续"
+  version: 0.16.2
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-101/references/activity-methods.json
@@ -18,7 +18,9 @@ metadata:
 
 # Workflow 101 · 视频发现
 
-主 Agent 只负责 `douyin_video_discovery`。按冻结公司关键词和筛选发现有评论的视频，核真实入库及归还。数量是上限。资格判断、录音、评论采集和评分不在本单范围。
+主 Agent 只接本单 `douyin_video_discovery`，不加载 00 管理技能，不串跑其他工作流。按预检、视频采集、收尾执行。只把本次核实入库的视频交回，不启动 102。
+
+按冻结公司关键词和筛选发现有评论的视频，核真实入库及归还。数量是上限。资格判断、录音、评论采集和评分不在本单范围。
 
 ## 通用底座 1.0
 
@@ -39,9 +41,9 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.2` |
-| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.25` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.3` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.3` |
+| `collect_videos` | [douyin-leadgen-activity-101-collect-videos](../douyin-leadgen-activity-101-collect-videos/SKILL.md) | `0.16.26` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.4` |
 
 ## 输入与交接
 
@@ -66,7 +68,7 @@ metadata:
 
 ## 工作流之间的异步交接
 
-仅把已提交且核实的 Video 和来源引用随本单回执交宿主入 Brain，由持久队列衔接。下游须另核授权及正本，ordinary 的 committed_partial_ids 不能代替 formal 采样。主线程不另启工作流。
+按既有协议交回 Brain。仅把已提交且核实的 Video 和来源引用随本单回执交宿主入 Brain，由持久队列衔接。下游须另核授权及正本，ordinary 的 committed_partial_ids 不能代替 formal 采样。主线程不另启工作流。
 
 ## 实现与状态
 

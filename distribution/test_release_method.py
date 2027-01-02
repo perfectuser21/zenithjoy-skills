@@ -16,6 +16,8 @@ CLI = "distribution/release_method.py"
 class ReleasedReceiptTest(unittest.TestCase):
     def setUp(self):
         skill = ROOT / BASE / 'skills/douyin-leadgen-102/SKILL.md'
+        self.assertIn("(references/receipt.md)", skill.read_text())
+        skill = skill.parent / 'references/receipt.md'
         code = re.search(r'^\x60{3}python workflow-receipt\n(.*?)^\x60{3}', skill.read_text(), re.M | re.S)
         self.assertIsNotNone(code, "102 缺少可执行的终态组装方法")
         self.code = code[1]
@@ -93,6 +95,35 @@ class ReleasedReceiptTest(unittest.TestCase):
         self.files['qualification'] = self.files['dedup']
         self.assertRejected()
 
+    def sampling(self, limit, target):
+        business = self.frozen['input']['business']
+        business['comment_limit'] = limit
+        business['scope']['collection_scope'] = dict(kind='task_sample', target=target)
+        self.input.write_text(json.dumps(self.frozen))
+
+    def test_102_sample_completion_matches_the_frozen_target(self):
+        self.sampling(2, 2)
+        for count in (0, 1, 2, 3):
+            with self.subTest(count=count):
+                self.outputs['collection']['Comment'] = [dict(self.comment, id=f'c{i}') for i in range(count)]
+                if count == 2:
+                    self.assertProjected()
+                else:
+                    self.assertRejected()
+
+    def test_102_sample_never_rounds_or_coerces_a_target(self):
+        for limit, target in ((2,1), (True,1), (1,True), (1,1.0), (1,None), (0,0)):
+            with self.subTest(limit=limit, target=target):
+                self.sampling(limit,target)
+                self.assertRejected()
+
+    def test_102_limit_only_is_not_a_target(self):
+        self.frozen['input']['business']['comment_limit'] = 2
+        self.input.write_text(json.dumps(self.frozen))
+        self.assertProjected()
+        self.outputs['collection']['Comment'] = [dict(self.comment, id=f'c{i}') for i in range(3)]
+        self.assertRejected()
+
     def test_102_no_new_comments(self):
         self.outputs['collection']['Comment'] = []
         self.assertProjected()
@@ -153,6 +184,7 @@ class ReleasedReceiptTest(unittest.TestCase):
         self.assertRejected()
 
     def test_102_rejected_video(self):
+        self.sampling(2, 2)
         self.outputs['qualification']['Video'][0]['judgment_status'] = 'rejected'
         self.outputs['collection']['Video'][0]['judgment_status'] = 'rejected'
         self.outputs['collection']['Comment'] = []
@@ -162,6 +194,7 @@ class ReleasedReceiptTest(unittest.TestCase):
         self.assertRejected()
 
     def test_102_exclusions_require_independent_receipts(self):
+        self.sampling(2, 2)
         for key in ('dedup', 'qualification', 'collection'):
             self.outputs[key] = dict(Video=[], Run=dict(metrics=dict(excluded_count=1, eligible_count=0)))
             self.evidence[key]['run'].update(scope='范围', exclusions='原件')

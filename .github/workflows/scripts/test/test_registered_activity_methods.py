@@ -10,6 +10,9 @@ from pathlib import Path
 from leadgen_readonly_cases import LeadgenReadonlyCases
 
 ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "distribution"))
+from workflow_test_support import workflow_text
+
 PROFILE = json.loads((ROOT / "distribution/catalog.json").read_text())["profiles"]["zenithjoy"]
 FILES = {item["path"]: item for item in PROFILE["files"]}
 CONTROLLER = "services/phone-adb-controller"
@@ -21,7 +24,7 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
         entry = FILES[path]
         data = (ROOT / entry["source"]).read_bytes()
         self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"])
-        return data.decode()
+        return workflow_text(ROOT / entry["source"]) if path.endswith("/SKILL.md") else data.decode()
 
     def archived_method(self, suffix):
         path = f"business-skills/zenithjoy/{CONTROLLER}/skills/douyin-leadgen-activity-{suffix}/SKILL.md"
@@ -191,6 +194,12 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                 if number == 101:
                     expected.update(f"references/{name}.md" for name in
                                     ("authorization", "exceptions", "cleanup", "verification"))
+                else:
+                    expected.update("references/" + key + ".md" for key in {
+                        102: ("inputs", "leases", "verification", "qualification", "handoff", "receipt"),
+                        103: ("inputs", "sources", "receipt", "verification", "handoff"),
+                        104: ("evidence", "resources", "verification", "handoff"),
+                    }[number])
                 self.assertEqual(released, expected)
                 body = self.source(prefix + "SKILL.md")
                 sections = ["通用底座 1.0", "合同、执行提案与独立验收", "活动组织", "输入与交接", "实现与状态", "宿主恢复能力声明"]
