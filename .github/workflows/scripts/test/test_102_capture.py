@@ -4,6 +4,56 @@ import tempfile
 
 
 class CaptureRecovery:
+    def test_hold_until_ready(self):
+        from contextlib import contextmanager
+        launch = self.guard["held_start"]
+        log = ("[server] DEBUG: Using audio encoder: 'c2.android.flac.encoder'\n"
+               "INFO: Recording started to matroska file: take.mka\n"
+               "DEBUG: Demuxer 'audio': starting thread\n")
+        actions = []
+        @contextmanager
+        def hold():
+            actions.append("hold")
+            try:
+                yield
+            finally:
+                actions.append("release")
+                if case == "disconnect":
+                    raise OSError("unknown")
+        def zero():
+            actions.append("read")
+            if case == "preview":
+                return False
+            return case != "drift" or actions.count("read") == 1
+        def read():
+            actions.append("log")
+            if case == "interrupt":
+                raise KeyboardInterrupt
+            return dict(log="" if actions.count("log")==1 else log,
+                        alive=True, protected=case!="unprotected",
+                        remaining_ms=play if case=="expired" and actions.count("read")==2 else play+1000)
+        def run():
+            return launch(hold,zero,lambda:actions.append("start"),read,
+                          lambda:actions.append("stop"),"take.mka",play)
+        for duration in (17000,180000):
+            _, play = self.guard["audio_plan"]("device","take.mka",duration,1.5,140)
+            actions.clear()
+            case = "ok"
+            before, after = run()
+            self.assertLessEqual(before,after)
+            self.assertEqual(actions,["hold","read","start","log","log","read","log","release"])
+        for case in ("preview","drift","unprotected","expired","interrupt","disconnect"):
+            actions.clear()
+            error = {"interrupt":KeyboardInterrupt,"disconnect":OSError}.get(case,ValueError)
+            with self.assertRaises(error):
+                run()
+            if case == "preview":
+                self.assertEqual(actions,["hold","read","release"])
+            else:
+                self.assertEqual(actions.count("release"),1)
+                self.assertEqual(actions.count("start"),1)
+                self.assertEqual(actions.count("stop"),1)
+
     def test_recorder_readiness_is_not_playback_or_file_size(self):
         check = self.guard["recorder_window"]
         encoder = "[server] DEBUG: Using audio encoder: 'c2.android.flac.encoder'\n"
