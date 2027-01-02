@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-dedup
 description: 交出本轮可处理的视频集合。用于核验本单视频来源、筛选与认领视频或接手同一判重 Activity；不执行整个工作流。
 metadata:
-  version: 0.11.5
+  version: 0.11.6
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.dedup
   activity_version: 3.3.20
@@ -133,11 +133,11 @@ shared_capabilities 不列 HTTPS 只表示无此共享脚本。先核本 Task/ru
 
 ## 结果与验收
 
-业务交付的一级键为`outputs.Video`（数组）。只交已核实的字段。
+活动交件只有 `outputs` 和 `evidence`。已领取时在 `outputs.Video` 数组逐行交已核字段，保留行 ID、VID、领取批次、租约、原生评论总量和策略。历史全部排除沿用上文的只读交件。
 
 按当前 Task、公司、租户和已冻结的公司版本核实际平台账号。交接时的公司只读事实从该公司行的 `runtime_config.platform_accounts` 核匹配账号，与本轮预检账号、来源和实际视频作者交叉核对。子 Agent 用上述原生查询与条件更新，提交真实作者原件和领取回执；冻结派定号或不同来源的昵称不能单独证明同一作者。
 
-`evidence` 按冻结合同的作用域和角色分组。每个叶值只引用本轮实际归档的原件相对路径；哈希和状态文字只用于核对原件。
+`evidence` 按作用域和角色嵌套两层非空对象。每个角色的值是一份本轮可读原件的非空相对路径。已领取时把本人租约实际读回的原件交到 `evidence.claim.readback`（`claim` 是组，`readback` 是组内角色）。对照 Video 逐行核实，原件缺失或不符，回查原领取动作，不能重领或报空。
 
 ## 宿主恢复能力声明
 

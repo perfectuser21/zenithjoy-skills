@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.18
+  version: 0.12.19
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -590,9 +590,9 @@ if __name__ == "__main__":
 
 ## 结果与验收
 
-业务交付的一级键为`outputs.Video`（数组）。逐项按合同字段交值，证据另放 handoff。
+活动交件只有 `outputs` 和 `evidence`。已领取时只在 `outputs.Video` 数组逐项交已核的资格字段。历史全部排除沿用上文的只读交件。领取缺证或归属冲突时保留未决原因，退回判重，不交可采结果。
 
-按冻结合同交付结构化 `outputs`、`handoff` 和证据。引用本轮工具实际返回、可独立读取的原件位置和摘要，保留同一对象的动作与前后读回。未知或缺项逐条列出。最终读回核验原件、合同要求的真实签名和持久结果。
+`evidence` 按作用域和角色嵌套两层非空对象。每个角色的值只交本轮可独立读取的原件相对路径，如 `evidence.run.readback` 指向资格读回原件。动作前后状态、接管定位、判断和摘要留在原件中，不把文字、布尔值或列表当作路径。逐项核验原件、合同要求的真实签名和持久结果。
 
 ## 宿主恢复能力声明
 

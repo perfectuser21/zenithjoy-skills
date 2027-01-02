@@ -2,8 +2,8 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.18.23 从已提交的评论对照评分所需身份与原文"
-  version: 0.18.23
+  change_summary: "0.18.24 判重和资格按同一领取原件交接"
+  version: 0.18.24
   validation: awaiting-real-run
   support_files:
     - services/phone-adb-controller/skills/douyin-leadgen-102/references/activity-methods.json
@@ -55,7 +55,7 @@ metadata:
 
 主 Agent 从本单冻结输入取参数。按冻结 VID 范围、采样模式与额度交已核评论。续跑先核原转写与判定，缺证不重复计费。派发前按索引逐项核对活动身份、路径、方法版本与实载摘要，缺失或不符停对应链。
 
-仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。预检按合同把中央锁和本机锁的原件引用保留在 evidence，Device 只收已声明的字段。普通步骤按冻结 delivery.schema 核 outputs 和分组 evidence，状态沿用本次执行回执。把完整交件引用交给下游，摘要保留全部候选及未决项。缺件先回原线程补交，未知副作用不得重放。
+仅并行无依赖的只读核对，按前序交件推进，设备动作和写入串行。预检按合同把中央锁和本机锁的原件引用保留在 evidence，Device 只收已声明的字段。按冻结 delivery.schema 核 outputs 和 evidence。逐组按角色打开原件，核对本单与对象。判重已认领时，确认资格能从 evidence.claim.readback 读取同批领取原件，再交下一步。状态沿用执行回执。把完整交件引用交给下游，摘要保留全部候选及未决项。缺件先回原线程补交，未知副作用不得重放。
 
 派发前按 `references/activity-methods.json` 的 `verification.instances` 与合同冻结业务顺序，在 `qualification` 后插入 `verify_stage`，在 `cleanup` 后插入 `verify_final`。阶段通过后只采 matched 项。已核的拒绝也是资格判定结果。逐项判定及交件完整时按 delivered 上报完成，不因 matched 数为零报 empty。全拒绝时按合同委派 collection 只读复核空集，未决不作拒绝。计费、写入、发送前仍由原活动逐次核对象、授权、额度与幂等状态。条件未命中不执行、不计成功。按实际结束分支核交件、未执行依据和副作用，不补造缺项。
 
@@ -74,8 +74,8 @@ metadata:
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
 | `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.3` |
-| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.11.5` |
-| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.18` |
+| `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.11.6` |
+| `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.19` |
 | `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.14.2` |
 | `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.4` |
 
