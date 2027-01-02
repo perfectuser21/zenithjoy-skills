@@ -1,5 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
-from copy import deepcopy
 import hashlib
 import json
 import os
@@ -72,101 +70,13 @@ class RecoveryTest(unittest.TestCase):
         (self.root/'企业经理交接.json').write_bytes(encoded(assignment))
         (self.root/'经营读回.jsonl').write_text('{}\n'+json.dumps(self.sample,indent=2)+'\n')
 
-    def test_discovery_once_requires_current_inventory_and_verified_runs(self):
-        day = self.sample['day']
-        videos = [str(int(self.vid)+i) for i in range(6)]
-        self.sample['videos'] = [dict(video_id=vid) for vid in videos]
-        self.sample['pending'] = [
-            dict(id=str(uuid.uuid4()), task=str(uuid.uuid4()), harvest_batch=str(uuid.uuid4()), video_id=vid)
-            for vid in videos[:2]]
-        rows = [dict(video_id=vid, decision='no_repeat' if i < 2 else 'hold',
-                     reason='pending_comment' if i < 2 else 'hold', checks=['deadline'])
-                for i, vid in enumerate(videos)]
-        scores = [dict(video_id=vid, decision='hold', checks=['deadline', check],
-                       runs=dict(collection=status, scoring='blocked'))
-                  for vid, check, status in zip(videos, ['model_binding', 'profile_evidence'], ['completed', 'blocked'])]
-        result = dict(status='checked', retry_allowed=False, sample_at=self.sample['at'], rows=rows,
-                      scoring=dict(status='checked', rows=scores), scoring_model='matched')
-        permit = self.state/'discovery-once.json'
-        used = self.state/f'discovery-{day}.used'
-
-        def attempt():
-            return bridge.discovery_once(self.state, self.sample, result)
-
-        self.assertIs(attempt(), False)
-        grant = dict(day=day, inventory_sha256=bridge.inventory_digest(self.sample))
-        yesterday = (self.now-timedelta(days=1)).date().isoformat()
-        permit.write_bytes(encoded(dict(grant, day=yesterday)))
-        self.assertIs(attempt(), False)
-        self.assertFalse(used.exists())
-        permit.write_bytes(encoded(grant))
-        self.assertFalse(attempt())
-        self.assertFalse(used.exists())
-        self.assertEqual(result['discovery_blocker'],'link_authorization')
-        ref, page, release = [str(uuid.uuid4()) for _ in range(3)]
-        folder = self.root/'managed'/'tenant'/'issued'
-        folder.mkdir(mode=0o700,parents=True)
-        location = patch.object(bridge,'LINK_ROOT',folder,create=True)
-        location.start()
-        self.addCleanup(location.stop)
-        link = dict(decision_ref=ref,native_copy=True,native_paste=True,method='HEAD',
-                    entry_hosts=['v.douyin.com'],redirect_hosts=['v.douyin.com','www.douyin.com','www.iesdouyin.com'],max_hops=2)
-        pool = dict(target_new=1,max_screens=3)
-        business = dict(keyword='办公',max_attempts=20,search_filters=dict(pool=pool),link_check=link)
-        scope = dict(binding_key='yuesheng_cloud_5045',line='yuesheng',business=business)
-        dispatch = dict(workflow_key='douyin_video_discovery',notion_zh_page_id=page,release_id=release)
-        verification = dict(decision_ref=ref,decision=ref,single_use=True,revoked=False,single_dispatch=dispatch,
-            notion_zh_page_id=page,authorized_at=(self.now-timedelta(minutes=1)).isoformat(),
-            expires_at=(self.now+timedelta(hours=1)).isoformat())
-        evidence = folder/(ref+'.json')
-
-        def issue():
-            body = encoded(dict(scope=scope,verification=verification))
-            evidence.write_bytes(body)
-            evidence.chmod(0o600)
-            grant.update(decision_ref=ref,authorization_sha256=hashlib.sha256(body).hexdigest())
-            permit.write_bytes(encoded(grant))
-
-        for target,changes in [(verification,dict(revoked=True)),(verification,dict(run_id=str(uuid.uuid4()))),
-            (verification,dict(expires_at=self.now.isoformat())),(scope,dict(line='other')),
-            (link,dict(native_copy=1)),(link,dict(method='GET')),(link,dict(max_hops=3)),
-            (pool,dict(max_screens=30)),(business,dict(max_attempts=60)),(pool,dict(target_new=2))]:
-            with self.subTest(changes=changes), patch.dict(target,changes):
-                issue()
-                self.assertFalse(attempt())
-                self.assertFalse(used.exists())
-        issue()
-        evidence.write_bytes(evidence.read_bytes()+b' ')
-        self.assertFalse(attempt())
-        issue()
-        for section, field in [('videos', 'video_id'), ('pending', 'id'), ('pending', 'task'),
-                               ('pending', 'harvest_batch'), ('pending', 'video_id')]:
-            with self.subTest(section=section, field=field):
-                changed = deepcopy(self.sample)
-                changed[section][0][field] = str(int(self.vid)+10) if field=='video_id' else str(uuid.uuid4())
-                self.assertNotEqual(bridge.inventory_digest(changed), grant['inventory_sha256'])
-                self.assertIs(bridge.discovery_once(self.state, changed, result), False)
-                self.assertFalse(used.exists())
-
-        for target, changes in [
-            (result, dict(status='unavailable')), (result, dict(retry_allowed=True)),
-            (result, dict(scoring_model='mismatch')), (result, dict(rows=rows[:-1])),
-            (rows[0], dict(decision='hold')), (rows[-1], dict(decision='unlisted')),
-            (result['scoring'], dict(status='unavailable')), (result['scoring'], dict(rows=scores[:1])),
-            (scores[0], dict(decision='review')), (scores[0], dict(checks=['deadline'])),
-            (scores[1], dict(checks=['profile_evidence'])), (scores[1], dict(runs={})),
-            (scores[0]['runs'], dict(collection='unavailable')), (scores[1]['runs'], dict(scoring='unavailable')),
-        ]:
-            with self.subTest(changes=changes), patch.dict(target, changes):
-                self.assertIs(attempt(), False)
-                self.assertFalse(used.exists())
-
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            attempts = [pool.submit(attempt) for _ in range(4)]
-        self.assertCountEqual([item.result() for item in attempts], [True, False, False, False])
-        self.assertTrue(used.is_file())
-        permit.write_bytes(encoded(grant))
-        self.assertIs(attempt(), False)
+    def test_expired_exception_does_not_grant_dispatch_or_require_an_extra_file(self):
+        (self.state/'discovery-once.json').write_text('{"day":"2027-01-01"}')
+        result = self.dispatch()
+        self.assertNotIn('discovery_limit',result)
+        self.assertNotIn('discovery_link',result)
+        self.assertNotIn('discovery_blocker',result)
+        self.assertFalse(list(self.state.glob('discovery-*.used')))
 
     def dispatch(self):
         with patch.object(os,'execv') as execute:
@@ -176,6 +86,9 @@ class RecoveryTest(unittest.TestCase):
             self.assertEqual(argv[:-1],self.command[:-1])
             self.assertIn(self.command[-1],argv[-1])
             self.assertIn('禁止',argv[-1])
+            self.assertIn('用户原单或受信派单',argv[-1])
+            self.assertNotIn('独立取链依据',argv[-1])
+            self.assertNotIn('主理人已批准',argv[-1])
             self.assertNotIn('不可泄露',argv[-1])
             self.assertNotIn(self.task,argv[-1])
             path=self.state/'last.json'

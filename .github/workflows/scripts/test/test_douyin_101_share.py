@@ -387,21 +387,23 @@ class LinkAuthority(unittest.TestCase):
         self.assertRegex(WORKFLOW, r"委派及领锁前[^。]*references/authorization.md")
         self.assertRegex(WORKFLOW, r"无可行路径不派发、不领锁、不触机")
         before, sep, rest = AUTHORIZATION.partition("**领设备前核对取链授权**")
-        self.assertTrue(sep, "缺少领设备前的独立授权核对")
+        self.assertTrue(sep, "缺少领设备前的原单核对")
         self.assertNotIn("启动子 Agent", before)
         gate = rest.split("**取链与采集交接**", 1)[0]
-        for term in ("委派 `preflight` 前", "独立受管来源", "参数、标题", "不能授权",
+        for term in ("委派 `preflight` 前", "参数、标题", "不能授权",
                      "不申请锁", "不触机", "needs_review", "不得报空结果",
                      "直接读取", "规范链接", "不推定", "旧合同", "双锁",
-                     "运营监察/悦升获客/101取链授权/<decision_ref>.json", "独立签发",
-                     "单次派发绑定", "禁止枚举", "软链", "不得自行补写"):
+                     "不得先开分享页试探", "不补默认权限"):
             with self.subTest(term=term):
                 self.assertIn(term, gate)
         self.assertLess(gate.index("不申请锁"), gate.index("交给 `preflight`"))
 
     def test_scope_and_handoff_are_checked_at_both_ends(self):
         for body in (AUTHORIZATION, METHOD):
-            for term in ("business.link_check", "native_copy=true", "native_paste=true",
+            for forbidden in ("101取链授权/", "独立签发"):
+                self.assertNotIn(forbidden, body)
+            for term in ("用户原单或受信派单", "后续更正", "单次授权不得复用", "不得外发",
+                         "`decision_ref` 可省略", "business.link_check", "native_copy=true", "native_paste=true",
                          "method=HEAD", "entry_hosts", "redirect_hosts", "max_hops=2",
                          "v.douyin.com", "www.douyin.com", "www.iesdouyin.com",
                          "decision_ref", "UUID", "target_new=1", "max_attempts≤20",

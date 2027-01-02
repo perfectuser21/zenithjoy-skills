@@ -1,3 +1,7 @@
+## [2027-01-02] 101、采集视频、悦升恢复 — updated
+
+101 0.16.1 和采集视频 0.16.25 按用户原单或受信派单核实取链范围。旧索引仅供追溯。恢复脚本移除一次性库存例外，保留去重与原单限制。
+
 ## [2027-01-01] workflow-authoring、activity-authoring、workflow-improvement、skill-creator — updated
 
 001 1.1.11 将 Skill 专用脚本交团队创建入口，兼容旧评估回执。002 2.0.4 将脚本缺口交回 001，003 4.11.8 沿原单复评，仅通用程序走 P-Stack。
