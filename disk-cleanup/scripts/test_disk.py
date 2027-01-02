@@ -78,6 +78,30 @@ class DiskTests(unittest.TestCase):
             fleet.inspect(fleet.STUDIO, 'apply')
             j.assert_called_once_with(False)
 
+    def test_two_volumes(self):
+        sample = ('Filesystem blocks used available capacity mounted\n'
+                  '/dev/sda 10000000 4000000 6000000 40% /mnt/openclaw_data\n'
+                  'full avg10=1.0 avg60=6.0 avg300=1.0 total=200\noom_kill 86\n'
+                  'backup cecelia-studio-20261231T000000Z.dump 1073741824\n'
+                  'backup cecelia-studio-20270101T000000Z.dump 536870912\nimage 4096\n')
+        data = fleet.brain.parse(sample)
+        self.assertEqual(data['fits_before_pruning'], 0)
+        self.assertEqual(data['estimate_next_KiB'], 1048576)
+        self.assertEqual(len(fleet.brain.warnings(data)), 2)
+        with self.assertRaises(ValueError):
+            fleet.brain.parse(sample.replace('/mnt/openclaw_data', '/'))
+        with self.assertRaises(ValueError):
+            fleet.brain.parse(sample.split('backup')[0])
+
+    def test_brain_mount_lost(self):
+        root = 'h\n/dev/root 10000 7000 3000 70% /\nm1\nm2'
+        with patch.object(fleet, 'remote', side_effect=[root, TimeoutError]) as op:
+            data = fleet.inspect('US-Brain','daily')
+            self.assertEqual(data['status'],'未完成')
+            self.assertEqual(op.call_count, 2)
+            for call in op.call_args_list:
+                self.assertNotIn('autoclean', call.args[1])
+
     def test_lost_reply(self):
         with patch.object(fleet, 'sample', side_effect=[{'free_KiB':1},TimeoutError]), \
                 patch.object(fleet, 'remote') as op:
