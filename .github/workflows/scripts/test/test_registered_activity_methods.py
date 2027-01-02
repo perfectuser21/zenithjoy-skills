@@ -312,6 +312,12 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                 for term in expected:
                     self.assertIn(term, body, f"{suffix} 缺少 {term}")
 
+    def test_both_device_users_read_the_same_preflight_evidence(self):
+        for role in ("local_acquire", "central_acquire"):
+            for key in ("preflight", "cleanup"):
+                with self.subTest(key=key, role=role):
+                    self.assertIn("evidence.handoff." + role, self.method("102-" + key))
+
     def test_claim_reference_is_shared_by_the_distributed_pair(self):
         producer = self.method("102-dedup")
         consumer = self.method("102-qualification")

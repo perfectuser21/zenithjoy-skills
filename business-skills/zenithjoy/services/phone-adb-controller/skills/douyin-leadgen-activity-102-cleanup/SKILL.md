@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.4
+  version: 0.13.5
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.16
@@ -61,7 +61,7 @@ metadata:
 
 ## 通用底座 1.0 直连设备
 
-**对齐本轮身份。** 读取 Worker 生成的 `workflow-run-input.json`，核对原 Task/run、机器、公司、租户、`binding_key` 和 `source_sha256`。有 `managed-device-assignment/v1` 时，使用同物理设备、`profile`、ADB 端口和 serial。打开预检交件引用的 `handoff.local_acquire`、`handoff.central_acquire`，读取真实取得或恢复的原回执，核本地 owner 为 `registered-<run_id>`、Brain owner 为本任务 UUID，记录中央原 `lease_version`。冻结分配只证明该设备属于本单上下文，实际是否取得锁须读原件和锁当前状态。
+**对齐本轮身份。** 读取 Worker 生成的 `workflow-run-input.json`，核对原 Task/run、机器、公司、租户、`binding_key` 和 `source_sha256`。有 `managed-device-assignment/v1` 时，使用同物理设备、`profile`、ADB 端口和 serial。打开预检交件 `evidence.handoff.local_acquire`、`evidence.handoff.central_acquire` 引用的原件，读取真实取得或恢复的原回执，核本地 owner 为 `registered-<run_id>`、Brain owner 为本任务 UUID，记录中央原 `lease_version`。冻结分配只证明该设备属于本单上下文，实际是否取得锁须读原件和锁当前状态。
 
 **先只读核对。** 核对本轮动作日志、录制、输入法变更、视频认领及其它业务写入的真实终态。读取本机原保护锁的 `lock-status` 和 Brain `GET /api/brain/device-locks`。若动作与锁账本确证本轮未曾占用设备或业务资源，交无资源证据，不操作 ADB，不关闭应用，不调用释放。只有中央先取成功且能独立证明本机锁从未取得、未运行设备动作时，可只释放已确认属于本轮的中央租约。缺回执或锁当前空闲不能单独证明无资源。任一 owner 或版本不符时保留原证据，不能补领、回收或抢占。仍有在途或结果未知时保留相关保护，交具体动作及进程。原状态不明时不关闭、不重做业务动作。
 
@@ -115,7 +115,7 @@ metadata:
 
 已取得现场结果时，同时交 `outputs.Device` 和 `outputs.Run`。合同也允许 `outputs={}`；此分支仍需提交当轮可读证据，由主 Agent 核对无资源、归还成功或仍未决的具体分支。引用已终止的本人资源操作及有效读回；一条前台回执只证明前台状态。缺少锁或在途动作的独立证据时不能宣称无资源或清理成功。
 
-`evidence` 按冻结合同的作用域和角色分组。每个叶值只引用本轮实际归档的原件相对路径；哈希和状态文字只用于核对原件。
+活动交件顶层只有 `outputs` 和 `evidence`。在 `evidence` 内按作用域和角色嵌套两层非空对象。每个角色只交一份本轮可读原件的非空相对路径。哈希和状态文字只用于核对原件。
 
 ## 宿主恢复能力声明
 
