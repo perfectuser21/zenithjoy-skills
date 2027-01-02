@@ -294,6 +294,17 @@ class QualificationGuard(CaptureRecovery, unittest.TestCase):
                 with self.subTest(change=change):
                     self.assertFalse(check(raw, clip, **{**measured, **change}))
 
+    def test_anchor_progress_cannot_exceed_selected_speed(self):
+        check = self.guard["valid_bounds"]
+        def valid(mid, end):
+            return check(duration_ms=190000, speed=1.5, start=0, left=0, end=end, right=end,
+                         start_us=0, end_us=end*1000000//16000, vid="vid", continuous=True,
+                         anchors=[("vid",0,0),("vid",90000,mid),("vid",180000,end)])
+        self.assertTrue(valid(960000, 1920000))
+        self.assertFalse(valid(8000, 16000))
+        self.assertFalse(valid(8000, 1920000))
+        self.assertFalse(valid(1912000, 1920000))
+
     def test_native_progress_over_nominal_speed(self):
         check = self.guard["check_slice"]
         with tempfile.TemporaryDirectory() as tmp:
