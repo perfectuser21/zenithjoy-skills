@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.15
+  version: 0.12.16
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -92,11 +92,11 @@ metadata:
    保持零位时先让本次纯音频采集就绪，确认仍在原位后只松手一次，记释放前后单调时间，勿再点击播放。异常或中止时在同一连接释放仍由本次持有的手势，核实际状态并停止本次录音。按住、松手成功和拖动预览都不能证明起播。松手后按下文独立探测，失败不送转写。
 
 3. 优先用同机已核实适配当前 Android SDK 的同目录 scrcpy 客户端与服务端，确认实际加载的两端版本匹配。使用 macOS 上的 scrcpy 3.3.4 录音包时，先从本机受管清单核实实际目录、客户端、配套 lib 和 scrcpy-server。仅对本次录音进程及其版本探测设置 DYLD_LIBRARY_PATH 指向同包 lib，SCRCPY_SERVER_PATH 指向同包服务端。用同一环境核对版本输出的编译与链接依赖。若缺动态库，在播放前先找齐同包依赖并复验，不混用系统版本、不写死路径、不改全局环境。Agent 依据现场自行决定调用方式、开始时机、启动等待和结束条件。核版本选项后从实际分发的本活动正文提取首行为 qualification-guard-v1 注释的唯一 Python 代码块，核版本和摘要，在本单隔离目录存为 `guard.py`，用 Python 3 导入，不回显脚本全文。先调用 `guard.audio_plan(adb_serial, filename, duration_ms, speed, budget_s)`。filename 为本单未使用的 .mka 文件名，duration_ms 为原生总毫秒，只有整秒显示时仅为排期取下一整秒上界，切片仍走整秒核验。budget_s 取本单剩余捕获、租约、业务截止中最短者扣除收尾余量后向下取整。按返回的播放毫秒估算复核预算。仅在本单授权、同一 adb_port 与 adb_serial 及配套环境核准后，用受管 scrcpy 加返回的参数列表启动一次，禁止 shell 拼接。禁麦克风和录屏。观察本次进程和音轨就绪，为启动等待预留预算，不能把启动延迟算入有效录制。未就绪时不消耗目标播放片段，未知先查原 PID 和文件，不并发重录。仅确认进程已退出、原件不可用且同一租约、额度和时间仍有效时，按授权重试。
-   **判定录音就绪。** 仅在启播前，将当前录次 scrcpy 的标准输出与错误流合并，以原行交 `guard.recorder_window(log, recording, alive=..., protected=..., remaining_ms=..., play_ms=...)`。调试原件留在本单隔离目录，不回显设备参数。从同一已核进程启动时开始累积原始日志，传本轮命令指定的准确录制路径、原 PID 仍存活及独立停录保护已接管的读回。每次按单调时钟重算最早有效截止，扣除尚需的控制与收尾余量后向下取整为 remaining_ms，play_ms 沿用本轮 audio_plan 结果。不要把等待时间加回。文件大小和静音期间是否已解码出首包都不能单独判断就绪。
+   **判定录音就绪。** 启动进程后先核本次 PID 并接好独立停录保护。仅在启播前，将当前录次 scrcpy 的标准输出与错误流合并，以原行交 `guard.recorder_window(log, recording, alive=..., protected=..., remaining_ms=..., play_ms=...)`。调试原件留在本单隔离目录，不回显设备参数。从同一已核进程启动时开始累积原始日志，传本轮命令指定的准确录制路径、原 PID 仍存活及独立停录保护已接管的读回。每次按单调时钟重算最早有效截止，扣除尚需的控制与收尾余量后向下取整为 remaining_ms，play_ms 沿用本轮 audio_plan 结果。不要把等待时间加回。文件大小和静音期间是否已解码出首包都不能单独判断就绪。
 
    observe 在原截止内等缺失的日志，未知格式按原生进程和音轨证据接管，不另启一份。stop 不启播，按原守护只收尾本次进程并核退出。ready 仅表示启动证据和时窗满足，仍须复核同片零位、账户和音源再单次启播。前三项日志齐全仍可能全程静音，首段静音也可能随后有声。按本次实测的封装、解码延迟和原探测截止取证，不用固定 2.5 秒作结论。启播后切换到 probe_started 和 capture_action，不再用整段播放时长判断剩余时间。录音结束也不能凭启动日志认定覆盖。
 
-   现场脚本从独立文件或 `bash -c` 执行，不用 heredoc 喂给 shell。启播用 `adb shell -n -T` 或给该命令加 `</dev/null`，防止读走后续指令。音轨就绪后，先确认本机独立停录保护已接管本单录音 PID，再启动播放。按实际有效播放计时，不等 adb 返回，最迟在授权截止前停录。确认录音进程退出后完整解码原件，核对实际覆盖。
+   现场脚本从独立文件或 `bash -c` 执行，不用 heredoc 喂给 shell。启播用 `adb shell -n -T` 或给该命令加 `</dev/null`，防止读走后续指令。音轨就绪后，再确认本机独立停录保护仍接管本单录音 PID，再启动播放。按实际有效播放计时，不等 adb 返回，最迟在授权截止前停录。确认录音进程退出后完整解码原件，核对实际覆盖。
    用独立守护在每次采样和本机计时唤醒时调用 `guard.capture_action(vid, current_vid, ready, started, remaining_ms, failed=...)`。传目标与最近核实的原生 VID、原生音轨就绪事实、下方 probe_started 结果、距原有效截止的剩余毫秒。已证实录音故障、错片、混音、失权或必须中止时传 `failed=True`，立即停录。短窗 ffprobe 未返回、截图传输慢或 AudioFlinger 复读超时只记相应探针缺证，不覆盖已有有效读数，不计故障。录前可用本次录音进程的音轨建立事件确认就绪，无需等文件字节增长或 ffprobe。未就绪不启播。
    仅短片已就绪并启播、局部断音只损坏当轮，且已核实同片、原生 1.5 倍、唯一音源和音轨恢复时，保留原录次，传 `round_lost=True, recovery_ms=所需毫秒`。按实测进度保守合计至下次自然回绕、一整轮上界和停录复核余量，计入观测误差，向上取整。锁定该新轮和原有效截止（含本次录音进程上限），只被动取证，不按预写轮数或固定启播时长停录。每次更新到同一终点尚需的时间，回绕后只计该轮实测剩余时长上界及余量，不重算整轮、不顺延。缺可靠估计、余量不足或该轮再损坏即停。
    observe 由 Agent 在原期限内换法取证，已启播不重启。continue 按原计划继续取证。stop 立即停本单 PID。到实测终点及时停录，不等待截止。传参异常、守护异常或结果不明交 Agent 核进程、原件与余量。保留调用参数摘要、时刻、返回值和停因，三种返回都不能放行转写。停录后必须复核录前录后 VID、音源、全解码和覆盖，并调用下方 `guard.verified_pcm(source, vid, recorded_vid, start, end, **evidence)` 取候选字节，写入全新单声道 16 kHz s16le WAV 后按第 6 步调用内嵌脚本复验。recorded_vid 取录后原生读回，evidence 传下方独立边界与覆盖参数。无字节、缺证或不通过交 unknown。
@@ -180,22 +180,27 @@ def recorder_window(log, recording, *, alive, protected, remaining_ms, play_ms):
             or not isinstance(log, str) or not isinstance(recording, str)
             or not recording.endswith(".mka") or len(recording.splitlines()) != 1):
         return "stop"
+    opened = "INFO: Recording started to matroska file:"
+    demux = "DEBUG: Demuxer 'audio': starting thread"
     expected = {
         "[server] DEBUG: Using audio encoder:": "'c2.android.flac.encoder'",
-        "INFO: Recording started to matroska file:": recording,
-        "DEBUG: Demuxer 'audio': starting thread": "",
+        opened: recording,
+        demux: "",
     }
     seen = set()
     for line in log.splitlines(keepends=True):
         event = re.sub(r"^\d{4}-\d{2}-\d{2}T[0-9:.+Z-]+ +", "", line).strip()
         if any(marker in event for marker in (
                 "ERROR:", "Recording complete", "Recorder thread ended",
-                "Demuxer 'audio': end of frames", "Device disconnected")):
+                "Demuxer 'audio': end of frames", "Device disconnected", "Server disconnected")):
             return "stop"
         if not line.endswith(("\r", "\n")):
             return "observe"
         for prefix, value in expected.items():
             if event.startswith(prefix):
+                # 编码器来自服务端，可以晚到。客户端先打开本次文件再启动音频解复用。
+                if prefix == demux and opened not in seen:
+                    return "stop"
                 if prefix in seen or event[len(prefix):].strip() != value:
                     return "stop"
                 seen.add(prefix)

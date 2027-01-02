@@ -20,7 +20,8 @@ class CaptureRecovery:
         for log in (complete,opened+demux+encoder,
                     "2026-12-19T17:54:18.039573+00:00 "+complete):
             self.assertEqual(read(log), "ready")
-        for log in (complete+opened,complete.replace("one.mka","other/one.mka"),
+        for log in (complete+"DEBUG: Server disconnected\n",demux+opened+encoder,
+                    complete+opened,complete.replace("one.mka","other/one.mka"),
                     complete.replace("flac","opus"),complete+"ERROR: disconnected\n",
                     complete+"DEBUG: Demuxer 'audio': end of frames\n",
                     complete+"INFO: Recording complete to matroska file: evidence/one.mka\n"):
