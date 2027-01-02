@@ -100,6 +100,40 @@ class RecoveryTest(unittest.TestCase):
             self.assertIn(state['status'],argv[-1])
             return state
 
+    def test_tenant_dispatch_carries_link_scope_but_not_authority(self):
+        with patch.object(os, 'execv') as execute:
+            bridge.main([str(self.state), *self.command])
+        prompt = execute.call_args.args[1][-1]
+        self.assertIn('business.link_check', prompt)
+        self.assertIn('不放入 scope', prompt)
+        self.assertIn('字段不授予权限', prompt)
+
+    def test_102_summary_distinguishes_missing_nested_and_frozen_link_scope(self):
+        root = Path(__file__).resolve().parents[1]
+        skills = root / 'business-skills/zenithjoy/services/phone-adb-controller/skills'
+        doc = (skills / 'douyin-leadgen-102/references/inputs.md').read_text()
+        method = (skills/'douyin-leadgen-activity-102-dedup/SKILL.md').read_text()
+        self.assertIn('即使是规范长链也须保留同次自复制与空框粘贴原件',method)
+        self.assertIn('合同无需现场补证',method)
+        command = doc.split('```sh\n')[1].split('\n```')[0]
+        frozen = self.root / 'frozen'
+        frozen.mkdir()
+        spec = json.loads((root / 'distribution/workflows/douyin_video_processing.json').read_text())
+        link = spec['runtime']['input_schema']['properties']['business']['properties']['link_check']['const']
+        for extra, nested, expected in [
+            ({}, {}, False), ({}, {'link_check':link}, False),
+            ({'link_check':dict(link, max_hops=3)}, {}, False),
+            ({'link_check':dict(link, entry_hosts=['example.org'])}, {}, False),
+            ({'link_check':link}, {}, True),
+        ]:
+            business = dict(source_mode='tenant_record', comment_limit=1,
+                            scope=dict(video_ids=[self.vid], collection_scope={'target':1}, **nested), **extra)
+            (frozen/'workflow-run-input.json').write_text(json.dumps({'input':{'business':business}}))
+            result = json.loads(subprocess.check_output(['sh','-c',command], cwd=self.state))
+            self.assertIs(result['link_scope_matches'], expected)
+            self.assertEqual(result['target'],1)
+            self.assertNotIn(self.vid, json.dumps(result))
+
     def test_current_scoring_model_is_independent_of_collection(self):
         workflow = 'douyin_comment_scoring'
         model = dict(provider='codex', model='gpt-6.1-terra')

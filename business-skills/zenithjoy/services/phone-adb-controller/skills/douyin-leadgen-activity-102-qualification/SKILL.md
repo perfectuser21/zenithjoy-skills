@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-qualification
 description: 交出有证据的视频资格结论。用于核对目标视频、录音转写并按公司政策判断资格或接手同一 Activity；不执行整个工作流。
 metadata:
-  version: 0.12.10
+  version: 0.12.12
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.qualification
   activity_version: 3.6.22
@@ -115,7 +115,7 @@ metadata:
 
 对照目标音频、转写和原政策给出 verdict、reason、quote、policy_quote。在同公司、line、VID 及本轮有效租约内用条件 `UPDATE` 比较最新原行的 `video_url`、`discovery_metrics`、`process_status`、`harvest_batch`、`judgment_status`、`judgment_config`、`transcript`（含 null），按真实字段保存判断与原文，关联百炼原始回执及公司政策原件。独立读回原行、同版政策、决策运行、真实状态、转写及引用。冲突或未知只查原行；不能把缺证写为 rejected。
 
-公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。已确认当前设备通道允许且支持粘贴时，可从未提交且焦点已核实的搜索输入框读回本轮剪贴板结果。用当前受管连接的前后详情原件核对同一 VID。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
+按判重交接核对同片连续性，已核且连续时不重复取链。确需重新取链时，在复制前核实本单复制、原生粘贴及安全读回能力，可能返回短链还须先核本次 HEAD 权限与合同范围。缺项不复制，留证待核。公开链接无法直接交给抖音打开时，按当前控件树或原图找到可见的原生入口。打开详情后，从当前视频的分享面板只选择「复制链接」，保存复制成功的原件。已确认当前设备通道允许且支持粘贴时，可从未提交且焦点已核实的搜索输入框读回本轮剪贴板结果。用当前受管连接的前后详情原件核对同一 VID。跳转目标为 `www.douyin.com/video/<VID>` 或 `www.iesdouyin.com/share/video/<VID>/` 时，核数字 VID 与交接值一致。派单链接、由 VID 拼出的深链、相同作者或画面都不能单独证明身份。缺少同一视频的读回时保留未知，达到合同取证条件后才进入录音。
 
 短片 SeekBar 无数值时，STOPPED/0 不能证明片头零位。按同一连续音轨实测完整中间轮的两端边界，缺证拒绝放行。
 
@@ -278,6 +278,8 @@ def valid_bounds(*, duration_ms, start, end, left, right, speed,
             identity, ms, sample = point
             if identity != vid or type(sample) is not int or not prev_sample < sample <= right:
                 return False
+            # 16 kHz、1.5 倍速。实测可更慢，不能在更少样本中跨越同一段。
+            # 整秒结束只取下界，保留既有毫秒量化余量。
             if i == len(anchors) - 1:
                 if isinstance(ms, list):
                     ms = tuple(ms)
@@ -285,10 +287,15 @@ def valid_bounds(*, duration_ms, start, end, left, right, speed,
                     return False
                 if isinstance(stop, tuple) and type(ms[1]) is not int:
                     return False
+                at_ms = max(prev_ms, display_seconds * 1000) if isinstance(stop, tuple) else ms
+                if 32 * (at_ms - prev_ms) > 3 * (sample - prev_sample) + 16:
+                    return False
                 break
             if type(ms) is not int or not prev_ms < ms < limit:
                 return False
             if i == 0 and (ms, sample) != (0, left):
+                return False
+            if i and 32 * (ms - prev_ms) > 3 * (sample - prev_sample) + 16:
                 return False
             prev_ms, prev_sample = ms, sample
     elif stop == 180000:
