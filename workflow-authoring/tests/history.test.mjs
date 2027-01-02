@@ -313,3 +313,27 @@ test('历史复盘区分未决动作、收尾缺件和旧协议，不能凭无�
   assert.deepEqual(rows[1].unverified_activities,['preflight','cleanup']);
   assert.equal(rows[1].follow_up,'check_cleanup');
 });
+
+test('恢复成功的活动保留原复盘序号，交 002 提取方法，不改结算或未恢复统计',t=>{
+  const {add,run,settle}=batch(t);
+  const done=add({key:'first'},'completed','preflight',r=>{
+    r.workflow_result.deliveries.push({activity_key:'cleanup',outputs:{done:true}});
+    const recovered=r.agent_process.run_review.issues[2];
+    r.agent_process.run_review.issues=[{...recovered,activity_id:null},recovered,recovered];
+  });
+  const partial=add({key:'second'},'needs_review','preflight');
+  const report=run([done,partial],true,[settle(done,'completed'),settle(partial,'blocked')]);
+  assert.deepEqual(report.management['002'],[0,1]);
+  assert.deepEqual(report.rows[0].recovered_issues,[
+    {activity_id:null,category:'agent',issue_index:0},
+    {activity_id:'preflight',category:'agent',issue_index:1},
+    {activity_id:'preflight',category:'agent',issue_index:2}
+  ]);
+  assert.deepEqual(report.rows[0].issues,[]);
+  assert.equal(report.rows[0].follow_up,'compare_only');
+  assert.deepEqual(report.workflows[0].control_issues,[]);
+  assert.deepEqual(report.rows[1].issues,[{activity_id:'preflight',category:'skill'}]);
+  assert.deepEqual(report.rows[1].recovered_issues,[{activity_id:'preflight',category:'agent',issue_index:2}]);
+  assert.equal(report.rows[1].follow_up,'read_originals');
+  assert.deepEqual(report.cross_workflow,[]);
+});

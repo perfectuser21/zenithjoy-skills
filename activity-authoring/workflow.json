@@ -5,7 +5,7 @@
   "channel": "internal",
   "form": "codex_skill",
   "workflow_id": "b7c57cef-3588-4c68-8c1a-4d4e4bcc0c81",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "runtime": {
     "skill_id": "ed197d85-d741-4534-9d96-f7c408e90dd7",
     "entrypoint": "Codex:activity-authoring",
@@ -89,7 +89,7 @@
         "kind": "skill",
         "path": "activity-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "2.0.5",
+        "version": "2.0.6",
         "revision": "contract",
         "skill_id": "ed197d85-d741-4534-9d96-f7c408e90dd7"
       },
@@ -145,7 +145,7 @@
         "kind": "skill",
         "path": "activity-authoring/SKILL.md",
         "repo": "perfectuser21/zenithjoy-skills",
-        "version": "2.0.5",
+        "version": "2.0.6",
         "revision": "contract",
         "skill_id": "ed197d85-d741-4534-9d96-f7c408e90dd7"
       },
