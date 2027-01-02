@@ -1,6 +1,6 @@
 ---
 name: wf-douyin_video_discovery
-version: 0.16.2
+version: 0.16.3
 changelog:
   - "按本单交件和核验结果接续原活动。"
   - "按本单与后续更正核对取链范围，旧单引用仅供追溯。"

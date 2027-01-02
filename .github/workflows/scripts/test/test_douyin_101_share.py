@@ -319,11 +319,21 @@ class CollectionHandoff(unittest.TestCase):
         self.assertRegex(before, r"逐 VID[^。]*原卡[^。]*结果屏[^。]*同片详情[^。]*取链[^。]*读回")
         self.assertRegex(before, r"首屏[^。]*不得代替[^。]*后屏")
 
+    def test_inventory_handoff_preserves_source_and_uses_canonical_path(self):
+        self.assertIn("逐跳 Location 完整保存在原取证位置", METHOD)
+        self.assertIn("仅去掉查询参数和片段", METHOD)
+        self.assertIn("路径数字须与本片 VID 全等", METHOD)
+        self.assertIn("`INSERT` 列表省略 `comment_count`", METHOD)
+        self.assertIn("读回两处地址及实际已采数", METHOD)
+
     def test_correcting_only_evidence_requires_a_fresh_final_readback(self):
         after = self.gate.partition("PHASE_FACTS")[2].partition("仅演示读回格式")[0]
         self.assertRegex(after, r"交件字节或相对路径[^。]*outputs[^。]*旧[^。]*失效")
         self.assertRegex(after, r"重读[^。]*scope[^。]*重发 `PHASE_FACTS`[^。]*新[^。]*线程")
         self.assertIn("/root/verify_final_readback", after)
+        self.assertIn("verify_final_readback__retry_2", after)
+        self.assertNotIn("宿主只认 `/root/verify_final_readback`", after)
+        self.assertIn("psql -X -Atq -c", after)
         self.assertRegex(after, r"独立[^。]*交件[^。]*上游[^。]*另名[^。]*报告")
         self.assertRegex(self.gate, r"仅宿主[^。]*本版[^。]*PASS[^。]*放行")
 
