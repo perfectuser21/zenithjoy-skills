@@ -267,7 +267,7 @@ async function freezeFixture() {
   ];
   let previous = selfDefinition({capabilityId:'e6f803f2-8c48-4cce-a7a1-5b1bda5e9c29',
     skillId:'aeeeea3b-826a-4947-9d00-ca5396fdd810',revision:'76dabe3cf693a1af118136fb3801f954a66795ac'});
-  for (const version of ['1.1.0','1.1.1','1.1.2','1.1.3','1.1.4','1.1.5','1.1.6','1.1.7','1.1.8','1.1.9','1.1.10','1.1.11']) {
+  for (const version of ['1.1.0','1.1.1','1.1.2','1.1.3','1.1.4','1.1.5','1.1.6','1.1.7','1.1.8','1.1.9','1.1.10','1.1.11','1.1.12']) {
     previous = (await fixture({...previous,workflow_id,activity_ids}).prepare()).definition;
     assert.equal(previous.version,version);
   }
