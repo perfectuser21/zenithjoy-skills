@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.14.2
+  version: 0.14.1
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.21
@@ -17,8 +17,6 @@ metadata:
 # 交出持久化且身份可验证的评论
 
 **本活动怎么执行和接续**
-
-先读本单 `business.observation_mode`。以下树优先、导出和重读控件树的步骤仅适用 `tree_first`。明确为 `vision_only` 时只用本轮原生截图判断界面，动作前后重新取图，不导出控件树。图像无法证明身份、时序或结果时留待核，不降低业务证据要求。
 
 先核本批已提交评论 ID 和剩余额度。列表重排后按来源重新定位，只补未采部分，已写入的评论只补证。
 

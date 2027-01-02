@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-cleanup
 description: 归位采集现场并释放本人资源。用于采集流程收尾、失败后清理或接手同一收尾 Activity；不执行整个工作流。
 metadata:
-  version: 0.13.5
+  version: 0.13.4
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.cleanup
   activity_version: 2.6.16
@@ -17,8 +17,6 @@ metadata:
 # 归位采集现场并释放本人资源
 
 **本活动怎么执行和接续**
-
-先读本单 `business.observation_mode`。以下树优先、导出和重读控件树的步骤仅适用 `tree_first`。明确为 `vision_only` 时只用本轮原生截图判断界面，动作前后重新取图，不导出控件树。图像无法证明身份、时序或结果时留待核，不降低业务证据要求。
 
 先查本轮动作账和资源记录。确认未开工且无占用时不触机，交还未取得资源的证据。仅在已开工且具备相应权限时核实进程、桌面和双锁。已归还只补回执，仍归本轮且满足释放条件才处理余项，不释放他人资源。
 

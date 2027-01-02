@@ -28,7 +28,7 @@ metadata:
 
 ## 通用底座 1.0
 
-[分工时读取参数摘要](references/inputs.md)。判重前交接来源模式、本单取链范围与原单依据，不能沿用 101 的一次性权限。
+[分工时读取参数摘要](references/inputs.md)。本版活动要求树优先。若本单明确要求纯视觉，派发前报告观察模式不兼容，不触机，不擅改模式。判重前交接来源模式、本单取链范围与原单依据，不能沿用 101 的一次性权限。
 
 从本单冻结输入读取 `comment_limit`，不设默认。显式采样的 `task_sample.target` 必须与它同源、同值，均为合同允许的正整数。按模式核必填项，缺失、越界、不同源或不相等均在首次派发前退回，不取较小值消解冲突，不触机、不认领、不计费。合同只给上限时不补造采样目标。核对通过后才按授权、分档和剩余额度取最小可采量。大视频分档不得提高小任务上限。已提交待核也占额度，写入未知先对账，不补采凑数。按原目标分报已提交、已核、未决和停止原因。未达标保留已核 ID 和断点，不能报采样完成。
 
@@ -73,11 +73,11 @@ metadata:
 
 | Activity | 唯一操作Skill | 方法版本 |
 |---|---|---|
-| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.4` |
+| `preflight` | [douyin-leadgen-activity-102-preflight](../douyin-leadgen-activity-102-preflight/SKILL.md) | `0.14.3` |
 | `dedup` | [douyin-leadgen-activity-102-dedup](../douyin-leadgen-activity-102-dedup/SKILL.md) | `0.11.4` |
 | `qualification` | [douyin-leadgen-activity-102-qualification](../douyin-leadgen-activity-102-qualification/SKILL.md) | `0.12.12` |
-| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.14.2` |
-| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.5` |
+| `collection` | [douyin-leadgen-activity-102-collection](../douyin-leadgen-activity-102-collection/SKILL.md) | `0.14.1` |
+| `cleanup` | [douyin-leadgen-activity-102-cleanup](../douyin-leadgen-activity-102-cleanup/SKILL.md) | `0.13.4` |
 
 机器引用真身为[Activity方法清单](references/activity-methods.json)，版本必须与上述方法文件一致。101/102共用同一份preflight与cleanup，不复制。
 

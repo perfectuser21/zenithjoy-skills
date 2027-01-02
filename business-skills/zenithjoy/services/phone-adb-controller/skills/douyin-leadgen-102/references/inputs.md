@@ -4,9 +4,9 @@
 
 ```sh
 jq -ce '.input.business | .scope as $s | $s.qualification_input.coverage as $c
-| {tenant_record:(.source_mode=="tenant_record"),
-   link_scope_matches:(.source_mode=="tenant_record" and .link_check=={"method":"HEAD","entry_hosts":["v.douyin.com"],"redirect_hosts":["v.douyin.com","www.douyin.com","www.iesdouyin.com"],"max_hops":2}),
-   comment_limit, target: $s.collection_scope.target, videos: ($s.video_ids | if type=="array" then length else null end), prefix_seconds: $c.prefix_seconds, max_asr_calls: $c.max_asr_calls}
+| {comment_limit, target: $s.collection_scope.target, videos: ($s.video_ids | if type=="array" then length else null end), prefix_seconds: $c.prefix_seconds, max_asr_calls: $c.max_asr_calls}
++ (if .source_mode=="tenant_record" then {tenant_record:(.source_mode=="tenant_record"),
+   link_scope_matches:(.source_mode=="tenant_record" and .link_check=={"method":"HEAD","entry_hosts":["v.douyin.com"],"redirect_hosts":["v.douyin.com","www.douyin.com","www.iesdouyin.com"],"max_hops":2})} else {} end)
 | map_values(if type=="number" or type=="boolean" then . else null end)' ../frozen/workflow-run-input.json
 ```
 

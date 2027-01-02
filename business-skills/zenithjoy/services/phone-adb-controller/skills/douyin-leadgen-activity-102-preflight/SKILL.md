@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-preflight
 description: 取得采集设备与账号执行上下文。用于采集预检、确认手机账号或接手同一预检 Activity；不执行整个工作流。
 metadata:
-  version: 0.14.4
+  version: 0.14.3
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.preflight
   activity_version: 2.6.13
@@ -17,8 +17,6 @@ metadata:
 # 取得采集设备与账号执行上下文
 
 **本活动怎么执行和接续**
-
-先读本单 `business.observation_mode`。以下树优先、导出和重读控件树的步骤仅适用 `tree_first`。明确为 `vision_only` 时只用本轮原生截图判断界面，动作前后重新取图，不导出控件树。图像无法证明身份、时序或结果时留待核，不降低业务证据要求。
 
 先核本轮中央和本机锁。模块载入在申请前失败时，查宿主动作账和双锁，确认从未申请才可修正调用后续办。已有申请先核归属，不再申请。
 

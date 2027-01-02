@@ -41,6 +41,9 @@ class LeadgenReadonlyCases:
         if name == "101":
             self.assertIn("(references/authorization.md)", text)
             text = self.source("services/phone-adb-controller/skills/douyin-leadgen-101/references/authorization.md")
+        if name == "102":
+            self.assertIn("(references/inputs.md)", text)
+            text = self.source("services/phone-adb-controller/skills/douyin-leadgen-102/references/inputs.md")
         match = re.search(r"jq -ce '([^']+)' \.\./frozen/workflow-run-input\.json", text, re.S)
         self.assertIsNotNone(match)
         raw = {"input": {"business": business}, "resources": {"host": "private"}}
