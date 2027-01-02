@@ -16,6 +16,8 @@ metadata:
 
 冻结两项只读合同下不触机、不领锁、不写回，不发送。两项只读合同的队列查询仅用获准视图 zenithjoy.yuesheng_outreach_queue_readonly，核实绑定的固定企业、业务线与最早三张范围，只取 id、created_at、state、qualification_status。未启用、范围不符、检查上限超出可证范围或证据不足即待核，不补读底表，不读 runtime_config、outbox.created_at 或 payload。列状态不能证明实发、未发或发送授权。必须有服务端同公司有序清单与范围证据，缺少时待核，不称空队列。
 
+两项只读合同的 `company_queue` 必须显式给出整数 `check_limit=3`、`read_only=true` 和 `handoff_limit=1`，不设默认。缺失、越界或冲突在派发前退回，不能转实发。按唯一原单计数，排除和未决也占名额。只读检查到首张合格即停，最多交一张候选。不认领、不占发送额度、不触机、不发送、不写回。分报上限、实际检查、未决、未查、候选和停止原因。执行前复核，发现错派立即退回。
+
 仅接受 company_queue，只按授权视图核实冻结排序、检查上限和同批原件，最早三张内不超过冻结上限，不向后补位。先核下方冻结声明、版本、实载摘要与调用权限。Agent 用 records.dedup 一次核同批脱敏订单键，按原下标核顺序和唯一性。脚本失败改对有序原件，清单冲突停查。
 
 核对派单与交接的绑定、原件范围和权限缺口。若 `account_bindings` 仅含本机且主机、profile、设备序列号一致，`history_assets` 为空只表示未附跨绑定历史。先按订单编号复用获准的本机同公司、同账号、同批历史原件，核尝试时间、状态及双侧回执。涉及其他绑定时按冻结范围另核对应历史，缺证待核。只读账号仅能读队列时，不从队列推断发送账，不扩大查询。
@@ -23,6 +25,27 @@ metadata:
 仅在另有冻结只读视图授权时按同公司同批编号批查订单编号、尝试时间、状态及回执是否存在，不读正文。查无行不证明从未尝试。区分已读状态 unknown、查无记录、查询失败与尚未读。实际查过但历史缺失、矛盾或尝试未明记 unresolved，不得发送或写入。
 
 范围和顺序可信时，即使首单尝试未明，也在上限内按序逐单核对其余订单的独立字段（编号、入池时间、状态、资格）及各自获准原件。只见清单未读计 unchecked，实际核过字段但必要历史未明计 checked 中的 unresolved。业务独立性未证时不得推进依赖、改选后单或放行。首张确证合格即停，候选不授权发送。
+
+本单核算示例，数值仅用于演示。
+
+| check_limit | 已检查 | 实发 | 交接候选 | 停止原因 |
+|---|---|---|---|---|
+| 3 | 2 | 0 | 1 | 首张合格 |
+| 3 | 3 | 0 | 0 | 检查到限 |
+| 3 | 1 | 0 | 0 | 队列不足 |
+
+逐单对照同批原件。三张均无历史依据时，checked=3、unresolved=3、candidate_count=0，交待核，不能判成三张排除或空队列。候选、排除和未决互斥，三者合计须等于已查数。
+
+两项只读合同下，按真实清单核完候选、排除和未决后，用以下只读表达式检查现有 `outputs.Run.metrics`。输入为该活动交件的 JSON。失败时查原清单，不能改计数凑齐。表达式通过后仍须逐单核历史证据及未查数，未决不能交成功。
+
+```sh
+jq -e '.outputs.Run.metrics
+  | [.checked,.unchecked,.excluded,.unresolved,.candidate_count] as $n
+  | ($n | all(type=="number" and .>=0 and .==floor))
+    and .checked + .unchecked <= 3 and .candidate_count <= 1
+    and .checked == .excluded + .unresolved + .candidate_count
+    and .unresolved == 0'
+```
 
 按本批核对后交 outputs.Run.metrics 的 checked、excluded、unresolved、unchecked、candidate_count、stop_reason。分别记录检查、排除、未决、未查、候选数量和停止原因。活动 evidence 按对象和字段嵌套真实非空原件引用。unresolved > 0 时保留证据，交 needs_review，不报成功。缺证待核。只读至此返回，下文设备和实发要求不适用。
 
@@ -85,29 +108,6 @@ metadata:
 订单和发送事实以 PG 为准。按同公司、业务线核 leadgen_bridge_outbox.id、lead_id、comment_id 与服务端授权范围的 tenant_id、company_id。Notion 线索记录标识为 lead_id，触达记录标识和订单标识均为 outbox.id。仅在合同允许时，Notion 的 lead_record_id 和 record_id 取 PG outbox.id。旧 exact 若只接收飞书原单则停止，不伪造 ID。投影不能证明授权或未发送。只读筛选时缺 Notion 投影单列缺口，不影响同批 PG 核验和选单。双侧回执要求在 Notion 路径核 PG 订单、关联线索及尝试账。
 
 ## 输入与交付
-
-两项只读合同的 `company_queue` 必须显式给出整数 `check_limit=3`、`read_only=true` 和 `handoff_limit=1`，不设默认。缺失、越界或冲突在派发前退回，不能转实发。按唯一原单计数，排除和未决也占名额。只读检查到首张合格即停，最多交一张候选。不认领、不占发送额度、不触机、不发送、不写回。分报上限、实际检查、未决、未查、候选和停止原因。指定单只核原单，不套用队列额度。执行前复核，发现错派立即退回。
-
-本单核算示例，数值仅用于演示。
-
-| check_limit | 已检查 | 实发 | 交接候选 | 停止原因 |
-|---|---|---|---|---|
-| 3 | 2 | 0 | 1 | 首张合格 |
-| 3 | 3 | 0 | 0 | 检查到限 |
-| 3 | 1 | 0 | 0 | 队列不足 |
-
-逐单对照同批原件。三张均无历史依据时，checked=3、unresolved=3、candidate_count=0，交待核，不能判成三张排除或空队列。候选、排除和未决互斥，三者合计须等于已查数。
-
-两项只读合同下，按真实清单核完候选、排除和未决后，用以下只读表达式检查现有 `outputs.Run.metrics`。输入为该活动交件的 JSON。失败时查原清单，不能改计数凑齐。表达式通过后仍须逐单核历史证据及未查数，未决不能交成功。
-
-```sh
-jq -e '.outputs.Run.metrics
-  | [.checked,.unchecked,.excluded,.unresolved,.candidate_count] as $n
-  | ($n | all(type=="number" and .>=0 and .==floor))
-    and .checked + .unchecked <= 3 and .candidate_count <= 1
-    and .checked == .excluded + .unresolved + .candidate_count
-    and .unresolved == 0'
-```
 
 先分用途。取新单前核同范围未决订单、尝试、额度与回执。认领后悬空达 40 分钟只触发核查，不自动释放、不重新发送。`company_queue` 只执行下文只读筛选，按检查数、候选或未选原因和原件引用验收。达到检查上限仅代表本批结束。下文真机操作、双锁、发送许可、写入能力及相应成功条件仅适用于实发预检。只读选单不证明实发预检通过，不伪造设备或发送证据。
 

@@ -48,7 +48,7 @@ class LeadgenReadonlyCases:
             self.assertEqual(brief["has_window"], allowed, end)
 
     def test_queue_metrics_use_readonly_batch(self):
-        body = self.method("104-preflight")
+        body = self.method("104-preflight").split("只读至此返回")[0]
         expr = re.search(r"jq -e '([.]outputs[.]Run[.]metrics[^']+)'", body).group(1)
         values = dict(checked=2, unchecked=1, candidate_count=1, excluded=1, unresolved=0)
         for change, expected in [({}, True), ({"excluded": 2}, False), ({"checked": 3}, False),
