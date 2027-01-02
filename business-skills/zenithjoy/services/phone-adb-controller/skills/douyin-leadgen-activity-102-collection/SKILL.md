@@ -2,7 +2,7 @@
 name: douyin-leadgen-activity-102-collection
 description: 交出持久化且身份可验证的评论。用于从合格视频采集评论并读回或接手同一评论采集 Activity；不执行整个工作流。
 metadata:
-  version: 0.14.1
+  version: 0.14.2
   primary_execution: agent-v1
   activity_ref: douyin_video_processing.collection
   activity_version: 2.8.21
@@ -125,6 +125,10 @@ except Exception:
 用 `SELECT` 按本公司和精确 VID 核 `zenithjoy.leadgen_videos` 同 VID、公司/line、持久 URL、标题、matched 资格及本轮有效租约。依下文完成实际评论、原生主页、分享名片和返回同一评论的取证。只打开本轮实际核得的该抖音 HTTPS 主页链接。优先用精确平台评论 ID；无 ID 时按冻结合同以 `昵称|抖音号|正文前20字` 拼接 `dedup_key`，取已核的 nickname、完整 douyin_id 和 comment_body 原文前20字，不足取全文。保留完整正文和动作原件，不把此键当平台 ID。用 `INSERT` 保存评论字段与原始证据，按 `(line_key, dedup_key)` 防重。冲突时在授权范围内查原行，核同 VID、完整正文和身份，前缀相同不足以认定同一评论。插入前锁定视频行，在同一事务中核 Video 的精确 VID、matched 与本轮租约。只有接口确能执行该条件时才写。取得提交回执所载真实 PG ID 后，另用 `SELECT` 按主键 独立读本轮评论真身，核批次、正文、身份、原视频与证据。历史或未知结果只按可验证回执处理；本轮读回为空时保留未决，不重发。
 
 点击前保留同一 VID 评论面板原件、行位置、正文、昵称、头像边界和拟点击坐标。核点击点在该行头像内，按实际设备记录现场点击坐标、动作回执和执行时间。执行头像点击后，在下一条命令前将该次点击退出码、设备、时间和坐标一并封存。缺退出码只查原回执，不能用后续读树、截图或组合命令总退出码补填。仍缺证时该行未决、不得入库，不得重放点击。依次保留进入的原生主页、重新打开的同一主页、返回同一 VID 同一评论的原件与各步时间。按设备与时间顺序核连续性，断档、页面漂移或错行不入库。把这四份原件引用、摘要和动作证据随 `recipient_evidence` 绑定本次原采集 Task/run、批次和原视频，提交后按真实评论 ID 独立核对并交给 103。不用事后描述替代现场动作。
+
+**受管采集写入和交接**。对本轮获准新采的每条评论，先核同一持久视频的 `video_url`。`source_video_url` 沿用该值，不能按 VID 另拼地址。交件 `outputs.Comment` 的 `id、line_key、dedup_key、nickname、douyin_id、profile_url、harvest_batch` 从提交后另查的原行取，`body` 逐字取 `comment_body`，`video_id` 取已核视频，`recipient_evidence` 保留持久行原值。不要把原始响应整行当交件。
+
+按采集合同把四份原件的引用和实算摘要放在 `recipient_evidence.originals` 的 `panel、profile、reopened、returned` 下，`original_sha256` 取提交时该组原件的合同摘要，保留计算用的原始字节。证据的 `version=3、status=observed` 只表示已观察。`recipient_evidence.scope` 中的 `tenant_id、company_id` 取本单受管资源，`line_key、policy_version` 核原业务线与冻结政策，`task_id、run` 取采集任务及本次运行，`video_id`、`nickname、douyin_id、profile_url` 与原行及原件相符，`comment_body_sha256` 按原正文 UTF-8 字节计算。缺原件或归属冲突时保留未决，已提交只查原账和原件，不改旧行。
 
 在评论行 `source_video` 逐字填刚读回的 Video 行 `title`，该字段与视频标题比对，VID 则由本轮范围绑定。从实际视频行、任务和原件核实并保存 `source_video_url`、批次、去重键和保留的证据元数据；Agent 依冻结声明填写评论字段与观察证据，用 `artifacts` 提交本轮 `profile`、`panel`、`returned`、`reopened` 原件引用。证据保留实际 SHA-256 和同一 VID 绑定。当前截图须能核身份、正文与同一视频，且冻结契约可读回该原件格式。记录未确认的角色并保留现场。
 

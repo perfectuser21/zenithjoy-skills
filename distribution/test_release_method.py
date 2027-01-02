@@ -82,6 +82,48 @@ class ReleasedReceiptTest(unittest.TestCase):
         del self.files['cleanup']
         self.assertRejected()
 
+    def test_102_managed_comment_for_scoring(self):
+        import hashlib
+        row = self.comment
+        self.frozen["resources"] = dict(tenant_id="tenant", company_id="company")
+        self.input.write_text(json.dumps(self.frozen))
+        row.update(line_key="line", dedup_key="author|user|原文", nickname="author",
+                   douyin_id="user", profile_url="https://www.douyin.com/user/example", body="原文")
+        identifiers = {k: row[k] for k in ("line_key", "nickname", "douyin_id", "profile_url", "video_id")}
+        scope = dict(**identifiers, **self.frozen["resources"], policy_version=7,
+                     task_id=self.frozen["task_id"], run=self.frozen["run_id"],
+                     comment_body_sha256=hashlib.sha256(row["body"].encode()).hexdigest())
+        originals = {name: {"reference": name + ".xml", "sha256": hashlib.sha256(name.encode()).hexdigest()}
+                     for name in ("profile", "panel", "reopened", "returned")}
+        digest = hashlib.sha256(json.dumps(originals, separators=(",", ":")).encode()).hexdigest()
+        row["recipient_evidence"] = dict(version=3, status="observed", scope=scope,
+                                         originals=originals, original_sha256=digest)
+        self.assertProjected()
+        for field in ("body", "nickname", "line_key", "profile_url", "dedup_key", "douyin_id"):
+            value = row.pop(field)
+            with self.subTest(missing=field):
+                self.assertRejected()
+            row[field] = value
+        for key, value in (("tenant_id", "other"), ("company_id", "other"), ("policy_version", None), ("policy_version", ""),
+                           ("nickname", "other"), ("line_key", "other"), ("douyin_id", "other"),
+                           ("profile_url", "other"), ("comment_body_sha256", "0" * 64)):
+            saved, scope[key] = scope[key], value
+            with self.subTest(mismatch=key):
+                self.assertRejected()
+            scope[key] = saved
+        for role in list(originals):
+            saved = originals.pop(role)
+            with self.subTest(missing_role=role):
+                self.assertRejected()
+            originals[role] = saved
+        row["comment_body"] = "另一条"
+        self.assertRejected()
+        del row["comment_body"]
+        row["recipient_evidence"]["original_sha256"] = "not-a-digest"
+        self.assertRejected()
+        row["recipient_evidence"].pop("original_sha256")
+        self.assertRejected()
+
     def test_102_swapped_files_even_with_unchanged_names(self):
         for a, b in [('preflight', 'collection'), ('dedup', 'qualification'), ('preflight', 'cleanup')]:
             for data in (self.outputs, self.evidence):
