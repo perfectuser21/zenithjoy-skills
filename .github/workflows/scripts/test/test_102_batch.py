@@ -529,5 +529,52 @@ class QualificationGuard(CaptureRecovery, unittest.TestCase):
         self.assertEqual(classify("prepare", "not_sent", "", 1), "blocked")
 
 
+
+class CachedJudgmentReadback(unittest.TestCase):
+    """在隔离表运行分发原文中的两个只读查询。"""
+
+    def test_current_claim_and_original_judgment_have_separate_owners(self):
+        import sqlite3
+        from contextlib import closing
+
+        body = registered.RegisteredActivityMethods().source(
+            f"{registered.CONTROLLER}/skills/douyin-leadgen-102/references/verification.md")
+        original = {
+            "task_id": "old-task", "run_id": "old-run", "tenant_id": "tenant",
+            "company_id": "company", "policy_id": "policy", "policy_version": "version",
+            "audio_sha256": "audio", "asr_response_sha256": "asr",
+            "policy_receipt_sha256": "receipt",
+        }
+        params = ["vid", "line", "current-run", *original.values()]
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript("""
+                ATTACH ':memory:' AS zj_yuesheng_acq;
+                CREATE TABLE zj_yuesheng_acq.leadgen_videos
+                    (id, video_id, line_key, video_url, harvest_batch, judgment_status, judgment_config);
+                CREATE TABLE zj_yuesheng_acq.leadgen_comments (id, line_key, source_video_url, harvest_batch);
+                INSERT INTO leadgen_comments VALUES ('comment','line','url','current-run');
+            """)
+            db.execute("INSERT INTO leadgen_videos VALUES (1,'vid','line','url','current-run','matched',?)",
+                       (json.dumps(original),))
+
+            def lookup(phase, args):
+                query = body.split(f"```sql\n-- 102-cache-{phase}\n")[1].split("\n```")[0]
+                return db.execute(query, {str(i): arg for i, arg in enumerate(args, 1)}).fetchall()
+
+            for phase in ("stage", "final"):
+                if phase == "final":
+                    params.append("comment")
+                    self.assertFalse(lookup(phase, params))
+                    db.execute("UPDATE leadgen_videos SET harvest_batch=NULL")
+                    self.assertFalse(lookup("stage", params[:-1]))
+                self.assertEqual(len(lookup(phase, params)), 1)
+                for index in range(len(params)):
+                    with self.subTest(phase=phase, parameter=index + 1):
+                        changed = params.copy()
+                        changed[index] = "unrelated"
+                        self.assertFalse(lookup(phase, changed))
+            db.execute("UPDATE leadgen_comments SET source_video_url='different'")
+            self.assertFalse(lookup("final", params))
+
 if __name__ == "__main__":
     unittest.main()
