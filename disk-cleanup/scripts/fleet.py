@@ -189,6 +189,7 @@ def inspect(name, mode):
                     row['health_after'] = 'OK'
         elif apply:
             phase = 'APT'
+            row['action'] = 'APT 执行未确认'
             remote(name, 'sudo -n /usr/bin/apt-get -o DPkg::Lock::Timeout=0 autoclean -qq', timeout=120)
             row['action'] = 'APT autoclean'
         else:
@@ -204,7 +205,7 @@ def inspect(name, mode):
                 data = row['after']['data_disk']
                 row['data_delta_KiB'] = data['free_KiB'] - before['data_disk']['free_KiB']
                 row['warnings'] = brain.warnings(data)
-                if apply:
+                if apply and row.get('action') == 'APT autoclean':
                     row['apt_net_bytes'] = before['data_disk']['root_apt_bytes'] - data['root_apt_bytes']
                     row['action'] = '系统盘 APT autoclean，数据盘仅盘点'
         except Exception:

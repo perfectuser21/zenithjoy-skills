@@ -102,6 +102,15 @@ class DiskTests(unittest.TestCase):
             for call in op.call_args_list:
                 self.assertNotIn('autoclean', call.args[1])
 
+    def test_apt_unknown(self):
+        sampled = dict(free_KiB=60,data_disk=dict(free_KiB=25,used_pct=50,
+                       headroom_after_next_KiB=4,fits_before_pruning=4,io_full_avg60_pct=0))
+        with patch.object(fleet,'sample',return_value=sampled), patch.object(fleet,'remote',side_effect=TimeoutError):
+            row = fleet.inspect('US-Brain','apply')
+            self.assertEqual(row['action'],'APT 执行未确认')
+            self.assertEqual(row['status'],'未完成')
+            self.assertNotIn('apt_net_bytes',row)
+
     def test_lost_reply(self):
         with patch.object(fleet, 'sample', side_effect=[{'free_KiB':1},TimeoutError]), \
                 patch.object(fleet, 'remote') as op:
