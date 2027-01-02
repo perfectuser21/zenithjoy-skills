@@ -82,6 +82,16 @@ class ReleasedReceiptTest(unittest.TestCase):
         del self.files['cleanup']
         self.assertRejected()
 
+    def test_102_qualification_handoff(self):
+        self.evidence['dedup'] = {'claim': {'readback': 'evidence/renewed-lease.json'}}
+        self.evidence['qualification'] = {'run': {'readback': 'evidence/current-review.json'}}
+        self.assertProjected()
+        for invalid in ({'scope': 'evidence/current-review.json'},
+                        {'recovery': {'script_failed': True}}, {'run': {'readback': '  '}}):
+            with self.subTest(evidence=invalid):
+                self.evidence['qualification'] = invalid
+                self.assertRejected()
+
     def test_102_managed_comment_for_scoring(self):
         import hashlib
         row = self.comment

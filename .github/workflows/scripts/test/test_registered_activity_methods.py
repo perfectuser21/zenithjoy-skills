@@ -312,6 +312,18 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
                 for term in expected:
                     self.assertIn(term, body, f"{suffix} 缺少 {term}")
 
+    def test_claim_reference_is_shared_by_the_distributed_pair(self):
+        producer = self.method("102-dedup")
+        consumer = self.method("102-qualification")
+        reference = "evidence.claim.readback"
+        self.assertIn(reference, consumer)
+        self.assertIn(reference, producer)
+        for method in (producer, consumer):
+            with self.subTest(method=method.splitlines()[1]):
+                self.assertIn("相对路径", method)
+                self.assertIn("角色", method)
+                self.assertNotIn("证据另放 handoff", method)
+
     def test_continuous_native_evidence_for_dedup_collection_and_scoring(self):
         for token in ("同一 VID", "作者主页", "受影响行数", "防并发"):
             self.assertIn(token, self.method("102-dedup"), f"判重缺少 {token}")
