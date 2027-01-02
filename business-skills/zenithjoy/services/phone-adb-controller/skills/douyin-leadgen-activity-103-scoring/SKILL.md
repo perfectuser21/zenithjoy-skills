@@ -122,7 +122,7 @@ metadata:
 
 **提交与读回**
 
-对 `committed_partial_ids` 的原采集交件，按 `comment_ids` 和原 `sources` 找到同一评论。逐项核对 `line_key、harvest_batch、dedup_key、profile_url、douyin_id`，交件 `body` 须与行上 `comment_body` 逐字相同。对照交件和原行的 `recipient_evidence.scope` 中 `tenant_id、company_id、policy_version` 与原单冻结值，复核原采集任务、运行、视频及 `recipient_evidence.original_sha256` 对应的同组原件。缺件沿原采集任务查证，不重采或把未决当作空批。
+对 `committed_partial_ids` 的原采集交件，按 `comment_ids` 和原 `sources` 找到同一评论。有 `source_tasks` 时核对应采集任务，未给映射时沿原单独立查证。逐项核对 `line_key、harvest_batch、dedup_key、profile_url、douyin_id`，交件 `body` 须与行上 `comment_body` 逐字相同。对照交件和原行的 `recipient_evidence.scope` 中 `tenant_id、company_id、policy_version` 与原单冻结值，复核原采集任务、运行、视频及 `recipient_evidence.original_sha256` 对应的同组原件。缺件沿原采集任务查证，不重采或把未决当作空批。
 
 本轮新评按评分合同把 `company_id、tenant_id、version、policy_id、run_id、scoring_mode、scoring_decision_id` 放在 `judgment_config`，使用实际评分运行与冻结政策。核对 `judgment_config.model_audit.agent_identity` 内原评分动作的 `task_id、run_id、activity_key=scoring、action_id、tool_action`。由本轮 Codex 评分且按冻结字段引用时，同一 `model_audit` 的 `provider=codex、policy_reference_mode=frozen-fields-v1`。不能照抄采集身份或伪造缺失的执行身份。按合同从查询回执、评分依据、转写和政策原件核 `model_audit.input_sha256、model_audit.answer_sha256、transcript_sha256、policy_snapshot_sha256`，再核 `score_sha256`。读回命中仍要核原件。已提交但查不到先按原主键查原动作，禁止重评。
 
@@ -139,6 +139,8 @@ jq -se --slurpfile order ../frozen/workflow-run-input.json '
       $a.action_id,$a.tool_action] | all(present))
     and $s.input_mode == "committed_partial_ids" and $s.comment_ids == [.id]
     and ($s.sources[.id] | present) and .harvest_batch == $s.sources[.id]
+    and $origin.run == .harvest_batch and ($origin.task_id | present)
+    and (($s | has("source_tasks") | not) or $origin.task_id == $s.source_tasks[.id])
     and $origin.tenant_id == $o.resources.tenant_id and $j.tenant_id == $origin.tenant_id
     and $origin.company_id == $o.resources.company_id and $j.company_id == $origin.company_id
     and $a.task_id == $o.task_id and $a.run_id == $o.run_id and $j.run_id == $o.run_id

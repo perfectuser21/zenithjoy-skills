@@ -33,7 +33,12 @@ def check_scoring_source(row, identity, frozen):
     require(identity["version"] == 3 and identity["status"] == "observed")
     digest = identity["original_sha256"]
     require(nonblank(digest) and len(digest) == 64 and all(x in "0123456789abcdef" for x in digest))
-    require(scope["policy_version"] is not None)
+    version = scope["policy_version"]
+    require(type(version) is int or nonblank(version))
+    originals = identity["originals"]
+    require(isinstance(originals, dict))
+    for role in ("panel", "profile", "reopened", "returned"):
+        require(originals[role] and (isinstance(originals[role], dict) or nonblank(originals[role])))
     for k in ("tenant_id", "company_id"):
         require(nonblank(resources[k]) and scope[k] == resources[k])
     require(scope["task_id"] == frozen["task_id"] and scope["run"] == frozen["run_id"])

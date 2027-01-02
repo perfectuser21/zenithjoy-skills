@@ -503,7 +503,8 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
         identity = dict(task_id="task", run_id="score", activity_key="scoring", action_id="a", tool_action="submit-score")
         audit = dict(agent_identity=identity, provider="codex", policy_reference_mode="frozen-fields-v1")
         config = dict(resources, run_id="score", score_sha256="a"*64, model_audit=audit)
-        row = dict(id="record", harvest_batch="collection", recipient_evidence=dict(scope=resources.copy()),
+        origin = dict(resources, run="collection", task_id="original")
+        row = dict(id="record", harvest_batch="collection", recipient_evidence=dict(scope=origin),
                    judgment_config=config)
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / "workspace"
@@ -519,8 +520,14 @@ class RegisteredActivityMethods(LeadgenReadonlyCases, unittest.TestCase):
             check(True)
             check(False, 0)
             check(False, 2)
+            for prior, expected in (({"record": "other"}, False), ({}, False), ({"record": "original"}, True)):
+                scope["source_tasks"] = prior
+                (work / args[-2]).write_text(json.dumps(order))
+                with self.subTest(source=prior):
+                    check(expected)
             for target, key, value in ((row, "id", "alien"), (row, "harvest_batch", "other"),
-                                       (row["recipient_evidence"]["scope"], "tenant_id", "other"),
+                                       (origin, "run", "other"), (origin, "task_id", "alien"),
+                                       (origin, "tenant_id", "other"),
                                        (config, "company_id", "else"),
                                        (config, "score_sha256", None), (config, "score_sha256", "a"*64+"\n"),
                                        (config, "run_id", "collection"), (identity, "activity_key", "collection"),
