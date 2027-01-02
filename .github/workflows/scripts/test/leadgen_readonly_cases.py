@@ -42,7 +42,7 @@ class LeadgenReadonlyCases:
             ("2026-12-01T00:00:00.101Z", True),
             ("2026-12-01T00:00:00.100Z", False),
             ("2026-12-01T00:00:00Z", False),
-            ("2026-12-02", False), ("2027-02-30T12:00:00Z", False), (None, False)
+            ("2026-12-02T00:00:00Z\n", False), ("2026-12-02", False), ("2027-02-30T12:00:00Z", False), (None, False)
         ]:
             brief = self.brief("105", {"scope": {"confirmed_watermark": start, "sample_until": end}})
             self.assertEqual(brief["has_window"], allowed, end)
@@ -53,6 +53,9 @@ class LeadgenReadonlyCases:
         values = dict(checked=2, unchecked=1, candidate_count=1, excluded=1, unresolved=0)
         for change, expected in [({}, True), ({"excluded": 2}, False), ({"checked": 3}, False),
                 ({"unchecked": 2}, False), ({"checked": 1.5, "excluded": .5}, False),
+                ({"candidate_count": 0, "checked": 0, "unchecked": 3, "excluded": 0}, False),
+                ({"candidate_count": 0, "checked": 0, "unchecked": 0, "excluded": 0}, True),
+                ({"candidate_count": 0, "checked": 3, "unchecked": 0, "excluded": 3}, True),
                 ({"candidate_count": 0, "unresolved": 1}, False), ({"checked": None}, False)]:
             raw = {"outputs": {"Run": {"metrics": {**values, **change}}}}
             result = subprocess.run(["jq", "-e", expr], input=json.dumps(raw), capture_output=True, text=True)

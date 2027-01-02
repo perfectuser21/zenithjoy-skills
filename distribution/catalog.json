@@ -953,7 +953,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-105/references/inputs.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-105/references/inputs.md",
-          "sha256": "59f23613c1ae46c8a40def35bb863376ab6e9e068141d6efcb7595cb1fe08455",
+          "sha256": "36dc6b8088c125cf02096b6a8472a7ce93026cadeed71a6956106e2b8bcb3c0d",
           "mode": "100644"
         },
         {
@@ -1025,7 +1025,7 @@
         {
           "path": "services/phone-adb-controller/skills/douyin-leadgen-activity-104-preflight/SKILL.md",
           "source": "business-skills/zenithjoy/services/phone-adb-controller/skills/douyin-leadgen-activity-104-preflight/SKILL.md",
-          "sha256": "1b6d66df1b91f9f08a1c27800d02d3a5a1ed0be29d104161d469907db6cd59eb",
+          "sha256": "d8500055591044575b286cb9f86cb5816e2b7b3a6183c55dd6ce4d28d93fc54f",
           "mode": "100644"
         },
         {

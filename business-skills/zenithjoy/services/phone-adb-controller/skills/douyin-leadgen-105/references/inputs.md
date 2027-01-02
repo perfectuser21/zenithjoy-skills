@@ -4,7 +4,8 @@
 
 ```sh
 jq -ce 'def instant:
-  try (capture("^(?<utc>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:[.](?<ms>[0-9]{1,3}))?Z$") as $t
+  select(type=="string") | select(endswith("Z"))
+  | try (capture("^(?<utc>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:[.](?<ms>[0-9]{1,3}))?Z$") as $t
     | ($t.utc + "Z" | fromdateiso8601) as $time
     | select(($time | todateiso8601) == ($t.utc + "Z"))
     | $time * 1000 + ((($t.ms // "") + "000")[:3] | tonumber)) catch empty;

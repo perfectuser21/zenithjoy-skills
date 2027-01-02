@@ -36,7 +36,7 @@ metadata:
 
 逐单对照同批原件。三张均无历史依据时，checked=3、unresolved=3、candidate_count=0，交待核，不能判成三张排除或空队列。候选、排除和未决互斥，三者合计须等于已查数。
 
-两项只读合同下，按真实清单核完候选、排除和未决后，用以下只读表达式检查现有 `outputs.Run.metrics`。输入为该活动交件的 JSON。失败时查原清单，不能改计数凑齐。表达式通过后仍须逐单核历史证据及未查数，未决不能交成功。
+两项只读合同下，按真实清单核完候选、排除和未决后，用以下只读表达式检查现有 `outputs.Run.metrics`。输入为该活动交件的 JSON。失败时查原清单，不能改计数凑齐。只有找到首张合格候选才可留未查项并交成功。仍须逐单核历史依据、未查数及停止原因，未决不能交成功。
 
 ```sh
 jq -e '.outputs.Run.metrics
@@ -44,6 +44,7 @@ jq -e '.outputs.Run.metrics
   | ($n | all(type=="number" and .>=0 and .==floor))
     and .checked + .unchecked <= 3 and .candidate_count <= 1
     and .checked == .excluded + .unresolved + .candidate_count
+    and (.unchecked == 0 or .candidate_count == 1)
     and .unresolved == 0'
 ```
 
