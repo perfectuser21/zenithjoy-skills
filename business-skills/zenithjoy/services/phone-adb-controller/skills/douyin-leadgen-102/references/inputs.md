@@ -4,8 +4,12 @@
 
 ```sh
 jq -ce '.input.business | .scope as $s | $s.qualification_input.coverage as $c
-| {comment_limit, target: $s.collection_scope.target, videos: ($s.video_ids | if type=="array" then length else null end), prefix_seconds: $c.prefix_seconds, max_asr_calls: $c.max_asr_calls}
+| {tenant_record:(.source_mode=="tenant_record"),
+   link_scope_matches:(.source_mode=="tenant_record" and .link_check=={"method":"HEAD","entry_hosts":["v.douyin.com"],"redirect_hosts":["v.douyin.com","www.douyin.com","www.iesdouyin.com"],"max_hops":2}),
+   comment_limit, target: $s.collection_scope.target, videos: ($s.video_ids | if type=="array" then length else null end), prefix_seconds: $c.prefix_seconds, max_asr_calls: $c.max_asr_calls}
 | map_values(if type=="number" or type=="boolean" then . else null end)' ../frozen/workflow-run-input.json
 ```
+
+独立库存只认顶层 `business.link_check`。摘要只比较本版合同范围，true 不证明获准。false 不妨碍核对不需要短链的原件。若需复制可能返回的短链，交判重前核对用户原单及后续更正、复制和粘贴能力、本单 HEAD 范围。缺项只补证，不让子线程先复制再问。不把该字段套给上游交付单。
 
 摘要只用于分工。授权、租约、变化的现场与独立核验仍读原件。

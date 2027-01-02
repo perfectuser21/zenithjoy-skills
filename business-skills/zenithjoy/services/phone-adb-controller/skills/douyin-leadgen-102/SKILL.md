@@ -2,7 +2,7 @@
 name: douyin-leadgen-102
 description: Workflow 102的活动组织与交接目录；实际执行由各Activity自己的Skill完成，不作为单Activity操作方法。
 metadata:
-  change_summary: "0.18.7 主索引保留合同与验收章节，续期细则按需读取"
+  change_summary: "0.18.12 区分独立库存和上游交付，判重前交接取证范围"
   version: 0.18.12
   validation: awaiting-real-run
   support_files:
@@ -20,15 +20,15 @@ metadata:
 
 # Workflow 102 · 视频处理与评论采集
 
-主 Agent 只接本单 `douyin_video_processing`，不加载 00 管理技能，不串跑其他工作流。按单 VID 核 scope.video_ids，依次预检、判重、核资格。资格经 verify_stage 通过才交采集。只收已核评论，保留抽样范围，最后收尾并核 verify_final。不启动 103。
+主 Agent 只接本单 `douyin_video_processing`，不加载 00 管理技能，不串跑其他工作流。按单 VID 核 scope.video_ids，依次预检、判重、核资格。资格经 verify_stage 通过才交采集。只收已核评论，保留抽样范围，完成路径收尾后核 verify_final。受阻提前收尾时按宿主实际节点交回已核事项、未执行项和缺证，不把归还设备当作终验通过。不启动 103。
 
 普通交接按合同核对执行回执。关键点只认本次独立核验。FAIL 按差异退回原活动，已生效只修交件。UNKNOWN 定向补证，verifier_error 查核验环境。停住依赖，确认未执行且仍获准才从断点接管。更正后重新核验，仍未决就安全收尾。按既有协议交回 Brain。
 
-`douyin_video_processing` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。消费可验证101来源，原子领取、按原政策判资格，合格才采评论。
+`douyin_video_processing` 是 Workflow；下表各 Activity 的 Skill 才是具体操作方法。消费已核 101 交件或本企业同片库存，原子领取、按原政策判资格，合格才采评论。
 
 ## 通用底座 1.0
 
-[分工时读取参数摘要](references/inputs.md)。
+[分工时读取参数摘要](references/inputs.md)。判重前交接来源模式、本单取链范围与原单依据，不能沿用 101 的一次性权限。
 
 从本单冻结输入读取 `comment_limit`，不设默认。显式采样的 `task_sample.target` 必须与它同源、同值，均为合同允许的正整数。按模式核必填项，缺失、越界、不同源或不相等均在首次派发前退回，不取较小值消解冲突，不触机、不认领、不计费。合同只给上限时不补造采样目标。核对通过后才按授权、分档和剩余额度取最小可采量。大视频分档不得提高小任务上限。已提交待核也占额度，写入未知先对账，不补采凑数。按原目标分报已提交、已核、未决和停止原因。未达标保留已核 ID 和断点，不能报采样完成。
 
